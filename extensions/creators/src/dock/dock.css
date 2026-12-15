@@ -72,7 +72,7 @@ input:focus-visible {
   height: 48px;
   padding: 0 6px;
   border: 1px solid var(--dock-line);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--dock-surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
@@ -274,7 +274,7 @@ input:focus-visible {
   width: 0;
   min-width: 100%;
   border: 1px solid var(--dock-line);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--dock-surface);
   animation: dock-rise 140ms ease-out;
 }
@@ -359,7 +359,7 @@ input:focus-visible {
 
 .dock-tool-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
   gap: 6px;
 }
 
@@ -424,13 +424,14 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 11px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 4px 10px;
   border: 1px solid var(--dock-line);
-  border-radius: 999px;
+  border-radius: var(--dock-radius);
   background: var(--dock-raised);
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -639,7 +640,7 @@ input:focus-visible {
 
 .dock-keys {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 6px 18px;
   margin: 0;
 }
@@ -775,29 +776,91 @@ input:focus-visible {
 
 /* Retake Marker Badge & Tray */
 .dock-retakes-tray {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 180px;
-  overflow-y: auto;
-  padding: 4px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 
-.dock-retake-item {
+.dock-marker-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+  gap: 6px;
+}
+
+.dock-marker-filters button {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--dock-surface);
-  font-size: 11.5px;
+  border: 1px solid var(--dock-line);
+  border-radius: var(--dock-radius);
+  background: var(--dock-bg);
+  padding: 6px 9px;
+  color: var(--dock-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dock-marker-filters strong {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dock-text);
+}
+
+.dock-marker-filters button:hover {
+  background: var(--dock-hover);
+}
+
+.dock-marker-filters button[aria-pressed='true'] {
+  background: var(--dock-accent-soft);
+  color: var(--dock-text);
+  box-shadow: inset 0 -2px var(--dock-accent);
+}
+
+.dock-marker-list {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--dock-line);
+  border-radius: var(--dock-radius);
+  scrollbar-width: thin;
+}
+
+.dock-marker-list > p {
+  padding: 10px;
+}
+
+.dock-retake-item {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.dock-retake-item + .dock-retake-item {
+  border-top: 1px solid var(--dock-line);
+}
+
+.dock-retake-item:focus-within,
+.dock-retake-item:hover {
+  background: var(--dock-hover);
+}
+
+.dock-retake-item > svg {
+  color: var(--dock-warn);
+}
+
+.dock-retake-item[data-type='good'] > svg {
+  color: var(--dock-accent);
 }
 
 .dock-retake-time {
   font-family: ui-monospace, monospace;
-  font-weight: 700;
-  color: #fbbf24;
+  font-weight: 500;
+  color: var(--dock-muted);
 }
 
 /* Compact Floating Mini-Pill mode */

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Camera,
   ExternalLink,
@@ -9,7 +10,15 @@ import {
   X,
 } from 'lucide-react';
 import { DOCK_EDGES, RECORDING_SIZES } from './catalog';
-import { Chip, Kbd, OBSGuide, Section, Toggle, hasPageEffects, saveRetakes } from './dockPrimitives';
+import {
+  Chip,
+  Kbd,
+  OBSGuide,
+  Section,
+  Toggle,
+  hasPageEffects,
+  saveRetakes,
+} from './dockPrimitives';
 import type { DockTrayProps } from './dockTrayTypes';
 
 /** Layout, session retake markers, and settings/shortcuts tray panels. */
@@ -142,14 +151,27 @@ export function DockRetakesTray({
   | 'copyCsv'
   | 'clearRetakes'
 >) {
+  const [filter, setFilter] = useState<'all' | 'good' | 'retake'>('all');
+  const visible = filter === 'all' ? retakes : retakes.filter((item) => item.type === filter);
+  const good = retakes.filter((item) => item.type === 'good').length;
+  const groups = [
+    { id: 'all', label: 'All', count: retakes.length },
+    { id: 'retake', label: 'Retakes', count: retakes.length - good },
+    { id: 'good', label: 'Good takes', count: good },
+  ] as const;
+  const mark = (type: 'good' | 'retake') => {
+    if (filter !== type) setFilter('all');
+    addRetake(type);
+  };
+
   return (
     <Section title="Session Markers" wide>
-      <div className="dock-row" style={{ marginBottom: 8 }}>
-        <button type="button" className="dock-primary" onClick={() => addRetake('retake')}>
-          <Flag size={14} aria-hidden="true" /> 🚩 Flag Retake (R)
+      <div className="dock-row">
+        <button type="button" className="dock-primary" onClick={() => mark('retake')}>
+          <Flag size={14} aria-hidden="true" /> Flag Retake (R)
         </button>
-        <button type="button" className="dock-chip is-active" onClick={() => addRetake('good')}>
-          <Star size={14} aria-hidden="true" /> ⭐ Good Take (⇧R)
+        <button type="button" className="dock-chip is-active" onClick={() => mark('good')}>
+          <Star size={14} aria-hidden="true" /> Good Take (⇧R)
         </button>
       </div>
       {removedRetakes && (
@@ -162,6 +184,7 @@ export function DockRetakesTray({
               )
               .sort((a, b) => b.id - a.id)
               .slice(0, 500);
+            setFilter('all');
             setRetakes(restored);
             saveRetakes(restored);
             setRemovedRetakes(null);
@@ -177,7 +200,22 @@ export function DockRetakesTray({
         </p>
       ) : (
         <div className="dock-retakes-tray">
-          <div className="dock-chips" style={{ marginBottom: 8 }}>
+          <div className="dock-marker-filters" role="group" aria-label="Filter session markers">
+            {groups.map((group) => (
+              <button
+                key={group.id}
+                type="button"
+                aria-pressed={filter === group.id}
+                onClick={() => setFilter(group.id)}
+              >
+                {group.label} <strong>{group.count}</strong>
+              </button>
+            ))}
+          </div>
+          <div className="dock-chips">
+            {filter !== 'all' && (
+              <span className="dock-note">Copy and clear affect all markers.</span>
+            )}
             <Chip onClick={copyChapters} title="Copy wall-clock timestamps in recording order">
               Copy Markers
             </Chip>
@@ -191,13 +229,21 @@ export function DockRetakesTray({
               Clear All
             </Chip>
           </div>
-          <div className="dock-column" style={{ maxHeight: 180, overflowY: 'auto' }}>
-            {retakes.map((item) => (
-              <div key={item.id} className="dock-retake-item">
+          <div className="dock-marker-list" role="group" aria-label="Visible markers">
+            {!visible.length && (
+              <p className="dock-note" role="status">
+                No markers match this filter.
+              </p>
+            )}
+            {visible.map((item) => (
+              <div key={item.id} className="dock-retake-item" data-type={item.type}>
                 <span className="dock-retake-time">{item.time}</span>
-                <span>
-                  {item.type === 'good' ? '⭐' : '🚩'} {item.label}
-                </span>
+                {item.type === 'good' ? (
+                  <Star size={14} aria-label="Good take" role="img" />
+                ) : (
+                  <Flag size={14} aria-label="Retake" role="img" />
+                )}
+                <span>{item.label}</span>
                 <button
                   type="button"
                   className="dock-mini"

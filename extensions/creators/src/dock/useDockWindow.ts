@@ -80,12 +80,17 @@ export function useDockWindow(
       windowId.current = win.id;
       const frameX = Math.max(0, window.outerWidth - window.innerWidth);
       const frameY = Math.max(0, window.outerHeight - window.innerHeight);
+      const area = areaOverride.current ?? screenArea();
+      if (area.width > frameX) shell.style.maxWidth = area.width - frameX + 'px';
+      const collapsed = Math.ceil(main.offsetHeight) + SHELL_PADDING + frameY;
+      // The shell sizes the popup, so the collapsed viewport cannot bound a newly opened tray.
+      if (area.height > collapsed) {
+        shell.style.setProperty('--dock-tray-space', area.height - collapsed + 'px');
+      }
       const width = Math.ceil(shell.scrollWidth) + frameX;
       const height = Math.ceil(shell.scrollHeight) + frameY;
-      const collapsed = Math.ceil(main.offsetHeight) + SHELL_PADDING + frameY;
       collapsedHeight.current = collapsed;
       anchor.current ??= { centerX: win.left + win.width / 2, bottom: win.top + win.height };
-      const area = areaOverride.current ?? screenArea();
       const tray = height - collapsed;
       const roomAbove = anchor.current.bottom - collapsed - area.top;
       const nextDirection: TrayDirection =

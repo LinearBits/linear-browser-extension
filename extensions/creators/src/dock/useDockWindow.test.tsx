@@ -82,5 +82,18 @@ test('F079: direction flip does not spin before commit and OS-clamped bounds cap
     });
   }
   expect(update.mock.calls.length).toBeLessThanOrEqual(2);
+  const frameX = Math.max(0, window.outerWidth - window.innerWidth);
+  const frameY = Math.max(0, window.outerHeight - window.innerHeight);
+  await act(async () => {
+    result.current.placeAt(clampedWin, {
+      left: 0,
+      top: 0,
+      width: 480 + frameX,
+      height: 560 + frameY,
+    });
+    await Promise.resolve();
+  });
+  expect(shell.style.maxWidth).toBe('480px');
+  expect(shell.style.getPropertyValue('--dock-tray-space')).toBe('480px');
   unmount();
 });

@@ -1,11 +1,17 @@
 .dock-shell {
-  gap: 6px;
-  padding: 6px;
+  --dock-shell-gap: 6px;
+  gap: var(--dock-shell-gap);
+  padding: 8px 6px;
 }
 .dock-main {
+  min-width: 0;
   gap: 4px;
 }
 .dock-bar {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
   padding-inline: 4px;
   border-radius: 8px;
 }
@@ -61,13 +67,19 @@
   user-select: text;
 }
 .dock-tray {
-  max-height: calc(100dvh - 64px);
+  max-height: min(460px, calc(var(--dock-tray-space, 480px) - var(--dock-shell-gap)));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .dock-tray-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--dock-line);
+  background: var(--dock-surface);
 }
 .dock-tray-head strong {
   min-width: 0;
