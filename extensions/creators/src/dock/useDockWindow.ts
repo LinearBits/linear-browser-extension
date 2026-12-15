@@ -17,6 +17,11 @@ interface Anchor {
 
 const SHELL_PADDING = 16;
 const TOLERANCE = 3;
+
+function fitToArea(content: number, frame: number, available: number) {
+  const measured = Math.ceil(content) + frame;
+  return available > frame ? Math.min(measured, Math.floor(available)) : measured;
+}
 const MAX_CLAMP_RETRIES = 2;
 
 function screenArea(): Rect {
@@ -87,8 +92,8 @@ export function useDockWindow(
       if (area.height > collapsed) {
         shell.style.setProperty('--dock-tray-space', area.height - collapsed + 'px');
       }
-      const width = Math.ceil(shell.scrollWidth) + frameX;
-      const height = Math.ceil(shell.scrollHeight) + frameY;
+      const width = fitToArea(shell.scrollWidth, frameX, area.width);
+      const height = fitToArea(shell.scrollHeight, frameY, area.height);
       collapsedHeight.current = collapsed;
       anchor.current ??= { centerX: win.left + win.width / 2, bottom: win.top + win.height };
       const tray = height - collapsed;
@@ -104,9 +109,9 @@ export function useDockWindow(
           ? anchor.current.bottom - collapsed
           : anchor.current.bottom - height;
       const left = Math.round(
-        Math.min(
-          Math.max(anchor.current.centerX - width / 2, area.left),
-          area.left + area.width - width,
+        Math.max(
+          area.left,
+          Math.min(anchor.current.centerX - width / 2, area.left + area.width - width),
         ),
       );
       const next = {
@@ -201,7 +206,11 @@ export function useDockWindow(
     const shell = shellRef.current;
     const frameX = Math.max(0, window.outerWidth - window.innerWidth);
     return {
-      width: Math.ceil(shell?.scrollWidth ?? 0) + frameX,
+      width: fitToArea(
+        shell?.scrollWidth ?? 0,
+        frameX,
+        (areaOverride.current ?? screenArea()).width,
+      ),
       height: collapsedHeight.current || 96,
     };
   }, [shellRef]);
