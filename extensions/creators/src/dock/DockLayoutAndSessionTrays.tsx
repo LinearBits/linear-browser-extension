@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   Camera,
   ExternalLink,
@@ -152,6 +152,9 @@ export function DockRetakesTray({
   | 'clearRetakes'
 >) {
   const [filter, setFilter] = useState<'all' | 'good' | 'retake'>('all');
+  const markerId = useId();
+  const flagRef = useRef<HTMLButtonElement>(null);
+  const activeFilterRef = useRef<HTMLButtonElement>(null);
   const visible = filter === 'all' ? retakes : retakes.filter((item) => item.type === filter);
   const good = retakes.filter((item) => item.type === 'good').length;
   const groups = [
@@ -167,7 +170,7 @@ export function DockRetakesTray({
   return (
     <Section title="Session Markers" wide>
       <div className="dock-row">
-        <button type="button" className="dock-primary" onClick={() => mark('retake')}>
+        <button ref={flagRef} type="button" className="dock-primary" onClick={() => mark('retake')}>
           <Flag size={14} aria-hidden="true" /> Flag Retake (R)
         </button>
         <button type="button" className="dock-chip is-active" onClick={() => mark('good')}>
@@ -205,6 +208,7 @@ export function DockRetakesTray({
               <button
                 key={group.id}
                 type="button"
+                ref={filter === group.id ? activeFilterRef : undefined}
                 aria-pressed={filter === group.id}
                 onClick={() => setFilter(group.id)}
               >
@@ -243,13 +247,17 @@ export function DockRetakesTray({
                 ) : (
                   <Flag size={14} aria-label="Retake" role="img" />
                 )}
-                <span>{item.label}</span>
+                <span id={`${markerId}-${item.id}`}>{item.label}</span>
                 <button
                   type="button"
                   className="dock-mini"
                   aria-label={`Remove marker at ${item.time}`}
-                  onClick={() => {
+                  aria-describedby={`${markerId}-${item.id}`}
+                  onClick={(event) => {
                     const next = retakes.filter((marker) => marker.id !== item.id);
+                    if (document.activeElement === event.currentTarget) {
+                      (next.length ? activeFilterRef : flagRef).current?.focus();
+                    }
                     setRemovedRetakes([item]);
                     setRetakes(next);
                     saveRetakes(next);
