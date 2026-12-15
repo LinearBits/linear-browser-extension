@@ -91,7 +91,7 @@
       gap: 6px;
       padding: 6px 8px 6px 10px;
       border-radius: 999px;
-      background: rgba(17, 19, 26, 0.94);
+      background: #1b1b1b;
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
       backdrop-filter: blur(12px);
@@ -116,7 +116,7 @@
       width: 8px;
       height: 8px;
       border-radius: 999px;
-      background: #6366f1;
+      background: #167951;
       box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
     }
     .lj-dot[data-risk="warn"] {
@@ -511,7 +511,7 @@
       }
       @media (prefers-color-scheme: dark) {
         [data-lj-feed-badge] {
-          background: #141720;
+          background: #1b1b1b;
           color: #f1f5f9;
           border-color: rgba(255, 255, 255, 0.18);
         }

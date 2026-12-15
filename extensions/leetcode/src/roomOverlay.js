@@ -44,11 +44,18 @@
         <style>
           :host {
             all: initial;
-            --lb-radius-panel: 16px;
-            --lb-radius-card: 12px;
-            --lb-radius-control: 8px;
+            --lb-radius-panel: 8px;
+            --lb-radius-card: 8px;
+            --lb-radius-control: 6px;
+            --lb-paper: light-dark(#fff, #171717);
+            --lb-surface: light-dark(#f8f9f9, #1b1b1b);
+            --lb-hover: light-dark(#eceeed, #2b2b2b);
+            --lb-text: light-dark(#191d1b, #ededed);
+            --lb-muted: light-dark(#616964, #a8aea9);
+            --lb-accent: light-dark(#087852, #51d7a0);
+            --lb-line: light-dark(#e1e4e3, #333);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color-scheme: dark;
+            color-scheme: light dark;
           }
           .lb-trigger {
             position: fixed;
@@ -60,20 +67,20 @@
             gap: 8px;
             min-height: 44px;
             padding: 10px 18px;
-            border-radius: 9999px;
-            background: #09090b;
-            border: 1px solid #38bdf8;
-            color: #f4f4f5;
+            border-radius: var(--lb-radius-control);
+            background: var(--lb-paper);
+            border: 1px solid var(--lb-accent);
+            color: var(--lb-text);
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 14px rgba(56, 189, 248, 0.4);
+            box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
             transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
           }
           .lb-trigger:hover {
-            background: #18181b;
-            border-color: #7dd3fc;
-            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7), 0 0 20px rgba(56, 189, 248, 0.6);
+            background: var(--lb-surface);
+            border-color: var(--lb-accent);
+            box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
           }
           .lb-drawer-backdrop {
             position: fixed;
@@ -96,11 +103,11 @@
             bottom: 0;
             width: 400px;
             max-width: 90vw;
-            background: #0c0d12;
-            border-left: 1px solid rgba(255, 255, 255, 0.12);
+            background: var(--lb-paper);
+            border-left: 1px solid var(--lb-line);
             border-start-start-radius: var(--lb-radius-panel);
             border-end-start-radius: var(--lb-radius-panel);
-            box-shadow: -10px 0 40px rgba(0, 0, 0, 0.8);
+            box-shadow: -5px 0 25px rgba(0, 0, 0, 0.16);
             z-index: 2147483647;
             transform: translateX(100%);
             visibility: hidden;
@@ -108,7 +115,7 @@
             display: flex;
             flex-direction: column;
             box-sizing: border-box;
-            color: #e4e4e7;
+            color: var(--lb-text);
           }
           .lb-drawer.is-open {
             transform: translateX(0);
@@ -116,12 +123,12 @@
           }
           .lb-drawer-header {
             padding: 10px 20px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            border-bottom: 1px solid var(--lb-line);
             display: flex;
             align-items: center;
             gap: 16px;
             justify-content: space-between;
-            background: rgba(255, 255, 255, 0.02);
+            background: var(--lb-surface);
           }
           .lb-brand {
             display: flex;
@@ -130,17 +137,17 @@
             gap: 8px;
             font-weight: 700;
             font-size: 14px;
-            color: #fff;
+            color: var(--lb-text);
             letter-spacing: -0.01em;
           }
           .lb-brand-badge {
-            background: rgba(56, 189, 248, 0.15);
-            color: #38bdf8;
+            background: color-mix(in srgb, var(--lb-accent) 9%, var(--lb-paper));
+            color: var(--lb-accent);
             font-size: 10px;
             font-weight: 700;
             padding: 2px 6px;
             border-radius: 4px;
-            border: 1px solid rgba(56, 189, 248, 0.3);
+            border: 1px solid color-mix(in srgb, var(--lb-accent) 24%, var(--lb-paper));
             text-transform: uppercase;
           }
           .lb-close {
@@ -151,7 +158,7 @@
             place-items: center;
             background: none;
             border: none;
-            color: #a1a1aa;
+            color: var(--lb-muted);
             font-size: 20px;
             cursor: pointer;
             padding: 4px 8px;
@@ -159,8 +166,8 @@
             line-height: 1;
           }
           .lb-close:hover {
-            color: #fff;
-            background: rgba(255, 255, 255, 0.1);
+            color: var(--lb-text);
+            background: var(--lb-hover);
           }
           .lb-drawer-body {
             padding: 20px;
@@ -176,23 +183,23 @@
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            color: #38bdf8;
+            color: var(--lb-accent);
             margin-bottom: 6px;
           }
           .lb-room-title {
             font-size: 20px;
-            font-weight: 800;
-            color: #fafafa;
+            font-weight: 600;
+            color: var(--lb-text);
             margin: 0 0 4px 0;
             line-height: 1.2;
           }
           .lb-meta {
             font-size: 12px;
-            color: #a1a1aa;
+            color: var(--lb-muted);
           }
           .lb-card {
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--lb-surface);
+            border: 1px solid var(--lb-line);
             border-radius: var(--lb-radius-card);
             padding: 14px;
           }
@@ -200,7 +207,7 @@
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 12px;
             background: #000;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid var(--lb-line);
             border-radius: var(--lb-radius-control);
             padding: 10px;
             color: #34d399;
@@ -209,7 +216,7 @@
           .lb-cue {
             font-size: 13px;
             line-height: 1.5;
-            color: #d4d4d8;
+            color: var(--lb-text);
           }
           .lb-cta-btn {
             display: flex;
@@ -220,20 +227,20 @@
             box-sizing: border-box;
             padding: 12px 16px;
             border-radius: var(--lb-radius-control);
-            background: #38bdf8;
-            color: #000;
+            background: light-dark(#167951, #146043);
+            color: white;
             font-size: 13px;
             font-weight: 700;
             text-decoration: none;
             text-align: center;
             transition: all 0.2s ease;
-            box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
+            box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
           }
           .lb-cta-btn:hover {
-            background: #7dd3fc;
+            background: light-dark(#116643, #1a7853);
           }
           :is(.lb-trigger, .lb-close, .lb-cta-btn):focus-visible {
-            outline: 2px solid #7dd3fc;
+            outline: 2px solid var(--lb-accent);
             outline-offset: 2px;
           }
           @media (prefers-reduced-motion: reduce) {
@@ -243,7 +250,7 @@
           }
           .lb-guarantee {
             font-size: 11px;
-            color: #a1a1aa;
+            color: var(--lb-muted);
             text-align: center;
             line-height: 1.4;
           }

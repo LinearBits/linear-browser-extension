@@ -6,20 +6,20 @@
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  background: #070b12;
+  background: #171717;
   color: #edf4f8;
 }
 
 .yt-studio-shell {
-  --yt-bg: #070b12;
-  --yt-surface-1: #0c121d;
-  --yt-surface-2: #111927;
-  --yt-surface-3: #182234;
+  --yt-bg: #171717;
+  --yt-surface-1: #1b1b1b;
+  --yt-surface-2: #222222;
+  --yt-surface-3: #2b2b2b;
   --yt-border: rgba(148, 163, 184, 0.16);
   --yt-border-strong: rgba(148, 163, 184, 0.28);
   --yt-text: #f1f5f9;
-  --yt-text-2: #94a3b8;
-  --yt-text-3: #64748b;
+  --yt-text-2: #c4c9c6;
+  --yt-text-3: #a8aea9;
   --yt-accent: #10b981;
   --yt-accent-bright: #34d399;
   --yt-accent-ink: #032217;
@@ -74,7 +74,7 @@ textarea:focus-visible {
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  background: #070b12;
+  background: #171717;
 }
 
 .capture-empty-prompter {
@@ -104,14 +104,13 @@ textarea:focus-visible {
   min-height: 40px;
   padding: 6px 11px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(11, 17, 28, 0.92);
+  background: #1b1b1b;
   backdrop-filter: blur(14px);
 }
 
 .capture-prompter-popup-mark {
   color: #34d399;
   font-size: 16px;
-  text-shadow: 0 0 10px rgba(52, 211, 153, 0.45);
 }
 
 .capture-prompter-popup-header select {
@@ -121,7 +120,7 @@ textarea:focus-visible {
   padding: 0 9px;
   border: 1px solid rgba(148, 163, 184, 0.24);
   border-radius: 8px;
-  background: rgba(16, 26, 41, 0.85);
+  background: #222222;
   color: #e5f1ee;
   font-size: 11.5px;
   font-weight: 600;
@@ -165,7 +164,7 @@ textarea:focus-visible {
 .capture-secondary {
   height: 34px;
   padding: 0 16px;
-  border-radius: 9px;
+  border-radius: 6px;
   font-weight: 700;
 }
 
@@ -173,7 +172,7 @@ textarea:focus-visible {
   border: 1px solid #86f0c4;
   background: #34d399;
   color: #042215;
-  box-shadow: 0 6px 20px rgba(52, 211, 153, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .capture-primary:disabled {
@@ -184,7 +183,7 @@ textarea:focus-visible {
 
 .capture-secondary {
   border: 1px solid rgba(148, 163, 184, 0.28);
-  background: #131d2b;
+  background: #232323;
   color: #dce9f0;
 }
 
@@ -204,8 +203,8 @@ textarea:focus-visible {
   min-height: 120px;
   padding: 10px 12px;
   border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 10px;
-  background: #0c121d;
+  border-radius: 8px;
+  background: #1b1b1b;
   color: #edf4f8;
   font-size: 13px;
   line-height: 1.5;
