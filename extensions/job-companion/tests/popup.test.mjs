@@ -499,6 +499,29 @@ test('popup filters recent jobs by search keywords and status pills', async () =
   assert.equal(filtered.length, 2);
 });
 
+test('the panel follows popup appearance changes and clears a removed app theme', async () => {
+  let onChanged;
+  const { context } = popupRuntime(await readFile(popupScriptUrl, 'utf8'), {
+    storage: { onChanged: { addListener(listener) { onChanged = listener; } } },
+  });
+  const cache = new Map();
+  context.localStorage = {
+    setItem: (key, value) => cache.set(key, value),
+    removeItem: (key) => cache.delete(key),
+  };
+  const root = context.document.documentElement;
+  onChanged({ linearJobAppTheme: { newValue: 'dark' } }, 'local');
+  assert.equal(root.style.colorScheme, 'dark');
+  onChanged({ linearJobTheme: { newValue: 'light' }, linearJobAccent: { newValue: 'teal' } }, 'local');
+  assert.equal(root.style.colorScheme, 'light');
+  assert.equal(root.dataset.accent, 'teal');
+  onChanged({ linearJobTheme: { newValue: 'system' } }, 'local');
+  assert.equal(root.style.colorScheme, 'dark');
+  onChanged({ linearJobAppTheme: {} }, 'local');
+  assert.equal(root.style.colorScheme, 'light dark');
+  assert.equal(cache.has('linearJobAppTheme'), false);
+});
+
 test('theme toggle cycles between system, dark, and light modes', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   const { context } = popupRuntime(source);

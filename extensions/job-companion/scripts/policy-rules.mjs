@@ -11,7 +11,7 @@ export const POLICY_GOLDEN_FIXTURE = 'tests/fixtures/policy-golden.json';
 const RULES_PATH = 'backend/jobs/policyrules/rules.json';
 const GOLDEN_PATH = 'backend/jobs/policyrules/testdata/policy_golden.json';
 const agplSources = {
-  [RULES_PATH]: '01c0d5a6911f7bc0c9d70b484e93685ff5b07d43dc4e73ca0a0a57ad8b4aea0b',
+  [RULES_PATH]: '91163eeccc6b3cf2c9e296d0ee978e372c61dd7024471801ce0f8fb15e6d88e1',
   [GOLDEN_PATH]: 'f4058a06fc56f2b15034941f7768f6ddf8729cbe3b7a590a96295455f64cf20c',
 };
 

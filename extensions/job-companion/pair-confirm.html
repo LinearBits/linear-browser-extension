@@ -2,7 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="theme-init.js"></script>
     <title>Connect Job Companion</title>
     <style>
       :root {
@@ -11,9 +13,10 @@
       }
       body {
         margin: 0;
+        overflow-wrap: anywhere;
         padding: 20px;
         background: light-dark(#fcfcfc, #171717);
-        color: light-dark(#171717, #ededed);
+        color: light-dark(#171717, #f2f2f2);
       }
       h1 {
         margin: 0 0 8px;
@@ -22,10 +25,11 @@
       }
       p {
         margin: 0 0 12px;
-        color: light-dark(#666666, #a1a1a1);
+        color: light-dark(#525252, #b4b4b4);
       }
       .row {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         margin-top: 16px;
       }
@@ -37,12 +41,12 @@
         cursor: pointer;
       }
       #connect {
-        background: light-dark(#067647, #3ecf8e);
+        background: light-dark(#06734d, #3ecf8e);
         border-color: transparent;
-        color: light-dark(#fff, #171717);
+        color: light-dark(#ffffff, #09271a);
       }
       button:focus-visible {
-        outline: 2px solid light-dark(#067647, #3ecf8e);
+        outline: 2px solid light-dark(#06734d, #3ecf8e);
         outline-offset: 2px;
       }
       button:disabled {

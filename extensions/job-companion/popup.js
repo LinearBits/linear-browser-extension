@@ -1092,6 +1092,7 @@ const {
   loadOutboxDetails,
   initTheme,
   applyTheme,
+  applyAccent,
   handleAppThemeChange,
   loadSnapshots,
   loadSyncedPipeline,
@@ -1177,6 +1178,8 @@ bindTrackEvents();
 extensionApi?.storage?.onChanged?.addListener?.((changes, area) => {
   if (area !== 'local' || !changes) return;
   if (changes[APP_THEME_KEY]) handleAppThemeChange(changes[APP_THEME_KEY].newValue);
+  if (changes.linearJobTheme) applyTheme(changes.linearJobTheme.newValue);
+  if (changes[ACCENT_KEY]) applyAccent(changes[ACCENT_KEY].newValue);
   if (changes[SNIPPETS_KEY]) loadSnippets().catch(() => {});
   if (changes[ACTIVITY_KEY] || changes[WEEKLY_GOAL_KEY] || changes.linearJobReminders) {
     loadWeeklyGoal()

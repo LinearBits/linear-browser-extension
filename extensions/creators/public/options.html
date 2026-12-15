@@ -2,23 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LinearBits Creators — Settings</title>
     <style>
       :root {
-        color-scheme: dark;
-        --bg: #171717;
-        --card: #1f1f1f;
-        --line: #2e2e2e;
-        --control-border: #737373;
-        --text: #ededed;
-        --muted: #a1a1a1;
-        --accent: #3ecf8e;
+        color-scheme: light dark;
+        --bg: light-dark(#fcfcfc, #171717);
+        --card: light-dark(#ffffff, #1f1f1f);
+        --line: light-dark(#e6e6e6, #2e2e2e);
+        --control-border: light-dark(#898989, #777777);
+        --text: light-dark(#171717, #f2f2f2);
+        --muted: light-dark(#525252, #b4b4b4);
+        --accent-ink: light-dark(#ffffff, #09271a);
+        --accent: light-dark(#06734d, #3ecf8e);
       }
       * {
         box-sizing: border-box;
       }
       body {
+        overflow-wrap: anywhere;
         max-width: 960px;
         margin: 40px auto;
         padding: 0 20px 48px;
@@ -137,7 +140,7 @@
         border: 0;
         border-radius: 8px;
         background: var(--accent);
-        color: var(--bg);
+        color: var(--accent-ink);
         font: inherit;
         font-weight: 750;
         cursor: pointer;
@@ -184,7 +187,7 @@
       }
       .shortcuts {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
         gap: 8px;
         margin: 10px 0 0;
       }
@@ -229,8 +232,8 @@
         padding: 10px 12px;
         border: 1px solid rgba(251, 191, 36, 0.45);
         border-radius: 10px;
-        background: rgba(120, 53, 15, 0.3);
-        color: #fde68a;
+        background: light-dark(#fff7ed, rgba(120, 53, 15, 0.3));
+        color: light-dark(#934607, #fde68a);
       }
       .version button {
         margin: 0;

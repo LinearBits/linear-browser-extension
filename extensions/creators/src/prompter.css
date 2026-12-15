@@ -1,26 +1,26 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   font-family:
     Inter,
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  --yt-bg: #171717;
-  --yt-surface-1: #1f1f1f;
-  --yt-surface-2: #252525;
-  --yt-surface-3: #2b2b2b;
-  --yt-border: #2e2e2e;
-  --yt-border-strong: #737373;
-  --yt-text: #ededed;
-  --yt-text-2: #d4d4d4;
-  --yt-text-3: #a1a1a1;
+  --yt-bg: light-dark(#fcfcfc, #171717);
+  --yt-surface-1: light-dark(#ffffff, #1f1f1f);
+  --yt-surface-2: light-dark(#f3f3f3, #262626);
+  --yt-surface-3: light-dark(#eaeaea, #303030);
+  --yt-border: light-dark(#e6e6e6, #2e2e2e);
+  --yt-border-strong: light-dark(#898989, #777777);
+  --yt-text: light-dark(#171717, #f2f2f2);
+  --yt-text-2: light-dark(#404040, #d4d4d4);
+  --yt-text-3: light-dark(#525252, #b4b4b4);
   --yt-accent: #10b981;
-  --yt-accent-bright: #3ecf8e;
-  --yt-accent-ink: #171717;
-  --yt-amber: #f59e0b;
+  --yt-accent-bright: light-dark(#06734d, #3ecf8e);
+  --yt-accent-ink: light-dark(#ffffff, #09271a);
+  --yt-amber: light-dark(#934607, #fbbf24);
   --yt-amber-soft: rgba(245, 158, 11, 0.16);
-  --yt-rose: #fb7185;
+  --yt-rose: light-dark(#b91c1c, #fb7185);
   background: var(--yt-bg);
   color: var(--yt-text);
 }
@@ -132,15 +132,15 @@ textarea:focus-visible {
   padding: 0 10px;
   border: 1px solid rgba(52, 211, 153, 0.35);
   border-radius: 8px;
-  background: rgba(16, 185, 129, 0.14);
-  color: #a7f3d0;
+  background: color-mix(in srgb, var(--yt-accent-bright) 7%, var(--yt-surface-1));
+  color: var(--yt-accent-bright);
   font-size: 13px;
   font-weight: 700;
   transition: all 0.14s ease;
 }
 
 .capture-prompter-popup-header button:hover {
-  background: rgba(16, 185, 129, 0.24);
+  background: color-mix(in srgb, var(--yt-accent-bright) 12%, var(--yt-surface-1));
   border-color: rgba(52, 211, 153, 0.55);
 }
 
@@ -190,7 +190,7 @@ textarea:focus-visible {
 
 .capture-error {
   margin: 8px 12px 0;
-  color: #fda9a9;
+  color: var(--yt-rose);
   font-size: 12px;
 }
 
