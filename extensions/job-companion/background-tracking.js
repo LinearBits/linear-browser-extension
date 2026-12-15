@@ -56,55 +56,9 @@ export function createTrackingAndAutofill(deps) {
     return isRecord(tab) && tab.id === tabId ? tab : { id: tabId };
   }
 
-  async function runAutofill(options = {}) {
-    const tab = await tabFor(options.tabId);
-    const frameIds = await probeApplicationFrames(tab.id);
-    if (!frameIds.length) throw new Error('No application form was found on this page.');
-    const vault = await buildAutofillVault({ returnPreview: true });
-    const results = await extensionApi.scripting.executeScript({
-      target: { tabId: tab.id, frameIds },
-      func: fillFormFromVault,
-      args: [vault],
-    });
-    const count = (Array.isArray(results) ? results : []).reduce((total, entry) => {
-      const res = entry?.result;
-      return total + Math.max(0, Number(isRecord(res) ? res.count : res) || 0);
-    }, 0);
-    const report = await mergeFillReport(tab, results);
-    void reportFilled(tab, results);
-    return { count, report };
-  }
+  const changed = 'The application page changed. Open a new autofill preview.';
 
-  async function previewAutofill() {
-    const tab = await getActiveTab();
-    const frameIds = await probeApplicationFrames(tab.id);
-    if (!frameIds.length) throw new Error('No application form was found on this page.');
-    const vault = await buildAutofillVault({ dryRun: true, returnPreview: true });
-    const results = await extensionApi.scripting.executeScript({
-      target: { tabId: tab.id, frameIds },
-      func: fillFormFromVault,
-      args: [vault],
-    });
-    const preview = [];
-    let provider = null;
-    let support = null;
-    for (const entry of Array.isArray(results) ? results : []) {
-      const res = entry?.result;
-      if (!isRecord(res) || !entry.documentId || !res.pageUrl) continue;
-      if (!provider && res.provider) provider = res.provider;
-      if (!support && res.support) support = res.support;
-      if (!Array.isArray(res.preview)) continue;
-      for (const field of res.preview) {
-        preview.push({ ...field, documentId: entry.documentId, pageUrl: res.pageUrl });
-      }
-    }
-    const report = await mergeFillReport(tab, results);
-    return { count: preview.length, provider, support, preview, report, tabId: tab.id, tabUrl: tab.url };
-  }
-
-  async function runSelectedAutofill({ tabId, tabUrl, fields }) {
-    const tab = await getActiveTab();
-    const changed = 'The application page changed. Open a new autofill preview.';
+  function selectedDocuments(tab, { tabId, tabUrl, fields }) {
     if (tab.id !== tabId || tab.url !== tabUrl || !Array.isArray(fields) || !fields.length) {
       throw new Error(changed);
     }
@@ -116,34 +70,79 @@ export function createTrackingAndAutofill(deps) {
       if (document.pageUrl !== pageUrl) throw new Error(changed);
       document.keys.push(key);
     }
-    const vault = await buildAutofillVault();
-    const active = await getActiveTab();
-    if (active.id !== tabId || active.url !== tabUrl) throw new Error(changed);
-    const results = await Promise.allSettled(
-      [...documents].map(async ([documentId, { pageUrl, keys }]) => {
-        const [entry] = await extensionApi.scripting.executeScript({
-          target: { tabId, documentIds: [documentId] },
-          func: fillFormFromVault,
-          args: [{ ...vault, expectedPageUrl: pageUrl, selectedFieldKeys: keys, returnPreview: true }],
-        });
-        const res = entry?.result;
-        if (!isRecord(res) || typeof res.count !== 'number') throw new Error(changed);
-        return { ...entry, documentId: entry.documentId || documentId };
-      }),
+    return documents;
+  }
+
+  async function executeForm(mode, request = {}) {
+    const tab = mode === 'all' ? await tabFor(request.tabId) : await getActiveTab();
+    const documents = mode === 'selected' ? selectedDocuments(tab, request) : null;
+    const frameIds = documents ? null : await probeApplicationFrames(tab.id);
+    if (!documents && !frameIds.length) throw new Error('No application form was found on this page.');
+    const vault = await buildAutofillVault(
+      mode === 'preview' ? { dryRun: true, returnPreview: true } : { returnPreview: true },
     );
-    let count = 0;
+    const inject = (target, extra = {}) => extensionApi.scripting.executeScript({
+      target: { tabId: tab.id, ...target },
+      func: fillFormFromVault,
+      args: [{ ...vault, ...extra }],
+    });
+    let results;
     let skipped = false;
-    const filled = [];
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        count += result.value.result.count;
-        filled.push(result.value);
-      } else skipped = true;
+    if (documents) {
+      const active = await getActiveTab();
+      if (active.id !== request.tabId || active.url !== request.tabUrl) throw new Error(changed);
+      const attempts = await Promise.allSettled(
+        [...documents].map(async ([documentId, { pageUrl, keys }]) => {
+          const [entry] = await inject({ documentIds: [documentId] }, {
+            expectedPageUrl: pageUrl, selectedFieldKeys: keys,
+          });
+          if (!isRecord(entry?.result) || typeof entry.result.count !== 'number' ||
+              (entry.documentId && entry.documentId !== documentId)) throw new Error(changed);
+          return { ...entry, documentId };
+        }),
+      );
+      results = attempts.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      skipped = results.length !== documents.size;
+    } else {
+      const entries = await inject({ frameIds });
+      results = Array.isArray(entries) ? entries : [];
     }
+    const count = results.reduce((total, entry) => {
+      const res = entry?.result;
+      return total + Math.max(0, Number(isRecord(res) ? res.count : res) || 0);
+    }, 0);
     if (!count && skipped) throw new Error(changed);
-    const report = await mergeFillReport(tab, filled);
-    void reportFilled(tab, filled);
+    const report = await mergeFillReport(tab, results);
+    if (mode !== 'preview') void reportFilled(tab, results);
+    return { tab, results, count, skipped, report };
+  }
+
+  async function runAutofill(options = {}) {
+    const { count, report } = await executeForm('all', options);
+    return { count, report };
+  }
+
+  async function runSelectedAutofill(request) {
+    const { count, skipped, report } = await executeForm('selected', request);
     return { count, skipped, report };
+  }
+
+  async function previewAutofill() {
+    const { tab, results, report } = await executeForm('preview');
+    const preview = [];
+    let provider = null;
+    let support = null;
+    for (const entry of results) {
+      const res = entry?.result;
+      if (!isRecord(res) || !entry.documentId || !res.pageUrl) continue;
+      if (!provider && res.provider) provider = res.provider;
+      if (!support && res.support) support = res.support;
+      if (!Array.isArray(res.preview)) continue;
+      for (const field of res.preview) {
+        preview.push({ ...field, documentId: entry.documentId, pageUrl: res.pageUrl });
+      }
+    }
+    return { count: preview.length, provider, support, preview, report, tabId: tab.id, tabUrl: tab.url };
   }
 
   async function runUndoAutofill() {

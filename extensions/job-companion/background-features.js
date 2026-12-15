@@ -124,14 +124,29 @@ export function createBackgroundFeatures(deps) {
     return tracked || captureQueued ? { ...job, canonicalUrl: canonicalUrl || record?.canonicalUrl || '' } : null;
   }
 
+  async function saveLocalEdit({ storageKey, action, job, applicationId, write, patch }) {
+    const settings = await getSettings();
+    const { saved, operation } = await withOutboxLock(async () => {
+      if (!(await connectionIsCurrent(settings))) {
+        throw new Error(`The connection changed while ${action}. Refresh and try again.`);
+      }
+      const saved = await withStorageKeyLock(storageKey, write);
+      const target = applicationSync ? await syncTarget(job, applicationId) : null;
+      const operation = target ? await applicationSync.enqueuePatchLocked(target, patch(saved)) : null;
+      return { saved, operation };
+    });
+    if (!operation) return saved;
+    return { ...saved, ...(await applicationSync.settleAfterEnqueue(operation)) };
+  }
+
   async function saveJobNotesTags(key, notes, tags, options = {}) {
     if (!key) return { ok: false };
-    const settings = await getSettings();
-    const { result, operation } = await withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) {
-        throw new Error('The connection changed while saving notes. Refresh and try again.');
-      }
-      const saved = await withStorageKeyLock(NOTES_TAGS_KEY, async () => {
+    return saveLocalEdit({
+      storageKey: NOTES_TAGS_KEY,
+      action: 'saving notes',
+      job: noteTarget(key),
+      applicationId: options?.applicationId,
+      write: async () => {
         const all = await readNotesTags();
         all[key] = {
           notes: boundedText(notes, 5000),
@@ -140,17 +155,9 @@ export function createBackgroundFeatures(deps) {
         };
         await extensionApi.storage.local.set({ [NOTES_TAGS_KEY]: all });
         return { ok: true, notes: all[key].notes, tags: all[key].tags };
-      });
-      const target = applicationSync ? await syncTarget(noteTarget(key), options?.applicationId) : null;
-      if (!target) return { result: saved, operation: null };
-      const queued = await applicationSync.enqueuePatchLocked(target, {
-        notes: saved.notes,
-        tags: saved.tags,
-      });
-      return { result: saved, operation: queued };
+      },
+      patch: ({ notes, tags }) => ({ notes, tags }),
     });
-    if (!operation) return result;
-    return { ...result, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
   async function getCustomFieldRules() {
@@ -303,12 +310,16 @@ export function createBackgroundFeatures(deps) {
     }
     const key = job.fingerprint || shortHash(job.canonicalUrl || job.url);
     const isoTarget = new Date(targetMs).toISOString();
-    const settings = await getSettings();
-    const { saved, operation } = await withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) {
-        throw new Error('The connection changed while saving reminder. Refresh and try again.');
-      }
-      const reminderResult = await withStorageKeyLock(REMINDERS_KEY, async () => {
+    const patch = { nextFollowUpAt: isoTarget };
+    if (typeof options?.nextAction === 'string' && options.nextAction.trim()) {
+      patch.nextAction = boundedText(options.nextAction, 240);
+    }
+    return saveLocalEdit({
+      storageKey: REMINDERS_KEY,
+      action: 'saving reminder',
+      job,
+      applicationId: options?.applicationId,
+      write: async () => {
         const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
         const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
         dropReminders(reminders, key, job);
@@ -325,30 +336,19 @@ export function createBackgroundFeatures(deps) {
           extensionApi.alarms.create(`${REMINDER_ALARM_PREFIX}${key}`, { when: targetMs });
         }
         return { ok: true, reminder: reminders[key] };
-      });
-      const target = applicationSync ? await syncTarget(job, options?.applicationId) : null;
-      if (!target) return { saved: reminderResult, operation: null };
-      const patch = { nextFollowUpAt: isoTarget };
-      if (typeof options?.nextAction === 'string' && options.nextAction.trim()) {
-        patch.nextAction = boundedText(options.nextAction, 240);
-      }
-      return {
-        saved: reminderResult,
-        operation: await applicationSync.enqueuePatchLocked(target, patch),
-      };
+      },
+      patch: () => patch,
     });
-    if (!operation) return saved;
-    return { ...saved, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
   async function clearFollowUpReminder(job, options = {}) {
     const key = job.fingerprint || shortHash(job.canonicalUrl || job.url);
-    const settings = await getSettings();
-    const { cleared, operation } = await withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) {
-        throw new Error('The connection changed while clearing reminder. Refresh and try again.');
-      }
-      const clearResult = await withStorageKeyLock(REMINDERS_KEY, async () => {
+    return saveLocalEdit({
+      storageKey: REMINDERS_KEY,
+      action: 'clearing reminder',
+      job,
+      applicationId: options?.applicationId,
+      write: async () => {
         const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
         const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
         dropReminders(reminders, key, job);
@@ -357,16 +357,9 @@ export function createBackgroundFeatures(deps) {
           extensionApi.alarms.clear(`${REMINDER_ALARM_PREFIX}${key}`);
         }
         return { ok: true };
-      });
-      const target = applicationSync ? await syncTarget(job, options?.applicationId) : null;
-      if (!target) return { cleared: clearResult, operation: null };
-      return {
-        cleared: clearResult,
-        operation: await applicationSync.enqueuePatchLocked(target, { nextFollowUpAt: null }),
-      };
+      },
+      patch: () => ({ nextFollowUpAt: null }),
     });
-    if (!operation) return cleared;
-    return { ...cleared, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
   const normDuplicateText = (s) =>

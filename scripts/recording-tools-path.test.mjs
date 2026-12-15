@@ -23,7 +23,11 @@ test('resolveRecordingToolsDir honors explicit overrides and returns exact regex
   assert.equal(resolveRecordingToolsDir({ LINEARBITS_RECORDING_TOOLS_DIR: pkgDir }), pkgDir);
 
   const aliases = recordingToolsViteAliases({ LINEAR_BITS_ROOT: root });
-  assert.equal(aliases.length, 3);
+  assert.equal(aliases.length, 4);
+  assert.ok(aliases[3].find.test('@linearbits/recording-tools/browser-media'));
+  assert.ok(aliases[3].replacement.endsWith('/vendor/browser-media.js'));
+  writeFileSync(join(pkgDir,'src/browserMedia.ts'), 'export {};\n');
+  assert.equal(recordingToolsViteAliases({LINEAR_BITS_ROOT:root})[3].replacement,join(pkgDir,'src/browserMedia.ts'));
   assert.ok(aliases[0].find instanceof RegExp);
   assert.ok(aliases[0].find.test('@linearbits/recording-tools/recordingTools.css?inline'));
   assert.ok(aliases[1].find.test('@linearbits/recording-tools/remote'));
