@@ -10,6 +10,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+// The API reads it as X-Companion-Version: the runner's minimum is enforced on every AI Apply route.
+export async function workerVersion() {
+  const pkg = JSON.parse(await readFile(join(here, 'package.json'), 'utf8'));
+  return /^\d+\.\d+\.\d+$/.test(String(pkg.version || '')) ? pkg.version : '0.0.0';
+}
+
 export function configuration(env = process.env, args = process.argv.slice(2)) {
   const configuredUrl = env.AI_APPLY_API_URL?.trim();
   if (!configuredUrl) throw new Error('Set AI_APPLY_API_URL to the API that issued the connection token.');
@@ -99,7 +105,7 @@ export async function prepareExtension(directory, apiBase, env = process.env) {
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
     manifest_version: 3,
     name: 'LinearBits single-account apply worker',
-    version: '0.1.0',
+    version: await workerVersion(),
     permissions: ['storage', 'tabs', 'scripting'],
     host_permissions: [...new Set(['https://*/*', `${apiBase}/*`])],
     background: { service_worker: 'extension-worker.js', type: 'module' },

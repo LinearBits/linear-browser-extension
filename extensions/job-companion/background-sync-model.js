@@ -107,6 +107,7 @@ function normalizeNotes(value) {
 
 function normalizeInstant(value) {
   if (value == null || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   const at = Date.parse(String(value));
   return Number.isFinite(at) ? at : null;
 }
@@ -316,20 +317,37 @@ export function resolvePatchConflict(operation, application, now = new Date().to
   };
 }
 
-/** The patch to queue when the user settles a conflict from the Track tab. */
+/** "orig\nweb" + "orig\nmine" → "orig\nweb\n\nmine": lines both sides kept from the base appear once. */
+function combineNotes(server, ours) {
+  if (!server || server === ours) return ours;
+  if (!ours) return server;
+  const serverLines = server.split('\n');
+  const ourLines = ours.split('\n');
+  let shared = 0;
+  while (shared < serverLines.length && shared < ourLines.length && serverLines[shared] === ourLines[shared]) {
+    shared += 1;
+  }
+  if (shared === ourLines.length) return server;
+  if (shared === serverLines.length) return ours;
+  return `${server}\n\n${ourLines.slice(shared).join('\n').trim()}`;
+}
+
+/**
+ * The patch to queue when the user settles a conflict from the Track tab.
+ * Fields that merged cleanly ride along whichever side wins the conflict.
+ */
 export function patchForConflictChoice(deadLetter, choice) {
   const theirs = deadLetter?.conflict?.application || {};
   const mine = isRecord(deadLetter?.payload?.patch) ? deadLetter.payload.patch : {};
-  if (choice === 'theirs') return null;
+  if (choice === 'theirs') {
+    const contested = new Set(Array.isArray(deadLetter?.conflict?.fields) ? deadLetter.conflict.fields : Object.keys(mine));
+    const merged = Object.fromEntries(Object.entries(mine).filter(([field]) => !contested.has(field)));
+    return Object.keys(merged).length ? merged : null;
+  }
   if (choice !== 'merge') return { ...mine };
   const combined = { ...mine };
   if ('notes' in mine) {
-    const ours = normalizeNotes(mine.notes);
-    const server = normalizeNotes(theirs.notes);
-    combined.notes = boundedText(
-      [server, ours].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join('\n\n'),
-      5000,
-    );
+    combined.notes = boundedText(combineNotes(normalizeNotes(theirs.notes), normalizeNotes(mine.notes)), 5000);
   }
   if ('tags' in mine) combined.tags = boundedStringList([...(theirs.tags || []), ...(mine.tags || [])], 16, 40);
   return combined;

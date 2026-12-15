@@ -4,6 +4,7 @@ import {
   awaitingCapture,
   browserOffline,
   coalesceOperation,
+  onlineFailingMs,
   operationForRetry,
   operationJob,
   operationKey,
@@ -581,16 +582,18 @@ export function createOutboxController(deps) {
           }
           const attempts = Math.max(0, Number(currentOp.attempts || 0)) + 1;
           const firstFailedAt = currentOp.firstFailedAt || attemptedAt;
+          const failingMs = onlineFailingMs(currentOp, attemptedAt, retryTiming);
           const retry = conflictOperation
             ? { code: 'conflict', message: 'Linear Job has newer changes. Review them in the Track tab.' }
             : retryError(deliveryError);
           const disposition = conflictOperation
             ? 'terminal'
-            : retryDisposition(deliveryError, attempts, firstFailedAt, retryTiming);
+            : retryDisposition(deliveryError, attempts, failingMs, retryTiming);
           const failedOperation = {
             ...(conflictOperation || currentOp),
             attempts,
             firstFailedAt,
+            failingMs,
             updatedAt: attemptedAt,
             lastAttemptAt: attemptedAt,
             lastError: retry.message,

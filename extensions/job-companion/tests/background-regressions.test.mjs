@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeCsvField } from '../background-helpers.js';
+import './tokenVaultHarness.mjs';
 
 const JOB_URL = 'https://jobs.example.com/job/321';
 
@@ -472,6 +473,10 @@ test('F085: account switch during in-flight feature writes prevents Account A da
     },
   });
 
+  // Startup seals the plaintext token first.
+  for (let i = 0; i < 50 && !storage.linearJobSettings.tokenCipher; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
   // Simulate Account B taking over right after Account A's feature writes read getSettings()
   // (e.g., while Account A waits for withOutboxLock during an account switch).
   const baseGet = globalThis.chrome.storage.local.get;

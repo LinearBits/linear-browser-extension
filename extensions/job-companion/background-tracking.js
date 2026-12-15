@@ -1,4 +1,5 @@
 import { isRecord, originPattern, originPatterns, shortHash } from './background-helpers.js';
+import { createFillReports } from './background-fill-report.js';
 
 export function teardownInjectedWatcher() {
   try {
@@ -20,12 +21,24 @@ export function createTrackingAndAutofill(deps) {
     probeApplicationFrames,
     fillFormFromVault,
     undoLastAutofill,
+    downloadResumeFile,
+    suggestFieldAnswer,
+    saveLibraryAnswer,
   } = deps;
+  const { readFillReport, mergeFillReport, runFormAssist } = createFillReports({
+    extensionApi,
+    getActiveTab,
+    fillFormFromVault,
+    previewAutofill: () => previewAutofill(),
+    downloadResumeFile,
+    suggestFieldAnswer,
+    saveLibraryAnswer,
+  });
 
   async function buildAutofillVault(extra = {}) {
     const bootstrap = await fetchBootstrap();
     const profile = bootstrap.profile || {};
-    if (!profile.fullName && !profile.email) {
+    if (!profile.fullName && !profile.firstName && !profile.email) {
       throw new Error('Your applicant vault is empty. Complete it in Linear Job first.');
     }
     const storedRules = await extensionApi.storage.local.get(CUSTOM_RULES_KEY);
@@ -35,17 +48,28 @@ export function createTrackingAndAutofill(deps) {
     return { ...profile, answers: bootstrap.answers || [], customFieldRules, ...extra };
   }
 
+  async function tabFor(tabId) {
+    if (!tabId) return getActiveTab();
+    const tab = await Promise.resolve(extensionApi.tabs?.get?.(tabId)).catch(() => null);
+    return isRecord(tab) && tab.id === tabId ? tab : { id: tabId };
+  }
+
   async function runAutofill(options = {}) {
-    const tab = options.tabId ? { id: options.tabId } : await getActiveTab();
+    const tab = await tabFor(options.tabId);
     const frameIds = await probeApplicationFrames(tab.id);
     if (!frameIds.length) throw new Error('No application form was found on this page.');
-    const vault = await buildAutofillVault();
+    const vault = await buildAutofillVault({ returnPreview: true });
     const results = await extensionApi.scripting.executeScript({
       target: { tabId: tab.id, frameIds },
       func: fillFormFromVault,
       args: [vault],
     });
-    return { count: results.reduce((total, result) => total + Number(result?.result || 0), 0) };
+    const count = (Array.isArray(results) ? results : []).reduce((total, entry) => {
+      const res = entry?.result;
+      return total + Math.max(0, Number(isRecord(res) ? res.count : res) || 0);
+    }, 0);
+    const report = await mergeFillReport(tab, results);
+    return { count, report };
   }
 
   async function previewAutofill() {
@@ -71,7 +95,8 @@ export function createTrackingAndAutofill(deps) {
         preview.push({ ...field, documentId: entry.documentId, pageUrl: res.pageUrl });
       }
     }
-    return { count: preview.length, provider, support, preview, tabId: tab.id, tabUrl: tab.url };
+    const report = await mergeFillReport(tab, results);
+    return { count: preview.length, provider, support, preview, report, tabId: tab.id, tabUrl: tab.url };
   }
 
   async function runSelectedAutofill({ tabId, tabUrl, fields }) {
@@ -96,20 +121,25 @@ export function createTrackingAndAutofill(deps) {
         const [entry] = await extensionApi.scripting.executeScript({
           target: { tabId, documentIds: [documentId] },
           func: fillFormFromVault,
-          args: [{ ...vault, expectedPageUrl: pageUrl, selectedFieldKeys: keys }],
+          args: [{ ...vault, expectedPageUrl: pageUrl, selectedFieldKeys: keys, returnPreview: true }],
         });
-        if (typeof entry?.result !== 'number' || entry.result < 0) throw new Error(changed);
-        return entry.result;
+        const res = entry?.result;
+        if (!isRecord(res) || typeof res.count !== 'number') throw new Error(changed);
+        return { ...entry, documentId: entry.documentId || documentId };
       }),
     );
     let count = 0;
     let skipped = false;
+    const filled = [];
     for (const result of results) {
-      if (result.status === 'fulfilled') count += result.value;
-      else skipped = true;
+      if (result.status === 'fulfilled') {
+        count += result.value.result.count;
+        filled.push(result.value);
+      } else skipped = true;
     }
     if (!count && skipped) throw new Error(changed);
-    return { count, skipped };
+    const report = await mergeFillReport(tab, filled);
+    return { count, skipped, report };
   }
 
   async function runUndoAutofill() {
@@ -282,6 +312,8 @@ export function createTrackingAndAutofill(deps) {
     previewAutofill,
     runSelectedAutofill,
     runUndoAutofill,
+    runFormAssist,
+    readFillReport,
     registeredTrackingScripts,
     trackingEnabled,
     enableTracking,

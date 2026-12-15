@@ -39,6 +39,10 @@ test('isolates account connections and builds from the shared runner source', as
     await prepareExtension(join(dir, 'extension'), 'https://linearbits.com');
     const manifest = JSON.parse(await readFile(join(dir, 'extension/manifest.json')));
     assert.equal(manifest.background.type, 'module');
+    const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url)));
+    assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(manifest.version, pkg.version, 'X-Companion-Version reports the worker package version');
+    await readFile(join(dir, 'extension/ai-apply-controls.js'), 'utf8');
     const aiApplySource = await readFile(join(dir, 'extension/ai-apply.js'), 'utf8');
     assert.equal(aiApplySource,
       await readFile(join(resolveJobCompanionDir(), 'ai-apply.js'), 'utf8'));
@@ -604,4 +608,117 @@ test('F094 & F101: extension-worker flushes submitted/failed pendingFinish, halt
   const resumedStatus = await globalThis.workerControl('resume');
   assert.equal(resumedStatus.halted, false);
   assert.deepEqual(removedTabs, [777], 'resume closed prior needs_user tab');
+});
+
+test('extension-worker sends worker version headers, waits on update/scope/reconnect pauses, and never halts for a review in Linear Jobs', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-ext-worker-p2-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const extDir = join(dir, 'extension');
+  await prepareExtension(extDir, 'https://linearbits.com');
+  const manifest = JSON.parse(await readFile(join(extDir, 'manifest.json'), 'utf8'));
+
+  const localStore = {};
+  const sessionStore = {};
+  const removedTabs = [];
+  const origChrome = globalThis.chrome;
+  const origFetch = globalThis.fetch;
+  globalThis.chrome = {
+    runtime: { getURL: (p = '') => `chrome-extension://worker-test/${p}`, getManifest: () => manifest },
+    alarms: { create() {}, async clear() { return true; } },
+    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    notifications: { async create() {}, async clear() {} },
+    permissions: { async contains() { return true; } },
+    tabs: {
+      onRemoved: { addListener() {} },
+      onCreated: { addListener() {} },
+      async remove(id) { removedTabs.push(id); },
+    },
+    storage: {
+      local: {
+        async get(keys) {
+          if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, localStore[k]]));
+          if (typeof keys === 'string') return { [keys]: localStore[keys] };
+          return { ...localStore };
+        },
+        async set(values) { Object.assign(localStore, values); },
+        async remove(key) { delete localStore[key]; },
+      },
+      session: {
+        async get(key) { return typeof key === 'string' ? { [key]: sessionStore[key] } : { ...sessionStore }; },
+        async set(values) { Object.assign(sessionStore, values); },
+      },
+    },
+  };
+  const requests = [];
+  let statusAnswer = () => new Response(JSON.stringify({ enabled: true, mode: 'auto', queued: 0, needsUser: 0 }), { status: 200 });
+  globalThis.fetch = async (url, init = {}) => {
+    requests.push({ url: String(url), headers: init.headers || {} });
+    if (String(url).endsWith('/ai-apply/status')) return statusAnswer();
+    return new Response(null, { status: 204 });
+  };
+  t.after(() => {
+    if (origChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = origChrome;
+    globalThis.fetch = origFetch;
+    delete globalThis.workerControl;
+  });
+  await import(`${pathToFileURL(join(extDir, 'extension-worker.js')).href}?p2=${Date.now()}`);
+  const settings = { apiBase: 'https://linearbits.com', appBase: 'https://linearbits.com/jobs', connectionToken: 'ljx_worker' };
+  await globalThis.workerControl('configure', settings);
+
+  // 1. Headers: build "worker" and the package version.
+  localStore.linearJobAiApply = { enabled: true, runnerId: 'runner-w2' };
+  await globalThis.workerControl('tick');
+  assert.equal(requests[0].headers['X-Companion-Build'], 'worker');
+  assert.equal(requests[0].headers['X-Companion-Version'], manifest.version);
+
+  // 2. review-before-submit is handled in Linear Jobs: no halt, its hidden tab closes.
+  localStore.linearJobAiApply = {
+    enabled: true,
+    runnerId: 'runner-w2',
+    last: { runId: 'run-review', outcome: 'needs_user', reason: 'review-before-submit', title: 'Engineer', company: 'Acme' },
+    needsUser: { 'linear-job-ai-apply-run-review': { tabId: 900 } },
+  };
+  const review = await globalThis.workerControl('tick');
+  assert.equal(review.halted, false);
+  assert.deepEqual(removedTabs, [900]);
+  assert.match(review.message, /Review the answers/);
+
+  // 3. Other needs_user endings halt, with text written for a worker.
+  localStore.linearJobAiApply = {
+    enabled: true,
+    runnerId: 'runner-w2',
+    last: { runId: 'run-captcha', outcome: 'needs_user', reason: 'captcha', title: 'Engineer', company: 'Acme' },
+  };
+  const captcha = await globalThis.workerControl('tick');
+  assert.equal(captcha.halted, true);
+  assert.doesNotMatch(captcha.message, /\btab\b|click/i);
+  assert.match(captcha.message, /--resume/);
+
+  // 4. 426 upgrade_required pauses; later ticks never retry until the worker restarts.
+  localStore.linearJobAiApply = { enabled: true, runnerId: 'runner-w2' };
+  statusAnswer = () =>
+    new Response(JSON.stringify({ error: 'Update', code: 'upgrade_required', minExtensionVersion: '9.0.0' }), { status: 426 });
+  await globalThis.workerControl('tick');
+  const before = requests.length;
+  const paused = await globalThis.workerControl('tick');
+  assert.equal(requests.length, before, 'no re-enable loop against a 426');
+  assert.equal(paused.pauseReason, 'update');
+  assert.match(paused.message, /outdated/);
+  for (const key of Object.keys(sessionStore)) delete sessionStore[key];
+  statusAnswer = () => new Response(JSON.stringify({ enabled: true, mode: 'auto', queued: 0, needsUser: 0 }), { status: 200 });
+  await globalThis.workerControl('configure', settings);
+  const restarted = await globalThis.workerControl('tick');
+  assert.equal(restarted.pauseReason, null);
+  assert.ok(requests.length > before, 'a restarted worker tries again');
+
+  // 5. A revoked token stops the worker with a reconnect message.
+  statusAnswer = () => new Response(JSON.stringify({ error: 'Revoked', code: 'connection_revoked' }), { status: 401 });
+  localStore.linearJobAiApply = { enabled: true, runnerId: 'runner-w2' };
+  await globalThis.workerControl('tick');
+  const afterRevoke = requests.length;
+  const revoked = await globalThis.workerControl('tick');
+  assert.equal(requests.length, afterRevoke);
+  assert.equal(revoked.pauseReason, 'reconnect');
+  assert.match(revoked.message, /token was revoked or expired/);
 });

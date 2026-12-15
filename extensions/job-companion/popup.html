@@ -732,11 +732,38 @@
               <button id="aiApplyRunNowBtn" type="button" class="btn btn-primary btn-sm">Run queue now</button>
               <button id="aiApplyOpen" type="button" class="btn btn-sm">Open AI Apply</button>
             </div>
+            <div class="setting-row">
+              <div><strong>Save screenshots of the review and confirmation pages as proof</strong><span class="muted">Off by default. Chrome only lets an extension capture a tab with access to all sites, so turning this on asks for it. AI Apply captures only its own tab, and only while it is in front.</span></div>
+              <button id="aiApplyProofToggle" type="button" class="switch" role="switch" aria-checked="false">Off</button>
+            </div>
             <details class="runner-log" data-sec="runnerLog">
               <summary>Activity log</summary>
               <ul id="aiApplyTimeline" class="rows"></ul>
             </details>
           </section>
+
+          <details id="finishFormPanel" class="sec span-full" data-sec="finish" data-hue="emerald" open hidden>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-check"/></svg>
+              <span class="sec-title">Finish this form</span>
+              <span id="finishFormCount" class="pill"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="finishFormMeta" class="muted" aria-live="polite"></p>
+              <div class="btn-row">
+                <button id="finishSuggestBtn" type="button" class="btn btn-primary btn-sm">Answer required questions</button>
+                <button id="finishAttachBtn" type="button" class="btn btn-sm">Attach résumé / cover letter</button>
+                <button id="finishRefreshBtn" type="button" class="btn btn-ghost btn-sm">Recheck</button>
+              </div>
+              <ul id="finishFormList" class="rows"></ul>
+              <div class="btn-row">
+                <button id="finishFillAnswersBtn" type="button" class="btn btn-primary btn-sm" hidden>Fill checked answers</button>
+                <button id="finishSaveAnswersBtn" type="button" class="btn btn-sm" hidden>Save answers to library</button>
+              </div>
+              <p class="note">EEO and consent questions stay yours to answer. You review and submit the application yourself.</p>
+            </div>
+          </details>
 
           <details id="resumePanel" class="sec" data-sec="resume" data-hue="sky" open>
             <summary>
@@ -1066,6 +1093,12 @@
               <svg class="i chev"><use href="#i-chev"/></svg>
             </summary>
             <div class="sec-body">
+              <div id="reconnectBanner" class="banner banner-danger" role="alert" hidden>
+                <p id="reconnectText">Linear Jobs no longer accepts this browser's connection.</p>
+                <div class="btn-row">
+                  <button id="reconnectBtn" type="button" class="btn btn-primary btn-sm">Reconnect</button>
+                </div>
+              </div>
               <p class="muted">Signed in to LinearBits in this browser? Pair in one click, no token to copy.</p>
               <div class="btn-row">
                 <button id="pairFromWebBtn" type="button" class="btn btn-primary btn-sm">Pair in 1 click</button>
@@ -1267,6 +1300,7 @@
         <div class="btn-row">
           <button id="confirmPreviewFillBtn" type="button" class="btn btn-primary btn-sm">Fill selected</button>
           <button id="selectAllPreviewBtn" type="button" class="btn btn-sm">Toggle all</button>
+          <button id="attachDocsBtn" type="button" class="btn btn-sm" hidden>Attach résumé / cover letter</button>
         </div>
       </div>
     </dialog>
@@ -1274,6 +1308,7 @@
     <script src="companion-kit.js"></script>
     <script src="popup-format.js"></script>
     <script src="popup-insights.js"></script>
+    <script src="popup-finish.js"></script>
     <script src="popup-apply.js"></script>
     <script src="popup-track.js"></script>
     <script src="popup.js"></script>

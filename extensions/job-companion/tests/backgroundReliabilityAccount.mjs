@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { storedToken } from './tokenVaultHarness.mjs';
 
 export async function runReliabilityAccountTests(harness, { operation, clone }) {
   const { storage, listeners, requests, send } = harness;
@@ -23,7 +24,7 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   const blockedSwitch = await send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
   assert.equal(blockedSwitch.ok, false);
   assert.match(blockedSwitch.error, /Pause AI Apply/);
-  assert.equal(storage.linearJobSettings.connectionToken, 'replacement-token');
+  assert.equal(await storedToken(storage), 'replacement-token');
   storage.linearJobAiApply.enabled = false;
 
   const switchToB = await send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
@@ -68,12 +69,12 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   const blockedDisconnect = await send({ action: 'setSettings', settings: { clearToken: true } });
   assert.equal(blockedDisconnect.ok, false);
   assert.match(blockedDisconnect.error, /Pause AI Apply/);
-  assert.equal(storage.linearJobSettings.connectionToken, 'replacement-token');
+  assert.equal(await storedToken(storage), 'replacement-token');
   storage.linearJobAiApply.enabled = false;
   storage.linearJobAiApply.pendingFinish = { runId: 'pending-run' };
   const pendingDisconnect = await send({ action: 'setSettings', settings: { clearToken: true } });
   assert.equal(pendingDisconnect.ok, false);
-  assert.equal(storage.linearJobSettings.connectionToken, 'replacement-token');
+  assert.equal(await storedToken(storage), 'replacement-token');
   delete storage.linearJobAiApply.pendingFinish;
   storage.linearJobAccountDataV1 = {
     ...storage.linearJobAccountDataV1,
@@ -284,7 +285,7 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
     assert.equal(storage[key], undefined, key);
   }
   assert.equal(harness.sessionStorage.linearJobSavedAnswersV1, undefined);
-  assert.equal(storage.linearJobSettings.connectionToken, '');
+  assert.equal(await storedToken(storage), '');
   assert.equal(storage.linearJobSettings.apiBase, 'https://api.example.com');
   assert.equal(JSON.stringify(storage).includes('notes'), false);
 

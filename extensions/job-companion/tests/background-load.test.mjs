@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 test('background module registers its MV3 lifecycle listeners', async () => {
   const listeners = [];

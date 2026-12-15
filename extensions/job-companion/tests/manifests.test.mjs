@@ -6,6 +6,7 @@ import { packageTarget } from '../scripts/package-target.mjs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import './tokenVaultHarness.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
@@ -33,7 +34,8 @@ test('chrome manifest is MV3, scopes install-time host access to LinearBits, and
   ]);
   assert.ok(!manifest.host_permissions.includes('https://*/*'));
   assert.ok(!manifest.host_permissions.includes('http://*/*'));
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://*/*']);
+  // <all_urls> only for opt-in AI Apply proof screenshots: Chrome's captureVisibleTab needs it.
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://*/*', '<all_urls>']);
   assert.equal(manifest.content_scripts?.length, 1);
   assert.deepEqual(manifest.content_scripts[0].js, ['linearbits-bridge.js']);
   assert.deepEqual(manifest.content_scripts[0].matches, manifest.host_permissions);

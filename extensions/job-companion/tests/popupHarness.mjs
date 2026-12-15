@@ -60,6 +60,9 @@ export function popupRuntime(source, overrides = {}, pageUrl) {
       closest() {
         return null;
       },
+      dispatch(type, event = {}) {
+        for (const listener of listeners.get(type) || []) listener({ target: this, ...event });
+      },
       click() {
         this.clickCount = (this.clickCount || 0) + 1;
         for (const listener of listeners.get('click') || []) listener({ target: this });

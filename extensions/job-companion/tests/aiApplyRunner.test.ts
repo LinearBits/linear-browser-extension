@@ -3308,3 +3308,344 @@ describe('AI Apply page routine', () => {
     expect(driftedSnap).toBeNull();
   });
 });
+
+describe('AI Apply runner Phase 2 controls', () => {
+  const answersFor = (questions: any[]) =>
+    questions.map((question) =>
+      question.label.includes('authorized to work')
+        ? { key: question.key, answer: 'Yes', source: 'profile' }
+        : question.label.startsWith('Why')
+          ? { key: question.key, answer: 'AI wrote this.', source: 'ai', provider: 'openai' }
+          : { key: question.key, answer: 'linkedin', source: 'library' },
+    );
+
+  it('review_required on the submit event ends as needs_user/review-before-submit, unsubmitted, and keeps the tab', async () => {
+    const submitted: { values?: any } = {};
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), answer: answersFor });
+    const base = server.fetch;
+    server.fetch = async (input: string, init: any = {}) => {
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
+      if (input.endsWith('/events') && body.step === 'submit') {
+        await base(input, init);
+        return json({ error: 'Review the answers first.', code: 'review_required' }, 409);
+      }
+      return base(input, init);
+    };
+    const { browser, runner } = harness(greenhouseSite(submitted), server);
+
+    await runner.tick();
+
+    expect(submitted.values).toBeUndefined();
+    expect(server.find('/finish').map((call) => call.body)).toEqual([
+      expect.objectContaining({ outcome: 'needs_user', reason: 'review-before-submit' }),
+    ]);
+    expect(browser.log.removed).toEqual([]);
+    expect(browser.tabs.has(41)).toBe(true);
+    expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'review-before-submit',
+    });
+    expect(browser.log.notifications[0]?.message).toMatch(/Review the answers AI Apply wrote/);
+  });
+
+  it('types the answers the user approved in Linear Jobs verbatim and never asks the server for them', async () => {
+    const submitted: { values?: any } = {};
+    const claim = claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' });
+    const approved = 'Approved wording — kept exactly, punctuation and all!';
+    (claim.packet as any).approvedAnswers = [{ question: 'Why do you want to work at Acme? *', answer: approved }];
+    const server = createServer({ claim, answer: answersFor });
+    const { runner } = harness(greenhouseSite(submitted), server);
+
+    await runner.tick();
+
+    expect(submitted.values?.why).toBe(approved);
+    const asked = server.find('/answers').flatMap((call) => call.body.questions.map((q: any) => q.label));
+    expect(asked).not.toContain('Why do you want to work at Acme?');
+    expect(server.find('/events').find((call) => call.body.step === 'answers')?.body.detail).toMatch(/1 approved/);
+  });
+
+  it('sends the version headers and pauses with pauseReason update on 426 upgrade_required (X11)', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const headers: any[] = [];
+    const base = server.fetch;
+    server.fetch = async (input: string, init: any = {}) => {
+      headers.push(init.headers);
+      if (input.endsWith('/ai-apply/status')) {
+        return json(
+          { error: 'Update Job Companion to keep using AI Apply.', code: 'upgrade_required', minExtensionVersion: '0.9.1' },
+          426,
+        );
+      }
+      return base(input, init);
+    };
+    const browser = createBrowser(greenhouseSite({}));
+    (globalThis as any).fetch = server.fetch;
+    const runner = createAiApplyRunner({
+      extensionApi: browser.chrome,
+      getSettings: async () => ({ apiBase: API, appBase: 'https://linearbits.test/jobs', connectionToken: TOKEN }),
+      clientHeaders: { 'X-Companion-Version': '0.9.0', 'X-Companion-Build': 'store' },
+      timing: FAST,
+    });
+    browser.store[AI_APPLY_STATE_KEY] = { enabled: true, runnerId: 'runner-uuid-1' };
+
+    await runner.tick();
+
+    expect(headers[0]).toMatchObject({ 'X-Companion-Version': '0.9.0', 'X-Companion-Build': 'store' });
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'update' });
+    const state = await runner.getState();
+    expect(state.pauseReason).toBe('update');
+    expect(state.requiredVersion).toBe('0.9.1');
+    await expect(runner.setEnabled(true)).rejects.toThrow('Update Job Companion to keep using AI Apply.');
+    expect(server.find('/claim')).toEqual([]);
+  });
+
+  it('clears the 426 update pause once this build meets the minimum, restoring the on/off state (X11)', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), queued: 0 });
+    const runnerFor = (version: string) => {
+      const browser = createBrowser(greenhouseSite({}));
+      (globalThis as any).fetch = server.fetch;
+      const runner = createAiApplyRunner({
+        extensionApi: browser.chrome,
+        getSettings: async () => ({ apiBase: API, appBase: 'https://linearbits.test/jobs', connectionToken: TOKEN }),
+        clientHeaders: { 'X-Companion-Version': version, 'X-Companion-Build': 'store' },
+        timing: FAST,
+      });
+      return { browser, runner };
+    };
+    const paused = { enabled: false, runnerId: 'runner-uuid-1', pauseReason: 'update', requiredVersion: '0.9.10', resumeAfterUpdate: true };
+
+    const old = runnerFor('0.9.9');
+    old.browser.store[AI_APPLY_STATE_KEY] = { ...paused };
+    expect((await old.runner.getState()).pauseReason).toBe('update');
+    expect(old.browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
+
+    const updated = runnerFor('0.9.10');
+    updated.browser.store[AI_APPLY_STATE_KEY] = { ...paused };
+    const state = await updated.runner.getState();
+    expect(state.pauseReason).toBe('');
+    expect(state.enabled).toBe(true);
+    expect(updated.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: true, pauseReason: '', requiredVersion: '' });
+    expect(updated.browser.log.alarms).toContain('linear-job-ai-apply');
+
+    // Off before the 426: it stays off, without the pause.
+    const wasOff = runnerFor('1.0.0');
+    wasOff.browser.store[AI_APPLY_STATE_KEY] = { ...paused, resumeAfterUpdate: false };
+    await wasOff.runner.resume();
+    expect(wasOff.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: '' });
+
+    // No minimum named: the update itself clears it.
+    const unnamed = runnerFor('0.9.1');
+    unnamed.browser.store[AI_APPLY_STATE_KEY] = { ...paused, requiredVersion: '' };
+    await unnamed.runner.resume();
+    expect(unnamed.browser.store[AI_APPLY_STATE_KEY].pauseReason).toBe('update');
+    await unnamed.runner.resume({ updated: true });
+    expect(unnamed.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: true, pauseReason: '' });
+  });
+
+  it('remembers whether the runner was on when a 426 paused it (X11)', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const base = server.fetch;
+    server.fetch = async (input: string, init: any = {}) =>
+      input.endsWith('/ai-apply/status')
+        ? json({ error: 'Update', code: 'upgrade_required', minExtensionVersion: '0.9.1' }, 426)
+        : base(input, init);
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    await runner.tick();
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'update', resumeAfterUpdate: true });
+    await runner.setEnabled(false);
+    expect(browser.store[AI_APPLY_STATE_KEY].resumeAfterUpdate).toBe(false);
+  });
+
+  it('never opens an emailed link on another tenant of a shared ATS domain (2.14)', async () => {
+    const site: Site = () => ({
+      title: 'Verify email',
+      html: '<main><h1>Check your email</h1><p>Please verify your email address to continue your application.</p></main>',
+    });
+    const server = createServer({
+      claim: claimFor({ applyUrl: 'https://careers.acme.test/verify', ats: 'generic' }),
+      queued: 1,
+      verification: () => ({ found: true, link: 'https://evilcorp.bamboohr.com/verify?token=abc', code: '' }),
+    });
+    const { browser, runner } = harness(site, server);
+
+    await runner.tick();
+
+    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'verification' });
+    expect(browser.tabs.get(browser.log.created[0].id)?.win.location.hostname).toBe('careers.acme.test');
+  });
+
+  it('uploads proof screenshots only when opted in, granted <all_urls>, and the run tab is in front of a focused window', async () => {
+    const cases = [
+      { focused: true, optedIn: true, allUrls: true, expected: ['review', 'confirmation'] },
+      { focused: false, optedIn: true, allUrls: true, expected: [] },
+      { focused: true, optedIn: false, allUrls: true, expected: [] },
+      { focused: true, optedIn: true, allUrls: false, expected: [] },
+    ];
+    for (const { focused, optedIn, allUrls, expected } of cases) {
+      const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), answer: answersFor });
+      const proofs: any[] = [];
+      const base = server.fetch;
+      server.fetch = async (input: string, init: any = {}) => {
+        if (input.endsWith('/proof')) {
+          proofs.push({ kind: init.body.get('kind'), image: init.body.get('image'), runner: init.headers['X-AI-Apply-Runner-Id'] });
+          return json({ ok: true }, 201);
+        }
+        return base(input, init);
+      };
+      const { browser, runner } = harness(greenhouseSite({}), server);
+      browser.store[AI_APPLY_STATE_KEY].proofScreenshots = optedIn;
+      const contains = browser.chrome.permissions.contains;
+      (browser.chrome.permissions as any).contains = async ({ origins }: { origins: string[] }) =>
+        origins.includes('<all_urls>') ? allUrls : contains({ origins });
+      const get = browser.chrome.tabs.get;
+      let runTab = 0;
+      (browser.chrome.tabs as any).get = async (id: number) => {
+        runTab = id;
+        return { ...(await get(id)), active: true };
+      };
+      (browser.chrome.tabs as any).query = async () => [{ id: runTab, active: true }];
+      (browser.chrome.windows as any).get = async (id: number) => ({ id, focused });
+      let captures = 0;
+      (browser.chrome.tabs as any).captureVisibleTab = async () => {
+        captures += 1;
+        return `data:image/jpeg;base64,${btoa('jpeg-bytes')}`;
+      };
+
+      await runner.tick();
+
+      expect(server.find('/finish')[0].body.outcome).toBe('submitted');
+      expect(proofs.map((proof) => proof.kind)).toEqual(expected);
+      if (expected.length) {
+        expect(proofs[0].image.type).toBe('image/jpeg');
+        expect(proofs[0].runner).toBe('runner-uuid-1');
+      } else {
+        expect(captures).toBe(0);
+      }
+    }
+  });
+
+  it('discards a proof screenshot when the user switched tabs during or between captures', async () => {
+    for (const scenario of ['switched-during', 'left-before-retry']) {
+      const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), answer: answersFor });
+      const proofs: string[] = [];
+      const base = server.fetch;
+      server.fetch = async (input: string, init: any = {}) => {
+        if (input.endsWith('/proof')) {
+          proofs.push(init.body.get('kind'));
+          return json({ ok: true }, 201);
+        }
+        return base(input, init);
+      };
+      const { browser, runner } = harness(greenhouseSite({}), server);
+      browser.store[AI_APPLY_STATE_KEY].proofScreenshots = true;
+      (browser.chrome.permissions as any).contains = async () => true;
+      const get = browser.chrome.tabs.get;
+      let runTab = 0;
+      let inFront = true;
+      let switched = false;
+      (browser.chrome.tabs as any).get = async (id: number) => {
+        runTab = id;
+        return { ...(await get(id)), active: inFront };
+      };
+      (browser.chrome.tabs as any).query = async () => [{ id: switched ? 999 : runTab, active: true }];
+      (browser.chrome.windows as any).get = async (id: number) => ({ id, focused: true });
+      let captures = 0;
+      (browser.chrome.tabs as any).captureVisibleTab = async () => {
+        captures += 1;
+        if (scenario === 'switched-during') {
+          switched = true;
+          return `data:image/jpeg;base64,${btoa('another-tab')}`;
+        }
+        // Too large at the first quality; the user leaves before the retry.
+        inFront = false;
+        return `data:image/jpeg;base64,${btoa('x'.repeat(1_600_000))}`;
+      };
+
+      await runner.tick();
+
+      expect(server.find('/finish')[0].body.outcome).toBe('submitted');
+      expect(proofs).toEqual([]);
+      expect(captures).toBe(scenario === 'switched-during' ? 2 : 1);
+    }
+  });
+
+  it('turns proof screenshots on only with Chrome access to all sites, and reports both in its state', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), queued: 0 });
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    let allUrls = false;
+    const contains = browser.chrome.permissions.contains;
+    (browser.chrome.permissions as any).contains = async ({ origins }: { origins: string[] }) =>
+      origins.includes('<all_urls>') ? allUrls : contains({ origins });
+    expect(await runner.getState()).toMatchObject({ proofScreenshots: false, proofPermission: false });
+    await expect(runner.setProofScreenshots(true)).rejects.toThrow(/access to all sites/);
+    expect(browser.store[AI_APPLY_STATE_KEY].proofScreenshots).toBeUndefined();
+    allUrls = true;
+    expect(await runner.setProofScreenshots(true)).toMatchObject({ proofScreenshots: true, proofPermission: true });
+    expect(await runner.setProofScreenshots(false)).toMatchObject({ proofScreenshots: false });
+  });
+});
+
+describe('AI Apply runner Phase 1 review fixes', () => {
+  it('a 409 on a heartbeat after Submit still reports a submission the page confirms (#4)', async () => {
+    let submitSeen = false;
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      answer: (questions) =>
+        questions.map((question) =>
+          question.label.includes('authorized to work')
+            ? { key: question.key, answer: 'Yes', source: 'profile' }
+            : question.label.startsWith('Why')
+              ? { key: question.key, answer: 'I build platforms.', source: 'template' }
+              : { key: question.key, answer: 'linkedin', source: 'library' },
+        ),
+      cancelEvents: (body) => {
+        if (submitSeen) return true;
+        if (body.step === 'submit') submitSeen = true;
+        return false;
+      },
+    });
+    const submittedRuns: any[] = [];
+    const { browser, runner } = harness(greenhouseSite({}), server, {
+      timing: { heartbeatMs: 0 },
+      onSubmitted: (run) => submittedRuns.push(run),
+    });
+
+    await runner.tick();
+
+    const afterSubmit = server.sequence().slice(server.sequence().indexOf('event:submit') + 1);
+    expect(afterSubmit.filter((step) => step.startsWith('event:'))[0]).toBe('event:submit');
+    expect(server.find('/finish').map((call) => call.body)).toEqual([
+      expect.objectContaining({ outcome: 'submitted', confirmationSnippet: 'Thank you for applying.' }),
+    ]);
+    expect(submittedRuns).toHaveLength(1);
+    expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject({ outcome: 'submitted' });
+    expect(browser.log.removed).toEqual([41]);
+  });
+});
+
+describe('AI Apply runner Phase 1 review fixes: unsent finish', () => {
+  it('keeps retrying an unsent finish while AI Apply is off, so it never blocks Disconnect (#10)', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), queued: 0 });
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    const pendingFinish = { runId: RUN_ID, body: { outcome: 'failed', reason: 'error', runnerId: 'runner-uuid-1' } };
+    browser.store[AI_APPLY_STATE_KEY] = { enabled: true, runnerId: 'runner-uuid-1', pendingFinish };
+
+    await runner.setEnabled(false);
+    for (let i = 0; i < 50 && browser.store[AI_APPLY_STATE_KEY].pendingFinish; i += 1) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+
+    expect(server.find('/finish').map((call) => call.body.outcome)).toEqual(['failed']);
+    expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
+    expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
+    expect(server.find('/claim')).toEqual([]);
+
+    browser.store[AI_APPLY_STATE_KEY] = { enabled: false, runnerId: 'runner-uuid-1', pendingFinish };
+    browser.log.alarms.length = 0;
+    await runner.resume();
+    for (let i = 0; i < 20 && server.find('/finish').length < 2; i += 1) await new Promise((r) => setTimeout(r, 1));
+    expect(browser.log.alarms).toContain('linear-job-ai-apply');
+    expect(server.find('/finish')).toHaveLength(2);
+    expect(server.find('/claim')).toEqual([]);
+  });
+});

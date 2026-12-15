@@ -34,6 +34,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   let fastTrackLoadedFor = '';
   let activeFastTrackScriptId = '';
   let leadOrgJobKey = '';
+  let leadOrgHydrated = {};
   const SPEED_VERDICT_LABELS = { fast_lane: 'Fast lane', active: 'Active hiring', crowded: 'Crowded' };
 
   function plausibleJob(job) {
@@ -451,6 +452,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
         elements.leadFollowUpDate.value = localDateInputValue(app?.nextFollowUpAt);
       }
       if (elements.leadNextActionInput) elements.leadNextActionInput.value = cleanText(app?.nextAction || '', 240);
+      leadOrgHydrated = readLeadOrganizerFields();
     }
     if (elements.leadOrgSummary) {
       const p = kit.PRIORITY_TAGS?.[elements.leadPrioritySelect?.value] || 'P2';
@@ -469,6 +471,17 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
 
   function collectLeadOrganizerFields() {
     if (!state.job || !elements.leadOrganizerCard) return {};
+    return readLeadOrganizerFields();
+  }
+
+  /** Only what the user changed since the card was filled in, so a stage change never writes UI defaults. */
+  function changedLeadOrganizerFields() {
+    return Object.fromEntries(
+      Object.entries(collectLeadOrganizerFields()).filter(([field, value]) => leadOrgHydrated[field] !== value),
+    );
+  }
+
+  function readLeadOrganizerFields() {
     const fields = {};
     const p = kit.normalizeLeadPriority(elements.leadPrioritySelect?.value);
     if (p) fields.priority = p;
@@ -1495,6 +1508,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     renderPersonLead,
     renderLeadOrganizer,
     collectLeadOrganizerFields,
+    changedLeadOrganizerFields,
     loadFastTrackPlaybook,
     renderFitRing,
     renderCompanyResearch,

@@ -1,5 +1,6 @@
 {
   "name": "@linearbits/ai-apply-worker",
+  "version": "0.9.0",
   "author": "Ahmed Abdelmaaboud",
   "license": "AGPL-3.0-or-later",
   "repository": {

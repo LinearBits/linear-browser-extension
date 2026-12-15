@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createAiApplyTransport } from '../ai-apply-helpers.js';
+import { accountFingerprintFor } from '../background-connection.js';
+import { storedToken } from './tokenVaultHarness.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const popupSender = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
@@ -196,6 +198,7 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
         appBase: 'https://linearbits.com/jobs',
         connectionToken: 'ljx_secret',
       },
+      linearJobAccountIdV1: 'https://api.example.com|profile-1',
       linearJobAiApply: {
         enabled: true,
         needsUser: {
@@ -222,19 +225,20 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
   globalThis.chrome = mock.chrome;
   globalThis.fetch = async () => new Response('{}', { status: 200 });
   await import(`../background.js?focus-tab=${Date.now()}`);
+  const accountFingerprint = await accountFingerprintFor('profile-1');
   const bridgeSender = {
     id: 'linear-job-extension',
     frameId: 0,
     url: 'https://linearbits.com/jobs/apply/ai',
     tab: { id: 1, url: 'https://linearbits.com/jobs/apply/ai' },
   };
-  const res = await mock.send({ action: 'bridge:focusRunTab', runId: 'run-99' }, bridgeSender);
+  const res = await mock.send({ action: 'bridge:focusRunTab', runId: 'run-99', accountFingerprint }, bridgeSender);
   assert.equal(res.ok, true);
   assert.equal(res.focused, true);
   assert.deepEqual(updatedTabs, [[42, { active: true }]]);
   assert.deepEqual(updatedWindows, [[7, { focused: true }]]);
 
-  const missing = await mock.send({ action: 'bridge:focusRunTab', runId: 'missing' }, bridgeSender);
+  const missing = await mock.send({ action: 'bridge:focusRunTab', runId: 'missing', accountFingerprint }, bridgeSender);
   assert.equal(missing.ok, true);
   assert.equal(missing.focused, false);
 
@@ -243,7 +247,7 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
   assert.equal(telemetry.telemetry.enabled, true);
   assert.deepEqual(telemetry.telemetry.recentEvents, []);
 
-  const missingSnap = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'missing' }, bridgeSender);
+  const missingSnap = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'missing', accountFingerprint }, bridgeSender);
   assert.equal(missingSnap.ok, true);
   assert.equal(missingSnap.snapshot, null);
 
@@ -258,12 +262,12 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
     },
   };
   for (const runId of ['run-99', 'run-77']) {
-    const stale = await mock.send({ action: 'bridge:getRunSnapshot', runId }, bridgeSender);
+    const stale = await mock.send({ action: 'bridge:getRunSnapshot', runId, accountFingerprint }, bridgeSender);
     assert.equal(stale.snapshot, null, runId);
   }
   assert.deepEqual(scripted, []);
   tabUrls[43] = 'https://jobs.example.com/apply/1';
-  const live = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'run-77' }, bridgeSender);
+  const live = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'run-77', accountFingerprint }, bridgeSender);
   assert.equal(live.snapshot?.url, 'https://jobs.example.com/apply/1');
   assert.deepEqual(scripted, [43]);
 });
@@ -435,7 +439,7 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
   const fit = await mock.send({ action: 'listResumes' });
   assert.equal(fit.ok, false);
   assert.equal(fit.code, 'insufficient_scope');
-  assert.equal(mock.storage.linearJobSettings.connectionToken, 'ljx_no_ai');
+  assert.equal(await storedToken(mock.storage), 'ljx_no_ai');
 
   const inbox = await mock.send({ action: 'getInboxSummary' });
   assert.deepEqual(

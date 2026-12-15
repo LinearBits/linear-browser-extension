@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Window } from 'happy-dom';
 import { loadOverlay } from './overlayHarness.mjs';
+import './tokenVaultHarness.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const popupSender = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect Job Companion</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        overflow-wrap: anywhere;
+      }
+      p {
+        margin: 0 0 12px;
+        color: GrayText;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      button {
+        font: inherit;
+        padding: 6px 14px;
+        border-radius: 6px;
+        border: 1px solid ButtonBorder;
+        cursor: pointer;
+      }
+      #connect {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: #fff;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      #status[data-tone='bad'] {
+        color: #dc2626;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="title">Checking the pairing request…</h1>
+    <p id="detail"></p>
+    <p id="status" role="status"></p>
+    <div class="row">
+      <button id="connect" type="button" hidden>Connect</button>
+      <button id="cancel" type="button" hidden>Cancel</button>
+    </div>
+    <script src="pair-confirm.js"></script>
+  </body>
+</html>

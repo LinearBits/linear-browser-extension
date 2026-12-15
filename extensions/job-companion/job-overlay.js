@@ -15,10 +15,13 @@
     (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage ? chrome : null) ||
     (typeof browser !== 'undefined' && browser?.runtime?.sendMessage ? browser : null);
   if (!extApi || typeof document === 'undefined' || !document.documentElement) return;
+  // Embedded application frames (a Greenhouse or iCIMS iframe) get only the
+  // answer chip; the pill, highlights and feed badges belong to the top page.
+  let childFrame = false;
   try {
-    if (typeof window !== 'undefined' && window.top && window !== window.top) return;
+    childFrame = typeof window !== 'undefined' && Boolean(window.top) && window !== window.top;
   } catch {
-    return;
+    childFrame = true;
   }
 
   // Never render the job companion pill on LinearBits' own app pages.
@@ -34,7 +37,7 @@
 
   const state = {
     destroyed: false,
-    pillEnabled: true,
+    pillEnabled: !childFrame,
     snoozed: false,
     highlighted: false,
     jobState: null,
@@ -269,6 +272,13 @@
   toastEl.className = 'lj-toast';
   toastEl.hidden = true;
   toastEl.setAttribute('role', 'status');
+  const toastTextEl = document.createElement('span');
+  const toastUndoEl = document.createElement('button');
+  toastUndoEl.type = 'button';
+  toastUndoEl.className = 'lj-btn';
+  toastUndoEl.textContent = 'Undo';
+  toastUndoEl.hidden = true;
+  toastEl.append(toastTextEl, ' ', toastUndoEl);
 
   const answerChipEl = document.createElement('button');
   answerChipEl.type = 'button';
@@ -280,14 +290,21 @@
   (document.body || document.documentElement).appendChild(hostEl);
 
   let toastTimer = null;
-  function showToast(text) {
+  let pendingUndo = null;
+  function showToast(text, undo = null) {
     if (!text) return;
-    toastEl.textContent = String(text);
+    toastTextEl.textContent = String(text);
+    pendingUndo = undo;
+    toastUndoEl.hidden = !undo;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.hidden = true;
-    }, 2800);
+    toastTimer = setTimeout(
+      () => {
+        toastEl.hidden = true;
+        pendingUndo = null;
+      },
+      undo ? 8000 : 2800,
+    );
   }
 
   function renderPill() {
@@ -706,23 +723,44 @@
   }
 
   // --- F5: Contextual Smart Field Answer Copilot ----------------------------
+  // closest() that continues past shadow roots into their hosts.
+  function closestComposed(el, selector) {
+    for (let node = el; node; node = node.getRootNode?.()?.host) {
+      const found = node.closest?.(selector);
+      if (found) return found;
+    }
+    return null;
+  }
+
   function fieldQuestionLabel(el) {
     if (!el) return '';
+    const root = el.getRootNode?.() || document;
+    const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
     if (el.id) {
       try {
-        const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
-        if (lbl?.textContent?.trim()) return lbl.textContent.replace(/\s+/g, ' ').trim();
+        const lbl = (root.querySelector ? root : document).querySelector(
+          `label[for="${CSS.escape(el.id)}"]`,
+        );
+        if (clean(lbl?.textContent)) return clean(lbl.textContent);
       } catch {
         // Ignore selector escape issues.
       }
     }
     const wrapLabel = el.closest('label');
-    if (wrapLabel?.textContent?.trim()) return wrapLabel.textContent.replace(/\s+/g, ' ').trim();
+    if (clean(wrapLabel?.textContent)) return clean(wrapLabel.textContent);
+    const labelledBy = String(el.getAttribute?.('aria-labelledby') || '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => (root.getElementById?.(id) || document.getElementById(id))?.textContent)
+      .map(clean)
+      .filter(Boolean)
+      .join(' ');
+    if (labelledBy) return labelledBy;
     const aria = el.getAttribute?.('aria-label');
     if (aria?.trim()) return aria.trim();
     const container = el.closest('fieldset, .field, [class*="field"], [class*="question"], div');
     const heading = container?.querySelector('label, legend, h3, h4, [class*="label"]');
-    if (heading?.textContent?.trim()) return heading.textContent.replace(/\s+/g, ' ').trim();
+    if (clean(heading?.textContent)) return clean(heading.textContent);
     return String(el.placeholder || '').trim();
   }
 
@@ -732,7 +770,7 @@
     if (tag !== 'TEXTAREA' && !(tag === 'INPUT' && (el.type || 'text').toLowerCase() === 'text')) {
       return false;
     }
-    if (!el.closest('form, [data-automation-id], [class*="application"], [id*="application"]')) {
+    if (!closestComposed(el, 'form, [data-automation-id], [class*="application"], [id*="application"]')) {
       return false;
     }
     const q = fieldQuestionLabel(el);
@@ -766,7 +804,7 @@
   }
 
   function onFocusIn(event) {
-    const target = event.target;
+    const target = event.composedPath?.()[0] || event.target;
     if (!isScreeningCandidate(target)) return;
     state.activeField = target;
     answerChipEl.textContent = 'Draft with Linear';
@@ -778,7 +816,9 @@
     clearTimeout(focusOutTimer);
     focusOutTimer = setTimeout(() => {
       focusOutTimer = null;
-      if (!state.destroyed && document.activeElement !== state.activeField) {
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      if (!state.destroyed && active !== state.activeField) {
         answerChipEl.hidden = true;
       }
     }, 180);
@@ -805,26 +845,52 @@
         showToast(res?.error || 'No grounded answer is available. Enter your own answer.');
         return;
       }
-      const proto =
-        target.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-      if (setter) setter.call(target, res.answer);
-      else target.value = res.answer;
-      try {
-        target.dispatchEvent(
-          new InputEvent('input', {
-            bubbles: true,
-            cancelable: true,
-            inputType: 'insertFromPaste',
-            data: res.answer,
-          }),
-        );
-      } catch {
-        target.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      target.dispatchEvent(new Event('change', { bubbles: true }));
+      const previous = String(target.value || '');
+      writeField(target, res.answer);
       answerChipEl.hidden = true;
-      showToast(`Drafted answer (${res.source || 'vault'}) — review before submitting.`);
+      showToast(`Drafted answer (${res.source || 'vault'}) — review before submitting.`, {
+        target,
+        previous,
+        drafted: String(target.value || ''),
+      });
+    }),
+  );
+
+  function writeField(target, value) {
+    const proto =
+      target.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(target, value);
+    else target.value = value;
+    try {
+      target.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          cancelable: true,
+          inputType: 'insertFromPaste',
+          data: value,
+        }),
+      );
+    } catch {
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // Restores what the field held before the draft, unless the person has
+  // edited the draft since.
+  toastUndoEl.addEventListener(
+    'click',
+    userClick(() => {
+      const undo = pendingUndo;
+      pendingUndo = null;
+      toastUndoEl.hidden = true;
+      if (!undo?.target?.isConnected || String(undo.target.value || '') !== undo.drafted) {
+        showToast('The answer was edited, so it was left as is.');
+        return;
+      }
+      writeField(undo.target, undo.previous);
+      showToast('Draft removed.');
     }),
   );
 
@@ -865,7 +931,7 @@
     return false;
   }
 
-  extApi.runtime?.onMessage?.addListener?.(onRuntimeMessage);
+  if (!childFrame) extApi.runtime?.onMessage?.addListener?.(onRuntimeMessage);
 
   let ratingRequest = 0;
   let lastOverlayUrl = location.href;
@@ -897,12 +963,13 @@
     }, 250);
   }
 
-  window.navigation?.addEventListener?.('currententrychange', onSpaNavigation);
-  window.addEventListener('popstate', onSpaNavigation);
-
-  state.scanTimer = setTimeout(() => {
-    refreshOverlayState();
-  }, 450);
+  if (!childFrame) {
+    window.navigation?.addEventListener?.('currententrychange', onSpaNavigation);
+    window.addEventListener('popstate', onSpaNavigation);
+    state.scanTimer = setTimeout(() => {
+      refreshOverlayState();
+    }, 450);
+  }
 
   globalThis.__linearJobOverlayController = {
     refresh: refreshOverlayState,

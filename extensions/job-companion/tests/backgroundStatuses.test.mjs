@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 test('background maps every backend pipeline status to a tracked badge', async (t) => {
   const storage = {

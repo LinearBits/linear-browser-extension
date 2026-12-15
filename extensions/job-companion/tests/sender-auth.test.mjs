@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { storedToken } from './tokenVaultHarness.mjs';
+import { accountFingerprintFor } from '../background-connection.js';
 
 test('background rejects privileged messages from foreign extensions and content scripts', async (t) => {
   let onMessage;
@@ -119,7 +121,7 @@ test('background rejects privileged messages from foreign extensions and content
   assert.equal(foreign.ok, false);
   assert.match(foreign.error, /Unauthorized sender/i);
   assert.equal(storage[settingsKey].apiBase, 'https://api.example.com');
-  assert.equal(storage[settingsKey].connectionToken, 'super-secret-token');
+  assert.equal(await storedToken({ linearJobSettings: storage[settingsKey] }), 'super-secret-token');
   for (const action of [
     'bridge:setAiApplyRunner',
     'bridge:runAiApplyNow',
@@ -183,7 +185,7 @@ test('background rejects privileged messages from foreign extensions and content
   );
   assert.equal(redirected.ok, true);
   assert.equal(storage[settingsKey].apiBase, 'https://attacker.example');
-  assert.equal(storage[settingsKey].connectionToken, '');
+  assert.equal(await storedToken({ linearJobSettings: storage[settingsKey] }), '');
   assert.equal(
     requests.some((request) => String(request.url).includes('attacker.example')),
     false,
@@ -378,7 +380,7 @@ test('bridge:* actions allow only top-frame LinearBits/localhost origins and blo
   );
   assert.equal(fromJobTab.ok, false);
   assert.match(fromJobTab.error, /Unauthorized sender/i);
-  assert.equal(storage.linearJobSettings.connectionToken, '');
+  assert.equal(await storedToken(storage), '');
 
   // 2. Embedded iframe (frameId: 2) on LinearBits page is strictly rejected
   const fromSubframe = await send(
@@ -422,12 +424,20 @@ test('bridge:* actions allow only top-frame LinearBits/localhost origins and blo
   const withoutGesture = await send(localPair, localPage);
   assert.equal(withoutGesture.ok, false);
   assert.equal(withoutGesture.error, 'Click the button again to confirm.');
-  assert.equal(storage.linearJobSettings.connectionToken, '');
+  assert.equal(await storedToken(storage), '');
 
-  const pairOk = await send({ ...localPair, userActivation: true }, localPage);
-  assert.equal(pairOk.ok, true);
+  const asked = await send({ ...localPair, userActivation: true }, localPage);
+  assert.equal(asked.ok, true, asked.error);
+  assert.equal(asked.pendingConfirmation, true, 'a first pair waits for the extension-owned confirmation');
+  assert.equal(await storedToken(storage), '');
+  const confirmPage = { id: 'linear-job-extension', frameId: 0, url: 'chrome-extension://linear-job-extension/pair-confirm.html' };
+  const deniedPending = await send({ action: 'getPendingPairing' }, localPage);
+  assert.equal(deniedPending.ok, false, 'the page never sees or answers its own pairing request');
+  const { pending } = await send({ action: 'getPendingPairing' }, confirmPage);
+  const pairOk = await send({ action: 'confirmPairing', id: pending.id, accept: true }, confirmPage);
+  assert.equal(pairOk.ok, true, pairOk.error);
   assert.equal(pairOk.connected, true);
-  assert.equal(storage.linearJobSettings.connectionToken, 'lj_ext_valid_123');
+  assert.equal(await storedToken(storage), 'lj_ext_valid_123');
   assert.equal(
     JSON.stringify(pairOk).includes('lj_ext_valid_123'),
     false,
@@ -476,8 +486,11 @@ test('bridge:* actions allow only top-frame LinearBits/localhost origins and blo
   assert.equal(otherApp.ok, false);
   assert.equal(storage.linearJobSettings, undefined);
 
-  const paired = await send(pair, forkSender);
-  assert.equal(paired.ok, true);
+  const forkAsked = await send(pair, forkSender);
+  assert.equal(forkAsked.pendingConfirmation, true, forkAsked.error);
+  const forkPending = (await send({ action: 'getPendingPairing' }, confirmPage)).pending;
+  const paired = await send({ action: 'confirmPairing', id: forkPending.id, accept: true }, confirmPage);
+  assert.equal(paired.ok, true, paired.error);
   assert.equal(paired.settings.apiBase, forkOrigin);
   assert.equal(paired.settings.appBase, `${forkOrigin}/jobs`);
   assert.equal(JSON.stringify(paired).includes(pair.connectionToken), false);
@@ -695,7 +708,7 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
 
   const ping = await send({ action: 'bridge:ping', theme: 'dark' }, page);
   assert.equal(ping.ok, true);
-  assert.deepEqual(ping.capabilities, [
+  assert.deepEqual(ping.capabilities.slice(0, 6), [
     'openJob',
     'companionStats',
     'themeSync',
@@ -703,6 +716,7 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
     'fastTrack',
     'personClipper',
   ]);
+  assert.ok(ping.capabilities.includes('pairing-codes'));
   assert.equal(ping.companion.weekApplied, 1);
   assert.equal(ping.companion.weeklyGoal, 4);
   assert.equal(ping.companion.snippets, 1);
@@ -763,7 +777,7 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
   );
   assert.equal(hijack.ok, false);
   assert.match(hijack.error, /only allowed with LinearBits/);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_existing');
+  assert.equal(await storedToken(storage), 'ljx_existing');
 });
 
 test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, and cross-workspace openJob/openSidePanel', async (t) => {
@@ -907,14 +921,14 @@ test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, a
   const diffAccount = await send(switchB, prodSender);
   assert.equal(diffAccount.ok, false);
   assert.match(diffAccount.error, /already connected to a different account/i);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a');
+  assert.equal(await storedToken(storage), 'ljx_user_a');
 
   // 5. Page-supplied confirmSwitch / force are ignored.
   for (const flags of [{ confirmSwitch: true }, { force: true }, { confirmSwitch: true, force: true }]) {
     const forced = await send({ ...switchB, ...flags }, prodSender);
     assert.equal(forced.ok, false);
     assert.match(forced.error, /Disconnect in the extension first/);
-    assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a');
+    assert.equal(await storedToken(storage), 'ljx_user_a');
     assert.equal(storage.linearJobAccountIdV1, 'https://linearbits.com|profile-a');
   }
 
@@ -924,15 +938,18 @@ test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, a
     prodSender,
   );
   assert.equal(refreshed.ok, true);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a_rotated');
+  assert.equal(await storedToken(storage), 'ljx_user_a_rotated');
 
   // 7. After Disconnect in the extension, the page may pair another account.
   const popup = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
   const disconnected = await send({ action: 'setSettings', settings: { clearToken: true } }, popup);
   assert.equal(disconnected.ok, true);
-  const paired = await send(switchB, prodSender);
-  assert.equal(paired.ok, true);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_b');
+  const asked = await send(switchB, prodSender);
+  assert.equal(asked.pendingConfirmation, true, asked.error);
+  const { pending } = await send({ action: 'getPendingPairing' }, popup);
+  const paired = await send({ action: 'confirmPairing', id: pending.id, accept: true }, popup);
+  assert.equal(paired.ok, true, paired.error);
+  assert.equal(await storedToken(storage), 'ljx_user_b');
 });
 
 test('bridge runner commands that can start AI Apply need a user gesture; stopping never does', async (t) => {
@@ -943,6 +960,7 @@ test('bridge runner commands that can start AI Apply need a user gesture; stoppi
       appBase: 'https://linearbits.com/jobs',
       connectionToken: 'ljx_token',
     },
+    linearJobAccountIdV1: 'https://linearbits.com|profile-a',
     linearJobAiApply: { enabled: false },
   };
   const event = (capture) => ({ addListener(listener) { if (capture) onMessage = listener; } });
@@ -984,9 +1002,10 @@ test('bridge runner commands that can start AI Apply need a user gesture; stoppi
     delete globalThis.chrome;
   });
   await import(`../background.js?runner-gesture=${Date.now()}`);
+  const accountFingerprint = await accountFingerprintFor('profile-a');
   const send = (message) =>
     new Promise((resolve) =>
-      onMessage(message, {
+      onMessage({ accountFingerprint, ...message }, {
         id: 'linear-job-extension',
         frameId: 0,
         tab: { id: 3, windowId: 1, url: 'https://linearbits.com/jobs/apply/ai' },

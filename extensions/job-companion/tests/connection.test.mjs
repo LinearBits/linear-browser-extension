@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { storedToken } from './tokenVaultHarness.mjs';
 
 test('candidate connection is authenticated before settings are persisted', async (t) => {
   let onMessage;
@@ -85,21 +86,21 @@ test('candidate connection is authenticated before settings are persisted', asyn
   assert.equal(response.connected, true);
   assert.equal(response.apiVersion, '2026-07-21');
   assert.equal('account' in response, false);
-  assert.equal(storage[settingsKey].connectionToken, 'old-token');
+  assert.equal(await storedToken({ linearJobSettings: storage[settingsKey] }), 'old-token');
   assert.equal(requests[0].url, 'https://new-api.example.com/api/extension/v1/bootstrap');
   assert.equal(requests[0].options.credentials, 'omit');
   assert.equal(requests[0].options.headers.Authorization, 'Bearer new-token');
 
   const invalid = await send({ action: 'setSettings', settings: { ...candidate, connectionToken: 'invalid-token' } });
   assert.equal(invalid.ok, false);
-  assert.equal(storage[settingsKey].connectionToken, 'old-token');
+  assert.equal(await storedToken({ linearJobSettings: storage[settingsKey] }), 'old-token');
   storage.linearJobOutbox = [{ id: 'legacy-pending' }];
   const ambiguous = await send({ action: 'setSettings', settings: candidate });
   assert.equal(ambiguous.ok, false);
   assert.match(ambiguous.error, /unverified previous account/);
-  assert.equal(storage[settingsKey].connectionToken, 'old-token');
+  assert.equal(await storedToken({ linearJobSettings: storage[settingsKey] }), 'old-token');
   storage.linearJobOutbox = [];
   const saved = await send({ action: 'setSettings', settings: candidate });
   assert.equal(saved.ok, true);
-  assert.equal(storage[settingsKey].connectionToken, 'new-token');
+  assert.equal(await storedToken({ linearJobSettings: storage[settingsKey] }), 'new-token');
 });
