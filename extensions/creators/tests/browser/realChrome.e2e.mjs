@@ -1,0 +1,519 @@
+// Real-Chrome smoke test for the built extension (extensions/creators/dist), over raw CDP so it
+// needs no browser-automation dependency. Run after `npm run build -w @linearbits/extension-creators`:
+//   npm run test:browser -w @linearbits/extension-creators
+// Branded Chrome ignores --load-extension, so the build loads through Extensions.loadUnpacked.
+// Headless Chrome fixes the screen at 800×600; layout geometry is covered by layout.test.mjs.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const DIST = process.env.CREATORS_EXTENSION_DIR || fileURLToPath(new URL('../../dist', import.meta.url));
+const CHROME =
+  process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const skip = !existsSync(CHROME)
+  ? 'Chrome is not installed (set CHROME_PATH)'
+  : !existsSync(join(DIST, 'dock.html'))
+    ? 'build the extension first'
+    : false;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const ARTICLE = `<main style="font:18px/1.6 system-ui;max-width:900px;margin:40px auto;padding:0 24px">
+  <h1>Two Sum, one pass</h1><p>Look up the complement before inserting the value.</p></main>`;
+const PAGES = {
+  '/plain': `<!doctype html><meta charset="utf-8"><title>Plain</title><body>${ARTICLE}</body>`,
+  // Stands in for Learn's own overlay: a .recording-tools-root in the page DOM, state events
+  // from the page's world, and commands read back from the page's world.
+  '/site': `<!doctype html><meta charset="utf-8"><title>Site</title><body>${ARTICLE}
+    <div class="recording-tools-root"></div><script>
+    window.__received = [];
+    let state = { open: false, tool: 'pointer', color: '#ffe66d', marks: 0, zoomScale: null, spotlight: false, canUndo: false, canRedo: false };
+    const publish = () => dispatchEvent(new CustomEvent('linearbits:recording-tools-state', { detail: { ...state } }));
+    addEventListener('linearbits:recording-tools-command', (event) => {
+      __received.push(JSON.stringify(event.detail));
+      if (event.detail && event.detail.type === 'select') { state = { ...state, open: true, tool: event.detail.tool }; publish(); }
+    });
+    setTimeout(publish, 50);
+  </script></body>`,
+};
+
+let chrome;
+let server;
+let profile;
+let cdp;
+let origin;
+let extensionId;
+
+class Cdp {
+  constructor(url) {
+    this.socket = new WebSocket(url);
+    this.nextId = 1;
+    this.waiting = new Map();
+    this.socket.addEventListener('message', (event) => {
+      const message = JSON.parse(event.data);
+      const pending = this.waiting.get(message.id);
+      if (!pending) return;
+      this.waiting.delete(message.id);
+      if (message.error) pending.reject(new Error(message.error.message));
+      else pending.resolve(message.result);
+    });
+  }
+  open() {
+    return new Promise((resolve, reject) => {
+      this.socket.addEventListener('open', resolve, { once: true });
+      this.socket.addEventListener('error', reject, { once: true });
+    });
+  }
+  send(method, params = {}, sessionId) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        reject(new Error(`Chrome timed out: ${method}`));
+      }, 15_000);
+      this.waiting.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value); },
+        reject: (error) => { clearTimeout(timer); reject(error); },
+      });
+      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  }
+  async attach(targetId) {
+    const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
+    return sessionId;
+  }
+  async evaluate(sessionId, expression) {
+    const { result, exceptionDetails } = await this.send(
+      'Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true },
+      sessionId,
+    );
+    if (exceptionDetails)
+      throw new Error(exceptionDetails.exception?.description ?? 'evaluate failed');
+    return result.value;
+  }
+  async target(predicate, timeout = 10_000) {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      const { targetInfos } = await this.send('Target.getTargets');
+      const hit = targetInfos.find(predicate);
+      if (hit) return hit;
+      await sleep(100);
+    }
+    throw new Error('target did not appear');
+  }
+}
+
+/** Polls `check` until `accept(value)` holds; returns the last value either way. */
+async function waitFor(check, accept = Boolean, timeout = 6000) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    last = await check();
+    if (accept(last)) return last;
+    await sleep(100);
+  }
+  return last;
+}
+
+before(async () => {
+  if (skip) return;
+  server = http.createServer((request, response) => {
+    const body = PAGES[new URL(request.url, 'http://x').pathname];
+    response.writeHead(body ? 200 : 404, { 'content-type': 'text/html' });
+    response.end(body ?? 'not found');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://annotations.creators.test:${server.address().port}`;
+  profile = mkdtempSync(join(tmpdir(), 'lb-capture-e2e-'));
+  chrome = spawn(
+    CHROME,
+    [
+      '--headless=new',
+      '--host-resolver-rules=MAP annotations.creators.test 127.0.0.1',
+      '--no-proxy-server',
+      '--remote-debugging-port=0',
+      '--enable-unsafe-extension-debugging',
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  const portFile = join(profile, 'DevToolsActivePort');
+  await waitFor(() => existsSync(portFile), Boolean, 15_000);
+  const [port, path] = readFileSync(portFile, 'utf8').trim().split('\n');
+  cdp = new Cdp(`ws://127.0.0.1:${port}${path}`);
+  await cdp.open();
+  ({ id: extensionId } = await cdp.send('Extensions.loadUnpacked', { path: DIST }));
+});
+
+after(async () => {
+  try {
+    cdp?.socket.close();
+  } catch {
+    // Already closed.
+  }
+  chrome?.kill('SIGTERM');
+  server?.close();
+  await sleep(300);
+  if (profile) rmSync(profile, { recursive: true, force: true });
+});
+
+const ext = (path) => `chrome-extension://${extensionId}/${path}`;
+
+test(
+  'the dock drives the page from its own window and the page shows only marks',
+  { skip },
+  async () => {
+    const { targetId: pageId } = await cdp.send('Target.createTarget', { url: `${origin}/plain` });
+    const page = await cdp.attach(pageId);
+    await sleep(700);
+    assert.equal(
+      await cdp.evaluate(page, `document.querySelectorAll('[id^="linearbits"]').length`),
+      0,
+      'the bridge adds nothing to the page',
+    );
+
+    const { targetId: optionsId } = await cdp.send('Target.createTarget', {
+      url: ext('options.html'),
+    });
+    const options = await cdp.attach(optionsId);
+    await sleep(400);
+    await cdp.send('Target.activateTarget', { targetId: pageId });
+    await cdp.evaluate(
+      options,
+      `chrome.runtime.sendMessage({ type: 'capture-menu-action', action: 'show-tools' })`,
+    );
+    const dockInfo = await cdp.target((info) => info.url.startsWith(ext('dock.html')));
+    const dock = await cdp.attach(dockInfo.targetId);
+    const linked = await waitFor(
+      () => cdp.evaluate(dock, `document.querySelector('.dock-target')?.textContent ?? ''`),
+      (text) => /annotations\.creators\.test/.test(text),
+    );
+    assert.match(linked, /annotations\.creators\.test/, 'the dock links the page');
+
+    await cdp.evaluate(dock, `document.querySelector('button[aria-label="Highlight"]').click()`);
+    assert.ok(
+      await waitFor(() =>
+        cdp.evaluate(page, `Boolean(document.getElementById('linearbits-cross-site-tools'))`),
+      ),
+      'the drawing engine is injected on the first tool pick',
+    );
+    assert.equal(
+      await waitFor(
+        () =>
+          cdp.evaluate(
+            dock,
+            `document.querySelector('.dock-split .dock-btn.is-active')?.getAttribute('aria-label')`,
+          ),
+        (label) => label === 'Highlight',
+      ),
+      'Highlight',
+    );
+    const panel = await cdp.evaluate(
+      page,
+      `(() => { const root = document.getElementById('linearbits-cross-site-tools').shadowRoot;
+      const hud = root.querySelector('.recording-tools-hud');
+      return hud ? getComputedStyle(hud).display !== 'none' : false; })()`,
+    );
+    assert.equal(panel, false, 'no tool panel is painted on the page');
+
+    const mouse = (type, x, y) =>
+      cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, page);
+    await mouse('mouseMoved', 120, 160);
+    await mouse('mousePressed', 120, 160);
+    for (let x = 140; x <= 520; x += 30) await mouse('mouseMoved', x, 160);
+    await mouse('mouseReleased', 520, 160);
+    assert.ok(
+      await waitFor(() =>
+        cdp.evaluate(
+          dock,
+          `!document.querySelector('button[aria-label^="Clear annotations"]').disabled`,
+        ),
+      ),
+      'the stroke lands and the dock sees the mark',
+    );
+
+    if (process.env.CREATORS_SCREENSHOT_DIR) {
+      mkdirSync(process.env.CREATORS_SCREENSHOT_DIR, { recursive: true });
+      for (const [name, session] of [
+        ['dock', dock],
+        ['annotations', page],
+      ]) {
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, session);
+        writeFileSync(
+          join(process.env.CREATORS_SCREENSHOT_DIR, `${name}.png`),
+          Buffer.from(data, 'base64'),
+        );
+      }
+    }
+
+    // While a drawing tool is up, the page itself takes the tool letters.
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp.send(
+        'Input.dispatchKeyEvent',
+        {
+          type,
+          key: 'p',
+          code: 'KeyP',
+          windowsVirtualKeyCode: 80,
+          ...(type === 'keyDown' ? { text: 'p' } : {}),
+        },
+        page,
+      );
+    assert.equal(
+      await waitFor(
+        () =>
+          cdp.evaluate(
+            dock,
+            `document.querySelector('.dock-split .dock-btn.is-active')?.getAttribute('aria-label')`,
+          ),
+        (label) => label === 'Pen',
+      ),
+      'Pen',
+      'a tool letter on the page switches tools while drawing',
+    );
+
+    // Clear covers every annotation: a spotlight on its own enables it, and Clear removes it.
+    const clearDisabled = () =>
+      cdp.evaluate(
+        dock,
+        `document.querySelector('button[aria-label^="Clear annotations"]').disabled`,
+      );
+    await cdp.evaluate(
+      dock,
+      `document.querySelector('button[aria-label^="Clear annotations"]').click()`,
+    );
+    assert.equal(
+      await waitFor(clearDisabled, (value) => value === true),
+      true,
+      'nothing left to clear',
+    );
+    const sw = await cdp.attach(
+      (await cdp.target((info) => info.type === 'service_worker' && info.url.includes(extensionId)))
+        .targetId,
+    );
+    await cdp.evaluate(
+      sw,
+      `chrome.tabs.query({ url: 'http://annotations.creators.test/*' }).then(([tab]) => chrome.tabs.sendMessage(tab.id, { type: 'capture-command', command: { type: 'focus-rect', mode: 'spotlight', rect: { x: 80, y: 80, width: 320, height: 120 } } }))`,
+    );
+    assert.equal(
+      await waitFor(clearDisabled, (value) => value === false),
+      false,
+      'a spotlight alone enables Clear',
+    );
+    const spotlightShown = () =>
+      cdp.evaluate(
+        page,
+        `Boolean(document.getElementById('linearbits-cross-site-tools').shadowRoot.querySelector('[data-testid="recording-spotlight"]'))`,
+      );
+    assert.equal(await waitFor(spotlightShown), true);
+    await cdp.evaluate(
+      dock,
+      `document.querySelector('button[aria-label^="Clear annotations"]').click()`,
+    );
+    assert.equal(
+      await waitFor(spotlightShown, (value) => value === false),
+      false,
+      'Clear removes the spotlight',
+    );
+    assert.equal(
+      await waitFor(
+        () =>
+          cdp.evaluate(
+            dock,
+            `document.querySelector('button[aria-label^="Clear everything"]').disabled`,
+          ),
+        (value) => value === true,
+      ),
+      true,
+      'Clear everything has nothing left to do',
+    );
+
+    await cdp.send('Page.navigate', { url: `${origin}/site` }, page);
+    await sleep(900);
+    await cdp.evaluate(
+      dock,
+      `(document.querySelector('button[aria-label="Pen"]') ?? document.querySelector('button[aria-label="Highlight"]')).click()`,
+    );
+    const site = await waitFor(async () => {
+      const state = await cdp.evaluate(
+        page,
+        `({ received: window.__received, remote: document.documentElement.dataset.linearbitsCaptureRemote, engine: Boolean(document.getElementById('linearbits-cross-site-tools')) })`,
+      );
+      return state.received.length ? state : null;
+    });
+    assert.ok(site, 'the site overlay receives dock commands across script worlds');
+    assert.equal(site.remote, 'true', 'the site overlay is told the dock owns the controls');
+    assert.equal(site.engine, false, 'no second engine on a page with its own overlay');
+
+    const worker = await cdp.attach(
+      (await cdp.target((info) => info.type === 'service_worker' && info.url.includes(extensionId)))
+        .targetId,
+    );
+    await cdp.evaluate(
+      worker,
+      `chrome.storage.session.get('captureDockWindowId').then(({ captureDockWindowId }) => chrome.windows.remove(captureDockWindowId))`,
+    );
+    assert.equal(
+      await waitFor(
+        () =>
+          cdp.evaluate(
+            page,
+            `document.documentElement.dataset.linearbitsCaptureRemote ?? 'detached'`,
+          ),
+        (value) => value === 'detached',
+      ),
+      'detached',
+      'closing the dock hands the page back',
+    );
+  },
+);
+
+test('the prompter opens in its own window and reads a pasted script', { skip }, async () => {
+  const worker = await cdp.attach(
+    (await cdp.target((info) => info.type === 'service_worker' && info.url.includes(extensionId)))
+      .targetId,
+  );
+  await cdp.evaluate(
+    worker,
+    `chrome.windows.create({ url: chrome.runtime.getURL('prompter.html?surface=compact'), type: 'popup' })`,
+  );
+  const prompterInfo = await cdp.target((info) => info.url.startsWith(ext('prompter.html')));
+  const prompter = await cdp.attach(prompterInfo.targetId);
+  const ready = await waitFor(() =>
+    cdp.evaluate(prompter, `Boolean(document.querySelector('textarea, .yt-teleprompter-window'))`),
+  );
+  assert.ok(ready, 'the prompter page renders');
+  await cdp.send('Target.closeTarget', { targetId: prompterInfo.targetId });
+});
+
+test(
+  'after a mouse click in the dock, Space plays the prompter instead of re-pressing the button',
+  { skip },
+  async () => {
+    const { targetId: pageId } = await cdp.send('Target.createTarget', { url: `${origin}/plain` });
+    await cdp.attach(pageId);
+    await sleep(500);
+    const { targetId: optionsId } = await cdp.send('Target.createTarget', {
+      url: ext('options.html'),
+    });
+    const options = await cdp.attach(optionsId);
+    await sleep(300);
+    await cdp.send('Target.activateTarget', { targetId: pageId });
+    await cdp.evaluate(
+      options,
+      `chrome.runtime.sendMessage({ type: 'capture-menu-action', action: 'show-tools' })`,
+    );
+    const dock = await cdp.attach(
+      (await cdp.target((info) => info.url.startsWith(ext('dock.html')))).targetId,
+    );
+    await waitFor(
+      () => cdp.evaluate(dock, `document.querySelector('.dock-target')?.textContent ?? ''`),
+      (text) => /annotations\.creators\.test/.test(text),
+    );
+    await cdp.evaluate(
+      dock,
+      `document.querySelector('button[aria-label="Open prompter"]').click()`,
+    );
+    const prompter = await cdp.attach(
+      (await cdp.target((info) => info.url.startsWith(ext('prompter.html')))).targetId,
+    );
+    await waitFor(() => cdp.evaluate(prompter, `Boolean(document.querySelector('textarea'))`));
+    await cdp.evaluate(
+      prompter,
+      `(() => { const area = document.querySelector('textarea');
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      set.call(area, 'Chapter 1: Intro\\nOne pass with a hash map.\\nChapter 2: Proof\\nEverything behind us is in the map.');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => document.querySelector('form.capture-paste button[type="submit"]').click(), 50); })()`,
+    );
+    const playing = () =>
+      cdp.evaluate(
+        prompter,
+        `(() => { const button = document.querySelector('.yt-tp-play-btn');
+        return button ? button.classList.contains('is-playing') || /Pause|Cancel/.test(button.textContent) : null; })()`,
+      );
+    assert.equal(
+      await waitFor(playing, (value) => value === false),
+      false,
+      'the script is loaded, paused',
+    );
+
+    // A real mouse click on a dock control, then Space.
+    await cdp.send('Page.bringToFront', {}, dock);
+    const box = await cdp.evaluate(
+      dock,
+      `(() => { const r = document.querySelector('button[aria-label="Interact"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await cdp.send(
+        'Input.dispatchMouseEvent',
+        { type, x: box.x, y: box.y, button: 'left', clickCount: 1 },
+        dock,
+      );
+    assert.equal(
+      await cdp.evaluate(dock, `document.activeElement?.getAttribute('aria-label') ?? 'body'`),
+      'body',
+      'a mouse click does not leave focus on the dock button',
+    );
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp.send(
+        'Input.dispatchKeyEvent',
+        {
+          type,
+          key: ' ',
+          code: 'Space',
+          windowsVirtualKeyCode: 32,
+          ...(type === 'keyDown' ? { text: ' ' } : {}),
+        },
+        dock,
+      );
+    assert.equal(
+      await waitFor(playing, (value) => value === true),
+      true,
+      'Space started the prompter',
+    );
+  },
+);
+
+test('marker removal is reversible and clipboard failures are visible', { skip }, async () => {
+  const { targetId } = await cdp.send('Target.createTarget', { url: ext('dock.html') });
+  const dock = await cdp.attach(targetId);
+  await waitFor(() => cdp.evaluate(dock, `Boolean(document.querySelector('.dock-bar'))`));
+  await cdp.evaluate(dock, `sessionStorage.setItem('linearbits.dock.retakes', '{"bad":true}')`);
+  await cdp.send('Page.reload', {}, dock);
+  await waitFor(() => cdp.evaluate(dock, `Boolean(document.querySelector('.dock-bar'))`));
+  const clickText = (text) => cdp.evaluate(dock,
+    `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})?.click()`);
+  await cdp.evaluate(dock, `document.querySelector('button[aria-label="Session take markers"]').click()`);
+  await waitFor(() => cdp.evaluate(dock, `[...document.querySelectorAll('button')].some(b => b.textContent.includes('Flag Retake'))`));
+  await cdp.evaluate(dock, `[...document.querySelectorAll('button')].find(b => b.textContent.includes('Flag Retake')).click()`);
+  await waitFor(() => cdp.evaluate(dock, `document.querySelectorAll('.dock-retake-item').length`), n => n === 1);
+  await cdp.evaluate(dock, `document.querySelector('button[aria-label^="Remove marker at"]').click()`);
+  await waitFor(() => cdp.evaluate(dock, `document.querySelectorAll('.dock-retake-item').length`), n => n === 0);
+  await clickText('Undo removal');
+  await waitFor(() => cdp.evaluate(dock, `document.querySelectorAll('.dock-retake-item').length`), n => n === 1);
+  await clickText('Clear All');
+  await waitFor(() => cdp.evaluate(dock, `document.querySelectorAll('.dock-retake-item').length`), n => n === 0);
+  await clickText('Undo removal');
+  await waitFor(() => cdp.evaluate(dock, `document.querySelectorAll('.dock-retake-item').length`), n => n === 1);
+  await cdp.evaluate(dock, `Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => { throw new Error('denied'); } })`);
+  await clickText('Copy CSV');
+  assert.match(await waitFor(() => cdp.evaluate(dock, `document.querySelector('.dock-notice')?.textContent || ''`), text => text.includes('Clipboard unavailable')), /Clipboard unavailable/);
+  await cdp.evaluate(dock, `Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text) => { window.__copiedMarkers = text; } })`);
+  await clickText('Copy CSV');
+  assert.match(await waitFor(() => cdp.evaluate(dock, `window.__copiedMarkers || ''`)), /^Time,Type,Label\n"/);
+  if (process.env.CREATORS_SCREENSHOT_DIR) {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, dock);
+    writeFileSync(join(process.env.CREATORS_SCREENSHOT_DIR, 'markers.png'), Buffer.from(data, 'base64'));
+  }
+  await cdp.send('Target.closeTarget', { targetId });
+});

@@ -1,0 +1,1785 @@
+const extensionApi = globalThis.browser || globalThis.chrome;
+const configuredWorkspaceUrl = extensionApi.runtime?.getManifest?.()?.homepage_url;
+const defaultWorkspaceOrigin = configuredWorkspaceUrl
+  ? new URL(configuredWorkspaceUrl).origin
+  : 'https://linearbits.com';
+const kit = globalThis.LinearJobKit;
+const { startOfDay, dayKey, weekStats } = kit;
+const ACCENT_KEY = 'linearJobAccent';
+const APP_THEME_KEY = 'linearJobAppTheme';
+const SEEN_VERSION_KEY = 'linearJobSeenVersion';
+const GOAL_CELEBRATED_KEY = 'linearJobGoalCelebrated';
+// Learn page that takes a free-text skill query (gap chips link here).
+const LEARN_SKILL_SEARCH_PATH = '/learn/tech?q=';
+const LEARN_FLAGS_KEY = 'linearJobLearnFlags';
+const LEARN_FLAGS_TTL_MS = 6 * 3600_000;
+const LEARN_FLAGS_TIMEOUT_MS = 1500;
+const RECENT_JOBS_KEY = 'linearJobRecentJobsV1';
+const MAX_RECENT_JOBS = 5;
+
+const elements = Object.fromEntries(POPUP_ELEMENT_IDS.map((id) => [id, document.getElementById(id)]));
+
+const isMac = /Mac|iPad|iPhone/i.test(navigator.userAgentData?.platform || navigator.platform);
+const paletteShortcut = isMac ? '⌘K' : 'Ctrl+K';
+elements.openCommandPalette.title = `Command palette (${paletteShortcut} or /)`;
+elements.openCommandPalette.setAttribute('aria-keyshortcuts', isMac ? 'Meta+K /' : 'Control+K /');
+elements.paletteShortcutKey.textContent = paletteShortcut;
+elements.paletteShortcutHelpKey.textContent = paletteShortcut;
+
+if (typeof ResizeObserver === 'function') {
+  const appbarObserver = new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty('--appbar-h', `${entry.target.offsetHeight}px`);
+  });
+  appbarObserver.observe(elements.appbar);
+}
+
+const busyControlIds = [
+  'importAiApply',
+  'save',
+  'applied',
+  'fill',
+  'previewFillBtn',
+  'tracking',
+  'nextAction',
+  'editJob',
+  'copySummary',
+  'openPitch',
+  'rescan',
+  'clearRecent',
+  'exportCsv',
+  'exportJson',
+  'saveSnapshotBtn',
+  'applyEdits',
+  'connect',
+  'clearToken',
+  'retry',
+];
+
+let state = {
+  activeTab: 'job',
+  job: null,
+  application: null,
+  personLead: null,
+  fastTrackPlaybook: null,
+  pipelineEmpType: 'all',
+  settings: {
+    apiBase: defaultWorkspaceOrigin,
+    appBase: `${defaultWorkspaceOrigin}/jobs`,
+    connected: false,
+  },
+  bootstrap: null,
+  resumes: [],
+  activeResumeId: '',
+  feedCards: [],
+  autofillPreview: null,
+  learnPlan: null,
+  overlayPrefs: { pillEnabled: true, snoozedDomains: [] },
+  tracking: false,
+  canDisableTracking: false,
+  currentStatus: 'untracked',
+  queued: false,
+  matchScore: null,
+  matchVerdict: '',
+  outboxCount: 0,
+  recentJobs: [],
+  nextAction: '',
+  editorOpen: false,
+  pitchOpen: false,
+  busy: false,
+  aiApply: null,
+};
+
+const AI_APPLY_ORIGIN = 'https://*/*';
+const aiApplySetupPage =
+  typeof location !== 'undefined' &&
+  new URL(location.href).searchParams.get('setup') === 'ai-apply';
+const AI_APPLY_POLL_MS = 3000;
+
+let currentTags = [];
+let notesEditRevision = 0;
+let recentSearchTerm = '';
+let recentStatusFilter = 'all';
+const pendingNotesSaves = new Map();
+let statusHideTimer = null;
+let snippets = [];
+let weeklyGoal = 10;
+let learnFlags = null;
+let intelLoadedFor = null;
+let toastActionHandler = null;
+let toastActionCurrent = null;
+let resumeRecommendSeq = 0;
+let resumeRecommendKey = '';
+let inspectSequence = 0;
+let tabRefreshPending = false;
+let popupWindowId = null;
+
+const SNIPPETS_KEY = 'linearJobSnippetsV1';
+const ACTIVITY_KEY = 'linearJobActivityV1';
+const REMINDERS_KEY = 'linearJobReminders';
+const WEEKLY_GOAL_KEY = 'linearJobWeeklyGoal';
+const MAX_SNIPPETS = 30;
+const VIEW_PREFS_KEY = 'linearJobViewPrefs';
+const STATUS_LABELS = {
+  tentative: 'Tentative',
+  saved: 'Saved',
+  applied: 'Applied',
+  interviewing: 'Interviewing',
+  offer: 'Offer',
+  accepted: 'Offer accepted',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  no_response: 'No response',
+};
+const TAB_KEYS = ['job', 'apply', 'track', 'settings'];
+const INTEL_SECTION_IDS = ['payPanel', 'companyDossierCard', 'contactsPanel', 'learnPrepCard'];
+
+function normalizeInsights(job) {
+  const raw = job?.insights && typeof job.insights === 'object' ? job.insights : {};
+  const completenessValue = safeNumber(raw.completeness);
+  const completeness =
+    completenessValue === null
+      ? null
+      : Math.round(
+          Math.max(
+            0,
+            Math.min(100, completenessValue <= 1 ? completenessValue * 100 : completenessValue),
+          ),
+        );
+  return {
+    employmentTypes: stringList(raw.employmentTypes, 4),
+    workplaceType: cleanText(raw.workplaceType, 60),
+    salary: salaryLabel(raw.salary),
+    validThrough: cleanText(raw.validThrough || job?.validThrough, 80),
+    seniority: cleanText(raw.seniority, 60),
+    skills: stringList(raw.skills, 12),
+    completeness,
+    signals: (Array.isArray(raw.signals) ? raw.signals : [])
+      .map(signalLabel)
+      .filter(Boolean)
+      .slice(0, 6),
+    readingTime: raw.readingTime && typeof raw.readingTime === 'object' ? raw.readingTime : null,
+    complexity: raw.complexity && typeof raw.complexity === 'object' ? raw.complexity : null,
+    postingHealth:
+      raw.postingHealth && typeof raw.postingHealth === 'object' ? raw.postingHealth : null,
+    policySignals:
+      raw.policySignals && typeof raw.policySignals === 'object' ? raw.policySignals : null,
+  };
+}
+
+function sanitizedJobSummary(job) {
+  if (!job) return '';
+  const insights = normalizeInsights(job);
+  const title = cleanText(job.title, 160) || 'Untitled role';
+  const company = cleanText(job.company, 160);
+  const location = cleanText(job.location, 160);
+  const url = sanitizeJobUrl(job.canonicalUrl || job.url || job.source);
+  const deadline = deadlineInfo(insights.validThrough);
+  const lines = [company ? `${title} — ${company}` : title];
+  if (location) lines.push(location);
+  const arrangement = [...insights.employmentTypes, insights.workplaceType]
+    .filter(Boolean)
+    .join(' · ');
+  if (arrangement) lines.push(arrangement);
+  if (insights.salary) lines.push(insights.salary);
+  if (deadline) lines.push(`Apply by ${deadline.dateLabel}`);
+  if (insights.skills.length) lines.push(`Skills: ${insights.skills.slice(0, 8).join(', ')}`);
+  if (url) lines.push(url);
+  return lines.join('\n');
+}
+
+function setStatus(message, kind = '', { quiet = false, action = null } = {}) {
+  elements.status.textContent = message;
+  elements.status.className = kind;
+  if (typeof clearTimeout === 'function') clearTimeout(statusHideTimer);
+  const show = !quiet && Boolean(message) && message !== 'Ready.';
+  toastActionHandler = show && action?.run ? action.run : null;
+  toastActionCurrent = toastActionHandler ? action : null;
+  if (elements.toastAction) {
+    elements.toastAction.hidden = !toastActionHandler;
+    elements.toastAction.textContent = action?.label || 'Undo';
+  }
+  if (elements.status.dataset) elements.status.dataset.show = String(show);
+  if (elements.toast?.dataset) elements.toast.dataset.show = String(show);
+  if (show && typeof setTimeout === 'function') {
+    statusHideTimer = setTimeout(
+      () => {
+        if (elements.status.dataset) elements.status.dataset.show = 'false';
+        if (elements.toast?.dataset) elements.toast.dataset.show = 'false';
+        if (elements.toastAction) elements.toastAction.hidden = true;
+        toastActionHandler = null;
+        toastActionCurrent = null;
+      },
+      toastActionHandler ? 7000 : kind === 'err' || kind === 'warn' ? 6000 : 3200,
+    );
+  }
+}
+
+elements.toastAction?.addEventListener('click', () => {
+  const run = toastActionHandler;
+  toastActionHandler = null;
+  toastActionCurrent = null;
+  if (elements.toastAction) elements.toastAction.hidden = true;
+  if (run) Promise.resolve(run()).catch(() => {});
+});
+
+function isTrackedStatus(status) {
+  return Object.prototype.hasOwnProperty.call(STATUS_LABELS, status);
+}
+
+function statusLabel(status, queued) {
+  if (queued) return 'Queued';
+  return STATUS_LABELS[status] || 'Not tracked';
+}
+
+function appendFact(label, value, container = elements.insightFacts) {
+  if (!value || !container) return;
+  const item = document.createElement('span');
+  item.className = 'fact';
+  const name = document.createElement('strong');
+  name.textContent = `${label}: `;
+  item.append(name, document.createTextNode(value));
+  container.append(item);
+}
+
+function getCandidateSkills() {
+  const fromBootstrap = state.bootstrap?.profileSummary?.skills;
+  return Array.isArray(fromBootstrap) ? fromBootstrap.filter((s) => typeof s === 'string') : [];
+}
+
+function activateTab(tabKey, { focusTab = false } = {}) {
+  const next = TAB_KEYS.includes(tabKey) ? tabKey : 'job';
+  state.activeTab = next;
+  for (const key of TAB_KEYS) {
+    const tabBtn = elements[`tab-${key}`];
+    const panel = elements[`panel-${key}`];
+    const selected = key === next;
+    if (tabBtn) {
+      tabBtn.setAttribute('aria-selected', String(selected));
+      tabBtn.setAttribute('tabindex', selected ? '0' : '-1');
+      if (selected) tabBtn.setAttribute('focusgroupstart', '');
+      else if (tabBtn.removeAttribute) tabBtn.removeAttribute('focusgroupstart');
+      if (selected && focusTab) tabBtn.focus();
+    }
+    if (panel) {
+      if (selected) {
+        panel.hidden = false;
+        if (panel.removeAttribute) panel.removeAttribute('hidden');
+      } else {
+        panel.hidden = true;
+        panel.setAttribute('hidden', 'until-found');
+      }
+    }
+  }
+  writeViewPref('tab', next === 'settings' ? 'job' : next);
+  if (next === 'job') {
+    if (intelSectionOpen()) loadIntelAndPrep().catch(() => {});
+  } else if (next === 'apply') {
+    loadResumes().catch(() => {});
+    loadInboxSummary().catch(() => {});
+    renderSnippets();
+  } else if (next === 'track') {
+    loadSyncedPipeline().catch(() => {});
+    loadSnapshots().catch(() => {});
+    loadDailyPlan().catch(() => {});
+    renderToday().catch(() => {});
+  } else if (next === 'settings') {
+    loadOverlayPrefs().catch(() => {});
+    loadCustomRules().catch(() => {});
+    loadOutboxDetails().catch(() => {});
+  }
+}
+
+for (const key of TAB_KEYS) {
+  elements[`tab-${key}`]?.addEventListener('click', () => activateTab(key));
+  elements[`panel-${key}`]?.addEventListener('beforematch', () => activateTab(key));
+}
+
+if (
+  elements.workspaceTablist &&
+  !(typeof HTMLElement !== 'undefined' && 'focusgroup' in HTMLElement.prototype)
+) {
+  elements.workspaceTablist.addEventListener('keydown', (event) => {
+    const idx = TAB_KEYS.indexOf(state.activeTab);
+    if (idx < 0) return;
+    let nextIdx = -1;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % TAB_KEYS.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + TAB_KEYS.length) % TAB_KEYS.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = TAB_KEYS.length - 1;
+    if (nextIdx >= 0) {
+      event.preventDefault();
+      activateTab(TAB_KEYS[nextIdx], { focusTab: true });
+    }
+  });
+}
+
+function wireLightDismissDialog(dialogEl) {
+  if (!dialogEl) return;
+  if (!(typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype)) {
+    dialogEl.addEventListener('click', (event) => {
+      if (event.target !== dialogEl) return;
+      if (typeof dialogEl.getBoundingClientRect === 'function') {
+        const rect = dialogEl.getBoundingClientRect();
+        const isDialogContent =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width;
+        if (isDialogContent && (rect.width > 0 || rect.height > 0)) return;
+      }
+      if (typeof dialogEl.close === 'function') {
+        dialogEl.close();
+      }
+    });
+  }
+}
+
+wireLightDismissDialog(elements.commandPalette);
+wireLightDismissDialog(elements.autofillPreviewDialog);
+
+function openModal(dialogEl) {
+  if (!dialogEl) return;
+  if (typeof dialogEl.showModal === 'function') {
+    if (!dialogEl.open) dialogEl.showModal();
+  } else {
+    dialogEl.open = true;
+    dialogEl.hidden = false;
+  }
+}
+
+function closeModal(dialogEl) {
+  if (!dialogEl) return;
+  if (typeof dialogEl.close === 'function') {
+    if (dialogEl.open) dialogEl.close();
+  } else {
+    dialogEl.open = false;
+  }
+}
+
+function updateConnectionIndicator() {
+  const connected = Boolean(state.settings?.connected);
+  if (elements.connectionBadge) {
+    elements.connectionBadge.setAttribute('data-connected', String(connected));
+  }
+  if (elements.connectionBadgeText) {
+    elements.connectionBadgeText.textContent = connected ? 'Paired' : 'Unpaired';
+  }
+  if (elements.connectionSummary) {
+    elements.connectionSummary.textContent = connected ? 'Paired' : 'Not paired';
+  }
+}
+
+function syncControls() {
+  if (elements.refreshTrackedJobs) {
+    elements.refreshTrackedJobs.textContent = state.settings.refreshTrackedJobs ? 'On' : 'Off';
+    elements.refreshTrackedJobs.setAttribute(
+      'aria-checked',
+      String(Boolean(state.settings.refreshTrackedJobs)),
+    );
+  }
+  const hasJob = Boolean(state.job);
+  const tracked = isTrackedStatus(state.currentStatus);
+  if (elements.importAiApply) {
+    elements.importAiApply.disabled =
+      !hasJob ||
+      state.busy ||
+      !state.settings.connected ||
+      (tracked && state.currentStatus !== 'saved');
+  }
+  elements.save.disabled = !hasJob || state.busy;
+  elements.save.textContent = tracked ? 'Update job details' : 'Save to pipeline';
+  elements.applied.disabled = !hasJob || state.busy || (tracked && state.currentStatus !== 'saved');
+  elements.applied.textContent = state.currentStatus === 'applied' ? 'Applied' : 'Mark applied';
+  if (elements.applied.dataset) {
+    elements.applied.dataset.done = String(state.currentStatus === 'applied');
+    elements.save.dataset.done = String(tracked);
+  }
+  if (elements.saveSnapshotBtn) elements.saveSnapshotBtn.disabled = !hasJob || state.busy;
+  if (elements.undoFillBtn) elements.undoFillBtn.disabled = !hasJob || state.busy;
+  if (elements.highlightJdBtn) elements.highlightJdBtn.disabled = !hasJob || state.busy;
+  if (elements.copyLinkBtn) elements.copyLinkBtn.disabled = !hasJob || state.busy;
+  elements.fill.disabled = !hasJob || state.busy;
+  if (elements.previewFillBtn) elements.previewFillBtn.disabled = state.busy;
+  elements.editJob.disabled = !hasJob || state.busy;
+  elements.copySummary.disabled = !hasJob || state.busy;
+  if (elements.openPitch) elements.openPitch.disabled = !hasJob || state.busy;
+  elements.rescan.disabled = state.busy;
+  elements.clearRecent.disabled = state.busy || state.recentJobs.length === 0;
+  elements.tracking.disabled =
+    !hasJob || state.busy || (state.tracking && !state.canDisableTracking);
+  elements.tracking.textContent = state.tracking
+    ? state.canDisableTracking
+      ? 'Disable submit detection'
+      : 'Submit detection enabled'
+    : 'Enable submit detection';
+
+  if (elements.statusSelect) {
+    elements.statusSelect.value = state.currentStatus || 'untracked';
+    if (elements.statusSelect.dataset)
+      elements.statusSelect.dataset.status = state.currentStatus || 'untracked';
+    elements.statusSelect.disabled = !hasJob || state.busy;
+  }
+
+  updateConnectionIndicator();
+  updateNextAction();
+}
+
+function render(result = {}) {
+  if (Object.prototype.hasOwnProperty.call(result, 'settings') && result.settings)
+    state.settings = result.settings;
+  if (Object.prototype.hasOwnProperty.call(result, 'job')) state.job = result.job;
+  if (typeof result.tracking === 'boolean') state.tracking = result.tracking;
+  if (result.capabilities && typeof result.capabilities.disableTracking === 'boolean') {
+    state.canDisableTracking = result.capabilities.disableTracking;
+  } else if (typeof result.canDisableTracking === 'boolean') {
+    state.canDisableTracking = result.canDisableTracking;
+  }
+  const hasStatus = Object.prototype.hasOwnProperty.call(result, 'status');
+  const status = hasStatus
+    ? typeof result.status === 'string'
+      ? {
+          status: result.status,
+          queued: Boolean(result.queued),
+          matchScore: result.matchScore,
+          matchVerdict: result.matchVerdict,
+        }
+      : result.status || { status: 'untracked' }
+    : { status: state.currentStatus, queued: state.queued };
+  state.currentStatus = status.status || 'untracked';
+  state.queued = Boolean(status.queued);
+  if (Object.prototype.hasOwnProperty.call(result, 'job') && !result.job) {
+    state.application = null;
+  } else if (status.application) {
+    state.application = status.application;
+  }
+  if (hasStatus) {
+    state.atsScored = false;
+    state.atsEstimate = false;
+    const score = Number(status.matchScore);
+    state.matchScore = Number.isFinite(score) ? Math.round(score) : null;
+    state.matchVerdict = typeof status.matchVerdict === 'string' ? status.matchVerdict : '';
+  }
+  if (Object.prototype.hasOwnProperty.call(result, 'outboxCount')) {
+    state.outboxCount = Math.max(0, Number(result.outboxCount) || 0);
+  }
+
+  const job = state.job;
+  elements.role.classList.remove('skeleton');
+  elements.role.textContent = job
+    ? cleanText(job.title, 160) || 'Job details not recognized'
+    : 'No job on this page';
+  elements.company.textContent = job ? cleanText(job.company, 160) || 'Company not detected' : '';
+  elements.location.textContent = cleanText(job?.location, 160);
+  elements.source.textContent = job?.source
+    ? `${job.ats === 'generic' ? 'Web page' : cleanText(job.ats, 40)} · ${cleanText(job.source, 180)}`
+    : '';
+  elements.jobStatus.textContent = statusLabel(state.currentStatus, state.queued);
+  elements.jobStatus.className = `pill ${state.queued ? 'queued' : state.currentStatus || 'untracked'}`;
+  const deadline = renderInsights(job);
+  syncControls();
+  updateNextAction(deadline);
+
+  elements.apiBase.value = state.settings.apiBase;
+  elements.appBase.value = state.settings.appBase;
+  elements.connectionToken.placeholder = state.settings.connected
+    ? 'Connected — paste a new token to replace it'
+    : 'Paste a token generated by Linear Job';
+  elements.outbox.hidden = state.outboxCount === 0;
+  elements.outbox.textContent = state.outboxCount ? String(state.outboxCount) : '';
+  elements.outbox.title = state.outboxCount
+    ? `${state.outboxCount} update${state.outboxCount === 1 ? '' : 's'} queued for retry.`
+    : '';
+  elements.outbox.setAttribute('aria-label', elements.outbox.title || 'No queued updates');
+  if (elements.outboxSummary) {
+    elements.outboxSummary.textContent = state.outboxCount
+      ? `${state.outboxCount} waiting`
+      : 'Synced';
+  }
+
+  renderPostStrip(job);
+  renderLeadOrganizer(job, state.application);
+  if (job) {
+    checkDuplicate(job);
+    loadCatalogMatch(job).catch(() => {});
+    loadBestResumeRecommendation(job).catch(() => {});
+    loadJobNotesTags(job);
+    loadActiveReminder(job).catch(() => {});
+    if (elements.fastTrackCard?.open) loadFastTrackPlaybook(job).catch(() => {});
+  } else {
+    elements.duplicateAlert.hidden = true;
+    hideCatalog();
+    if (elements.resumeFitHint) {
+      elements.resumeFitHint.hidden = true;
+      elements.resumeFitHint.textContent = '';
+    }
+  }
+
+  if (status.offline && state.settings.connected)
+    setStatus(status.error || 'Showing locally cached status.', 'warn');
+  else if (!state.settings.connected)
+    setStatus('Connect with a token to sync this job.', 'warn', { quiet: true });
+  else setStatus('Ready.', 'ok');
+}
+
+async function send(action, payload = {}) {
+  const response = await extensionApi.runtime.sendMessage({ action, ...payload });
+  if (!response?.ok)
+    throw new Error(response?.error || 'The extension could not complete that action.');
+  return response;
+}
+
+function originPattern(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported URL');
+    return `${url.origin}/*`;
+  } catch {
+    throw new Error('A valid HTTP or HTTPS URL is required.');
+  }
+}
+
+function serviceBase(rawUrl) {
+  const url = new URL(rawUrl);
+  const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    throw new Error('Linear Job service URLs must use HTTPS outside local development.');
+  }
+  return url.origin + url.pathname.replace(/\/+$/, '');
+}
+
+async function requestOrigins(rawUrls) {
+  const origins = [...new Set(rawUrls.filter(Boolean).map(originPattern))];
+  if (!origins.length) return true;
+  const missing = [];
+  for (const origin of origins) {
+    if (!(await extensionApi.permissions.contains({ origins: [origin] }))) missing.push(origin);
+  }
+  if (!missing.length) return true;
+  const granted = await extensionApi.permissions.request({ origins: missing });
+  if (!granted) throw new Error('Site access is required for this action.');
+  return true;
+}
+
+async function withBusy(message, task) {
+  if (state.busy) return null;
+  state.busy = true;
+  elements.popupMain.setAttribute('aria-busy', 'true');
+  setStatus(message);
+  for (const id of busyControlIds) {
+    if (elements[id]) elements[id].disabled = true;
+  }
+  try {
+    const result = await task();
+    setStatus(result?.message || 'Done.', result?.kind || 'ok', { action: result?.action || null });
+    return result;
+  } catch (error) {
+    setStatus(error?.message || String(error), 'err');
+    return null;
+  } finally {
+    state.busy = false;
+    elements.popupMain.setAttribute('aria-busy', 'false');
+    elements.connect.disabled = false;
+    elements.clearToken.disabled = false;
+    elements.retry.disabled = false;
+    elements.applyEdits.disabled = false;
+    syncControls();
+    if (tabRefreshPending) refreshForActiveTab();
+  }
+}
+
+async function ensureTracking() {
+  const pageUrl = state.job?.url || state.job?.canonicalUrl;
+  const urls = [pageUrl, ...(state.job?.embeddedAtsOrigins || [])];
+  await requestOrigins(urls);
+  return send('enableTracking', { urls });
+}
+
+async function storageGet(key) {
+  const storage = extensionApi?.storage?.local;
+  if (!storage) return {};
+  try {
+    const result = storage.get(key);
+    if (result?.then) return await result;
+  } catch {
+    // Fall through to callback-based Chromium storage.
+  }
+  return new Promise((resolve, reject) => {
+    storage.get(key, (result) => {
+      const error = extensionApi.runtime.lastError;
+      if (error) reject(new Error(error.message));
+      else resolve(result || {});
+    });
+  });
+}
+
+async function storageSet(value) {
+  const storage = extensionApi?.storage?.local;
+  if (!storage) return;
+  try {
+    const result = storage.set(value);
+    if (result?.then) {
+      await result;
+      return;
+    }
+  } catch {
+    // Fall through to callback-based Chromium storage.
+  }
+  await new Promise((resolve, reject) => {
+    storage.set(value, () => {
+      const error = extensionApi.runtime.lastError;
+      if (error) reject(new Error(error.message));
+      else resolve();
+    });
+  });
+}
+
+async function storageRemove(key) {
+  const storage = extensionApi?.storage?.local;
+  if (!storage) return;
+  try {
+    const result = storage.remove(key);
+    if (result?.then) {
+      await result;
+      return;
+    }
+  } catch {
+    // Fall through to callback-based Chromium storage.
+  }
+  await new Promise((resolve, reject) => {
+    storage.remove(key, () => {
+      const error = extensionApi.runtime.lastError;
+      if (error) reject(new Error(error.message));
+      else resolve();
+    });
+  });
+}
+
+async function openApp(subpath = '') {
+  const base = serviceBase(elements.appBase.value.trim() || state.settings.appBase);
+  await extensionApi.tabs.create({ url: `${base}${subpath}` });
+}
+
+async function writeClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // User gesture fallback.
+    }
+  }
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand('copy');
+  field.remove();
+  if (!copied) throw new Error('Copy failed. Select the job details and try again.');
+}
+
+function setEditorOpen(open) {
+  state.editorOpen = Boolean(open && state.job);
+  state.editorJobKey = state.editorOpen ? currentJobKey() : '';
+  elements.jobEditor.hidden = !state.editorOpen;
+  elements.editJob.setAttribute('aria-expanded', String(state.editorOpen));
+  elements.editJobLabel.textContent = state.editorOpen ? 'Close' : 'Edit';
+  if (!state.editorOpen) return;
+  elements.editTitle.value = cleanText(state.job.title, 160);
+  elements.editCompany.value = cleanText(state.job.company, 160);
+  elements.editLocation.value = cleanText(state.job.location, 160);
+  elements.editTitle.focus();
+}
+
+function toggleShortcutHelp(force) {
+  const open = typeof force === 'boolean' ? force : !elements.shortcutHelp.open;
+  elements.shortcutHelp.hidden = !open;
+  elements.shortcutHelp.open = open;
+  elements.helpToggle.setAttribute('aria-expanded', String(open));
+  elements.helpToggle.setAttribute(
+    'aria-label',
+    open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
+  );
+  if (open) elements.shortcutHelpSummary.focus();
+}
+
+function generatePitches(job) {
+  const profileSkills = getCandidateSkills();
+  return kit.generatePitches(job, { profileSkills: profileSkills.length ? profileSkills : null });
+}
+
+function togglePitchDrawer() {
+  state.pitchOpen = !state.pitchOpen;
+  elements.pitchDrawer.hidden = !state.pitchOpen;
+  if (!state.pitchOpen || !state.job) return;
+  const pitches = generatePitches(state.job);
+  elements.pitchInMail.textContent = pitches.inMail;
+  elements.pitchElevator.textContent = pitches.elevator;
+  elements.pitchSalary.textContent = pitches.salary;
+  if (elements.pitchReferral) elements.pitchReferral.textContent = pitches.referral;
+  if (elements.pitchThanks) elements.pitchThanks.textContent = pitches.thanks;
+}
+
+async function loadBestResumeRecommendation(job) {
+  if (!state.settings.connected || !job || !elements.resumeFitHint) return;
+  const key = catalogIdentity(job);
+  if (!key || key === resumeRecommendKey) return;
+  resumeRecommendKey = key;
+  const seq = ++resumeRecommendSeq;
+  try {
+    const res = await send('recommendResumes', { job });
+    if (seq !== resumeRecommendSeq || !res?.recommendedResumeId) return;
+    const top = Array.isArray(res.recommendations) ? res.recommendations[0] : null;
+    if (!top) {
+      elements.resumeFitHint.hidden = true;
+      return;
+    }
+    const roleLabel = top.roleName ? ` (${cleanText(top.roleName, 36)})` : '';
+    const scoreLabel = typeof top.score === 'number' && top.score > 0 ? ` · ${top.score}% fit` : '';
+    elements.resumeFitHint.textContent = `Best fit: ${cleanText(top.title, 48)}${roleLabel}${scoreLabel}`;
+    elements.resumeFitHint.hidden = false;
+    if (
+      elements.resumeSelect &&
+      Array.from(elements.resumeSelect.options).some((o) => o.value === top.resumeId)
+    ) {
+      elements.resumeSelect.value = top.resumeId;
+      if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(top.title, 28);
+    }
+  } catch {
+    if (seq === resumeRecommendSeq && elements.resumeFitHint) {
+      elements.resumeFitHint.hidden = true;
+    }
+  }
+}
+
+function learnOrigin() {
+  try {
+    return new URL(serviceBase(state.settings.appBase)).origin;
+  } catch {
+    return defaultWorkspaceOrigin;
+  }
+}
+
+async function loadLearnFlags() {
+  const cached = await storageGet(LEARN_FLAGS_KEY).catch(() => ({}));
+  const entry = cached?.[LEARN_FLAGS_KEY];
+  if (entry?.flags && Date.now() - Number(entry.at || 0) < LEARN_FLAGS_TTL_MS) {
+    learnFlags = entry.flags;
+    return learnFlags;
+  }
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  let timeoutId = null;
+  if (controller && typeof setTimeout === 'function') {
+    timeoutId = setTimeout(() => controller.abort(), LEARN_FLAGS_TIMEOUT_MS);
+  }
+  try {
+    const response = await fetch(`${serviceBase(state.settings.apiBase)}/api/config/site`, {
+      credentials: 'omit',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!response.ok) return learnFlags;
+    const body = await response.json();
+    if (body?.featureFlags && typeof body.featureFlags === 'object') {
+      learnFlags = body.featureFlags;
+      await storageSet({ [LEARN_FLAGS_KEY]: { at: Date.now(), flags: learnFlags } }).catch(
+        () => {},
+      );
+    }
+    return learnFlags;
+  } finally {
+    if (timeoutId !== null && typeof clearTimeout === 'function') clearTimeout(timeoutId);
+  }
+}
+
+function learnUrlAvailable(url) {
+  let path = '';
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  if (path.startsWith('/learn/articles')) return false; // admin-only library
+  if (path.startsWith('/learn/tech')) return learnFlags?.tech === true;
+  return true;
+}
+
+function learnSkillUrl(skill) {
+  return `${learnOrigin()}${LEARN_SKILL_SEARCH_PATH}${encodeURIComponent(cleanText(skill, 60))}`;
+}
+
+// The Linear Job route for the current role: its pipeline when tracked, the
+// workspace home otherwise.
+function appPathForJob() {
+  return state.job && isTrackedStatus(state.currentStatus) ? '/pipeline' : '';
+}
+
+function currentShareLink() {
+  const job = state.job;
+  if (!job) return '';
+  return kit.shareableUrl(sanitizeJobUrl(job.canonicalUrl || job.url || job.source));
+}
+
+function readViewPrefs() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const parsed = JSON.parse(localStorage.getItem(VIEW_PREFS_KEY) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function readViewPref(key) {
+  return readViewPrefs()[key];
+}
+
+function writeViewPref(key, value) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const prefs = readViewPrefs();
+    prefs[key] = value;
+    localStorage.setItem(VIEW_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Storage can be unavailable; the popup still works without remembered layout.
+  }
+}
+
+function currentJobKey() {
+  return state.job ? state.job.canonicalUrl || state.job.url || state.job.title || '' : '';
+}
+
+function intelSectionOpen() {
+  return INTEL_SECTION_IDS.some((id) => Boolean(elements[id]?.open));
+}
+
+function restoreSectionState() {
+  if (typeof document.querySelectorAll !== 'function') return;
+  const saved = readViewPref('sections') || {};
+  for (const section of document.querySelectorAll('details[data-sec]')) {
+    const key = section.dataset.sec;
+    if (typeof saved[key] === 'boolean') section.open = saved[key];
+    section.addEventListener('toggle', () => {
+      const sections = readViewPref('sections') || {};
+      sections[key] = section.open;
+      writeViewPref('sections', sections);
+      if (
+        section.open &&
+        INTEL_SECTION_IDS.includes(section.id) &&
+        intelLoadedFor !== currentJobKey()
+      ) {
+        loadIntelAndPrep().catch(() => {});
+      }
+    });
+  }
+}
+
+function openSection(tab, sectionId) {
+  activateTab(tab);
+  const section = elements[sectionId] || document.getElementById(sectionId);
+  if (!section) return;
+  section.open = true;
+  section.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+}
+
+function showVersion() {
+  const version = extensionApi?.runtime?.getManifest?.()?.version;
+  if (elements.versionText && version)
+    elements.versionText.textContent = `Job Companion ${version}`;
+}
+
+const {
+  catalogIdentity,
+  renderInsights,
+  nextActionDetails,
+  updateNextAction,
+  checkDuplicate,
+  renderPostStrip,
+  hideCatalog,
+  renderCatalogAndFit,
+  loadCatalogMatch,
+  loadIntelAndPrep,
+  renderRoleEmptyState,
+  renderPersonLead,
+  renderLeadOrganizer,
+  collectLeadOrganizerFields,
+  loadFastTrackPlaybook,
+  bindInsightsEvents,
+} = globalThis.LinearJobPopupInsights({
+  extensionApi,
+  kit,
+  elements,
+  state,
+  INTEL_SECTION_IDS,
+  send: (...args) => send(...args),
+  withBusy,
+  setStatus,
+  openApp,
+  openSection,
+  appendFact,
+  getCandidateSkills,
+  normalizeInsights,
+  statusLabel,
+  isTrackedStatus,
+  currentJobKey,
+  learnOrigin,
+  learnUrlAvailable,
+  learnSkillUrl,
+  render: (...args) => render(...args),
+  clickIfEnabled,
+  writeClipboard,
+  setIntelLoadedFor: (next) => {
+    intelLoadedFor = next;
+  },
+});
+
+const {
+  selectedResumeSelection,
+  loadResumes,
+  loadInboxSummary,
+  copySnippet,
+  renderSnippets,
+  loadSnippets,
+  addSnippet,
+  renderAiApply,
+  refreshAiApply,
+  stopAiApplyPoll,
+  startAiApplyPoll,
+  bindApplyEvents,
+} = globalThis.LinearJobPopupApply({
+  extensionApi,
+  kit,
+  elements,
+  state,
+  AI_APPLY_ORIGIN,
+  aiApplySetupPage,
+  AI_APPLY_POLL_MS,
+  SNIPPETS_KEY,
+  MAX_SNIPPETS,
+  send: (...args) => send(...args),
+  withBusy,
+  setStatus,
+  openApp,
+  openModal,
+  closeModal,
+  writeClipboard,
+  serviceBase,
+  requestOrigins,
+  renderInsights: (...args) => renderInsights(...args),
+  renderCatalogAndFit: (...args) => renderCatalogAndFit(...args),
+  loadCatalogMatch: (...args) => loadCatalogMatch(...args),
+  storageGet,
+  storageSet,
+  getSnippets: () => snippets,
+  setSnippets: (next) => {
+    snippets = next;
+  },
+});
+
+const {
+  loadJobNotesTags,
+  queueSaveNotesTags,
+  flushPendingNotesSaves,
+  filterRecentJobs,
+  renderRecentJobs,
+  loadRecentJobs,
+  recordRecentJob,
+  loadCustomRules,
+  loadOutboxDetails,
+  initTheme,
+  applyTheme,
+  handleAppThemeChange,
+  loadSnapshots,
+  loadSyncedPipeline,
+  loadOverlayPrefs,
+  renderCommandPalette,
+  openCommandPaletteModal,
+  loadActiveReminder,
+  celebrate,
+  loadWeeklyGoal,
+  setWeeklyGoal,
+  loadDailyPlan,
+  renderToday,
+  maybeShowWhatsNew,
+  bindTrackEvents,
+} = globalThis.LinearJobPopupTrack({
+  extensionApi,
+  kit,
+  startOfDay,
+  dayKey,
+  weekStats,
+  elements,
+  state,
+  ACCENT_KEY,
+  APP_THEME_KEY,
+  SEEN_VERSION_KEY,
+  GOAL_CELEBRATED_KEY,
+  RECENT_JOBS_KEY,
+  MAX_RECENT_JOBS,
+  ACTIVITY_KEY,
+  REMINDERS_KEY,
+  WEEKLY_GOAL_KEY,
+  STATUS_LABELS,
+  send: (...args) => send(...args),
+  withBusy,
+  setStatus,
+  openApp,
+  openSection,
+  activateTab,
+  writeClipboard,
+  storageGet,
+  storageSet,
+  storageRemove,
+  statusLabel,
+  sanitizedJobSummary,
+  openModal,
+  closeModal,
+  learnOrigin,
+  appPathForJob,
+  copySnippet: (...args) => copySnippet(...args),
+  getSnippets: () => snippets,
+  getCurrentTags: () => currentTags,
+  setCurrentTags: (next) => {
+    currentTags = next;
+  },
+  pendingNotesSaves,
+  getNotesEditRevision: () => notesEditRevision,
+  bumpNotesEditRevision: () => {
+    notesEditRevision += 1;
+    return notesEditRevision;
+  },
+  getWeeklyGoal: () => weeklyGoal,
+  setWeeklyGoalValue: (next) => {
+    weeklyGoal = next;
+  },
+  getToastActionCurrent: () => toastActionCurrent,
+  getRecentSearchTerm: () => recentSearchTerm,
+  setRecentSearchTerm: (next) => {
+    recentSearchTerm = next;
+  },
+  getRecentStatusFilter: () => recentStatusFilter,
+  setRecentStatusFilter: (next) => {
+    recentStatusFilter = next;
+  },
+});
+
+bindInsightsEvents();
+bindApplyEvents();
+bindTrackEvents();
+
+// The side panel stays open while the web app reports theme changes.
+// The popup and side panel can be open together, and an account switch swaps
+// account-scoped keys underneath them; keep both in step with storage.
+extensionApi?.storage?.onChanged?.addListener?.((changes, area) => {
+  if (area !== 'local' || !changes) return;
+  if (changes[APP_THEME_KEY]) handleAppThemeChange(changes[APP_THEME_KEY].newValue);
+  if (changes[SNIPPETS_KEY]) loadSnippets().catch(() => {});
+  if (changes[ACTIVITY_KEY] || changes[WEEKLY_GOAL_KEY] || changes.linearJobReminders) {
+    loadWeeklyGoal()
+      .then(() => renderToday())
+      .catch(() => {});
+  }
+});
+
+// Any handler that fails without its own error path still tells the user.
+globalThis.addEventListener?.('unhandledrejection', (event) => {
+  const message = event?.reason?.message || String(event?.reason || '');
+  if (!message) return;
+  event.preventDefault?.();
+  setStatus(message, 'err');
+});
+
+// Offers Undo for a stage change when the role was already tracked; the
+// server keeps applications, so an untracked role cannot be un-saved.
+function undoStageAction(previous, next, activityAt = '') {
+  const job = state.job;
+  if (!job || !isTrackedStatus(previous) || previous === next) return null;
+  return {
+    label: 'Undo',
+    run: () =>
+      withBusy(`Restoring ${statusLabel(previous, false)}…`, async () => {
+        const result = await send('setStatus', {
+          job,
+          status: previous,
+          notes: elements.candidateNotes.value.trim(),
+          tags: currentTags,
+          undoOf: next,
+          undoAt: activityAt,
+        });
+        if (state.job === job) {
+          render({ ...result, job, settings: state.settings, status: { status: previous } });
+        }
+        renderToday().catch(() => {});
+        return { message: `Back to ${statusLabel(previous, false)}.`, kind: 'ok' };
+      }),
+  };
+}
+
+elements.importAiApply?.addEventListener('click', () =>
+  withBusy('Importing & queuing AI Apply…', async () => {
+    await requestOrigins([state.settings.apiBase]);
+    const resumeSel = selectedResumeSelection();
+    const notes = elements.candidateNotes?.value?.trim() || '';
+    const result = await send('importAndAiApply', {
+      job: state.job,
+      notes: notes || undefined,
+      tags: currentTags.length ? currentTags : undefined,
+      ...resumeSel,
+    });
+    if (notes || currentTags.length) {
+      const key = state.job.canonicalUrl || state.job.url;
+      await send('saveNotesTags', { key, notes, tags: currentTags }).catch(() => {});
+    }
+    render({ ...result, job: state.job, settings: state.settings });
+    await recordRecentJob(state.job);
+    refreshAiApply(true).catch(() => {});
+    if (result.skipped) {
+      return {
+        message: `Saved to pipeline. AI Apply skipped: ${cleanText(result.skipped.reason || 'check AI Apply', 90)}.`,
+        kind: 'warn',
+      };
+    }
+    return {
+      message: result.runnerStarted
+        ? 'Imported to pipeline & AI Apply started!'
+        : result.runnerEnabled
+          ? 'Imported & queued for AI Apply.'
+          : 'Imported & queued! Turn on AI Apply runner in the Apply tab to start.',
+      kind: 'ok',
+    };
+  }),
+);
+
+elements.save.addEventListener('click', () =>
+  withBusy('Saving this job…', async () => {
+    const previous = state.currentStatus;
+    await requestOrigins([state.settings.apiBase]);
+    const refreshing = isTrackedStatus(previous);
+    const result = await send('save', {
+      job: state.job,
+      refreshOnly: refreshing,
+      ...selectedResumeSelection(),
+      ...(refreshing ? {} : collectLeadOrganizerFields()),
+    });
+    if (!refreshing && (elements.candidateNotes?.value?.trim() || currentTags.length)) {
+      const key = state.job.canonicalUrl || state.job.url;
+      await send('saveNotesTags', {
+        key,
+        notes: elements.candidateNotes.value.trim(),
+        tags: currentTags,
+      }).catch(() => {});
+    }
+    render({ ...result, job: state.job, settings: state.settings });
+    await recordRecentJob(state.job);
+    return {
+      message: result.queued
+        ? 'Saved locally. It will sync automatically.'
+        : refreshing
+          ? 'Job details updated; application stage preserved.'
+          : 'Saved to your pipeline.',
+      kind: result.queued ? 'warn' : 'ok',
+      action: refreshing ? undefined : undoStageAction(previous, 'saved', result.activityAt),
+    };
+  }),
+);
+
+elements.applied.addEventListener('click', () =>
+  withBusy('Recording this application…', async () => {
+    const previous = state.currentStatus;
+    await requestOrigins([state.settings.apiBase]);
+    const result = await send('markApplied', { job: state.job, ...selectedResumeSelection(), ...collectLeadOrganizerFields() });
+    if (elements.candidateNotes?.value?.trim() || currentTags.length) {
+      const key = state.job.canonicalUrl || state.job.url;
+      await send('saveNotesTags', {
+        key,
+        notes: elements.candidateNotes.value.trim(),
+        tags: currentTags,
+      }).catch(() => {});
+    }
+    render({ ...result, job: state.job, settings: state.settings });
+    await recordRecentJob(state.job);
+    renderToday().catch(() => {});
+    return {
+      message: result.queued
+        ? 'Marked applied locally. It will sync automatically.'
+        : 'Application recorded.',
+      kind: result.queued ? 'warn' : 'ok',
+      action: undoStageAction(previous, 'applied', result.activityAt),
+    };
+  }),
+);
+
+elements.statusSelect.addEventListener('change', () => {
+  const newStatus = elements.statusSelect.value;
+  if (!state.job || newStatus === state.currentStatus) return;
+  if (newStatus === 'untracked') {
+    // The server keeps applications; "Untracked" only labels a role never saved.
+    elements.statusSelect.value = state.currentStatus || 'untracked';
+    return;
+  }
+  const previous = state.currentStatus;
+  withBusy(`Updating status to ${newStatus}…`, async () => {
+    await requestOrigins([state.settings.apiBase]);
+    const result = await send('setStatus', {
+      job: state.job,
+      status: newStatus,
+      notes: elements.candidateNotes.value.trim(),
+      tags: currentTags,
+      ...collectLeadOrganizerFields(),
+    });
+    render({ ...result, job: state.job, settings: state.settings, status: { status: newStatus } });
+    await recordRecentJob(state.job);
+    renderToday().catch(() => {});
+    if (newStatus === 'offer') celebrate();
+    return {
+      message:
+        newStatus === 'offer'
+          ? 'Offer recorded. Congratulations!'
+          : `Status updated to ${statusLabel(newStatus, false)}.`,
+      kind: 'ok',
+      action: undoStageAction(previous, newStatus, result.activityAt),
+    };
+  });
+});
+
+elements.fill.addEventListener('click', () =>
+  withBusy('Loading your applicant vault…', async () => {
+    await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
+    const result = await send('fill');
+    return {
+      message:
+        result.count > 0
+          ? `Filled ${result.count} field${result.count === 1 ? '' : 's'}. Review everything before submitting.`
+          : 'No safe matching fields were found.',
+      kind: result.count > 0 ? 'ok' : '',
+    };
+  }),
+);
+
+elements.refreshTrackedJobs?.addEventListener('click', () =>
+  withBusy('Updating refresh preference…', async () => {
+    const result = await send('setSettings', {
+      settings: { refreshTrackedJobs: !state.settings.refreshTrackedJobs },
+    });
+    state.settings = result.settings;
+    syncControls();
+    return {
+      message: state.settings.refreshTrackedJobs
+        ? 'Saved-job refresh enabled for supported employer ATS pages.'
+        : 'Saved-job refresh disabled.',
+      kind: 'ok',
+    };
+  }),
+);
+
+elements.tracking.addEventListener('click', () =>
+  withBusy(
+    state.tracking ? 'Disabling submit detection…' : 'Enabling submit detection for this site…',
+    async () => {
+      if (state.tracking && state.canDisableTracking) {
+        await send('disableTracking');
+        state.tracking = false;
+        return { message: 'Submit detection disabled for this site.', kind: 'ok' };
+      }
+      await ensureTracking();
+      state.tracking = true;
+      return {
+        message: 'Detection enabled for this site. The extension never submits forms.',
+        kind: 'ok',
+      };
+    },
+  ),
+);
+
+elements.openApp.addEventListener('click', async () => {
+  try {
+    await openApp();
+  } catch (error) {
+    setStatus(error?.message || String(error), 'err');
+  }
+});
+
+elements.editJob.addEventListener('click', () => setEditorOpen(!state.editorOpen));
+elements.cancelEdit.addEventListener('click', () => {
+  setEditorOpen(false);
+  elements.editJob.focus();
+});
+
+elements.applyEdits.addEventListener('click', () => {
+  if (!state.job || !state.editorOpen) return;
+  const title = cleanText(elements.editTitle.value, 160);
+  const company = cleanText(elements.editCompany.value, 160);
+  const location = cleanText(elements.editLocation.value, 160);
+  if (!title || !company) {
+    setStatus('Add both a job title and company before using corrections.', 'err');
+    (!title ? elements.editTitle : elements.editCompany).focus();
+    return;
+  }
+  state.job = { ...state.job, title, company, location };
+  setEditorOpen(false);
+  render({ job: state.job, status: { status: state.currentStatus, queued: state.queued } });
+  setStatus('Corrections ready. Your next save or applied action will use them.', 'ok');
+  recordRecentJob(state.job).catch(() => {});
+  elements.editJob.focus();
+});
+
+elements.copySummary.addEventListener('click', () =>
+  withBusy('Preparing a safe summary…', async () => {
+    const summary = sanitizedJobSummary(state.job);
+    if (!summary) throw new Error('No job details are available to copy.');
+    await writeClipboard(summary);
+    return { message: 'Sanitized job summary copied.', kind: 'ok' };
+  }),
+);
+
+elements.openPitch.addEventListener('click', () => togglePitchDrawer());
+
+elements.copyInMailPitch.addEventListener('click', async () => {
+  const text = elements.pitchInMail.textContent;
+  if (text) {
+    await writeClipboard(text);
+    setStatus('InMail pitch copied to clipboard.', 'ok');
+  }
+});
+
+elements.copyElevatorPitch.addEventListener('click', async () => {
+  const text = elements.pitchElevator.textContent;
+  if (text) {
+    await writeClipboard(text);
+    setStatus('Elevator pitch copied to clipboard.', 'ok');
+  }
+});
+
+elements.copySalaryPitch.addEventListener('click', async () => {
+  const text = elements.pitchSalary.textContent;
+  if (text) {
+    await writeClipboard(text);
+    setStatus('Salary note copied to clipboard.', 'ok');
+  }
+});
+
+elements.copyMissingSkills.addEventListener('click', async () => {
+  const skills = Array.from(elements.missingSkills.children)
+    .map((c) => c.textContent)
+    .join(', ');
+  if (skills) {
+    await writeClipboard(skills);
+    setStatus('Missing skills copied to clipboard.', 'ok');
+  }
+});
+
+elements.copyLinkBtn?.addEventListener('click', async () => {
+  const link = currentShareLink();
+  if (!link) {
+    setStatus('No job link on this page.', 'warn');
+    return;
+  }
+  try {
+    await writeClipboard(link);
+    setStatus('Clean link copied.', 'ok');
+  } catch (error) {
+    setStatus(error?.message || 'Copy failed.', 'err');
+  }
+});
+
+for (const [buttonId, textId, label] of [
+  ['copyReferralPitch', 'pitchReferral', 'Referral ask'],
+  ['copyThanksPitch', 'pitchThanks', 'Thank-you note'],
+]) {
+  elements[buttonId]?.addEventListener('click', async () => {
+    const text = elements[textId]?.textContent;
+    if (!text) return;
+    await writeClipboard(text);
+    setStatus(`${label} copied.`, 'ok');
+  });
+}
+
+if (extensionApi.windows?.getCurrent) {
+  extensionApi.windows.getCurrent().then(
+    (current) => {
+      if (Number.isInteger(current?.id)) popupWindowId = current.id;
+    },
+    () => {},
+  );
+} else if (extensionApi.tabs?.query) {
+  extensionApi.tabs.query({ active: true, currentWindow: true }).then(
+    (tabs) => {
+      if (Number.isInteger(tabs?.[0]?.windowId)) popupWindowId = tabs[0].windowId;
+    },
+    () => {},
+  );
+}
+
+elements.dockSidePanel.addEventListener('click', async () => {
+  try {
+    // Keep Chrome's user activation: do not await messaging or tab lookup before opening.
+    if (popupWindowId !== null && extensionApi.sidePanel?.open) {
+      await extensionApi.sidePanel.open({ windowId: popupWindowId });
+    } else {
+      await send('openSidePanel', popupWindowId !== null ? { windowId: popupWindowId } : {});
+    }
+    if (typeof window !== 'undefined') window.close?.();
+  } catch (error) {
+    setStatus(error?.message || 'Side panel unavailable.', 'err');
+  }
+});
+
+elements.rescan.addEventListener('click', () =>
+  withBusy('Rescanning this page…', async () => {
+    let result;
+    try {
+      result = await send('inspect');
+    } catch (error) {
+      // The side panel has no activeTab grant on a newly visited site, so
+      // Chrome refuses the script; ask for that site inside this click.
+      const [tab] = await extensionApi.tabs
+        .query({ active: true, currentWindow: true })
+        .catch(() => []);
+      if (!/^https?:\/\//i.test(tab?.url || '')) throw error;
+      result = { job: null, tabUrl: tab.url };
+    }
+    // Chrome MV3 Side Panel best practice: clicking inside a docked Side Panel does not
+    // implicitly grant activeTab on a newly visited custom domain. If inspection lacked
+    // host access on an http(s) tab, request origin access inside this click gesture.
+    if (!result.job && /^https?:\/\//i.test(result.tabUrl || '')) {
+      const granted = await requestOrigins([result.tabUrl]).catch(() => false);
+      if (granted) {
+        result = await send('inspect');
+      }
+    }
+    setEditorOpen(false);
+    render(result);
+    await recordRecentJob(result.job);
+    await detectActivePersonLead().catch(() => {});
+    return {
+      message: result.job
+        ? 'Job details refreshed from the page.'
+        : state.personLead?.fullName
+          ? `Detected LinkedIn lead: ${state.personLead.fullName}.`
+          : 'No job details were detected.',
+      kind: result.job || state.personLead?.fullName ? 'ok' : 'warn',
+    };
+  }),
+);
+
+elements.nextAction.addEventListener('click', () => {
+  if (state.nextAction === 'settings') {
+    activateTab('settings');
+    elements.settingsPanel.open = true;
+    elements.connectionToken.focus();
+  } else if (state.nextAction === 'save') clickIfEnabled(elements.save);
+  else if (state.nextAction === 'applied') clickIfEnabled(elements.applied);
+  else if (state.nextAction === 'openApp') clickIfEnabled(elements.openApp);
+  else clickIfEnabled(elements.rescan);
+});
+
+elements.connect.addEventListener('click', () =>
+  withBusy('Testing your connection…', async () => {
+    const apiBase = serviceBase(elements.apiBase.value.trim());
+    const appBase = serviceBase(elements.appBase.value.trim());
+    const connectionToken = elements.connectionToken.value.trim();
+    await requestOrigins([apiBase]);
+    const settings = { apiBase, appBase, connectionToken };
+    const saved = await send('setSettings', { settings });
+    state.settings = saved.settings;
+    state.bootstrap = null;
+    state.activeResumeId = '';
+    state.matchScore = null;
+    state.matchVerdict = '';
+    elements.connectionToken.value = '';
+    elements.connectionToken.placeholder = 'Connected — paste a new token to replace it';
+    updateConnectionIndicator();
+    updateNextAction();
+    await loadRecentJobs();
+    loadSnapshots().catch(() => {});
+    loadOutboxDetails().catch(() => {});
+    refreshAiApply(true);
+    send('getCompanionBootstrap', { refresh: true })
+      .then((boot) => {
+        state.bootstrap = boot;
+        state.activeResumeId = boot.activeResumeId || '';
+        if (state.job) renderInsights(state.job);
+      })
+      .catch(() => {});
+    send('inspect')
+      .then(render)
+      .catch(() => {});
+    return { message: 'Connected to Linear Job.', kind: 'ok' };
+  }),
+);
+
+elements.clearToken.addEventListener('click', () =>
+  withBusy('Disconnecting…', async () => {
+    const saved = await send('setSettings', { settings: { clearToken: true } });
+    state.settings = saved.settings;
+    state.bootstrap = null;
+    state.activeResumeId = '';
+    if (state.job) renderInsights(state.job);
+    elements.connectionToken.value = '';
+    elements.connectionToken.placeholder = 'Paste a token generated by Linear Job';
+    updateConnectionIndicator();
+    updateNextAction();
+    return { message: 'Connection token removed from this browser.', kind: 'ok' };
+  }),
+);
+
+elements.retry.addEventListener('click', () =>
+  withBusy('Retrying queued updates…', async () => {
+    await requestOrigins([state.settings.apiBase]);
+    const result = await send('flushOutbox');
+    state.outboxCount = Math.max(0, Number(result.remaining) || 0);
+    let rejected = 0;
+    if (Math.max(0, Number(result.deadLettered) || 0) > 0) {
+      const recovery = await send('retryDeadLetters');
+      rejected = recovery.sync
+        ? Math.max(0, Number(recovery.sync.deadLettered) || 0)
+        : Math.max(0, Number(recovery.remainingDeadLetters) || 0);
+      state.outboxCount = recovery.sync
+        ? Math.max(0, Number(recovery.sync.remaining) || 0)
+        : Math.max(0, Number(recovery.queueCount) || 0) + rejected;
+    }
+    elements.outbox.hidden = state.outboxCount === 0;
+    elements.outbox.textContent = state.outboxCount ? String(state.outboxCount) : '';
+    if (rejected) {
+      return {
+        message: `${rejected} update${rejected === 1 ? '' : 's'} rejected by Linear Job still need${rejected === 1 ? 's' : ''} attention.`,
+        kind: 'warn',
+      };
+    }
+    return {
+      message: state.outboxCount
+        ? 'Some updates are still waiting for a connection.'
+        : 'Queued updates are synced.',
+      kind: state.outboxCount ? 'warn' : 'ok',
+    };
+  }),
+);
+
+elements.helpToggle.addEventListener('click', () => toggleShortcutHelp());
+elements.shortcutHelp.addEventListener('toggle', () => {
+  elements.helpToggle.setAttribute('aria-expanded', String(elements.shortcutHelp.open));
+  elements.helpToggle.setAttribute(
+    'aria-label',
+    elements.shortcutHelp.open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
+  );
+});
+
+elements.outbox?.addEventListener('click', () => openSection('settings', 'outboxInspectorPanel'));
+elements.aiApplyChip?.addEventListener('click', () => activateTab('apply'));
+
+document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing) return;
+  if ((event.metaKey || event.ctrlKey) && String(event.key || '').toLowerCase() === 'k') {
+    event.preventDefault();
+    openCommandPaletteModal();
+    return;
+  }
+  // Alt+1…9 copies a snippet; event.code survives layouts where Alt changes the key.
+  const digit = /^Digit([1-9])$/.exec(String(event.code || ''));
+  // Option+digit types characters (• [ ] | { }) on Mac and German layouts.
+  const typing = isTypingTarget(event.target) || isTypingTarget(document.activeElement);
+  if (event.altKey && !event.ctrlKey && !event.metaKey && digit && !typing) {
+    const snippet = snippets[Number(digit[1]) - 1];
+    if (snippet) {
+      event.preventDefault();
+      copySnippet(snippet).catch(() => {});
+    }
+    return;
+  }
+  if (
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    isTypingTarget(event.target) ||
+    isTypingTarget(document.activeElement) ||
+    document.querySelector?.('dialog[open]')
+  ) {
+    return;
+  }
+  const key = String(event.key || '').toLowerCase();
+  if (key === '/') {
+    event.preventDefault();
+    openCommandPaletteModal();
+    return;
+  }
+  if (['1', '2', '3', '4'].includes(key)) {
+    event.preventDefault();
+    activateTab(TAB_KEYS[Number(key) - 1], { focusTab: true });
+    return;
+  }
+  const shortcuts = {
+    s: elements.save,
+    a: elements.applied,
+    f: elements.fill,
+    e: elements.editJob,
+    c: elements.copySummary,
+    l: elements.copyLinkBtn,
+    p: elements.openPitch,
+    r: elements.rescan,
+  };
+  if (key === 'n') {
+    event.preventDefault();
+    openSection('track', 'notesPanel');
+    elements.candidateNotes?.focus();
+    return;
+  }
+  if (key === 'o') {
+    event.preventDefault();
+    openApp(appPathForJob()).catch(() => {});
+    return;
+  }
+  if (key === '?') {
+    event.preventDefault();
+    toggleShortcutHelp();
+    return;
+  }
+  const target = shortcuts[key];
+  if (!target) return;
+  event.preventDefault();
+  clickIfEnabled(target);
+});
+
+async function applyPendingHandoff() {
+  try {
+    const res = await send('consumePendingHandoff');
+    const handoff = res?.handoff;
+    if (!handoff) return false;
+    if (handoff.resumeId && elements.resumeSelect) {
+      if (Array.from(elements.resumeSelect.options || []).some((o) => o.value === handoff.resumeId)) {
+        elements.resumeSelect.value = handoff.resumeId;
+      }
+    }
+    if (handoff.openFastTrack) {
+      openSection('job', 'fastTrackCard');
+      if (state.job) loadFastTrackPlaybook(state.job, { force: true }).catch(() => {});
+      return true;
+    }
+    if (handoff.tab && TAB_KEYS.includes(handoff.tab)) {
+      activateTab(handoff.tab);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function detectActivePersonLead() {
+  try {
+    const res = await send('extractPersonLead');
+    renderPersonLead(res?.person || null);
+  } catch {
+    renderPersonLead(null);
+  }
+}
+
+function refreshForActiveTab() {
+  const sequence = (inspectSequence += 1);
+  if (state.busy) {
+    tabRefreshPending = true;
+    return;
+  }
+  tabRefreshPending = false;
+  renderPersonLead(null);
+  render({ job: null, settings: state.settings, status: { status: 'untracked' } });
+  elements.role.textContent = 'Scanning this tab…';
+  send('inspect')
+    .then((res) => {
+      if (sequence !== inspectSequence) return;
+      const nextKey = res?.job?.canonicalUrl || res?.job?.url || res?.job?.title || '';
+      if (state.editorOpen && state.editorJobKey !== nextKey) setEditorOpen(false);
+      render(res);
+      detectActivePersonLead().catch(() => {});
+      applyPendingHandoff().catch(() => {});
+      if (state.activeTab === 'job' && intelSectionOpen()) loadIntelAndPrep().catch(() => {});
+      else if (state.activeTab === 'track' && state.settings?.connected) {
+        loadSyncedPipeline().catch(() => {});
+        loadDailyPlan().catch(() => {});
+        renderToday().catch(() => {});
+      }
+    })
+    .catch((error) => {
+      if (sequence !== inspectSequence) return;
+      // Never leave the previous tab's job armed behind Save / Applied.
+      setEditorOpen(false);
+      render({ job: null, settings: state.settings, status: { status: 'untracked' } });
+      detectActivePersonLead().catch(() => {});
+      elements.nextHint.textContent = friendlyInspectError(error);
+    });
+}
+
+extensionApi.runtime?.onMessage?.addListener?.((message) => {
+  if (message?.action === 'companion:tabUpdated') refreshForActiveTab();
+});
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', stopAiApplyPoll);
+  window.addEventListener('pagehide', flushPendingNotesSaves);
+}
+
+async function initialize() {
+  try {
+    initTheme().catch(() => {});
+    const settingsResult = await send('getSettings');
+    state.settings = settingsResult.settings;
+    elements.apiBase.value = state.settings.apiBase;
+    elements.appBase.value = state.settings.appBase;
+    updateConnectionIndicator();
+    await loadRecentJobs().catch(() => renderRecentJobs());
+    restoreSectionState();
+    maybeShowWhatsNew().catch(() => {});
+    loadSnapshots().catch(() => {});
+    loadSnippets().catch(() => {});
+    loadWeeklyGoal()
+      .then(() => renderToday())
+      .catch(() => {});
+    showVersion();
+    if (document.documentElement?.dataset?.surface !== 'popup' && elements.dockSidePanel) {
+      elements.dockSidePanel.hidden = true;
+    }
+    refreshAiApply(true);
+    startAiApplyPoll();
+    const flagsReady = loadLearnFlags().catch(() => null);
+    const sequence = ++inspectSequence;
+    const [boot, result] = await Promise.all([
+      send('getCompanionBootstrap').catch(() => null),
+      send('inspect'),
+      flagsReady,
+    ]);
+    if (sequence !== inspectSequence) return;
+    if (boot) {
+      state.bootstrap = boot;
+      state.activeResumeId = boot.activeResumeId || '';
+      if (boot.weeklyGoal) {
+        loadWeeklyGoal()
+          .then(() => renderToday())
+          .catch(() => {});
+      }
+    }
+    render(result);
+    await recordRecentJob(result.job).catch(() => {});
+    detectActivePersonLead().catch(() => {});
+    const handoffApplied = await applyPendingHandoff().catch(() => false);
+    const savedTab = readViewPref('tab');
+    if (aiApplySetupPage) {
+      activateTab('apply');
+      setStatus('Turn on AI Apply to allow HTTPS access and start your queued applications.', 'ok');
+    } else if (!handoffApplied && savedTab && savedTab !== 'job' && TAB_KEYS.includes(savedTab)) activateTab(savedTab);
+    else if (intelSectionOpen()) loadIntelAndPrep().catch(() => {});
+  } catch (error) {
+    elements.role.classList.remove('skeleton');
+    elements.role.textContent = 'No job on this page';
+    elements.company.textContent = '';
+    elements.location.textContent = '';
+    renderRecentJobs();
+    syncControls();
+    renderRoleEmptyState();
+    detectActivePersonLead().catch(() => {});
+    elements.nextHint.textContent = friendlyInspectError(error);
+    setStatus(friendlyInspectError(error), 'warn', { quiet: true });
+  }
+}
+
+if (aiApplySetupPage) activateTab('apply');
+initialize();

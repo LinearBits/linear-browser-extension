@@ -1,0 +1,37 @@
+/*
+ * The Tailwind v3 preflight defaults that v4 changed and this app's markup was
+ * written against. Imported straight after `tailwindcss/preflight.css` by the
+ * entries that include preflight (src/index.css and the Chrome extension).
+ */
+
+/* v4 borders default to `currentcolor`; v3 drew a `border` without a colour class in gray-200. */
+*,
+::after,
+::before,
+::backdrop,
+::file-selector-button {
+  border-color: #e5e7eb;
+}
+
+/* v4 placeholders are half the text colour; v3 used gray-400. */
+input::placeholder,
+textarea::placeholder {
+  opacity: 1;
+  color: #9ca3af;
+}
+
+/* v4 leaves buttons on the default cursor. Same selectors as v3, so a cursor-*
+   utility on a button still wins. */
+button,
+[role='button'] {
+  cursor: pointer;
+}
+
+:disabled {
+  cursor: default;
+}
+
+/* v4 zeroes every margin, which stops a modal <dialog> from centring itself. */
+dialog {
+  margin: auto;
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@linearbits/extension-leetcode",
+  "author": "Ahmed Abdelmaaboud",
+  "version": "1.0.1",
+  "description": "LinearBits spatial memory rooms Chrome Extension for LeetCode",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LinearBits/linear-browser-extension-oss.git",
+    "directory": "extensions/leetcode"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "pack": "node scripts/pack.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "happy-dom": "21.0.4",
+    "typescript": "^5.6.3",
+    "vitest": "^4.1.11"
+  }
+}

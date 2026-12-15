@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="560" viewBox="0 0 1400 560">
+  <defs>
+    <linearGradient id="background" x1="20" y1="0" x2="1370" y2="560" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#28215A"/>
+      <stop offset="0.48" stop-color="#171621"/>
+      <stop offset="1" stop-color="#10291F"/>
+    </linearGradient>
+    <linearGradient id="line" x1="854" y1="0" x2="1124" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7566FF"/>
+      <stop offset="1" stop-color="#68DEA1"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#FFFFFF" opacity="0.10"/>
+    </pattern>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#080711" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="560" fill="url(#background)"/>
+  <rect width="930" height="560" fill="url(#dots)"/>
+  <circle cx="120" cy="28" r="270" fill="#735FFF" opacity="0.12"/>
+  <circle cx="1360" cy="530" r="260" fill="#5AE096" opacity="0.10"/>
+
+  <g filter="url(#shadow)">
+    <svg x="92" y="86" width="106" height="106" viewBox="16 16 96 96">
+      <rect x="16" y="16" width="96" height="96" rx="24" fill="#0b2522"/>
+      <rect x="17" y="17" width="94" height="94" rx="23" fill="none" stroke="#e5fff9" stroke-opacity="0.16" stroke-width="2"/>
+      <path d="M52 44v-6a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v6" fill="none" stroke="#e5fff9" stroke-width="6" stroke-linejoin="round"/>
+      <rect x="30" y="43" width="68" height="50" rx="11" fill="#e5fff9"/>
+      <rect x="40" y="71" width="13" height="13" rx="2" fill="#3ad07f"/>
+      <rect x="57.5" y="62" width="13" height="13" rx="2" fill="#4fd3c4"/>
+      <rect x="75" y="53" width="13" height="13" rx="2" fill="#56b8ee"/>
+    </svg>
+  </g>
+  <text x="226" y="127" fill="#9CE9C0" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2.4">LINEAR JOB</text>
+  <text x="226" y="162" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="29" font-weight="700">Companion</text>
+
+  <text x="92" y="287" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="-2.6">Track jobs</text>
+  <text x="92" y="355" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="-2.6">as you browse.</text>
+  <text x="95" y="405" fill="#C8C5D3" font-family="Arial, sans-serif" font-size="23">Capture  ·  check status  ·  autofill</text>
+
+  <g transform="translate(760 126)" filter="url(#shadow)">
+    <rect width="244" height="308" rx="26" fill="#24232F" stroke="#4A4755" stroke-width="2"/>
+    <rect x="24" y="26" width="48" height="48" rx="14" fill="#6C5CFA"/>
+    <path d="M38 42h20v17H38z" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+    <path d="M43 42v-6h10v6" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+    <text x="24" y="105" fill="#9A95A8" font-family="Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">JOB DETECTED</text>
+    <text x="24" y="143" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="23" font-weight="700">Senior Product</text>
+    <text x="24" y="173" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="23" font-weight="700">Engineer</text>
+    <text x="24" y="204" fill="#AAA6B5" font-family="Arial, sans-serif" font-size="15">Northstar Labs · Remote</text>
+    <rect x="24" y="244" width="124" height="34" rx="17" fill="#2A3153"/>
+    <text x="43" y="266" fill="#B8B2FF" font-family="Arial, sans-serif" font-size="12" font-weight="700">READY TO SAVE</text>
+  </g>
+
+  <path d="M1036 280H1106" stroke="url(#line)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M1092 266L1108 280L1092 294" fill="none" stroke="#67DDA0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g transform="translate(1138 126)" filter="url(#shadow)">
+    <rect width="204" height="308" rx="26" fill="#222D28" stroke="#416452" stroke-width="2"/>
+    <circle cx="52" cy="52" r="28" fill="#28513D"/>
+    <path d="M39 52l9 9 17-19" fill="none" stroke="#8CE6B6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="24" y="105" fill="#91B5A2" font-family="Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">YOUR PIPELINE</text>
+    <text x="24" y="143" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="22" font-weight="700">Application</text>
+    <text x="24" y="173" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="22" font-weight="700">tracked</text>
+    <text x="24" y="204" fill="#A5B8AE" font-family="Arial, sans-serif" font-size="14">Source and status</text>
+    <text x="24" y="225" fill="#A5B8AE" font-family="Arial, sans-serif" font-size="14">preserved</text>
+    <rect x="24" y="244" width="82" height="34" rx="17" fill="#28513D"/>
+    <text x="43" y="266" fill="#8CE6B6" font-family="Arial, sans-serif" font-size="12" font-weight="700">APPLIED</text>
+  </g>
+</svg>

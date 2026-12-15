@@ -1,0 +1,1259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Job Companion</title>
+    <script src="theme-init.js"></script>
+    <link rel="stylesheet" href="popup.css" />
+    <style>
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+      }
+    </style>
+    <link rel="stylesheet" href="compact.css" />
+</head>
+  <body>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-brief" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M15 3v18"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17h.01"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+      <symbol id="i-lens" viewBox="0 0 24 24"><path d="m9 11-6 6v4h4l6-6"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+      <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+      <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1Z"/><path d="m12 15-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2Z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></symbol>
+      <symbol id="i-kanban" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 7v7M12 7v4M16 7v9"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="m22 7-10 6L2 7"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 12h6M9 16h4"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4a4 4 0 0 1 0 8M22 21v-1a5 5 0 0 0-3-4.6"/></symbol>
+      <symbol id="i-cap" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2.5"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3.3.3 1.6 1.4 2.8 2.5 2.8Z"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></symbol>
+      <symbol id="i-radar" viewBox="0 0 24 24"><path d="M19.1 4.9A10 10 0 1 0 22 12"/><path d="M16.2 7.8A6 6 0 1 0 18 12"/><path d="m12 12 7-7"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 22Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16.5" cy="10.5" r="1"/></symbol>
+      <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    </svg>
+
+    <main id="popupMain" aria-busy="false">
+      <!-- App bar -->
+      <header id="appbar" class="appbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><svg class="i"><use href="#i-brief"/></svg></span>
+          <h1 class="brand-title">Job Companion</h1>
+          <span id="connectionBadge" class="conn" data-connected="false" title="Connection to Linear Job">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="connectionBadgeText">Unpaired</span>
+          </span>
+          <button id="outbox" type="button" class="chip chip-warn" hidden title="Updates waiting to sync"></button>
+          <button id="aiApplyChip" type="button" class="chip chip-ai" hidden title="AI Apply runner">AI</button>
+        </div>
+        <div class="appbar-actions" role="group" aria-label="Companion controls">
+          <button
+            id="openCommandPalette"
+            type="button"
+            class="icon-btn kbd-btn"
+            aria-keyshortcuts="Control+K /"
+            title="Command palette (Ctrl+K or /)"
+            aria-label="Open command palette"
+          >
+            <svg class="i" aria-hidden="true"><use href="#i-search"/></svg><kbd id="paletteShortcutKey" class="kbd-hint" aria-hidden="true">Ctrl+K</kbd>
+          </button>
+          <button id="rescan" type="button" class="icon-btn" aria-keyshortcuts="R" title="Rescan page (R)" aria-label="Rescan page">
+            <svg class="i"><use href="#i-refresh"/></svg>
+          </button>
+          <button id="dockSidePanel" type="button" class="icon-btn" title="Open in side panel" aria-label="Open side panel">
+            <svg class="i"><use href="#i-panel"/></svg>
+          </button>
+          <button id="themeToggle" type="button" class="icon-btn" title="Theme: system, dark, light" aria-label="Switch theme">
+            <svg class="i"><use href="#i-moon"/></svg>
+          </button>
+          <button
+            id="helpToggle"
+            type="button"
+            class="icon-btn"
+            aria-keyshortcuts="?"
+            aria-expanded="false"
+            aria-label="Show keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+          >
+            <svg class="i"><use href="#i-help"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Keyboard shortcuts -->
+      <details id="shortcutHelp" class="shortcuts" hidden>
+        <summary id="shortcutHelpSummary">Keyboard shortcuts</summary>
+        <dl class="kbd-grid">
+          <div><dt><kbd id="paletteShortcutHelpKey">Ctrl+K</kbd> <kbd>/</kbd></dt><dd>Command palette</dd></div>
+          <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Switch tab</dd></div>
+          <div><dt><kbd>S</kbd></dt><dd>Save</dd></div>
+          <div><dt><kbd>A</kbd></dt><dd>Mark applied</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Autofill</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Edit details</dd></div>
+          <div><dt><kbd>C</kbd></dt><dd>Copy summary</dd></div>
+          <div><dt><kbd>P</kbd></dt><dd>Outreach drafts</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>Rescan</dd></div>
+          <div><dt><kbd>L</kbd></dt><dd>Copy clean link</dd></div>
+          <div><dt><kbd>N</kbd></dt><dd>Notes</dd></div>
+          <div><dt><kbd>O</kbd></dt><dd>Open in Linear Job</dd></div>
+          <div><dt><kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd></dt><dd>Copy snippet</dd></div>
+          <div><dt><kbd>lj</kbd></dt><dd>Omnibox search</dd></div>
+        </dl>
+        <p class="note">Shortcuts are paused while you type in a field.</p>
+      </details>
+
+      <!-- Current job -->
+      <section class="hero" aria-label="Current job">
+        <div class="hero-top">
+          <div class="company-badge" aria-hidden="true">
+            <img id="companyFavicon" alt="" hidden />
+            <span id="companyAvatar">LJ</span>
+          </div>
+          <div class="hero-copy">
+            <h2 id="role" class="skeleton">Scanning this tab…</h2>
+            <p class="hero-meta"><span id="company"></span><span id="location"></span></p>
+            <p id="source" class="hero-source"></p>
+          </div>
+          <button id="fitRing" type="button" class="fit-ring" hidden title="Run the ATS fit score" aria-label="Fit score">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <circle class="fit-track" cx="18" cy="18" r="15.5"/>
+              <circle id="fitRingArc" class="fit-arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/>
+            </svg>
+            <span class="fit-copy"><strong id="fitRingValue">--</strong><span id="fitRingLabel">Fit</span></span>
+          </button>
+        </div>
+
+        <div class="chip-row">
+          <span id="jobStatus" class="pill untracked" role="status" aria-live="polite">Not tracked</span>
+          <label class="stage-select">
+            <span class="sr-only">Pipeline stage</span>
+            <select id="statusSelect" aria-label="Application pipeline status">
+              <option value="untracked" disabled>Untracked</option>
+              <option value="saved">Saved</option>
+              <option value="applied">Applied</option>
+              <option value="interviewing">Interviewing</option>
+              <option value="offer">Offer</option>
+              <option value="rejected">Rejected</option>
+              <option value="withdrawn">Withdrawn</option>
+            </select>
+          </label>
+          <span id="heroChips" class="chip-list"></span>
+          <span id="readTimeBadge" class="pill" hidden></span>
+          <span id="complexityBadge" class="pill" hidden></span>
+        </div>
+
+        <div id="duplicateAlert" class="banner banner-info" hidden></div>
+        <div id="deadlineAlert" class="deadline" role="status" aria-live="polite" hidden></div>
+
+        <div class="next-line">
+          <span class="next-dot" aria-hidden="true"></span>
+          <div class="next-copy">
+            <strong id="nextLabel">No job detected yet</strong>
+            <span id="nextHint">Rescan after the job page finishes loading.</span>
+          </div>
+          <button id="nextAction" type="button" class="btn btn-primary btn-sm">Rescan</button>
+        </div>
+
+        <div class="action-grid">
+          <button id="importAiApply" type="button" class="act act-ai" title="Import to pipeline with your best-fit résumé and queue AI Apply">Import &amp; AI Apply</button>
+          <button id="save" type="button" class="act" aria-keyshortcuts="S">Save to pipeline</button>
+          <button id="applied" type="button" class="act" aria-keyshortcuts="A">Mark applied</button>
+          <button id="fill" type="button" class="act" aria-keyshortcuts="F">Autofill form</button>
+          <button id="previewFillBtn" type="button" class="act">Preview fill</button>
+        </div>
+
+        <details class="job-tools"><summary>More job tools</summary>
+        <div class="toolstrip" role="toolbar" aria-label="Job tools">
+          <button id="undoFillBtn" type="button" class="tool" title="Undo the last autofill on this page" aria-label="Undo autofill">
+            <svg class="i"><use href="#i-undo"/></svg><span>Undo</span>
+          </button>
+          <button id="highlightJdBtn" type="button" class="tool" title="Highlight matched and missing skills on the page" aria-label="Skill lens">
+            <svg class="i"><use href="#i-lens"/></svg><span>Lens</span>
+          </button>
+          <button id="editJob" type="button" class="tool" aria-keyshortcuts="E" aria-expanded="false" title="Correct title, company, location (E)">
+            <svg class="i"><use href="#i-pencil"/></svg><span id="editJobLabel">Edit</span>
+          </button>
+          <button id="copyLinkBtn" type="button" class="tool" aria-keyshortcuts="L" title="Copy a clean link without tracking parameters (L)">
+            <svg class="i"><use href="#i-link"/></svg><span>Link</span>
+          </button>
+          <button id="copySummary" type="button" class="tool" aria-keyshortcuts="C" title="Copy a clean summary (C)">
+            <svg class="i"><use href="#i-copy"/></svg><span>Copy</span>
+          </button>
+          <button id="openPitch" type="button" class="tool" aria-keyshortcuts="P" title="Outreach drafts (P)">
+            <svg class="i"><use href="#i-send"/></svg><span>Outreach</span>
+          </button>
+          <button id="saveSnapshotBtn" type="button" class="tool" title="Archive the description offline">
+            <svg class="i"><use href="#i-archive"/></svg><span>Archive</span>
+          </button>
+        </div>
+
+        </details>
+
+        <!-- Inline corrections -->
+        <div id="postStrip" class="post-strip" hidden>
+          <span id="postAvatar" class="post-avatar" aria-hidden="true">in</span>
+          <div class="post-copy">
+            <span class="post-kicker">From a LinkedIn post</span>
+            <strong id="postAuthor"></strong>
+            <span id="postHeadline"></span>
+          </div>
+          <a id="postOpen" class="icon-btn" target="_blank" rel="noopener noreferrer" title="Open the post" aria-label="Open the post" hidden><svg class="i"><use href="#i-external"/></svg></a>
+          <div id="postRoles" class="post-roles" role="group" aria-label="Roles mentioned in the post" hidden></div>
+        </div>
+
+        <section id="catalogMatch" class="catalog" data-state="checking" aria-live="polite" aria-label="LinearBits Jobs database" hidden>
+          <span class="catalog-icon" aria-hidden="true"><svg class="i"><use href="#i-layers"/></svg></span>
+          <div class="catalog-copy">
+            <span class="catalog-kicker">LinearBits Jobs database</span>
+            <strong id="catalogTitle">Checking our database…</strong>
+            <span id="catalogHint"></span>
+          </div>
+          <div class="catalog-actions">
+            <button id="catalogOpen" type="button" class="btn btn-xs" hidden>Open</button>
+          </div>
+          <div id="catalogFacts" class="catalog-facts" hidden></div>
+          <ul id="catalogCandidates" class="catalog-list" hidden></ul>
+          <details id="catalogMore" class="catalog-more" hidden>
+            <summary id="catalogMoreSummary"></summary>
+            <div id="catalogRoles" class="catalog-roles"></div>
+          </details>
+          <p id="catalogCapture" class="catalog-capture" hidden></p>
+        </section>
+
+        <div id="jobEditor" class="editor" hidden>
+          <div class="field-grid">
+            <div class="field span-2">
+              <label for="editTitle">Role title</label>
+              <input id="editTitle" type="text" placeholder="Senior Software Engineer" />
+            </div>
+            <div class="field">
+              <label for="editCompany">Company</label>
+              <input id="editCompany" type="text" placeholder="LinearBits" />
+            </div>
+            <div class="field">
+              <label for="editLocation">Location</label>
+              <input id="editLocation" type="text" placeholder="Remote / New York, NY" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="applyEdits" type="button" class="btn btn-primary btn-sm">Apply corrections</button>
+            <button id="cancelEdit" type="button" class="btn btn-sm">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Outreach drafts -->
+        <div id="pitchDrawer" class="drawer" hidden>
+          <div class="drawer-item">
+            <div class="drawer-head"><strong>Recruiter message</strong><button id="copyInMailPitch" type="button" class="btn btn-xs">Copy</button></div>
+            <p id="pitchInMail"></p>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-head"><strong>30-second intro</strong><button id="copyElevatorPitch" type="button" class="btn btn-xs">Copy</button></div>
+            <p id="pitchElevator"></p>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-head"><strong>Pay alignment</strong><button id="copySalaryPitch" type="button" class="btn btn-xs">Copy</button></div>
+            <p id="pitchSalary"></p>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-head"><strong>Referral ask</strong><button id="copyReferralPitch" type="button" class="btn btn-xs">Copy</button></div>
+            <p id="pitchReferral"></p>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-head"><strong>Thank-you note</strong><button id="copyThanksPitch" type="button" class="btn btn-xs">Copy</button></div>
+            <p id="pitchThanks"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- What's new (once per version) -->
+      <section id="whatsNewCard" class="whats-new" aria-label="What's new" hidden>
+        <span class="whats-new-icon" aria-hidden="true"><svg class="i"><use href="#i-gift"/></svg></span>
+        <div class="whats-new-copy">
+          <strong id="whatsNewTitle">New in this version</strong>
+          <ul id="whatsNewList"></ul>
+        </div>
+        <button id="dismissWhatsNew" type="button" class="icon-btn" aria-label="Dismiss what's new"><svg class="i"><use href="#i-x"/></svg></button>
+      </section>
+
+      <!-- Tabs -->
+      <nav
+        id="workspaceTablist"
+        class="tabs"
+        role="tablist"
+        aria-label="Companion workspace"
+        focusgroup="tablist nomemory"
+      >
+        <button id="tab-job" type="button" class="tab" role="tab" aria-selected="true" aria-controls="panel-job" focusgroupstart tabindex="0">
+          <svg class="i"><use href="#i-target"/></svg><span>Role</span>
+        </button>
+        <button id="tab-apply" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-apply" tabindex="-1">
+          <svg class="i"><use href="#i-rocket"/></svg><span>Apply</span><span id="applyTabBadge" class="tab-badge" hidden></span>
+        </button>
+        <button id="tab-track" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-track" tabindex="-1">
+          <svg class="i"><use href="#i-kanban"/></svg><span>Track</span><span id="trackTabBadge" class="tab-badge" hidden></span>
+        </button>
+        <button id="tab-settings" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1">
+          <svg class="i"><use href="#i-gear"/></svg><span>Settings</span>
+        </button>
+      </nav>
+
+      <!-- ============================== ROLE ============================== -->
+      <section id="panel-job" class="panel" role="tabpanel" aria-labelledby="tab-job">
+        <div class="panel-grid">
+          <div id="roleEmpty" class="empty span-full" hidden>
+            <svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>
+            <strong>Open a job posting</strong>
+            <span>Fit, pay, company, and interview prep appear here for LinkedIn, Indeed, Greenhouse, Lever, Workday, and 20+ other job sites.</span>
+          </div>
+
+          <section id="personLeadCard" class="sec span-full person-lead" aria-label="LinkedIn person lead clipper" hidden>
+            <div class="person-lead-head">
+              <span class="person-lead-icon" aria-hidden="true"><svg class="i"><use href="#i-users"/></svg></span>
+              <div class="person-lead-copy">
+                <span class="eyebrow">LinkedIn lead detected</span>
+                <strong id="personLeadTitle">Person detected</strong>
+                <span id="personLeadMeta" class="muted"></span>
+              </div>
+              <button id="openNetworkCrmBtn" type="button" class="btn btn-xs btn-ghost">CRM</button>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="personLeadName">Name</label>
+                <input id="personLeadName" type="text" placeholder="Jordan Lee" />
+              </div>
+              <div class="field">
+                <label for="personLeadCompany">Company</label>
+                <input id="personLeadCompany" type="text" placeholder="Acme Corp" />
+              </div>
+              <div class="field span-2">
+                <label for="personLeadRole">Title / headline</label>
+                <input id="personLeadRole" type="text" placeholder="Technical Recruiter" />
+              </div>
+              <div class="field">
+                <label for="personLeadRelationship">Relationship</label>
+                <select id="personLeadRelationship">
+                  <option value="recruiter">Recruiter</option>
+                  <option value="staffing_agency">Staffing agency</option>
+                  <option value="hiring_manager">Hiring manager</option>
+                  <option value="founder">Founder / exec</option>
+                  <option value="referral">Referral</option>
+                  <option value="other">Peer / other</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="personLeadFollowUpDays">Follow up in</label>
+                <select id="personLeadFollowUpDays">
+                  <option value="3">3 days (fast-track)</option>
+                  <option value="7">7 days</option>
+                  <option value="14">14 days</option>
+                  <option value="0">No reminder</option>
+                </select>
+              </div>
+              <div class="field span-2">
+                <label for="personLeadNotes">Notes (optional)</label>
+                <input id="personLeadNotes" type="text" placeholder="Contract roles, mutual connection, outreach angle…" />
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="clipPersonLeadBtn" type="button" class="btn btn-primary btn-sm">Save lead to Network CRM</button>
+            </div>
+          </section>
+
+          <details id="leadOrganizerCard" class="sec span-full" data-sec="leadOrg" data-hue="amber" hidden>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-sliders"/></svg>
+              <span class="sec-title">Lead organizer</span>
+              <span id="leadOrgSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="field-grid">
+                <div class="field">
+                  <label for="leadPrioritySelect">Priority</label>
+                  <select id="leadPrioritySelect">
+                    <option value="medium">P2 · Target</option>
+                    <option value="high">P1 · Must-land</option>
+                    <option value="low">P3 · Backup</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="leadSourceSelect">Lead source</label>
+                  <select id="leadSourceSelect">
+                    <option value="extension">Extension</option>
+                    <option value="job_board">Job board</option>
+                    <option value="referral">Referral</option>
+                    <option value="recruiter_inbound">Recruiter / inbound</option>
+                    <option value="staffing_agency">Staffing agency</option>
+                    <option value="hiring_post">Hiring post</option>
+                    <option value="cold_outreach">Cold outreach</option>
+                    <option value="company_site">Company site</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="leadEmpTypeSelect">Job type</label>
+                  <select id="leadEmpTypeSelect">
+                    <option value="">Auto-detect</option>
+                    <option value="full_time">Full-time</option>
+                    <option value="contract">Contract</option>
+                    <option value="part_time">Part-time</option>
+                    <option value="temporary">Temporary</option>
+                    <option value="internship">Internship</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="leadContractTypeSelect">Contract subtype</label>
+                  <select id="leadContractTypeSelect">
+                    <option value="">None</option>
+                    <option value="w2">W2</option>
+                    <option value="c2c">C2C</option>
+                    <option value="1099">1099</option>
+                    <option value="contract_to_hire">Contract-to-hire</option>
+                    <option value="freelance">Freelance</option>
+                    <option value="fractional">Fractional</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="leadFollowUpDate">Next follow-up</label>
+                  <input id="leadFollowUpDate" type="date" />
+                </div>
+                <div class="field">
+                  <label for="leadNextActionInput">Next step</label>
+                  <input id="leadNextActionInput" type="text" placeholder="Message hiring manager…" />
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="saveLeadOrgBtn" type="button" class="btn btn-primary btn-sm">Sync lead details</button>
+                <button id="leadQuick3dBtn" type="button" class="btn btn-xs">+3d</button>
+                <button id="leadQuick7dBtn" type="button" class="btn btn-xs">+7d</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="fastTrackCard" class="sec span-full" data-sec="fastTrack" data-hue="orange" hidden>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-zap"/></svg>
+              <span class="sec-title">Land this fast</span>
+              <span id="fastTrackSpeedBadge" class="pill">Playbook</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="row-between">
+                <p id="fastTrackSummary" class="muted">Find the hiring manager or recruiter and pair your application with a direct note.</p>
+                <button id="refreshFastTrackBtn" type="button" class="btn btn-xs">Refresh</button>
+              </div>
+              <div id="fastTrackLinksGroup" class="stack" hidden>
+                <span class="eyebrow">Find decision-makers (1-click search)</span>
+                <div id="fastTrackLinks" class="fast-links"></div>
+              </div>
+              <div id="fastTrackWarmGroup" class="stack" hidden>
+                <span class="eyebrow">Warm contacts in your CRM</span>
+                <ul id="fastTrackWarmList" class="rows"></ul>
+              </div>
+              <div id="fastTrackScriptsGroup" class="stack" hidden>
+                <span class="eyebrow">Ready-to-send outreach</span>
+                <div id="fastTrackScriptTabs" class="seg" role="group" aria-label="Outreach script audience"></div>
+                <label for="fastTrackScriptBody" class="sr-only">Outreach message draft</label>
+                <textarea id="fastTrackScriptBody" rows="4" placeholder="Tailored outreach script…"></textarea>
+                <div class="btn-row">
+                  <button id="fastTrackCopyBtn" type="button" class="btn btn-primary btn-xs">Copy</button>
+                  <button id="fastTrackCopyLinkedInBtn" type="button" class="btn btn-xs">Copy &amp; LinkedIn</button>
+                  <button id="fastTrackPolishBtn" type="button" class="btn btn-xs">Polish with AI</button>
+                </div>
+              </div>
+            </div>
+          </details>
+          <details id="postingHealthCard" class="sec span-full posting-rating" data-sec="health" data-hue="emerald" hidden>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-shield"/></svg>
+              <span class="sec-title">Posting credibility</span>
+              <span id="postingHealthBadge" class="pill" role="status">Unverified</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="postingHealthSummary" class="muted"></p>
+              <p class="note">Evidence rating, not a probability of fraud or a guarantee of safety. Higher means more supporting evidence.</p>
+              <ul id="postingHealthFlags" class="rating-factors"></ul>
+              <details class="subsec">
+                <summary>How this rating works</summary>
+                <p class="note">Starts at 50 when evidence is available. An independent catalog match adds 25 points for an exact posting identity or 15 for matching details, a source sighting within 7 days adds 10, and a matching application domain adds 5. Closed or old records, employer or application-domain mismatches, and explicit warning signs reduce the score. Strong payment or identity warnings cap it at 25. Maximum 90: no automated check proves safety. Missing data, staffing agencies, remote work, reposts, and undisclosed pay are not fraud penalties.</p>
+                <p class="note">Compare the role on the employer’s careers site and verify the recruiter through an independently found company contact before paying or sharing sensitive information.</p>
+                <a href="https://consumer.ftc.gov/consumer-alerts/2023/08/scammers-impersonate-well-known-companies-recruit-fake-jobs-linkedin-other-job-platforms" target="_blank" rel="noopener noreferrer">FTC: recruitment scam signals</a>
+              </details>
+              <p class="note">Database lookups may be cached for up to 10 minutes. Refresh to check again; the header’s Rescan also re-reads the page.</p>
+              <button id="refreshPostingRating" type="button" class="btn btn-sm">Refresh database evidence</button>
+            </div>
+          </details>
+
+          <details id="insightsPanel" class="sec span-full" data-sec="insights" data-hue="indigo" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-target"/></svg>
+              <span class="sec-title">Fit &amp; skills</span>
+              <span id="insightsSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div id="skillsGroup" class="stack" hidden>
+                <div class="row-between">
+                  <span class="eyebrow">Skills in this posting</span>
+                  <span id="skillsMatchBadge" class="pill"></span>
+                </div>
+                <div id="skillMeter" class="meter" hidden><span id="skillMeterFill"></span></div>
+                <div id="skills" class="chips"></div>
+                <div id="matchedSkillsGroup" class="stack" hidden>
+                  <span class="eyebrow">On your profile</span>
+                  <div id="matchedSkills" class="chips"></div>
+                </div>
+                <div id="missingSkillsGroup" class="stack" hidden>
+                  <div class="row-between">
+                    <span class="eyebrow">Possible gaps</span>
+                    <button id="copyMissingSkills" type="button" class="btn btn-xs">Copy gaps</button>
+                  </div>
+                  <div id="missingSkills" class="chips"></div>
+                </div>
+                <p id="skillsProfileHint" class="note" hidden>Connect Linear Job to compare these skills with your profile.</p>
+              </div>
+              <div id="insightFacts" class="facts"></div>
+              <div id="completenessGroup" class="stack" hidden>
+                <div class="row-between">
+                  <span class="eyebrow">Posting completeness</span>
+                  <span id="completenessText" class="muted"></span>
+                </div>
+                <progress id="completeness" max="100" value="0"></progress>
+              </div>
+              <div id="signalsGroup" class="stack" hidden>
+                <span class="eyebrow">Signals</span>
+                <ul id="signals" class="ticks"></ul>
+              </div>
+            </div>
+          </details>
+
+
+
+          <details id="policyRadarCard" class="sec" data-sec="policy" data-hue="sky" hidden>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-globe"/></svg>
+              <span class="sec-title">Visa &amp; eligibility</span>
+              <span id="policyRadarBadge" class="pill">Checked</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div id="policyRadarFacts" class="facts"></div>
+              <p id="policyRadarAlert" class="banner banner-danger" hidden></p>
+            </div>
+          </details>
+
+          <details id="payPanel" class="sec" data-sec="pay" data-hue="emerald">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-cash"/></svg>
+              <span class="sec-title">Pay &amp; market</span>
+              <span id="paySummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div id="salaryCard" class="salary" hidden>
+                <div class="row-between">
+                  <strong id="salaryDisplay"></strong>
+                  <span class="btn-row tight">
+                    <span class="seg seg-mini" role="group" aria-label="Show pay per">
+                      <button type="button" class="seg-btn active" data-period="year" aria-pressed="true">yr</button>
+                      <button type="button" class="seg-btn" data-period="month" aria-pressed="false">mo</button>
+                      <button type="button" class="seg-btn" data-period="hour" aria-pressed="false">hr</button>
+                    </span>
+                    <span id="salaryTransparency" class="pill good">Disclosed</span>
+                  </span>
+                </div>
+                <span id="salaryNormalized" class="muted"></span>
+              </div>
+              <div id="marketBenchmarkCard" class="stack">
+                <div class="row-between">
+                  <span class="eyebrow">Market benchmark</span>
+                  <button id="refreshIntelBtn" type="button" class="btn btn-xs">Refresh</button>
+                </div>
+                <p id="marketBenchmarkHint" class="muted">P25, median and P75 pay for similar roles in Linear Job.</p>
+                <div id="marketBenchmarkStats" class="stat-trio" hidden>
+                  <div><span>P25</span><strong id="benchP25">--</strong></div>
+                  <div><span>Median</span><strong id="benchMedian">--</strong></div>
+                  <div><span>P75</span><strong id="benchP75">--</strong></div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details id="companyDossierCard" class="sec" data-sec="company" data-hue="cyan">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-building"/></svg>
+              <span class="sec-title">Company</span>
+              <span id="companyOpenRolesBadge" class="sec-meta">Directory</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="companyDossierSummary" class="muted">Open roles, remote share, and your history with this employer.</p>
+              <div id="companyDossierFacts" class="facts"></div>
+              <div id="companyResearch" class="research-row" hidden>
+                <span class="eyebrow inline">Research</span>
+                <span id="companyResearchLinks" class="btn-row tight"></span>
+              </div>
+              <ul id="companyPriorList" class="rows"></ul>
+            </div>
+          </details>
+
+          <details id="contactsPanel" class="sec" data-sec="contacts" data-hue="fuchsia">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-users"/></svg>
+              <span class="sec-title">People</span>
+              <span id="contactsSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div id="detectedContactsList" class="rows"></div>
+              <div class="field-grid">
+                <div class="field">
+                  <label for="contactNameInput">Name</label>
+                  <input id="contactNameInput" type="text" placeholder="Jordan Lee" />
+                </div>
+                <div class="field">
+                  <label for="contactRoleInput">Title</label>
+                  <input id="contactRoleInput" type="text" placeholder="Technical Recruiter" />
+                </div>
+                <div class="field">
+                  <label for="contactEmailInput">Email</label>
+                  <input id="contactEmailInput" type="email" placeholder="jordan@company.com" />
+                </div>
+                <div class="field">
+                  <label for="contactLinkedinInput">LinkedIn</label>
+                  <input id="contactLinkedinInput" type="url" placeholder="https://linkedin.com/in/…" />
+                </div>
+                <div class="field">
+                  <label for="contactRelationshipInput">Relationship</label>
+                  <select id="contactRelationshipInput">
+                    <option value="recruiter">Recruiter</option>
+                    <option value="staffing_agency">Staffing agency</option>
+                    <option value="hiring_manager">Hiring manager</option>
+                    <option value="founder">Founder</option>
+                    <option value="referral">Referral</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="contactFollowUpInput">Follow up in</label>
+                  <select id="contactFollowUpInput">
+                    <option value="3">3 days</option>
+                    <option value="7" selected>7 days</option>
+                    <option value="14">14 days</option>
+                    <option value="0">None</option>
+                  </select>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="clipContactBtn" type="button" class="btn btn-primary btn-sm">Save contact</button>
+              </div>
+              <ul id="savedContactsList" class="rows"></ul>
+            </div>
+          </details>
+
+          <details id="learnPrepCard" class="sec span-full" data-sec="prep" data-hue="violet">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-cap"/></svg>
+              <span class="sec-title">Interview prep</span>
+              <span id="learnRoleTrack" class="sec-meta">Software Engineering</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="learnSeniorityFocus" class="muted"></p>
+              <span class="eyebrow">Patterns to practice</span>
+              <ul id="learnPatternsList" class="rows"></ul>
+              <span class="eyebrow">Stack deep-dives</span>
+              <ul id="learnTechList" class="rows"></ul>
+              <span class="eyebrow">Memory rooms</span>
+              <ul id="learnRoomsList" class="rows"></ul>
+              <div class="btn-row">
+                <button id="openLearnMockBtn" type="button" class="btn btn-primary btn-sm">Mock interview</button>
+                <button id="openLearnDojoBtn" type="button" class="btn btn-sm">Coding dojo</button>
+                <button id="openLearnCompanyBtn" type="button" class="btn btn-sm">Company prep</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ============================== APPLY ============================= -->
+      <section id="panel-apply" class="panel" role="tabpanel" aria-labelledby="tab-apply" hidden="until-found">
+        <div class="panel-grid">
+          <section id="aiApplyRunnerBar" class="runner span-full" aria-label="AI Apply runner">
+            <div class="runner-head">
+              <span class="runner-icon" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></span>
+              <div class="runner-copy">
+                <strong>AI Apply</strong>
+                <span id="aiApplyState" class="ai-apply-state">Off</span>
+              </div>
+              <button id="aiApplyToggle" type="button" class="switch" role="switch" aria-checked="false">Turn on</button>
+            </div>
+            <p id="aiApplyRun" class="runner-run" hidden></p>
+            <p id="aiApplyQueue" class="runner-queue"></p>
+            <div class="btn-row">
+              <button id="aiApplyRunNowBtn" type="button" class="btn btn-primary btn-sm">Run queue now</button>
+              <button id="aiApplyOpen" type="button" class="btn btn-sm">Open AI Apply</button>
+            </div>
+            <details class="runner-log" data-sec="runnerLog">
+              <summary>Activity log</summary>
+              <ul id="aiApplyTimeline" class="rows"></ul>
+            </details>
+          </section>
+
+          <details id="resumePanel" class="sec" data-sec="resume" data-hue="sky" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-file"/></svg>
+              <span class="sec-title">Résumé</span>
+              <span id="resumeSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="field">
+                <label for="resumeSelect">Résumé used for autofill and scoring</label>
+                <select id="resumeSelect">
+                  <option value="">Default active résumé</option>
+                </select>
+                <p id="resumeFitHint" class="hint-text" hidden></p>
+              </div>
+              <div class="btn-row">
+                <button id="setActiveResumeBtn" type="button" class="btn btn-primary btn-sm">Set active</button>
+                <button id="downloadResumePdfBtn" type="button" class="btn btn-sm">PDF</button>
+                <button id="downloadResumeDocxBtn" type="button" class="btn btn-sm">DOCX</button>
+                <button id="tailorResumeBtn" type="button" class="btn btn-ghost btn-sm">Tailor in app</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="atsPanel" class="sec" data-sec="ats" data-hue="indigo" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-gauge"/></svg>
+              <span class="sec-title">ATS fit</span>
+              <span id="atsScoreBadge" class="pill">Not scored</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="atsScoreSummary" class="muted">Score this posting against your active résumé, with weighted keyword gaps.</p>
+              <div id="atsMatchedList" class="chips"></div>
+              <div id="atsMissingList" class="chips"></div>
+              <ul id="atsSuggestionsList" class="rows"></ul>
+              <div class="btn-row">
+                <button id="runAtsScoreBtn" type="button" class="btn btn-primary btn-sm">Score this job</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="coverLetterPanel" class="sec span-full" data-sec="cover" data-hue="violet">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-mail"/></svg>
+              <span class="sec-title">Cover letter</span>
+              <span id="coverLetterSourceBadge" class="pill" hidden></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="btn-row">
+                <select id="coverLetterTone" aria-label="Cover letter tone" class="select-inline">
+                  <option value="confident">Confident</option>
+                  <option value="concise">Concise · 150 words</option>
+                  <option value="narrative">Impact story</option>
+                </select>
+                <button id="generateCoverLetterBtn" type="button" class="btn btn-primary btn-sm">Generate</button>
+                <button id="copyCoverLetterBtn" type="button" class="btn btn-sm">Copy</button>
+                <button id="downloadCoverLetterBtn" type="button" class="btn btn-sm btn-ghost" title="Download as a .txt file"><svg class="i"><use href="#i-download"/></svg>.txt</button>
+              </div>
+              <textarea id="coverLetterOutput" rows="5" placeholder="A letter tailored to this role, saved to your Linear Job vault."></textarea>
+              <p id="coverLetterCount" class="counter" aria-live="polite"></p>
+            </div>
+          </details>
+
+          <details id="answersPanel" class="sec span-full" data-sec="answers" data-hue="fuchsia">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-chat"/></svg>
+              <span class="sec-title">Screening answers</span>
+              <span id="answerSourceBadge" class="pill" hidden></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="field">
+                <label for="answerQuestionInput">Question</label>
+                <input id="answerQuestionInput" type="text" placeholder="Why do you want to work here?" />
+              </div>
+              <div class="btn-row">
+                <button id="suggestAnswerBtn" type="button" class="btn btn-primary btn-sm">Draft answer</button>
+                <button id="copyAnswerBtn" type="button" class="btn btn-sm">Copy</button>
+                <button id="saveAnswerLibraryBtn" type="button" class="btn btn-ghost btn-sm">Save to library</button>
+              </div>
+              <textarea id="answerDraftOutput" rows="3" placeholder="Drafted from your vault, résumé, and this role."></textarea>
+              <p id="answerCount" class="counter" aria-live="polite"></p>
+            </div>
+          </details>
+
+          <details id="snippetsPanel" class="sec" data-sec="snippets" data-hue="orange">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-clip"/></svg>
+              <span class="sec-title">Quick copy</span>
+              <span id="snippetsCount" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="snippetsEmpty" class="note">Save answers you paste into every form: links, notice period, work authorization. One click copies them. Stored only in this browser.</p>
+              <ul id="snippetsList" class="snippet-list"></ul>
+              <p id="snippetsKeyHint" class="note" hidden>Press <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> to copy a snippet.</p>
+              <div class="snippet-form">
+                <label for="snippetLabelInput" class="sr-only">Snippet name</label>
+                <input id="snippetLabelInput" type="text" maxlength="40" placeholder="Name, e.g. Portfolio" />
+                <label for="snippetValueInput" class="sr-only">Snippet text</label>
+                <input id="snippetValueInput" type="text" maxlength="600" placeholder="Text to copy" />
+                <button id="addSnippetBtn" type="button" class="btn btn-sm" aria-label="Add snippet"><svg class="i"><use href="#i-plus"/></svg></button>
+              </div>
+              <div id="snippetSuggestions" class="suggest-row">
+                <button type="button" class="suggest" data-snippet="Portfolio">Portfolio</button>
+                <button type="button" class="suggest" data-snippet="LinkedIn">LinkedIn</button>
+                <button type="button" class="suggest" data-snippet="Notice period">Notice period</button>
+                <button type="button" class="suggest" data-snippet="Work authorization">Work authorization</button>
+                <button type="button" class="suggest" data-snippet="Salary expectation">Salary expectation</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="inboxPanel" class="sec" data-sec="inbox" data-hue="teal">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-inbox"/></svg>
+              <span class="sec-title">Apply inbox &amp; codes</span>
+              <span id="inboxUnreadBadge" class="pill">0 unread</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="row-between">
+                <span id="inboxAddressText" class="mono-text">Connect Linear Job to see your apply address</span>
+                <span class="btn-row tight">
+                  <button id="copyInboxAddressBtn" type="button" class="btn btn-xs">Copy</button>
+                  <button id="refreshInboxBtn" type="button" class="btn btn-xs">Refresh</button>
+                </span>
+              </div>
+              <ul id="inboxItemsList" class="rows"></ul>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ============================== TRACK ============================= -->
+      <section id="panel-track" class="panel" role="tabpanel" aria-labelledby="tab-track" hidden="until-found">
+        <div class="panel-grid">
+          <section id="todayCard" class="today span-full" aria-label="This week">
+            <div class="today-ring" aria-hidden="true">
+              <svg viewBox="0 0 36 36">
+                <circle class="fit-track" cx="18" cy="18" r="15.5"/>
+                <circle id="goalRingArc" class="goal-arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/>
+              </svg>
+              <span id="goalRingValue">0</span>
+            </div>
+            <div class="today-copy">
+              <strong id="goalHeadline">0 of 10 applications this week</strong>
+              <span id="goalSubline" class="muted">Mark roles applied to build your streak.</span>
+              <div id="weekBars" class="week-bars" aria-hidden="true"></div>
+            </div>
+            <div class="streak" title="Days in a row with at least one application">
+              <svg class="i"><use href="#i-flame"/></svg>
+              <strong id="streakValue">0</strong>
+              <span>day streak</span>
+            </div>
+            <div class="today-actions span-full">
+              <button id="copyRecapBtn" type="button" class="btn btn-xs"><svg class="i"><use href="#i-copy"/></svg>Copy weekly recap</button>
+              <button id="exportActivityBtn" type="button" class="btn btn-xs" title="Date, stage, role, and company for every role you saved or applied to"><svg class="i"><use href="#i-download"/></svg>Job-search log</button>
+              <button id="openBattlePlanBtn" type="button" class="btn btn-xs" title="Open your Daily Battle Plan in Linear Jobs"><svg class="i"><use href="#i-zap"/></svg>Battle plan</button>
+            </div>
+            <div id="dailySprintCard" class="sprint-strip span-full" hidden>
+              <span class="eyebrow">Today’s top sprint move</span>
+              <strong id="dailySprintTitle"></strong>
+              <span id="dailySprintDetail" class="muted"></span>
+            </div>
+            <div id="dueFollowUps" class="due span-full" hidden>
+              <div class="row-between">
+                <span class="eyebrow">Follow-ups due</span>
+                <button id="refreshFollowUpsBtn" type="button" class="btn btn-xs btn-ghost">Sync</button>
+              </div>
+              <ul id="dueFollowUpsList" class="rows"></ul>
+            </div>
+          </section>
+
+          <details id="notesPanel" class="sec" data-sec="notes" data-hue="amber" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-note"/></svg>
+              <span class="sec-title">Notes &amp; follow-up</span>
+              <span id="notesSavedIndicator" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <label for="candidateNotes" class="sr-only">Notes for this role</label>
+              <textarea id="candidateNotes" rows="3" placeholder="Referral, quoted range, hiring manager takeaways…"></textarea>
+              <div id="tagsList" class="chips"></div>
+              <div class="inline-form">
+                <label for="newTagInput" class="sr-only">New tag</label>
+                <input id="newTagInput" type="text" placeholder="Add a tag and press Enter" />
+                <button id="addTagBtn" type="button" class="btn btn-sm">Add</button>
+              </div>
+              <div id="quickTags" class="suggest-row">
+                <button type="button" class="suggest" data-tag="remote">#remote</button>
+                <button type="button" class="suggest" data-tag="referral">#referral</button>
+                <button type="button" class="suggest" data-tag="high-priority">#high-priority</button>
+                <button type="button" class="suggest" data-tag="dream-team">#dream-team</button>
+              </div>
+              <div class="divider"></div>
+              <div id="activeReminder" class="row-between reminder" hidden>
+                <span><svg class="i"><use href="#i-calendar"/></svg> Follow up <strong id="reminderDateText"></strong></span>
+                <button id="cancelReminder" type="button" class="btn btn-xs">Clear</button>
+              </div>
+              <div class="btn-row">
+                <span class="eyebrow inline">Remind me</span>
+                <button id="remind1d" type="button" class="btn btn-xs">Tomorrow</button>
+                <button id="remind3d" type="button" class="btn btn-xs">3 days</button>
+                <button id="remind7d" type="button" class="btn btn-xs">1 week</button>
+                <button id="remind14d" type="button" class="btn btn-xs">2 weeks</button>
+                <button id="exportCalendar" type="button" class="btn btn-xs btn-ghost" title="Download a calendar event">.ics</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="pipelinePanel" class="sec" data-sec="pipeline" data-hue="indigo" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-kanban"/></svg>
+              <span class="sec-title">Pipeline</span>
+              <span id="pipelineCountBadge" class="sec-meta">0</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="inline-form">
+                <label for="pipelineSearchInput" class="sr-only">Search pipeline</label>
+                <input id="pipelineSearchInput" type="search" placeholder="Search role or company" />
+                <select id="pipelineStatusFilter" aria-label="Filter pipeline by stage" class="select-inline">
+                  <option value="all">All</option>
+                  <option value="saved">Saved</option>
+                  <option value="applied">Applied</option>
+                  <option value="interviewing">Interviewing</option>
+                  <option value="offer">Offer</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="withdrawn">Withdrawn</option>
+                </select>
+                <button id="refreshPipelineBtn" type="button" class="btn btn-sm" aria-label="Sync pipeline"><svg class="i"><use href="#i-refresh"/></svg></button>
+              </div>
+              <div id="pipelineTypeFilter" class="seg" role="group" aria-label="Filter pipeline by job type">
+                <button type="button" class="seg-btn active" data-emp-type="all" aria-pressed="true">All types</button>
+                <button type="button" class="seg-btn" data-emp-type="full_time" aria-pressed="false">Full-time</button>
+                <button type="button" class="seg-btn" data-emp-type="contract" aria-pressed="false">Contract</button>
+                <button type="button" class="seg-btn" data-emp-type="part_time" aria-pressed="false">Part-time</button>
+              </div>
+              <ul id="pipelineList" class="rows"></ul>
+            </div>
+          </details>
+
+          <details id="recentPanel" class="sec" data-sec="recent" data-hue="sky">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-history"/></svg>
+              <span class="sec-title">Recently viewed</span>
+              <span class="sec-meta"><span id="recentCount">0</span></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <label for="recentSearch" class="sr-only">Filter recent roles</label>
+              <input id="recentSearch" type="search" placeholder="Filter recent roles" />
+              <div class="seg" role="group" aria-label="Filter by stage">
+                <button id="filterAll" type="button" class="seg-btn active">All</button>
+                <button id="filterSaved" type="button" class="seg-btn">Saved</button>
+                <button id="filterApplied" type="button" class="seg-btn">Applied</button>
+                <button id="filterInterview" type="button" class="seg-btn">Interview</button>
+                <button id="filterOffer" type="button" class="seg-btn">Offer</button>
+              </div>
+              <p id="recentEmpty" class="note">Roles you open appear here.</p>
+              <ul id="recentJobs" class="rows"></ul>
+              <div class="btn-row">
+                <button id="exportCsv" type="button" class="btn btn-xs"><svg class="i"><use href="#i-download"/></svg>CSV</button>
+                <button id="exportJson" type="button" class="btn btn-xs"><svg class="i"><use href="#i-download"/></svg>JSON</button>
+                <button id="clearRecent" type="button" class="btn btn-xs btn-ghost">Clear recent</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="feedScannerCard" class="sec" data-sec="feed" data-hue="teal">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-scan"/></svg>
+              <span class="sec-title">Scan a job board</span>
+              <span class="sec-meta">Batch save</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p id="feedScannerHint" class="muted">Find every job card on a LinkedIn, Indeed, or ATS results page and see which you already track.</p>
+              <div class="btn-row">
+                <button id="scanFeedBtn" type="button" class="btn btn-sm">Scan this page</button>
+                <button id="batchSaveFeedBtn" type="button" class="btn btn-primary btn-sm" hidden>Save new</button>
+              </div>
+              <ul id="feedCardsList" class="rows"></ul>
+            </div>
+          </details>
+
+          <details id="snapshotCard" class="sec" data-sec="snapshots" data-hue="cyan">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-archive"/></svg>
+              <span class="sec-title">Archived descriptions</span>
+              <span id="snapshotsCount" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p class="muted">Keep the posting text in this browser before the employer takes it down.</p>
+              <div class="btn-row">
+                <button id="copySnapshotBtn" type="button" class="btn btn-xs">Copy as Markdown</button>
+              </div>
+              <ul id="snapshotsList" class="rows"></ul>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ============================ SETTINGS ============================ -->
+      <section id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden="until-found">
+        <div class="panel-grid">
+          <details id="settingsPanel" class="sec span-full" data-sec="connection" data-hue="indigo" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-plug"/></svg>
+              <span class="sec-title">Connection</span>
+              <span id="connectionSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <p class="muted">Signed in to LinearBits in this browser? Pair in one click, no token to copy.</p>
+              <div class="btn-row">
+                <button id="pairFromWebBtn" type="button" class="btn btn-primary btn-sm">Pair in 1 click</button>
+                <button id="openApp" type="button" class="btn btn-sm"><svg class="i"><use href="#i-external"/></svg>Open Linear Job</button>
+              </div>
+              <details class="subsec" data-sec="manualToken">
+                <summary>Use a token or custom server</summary>
+                <div class="field">
+                  <label for="connectionToken">Connection token</label>
+                  <input id="connectionToken" type="password" autocomplete="off" placeholder="Paste a token generated by Linear Job" />
+                </div>
+                <div class="field">
+                  <label for="apiBase">API base URL</label>
+                  <input id="apiBase" type="url" placeholder="https://your-instance.example" />
+                </div>
+                <div class="field">
+                  <label for="appBase">App URL</label>
+                  <input id="appBase" type="url" placeholder="https://linearbits.com/jobs" />
+                </div>
+                <div class="btn-row">
+                  <button id="connect" type="button" class="btn btn-primary btn-sm">Test &amp; save</button>
+                  <button id="retry" type="button" class="btn btn-sm">Retry sync</button>
+                  <button id="clearToken" type="button" class="btn btn-sm btn-danger">Disconnect</button>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <details id="appearancePanel" class="sec" data-sec="appearance" data-hue="fuchsia" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-palette"/></svg>
+              <span class="sec-title">Appearance</span>
+              <span id="appearanceSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="setting-row">
+                <div><strong>Theme</strong><span class="muted">Auto matches LinearBits, or your system before you pair.</span></div>
+                <div id="themeSeg" class="seg" role="group" aria-label="Theme">
+                  <button type="button" class="seg-btn" data-theme-choice="system" aria-pressed="false">Auto</button>
+                  <button type="button" class="seg-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+                  <button type="button" class="seg-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div><strong>Accent</strong><span class="muted">Colors buttons, rings, and the active tab.</span></div>
+                <div id="accentPicker" class="swatches" role="radiogroup" aria-label="Accent color"></div>
+              </div>
+            </div>
+          </details>
+
+          <details id="onPagePanel" class="sec" data-sec="onpage" data-hue="teal" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-layers"/></svg>
+              <span class="sec-title">On-page helpers</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="setting-row">
+                <div><strong>Floating companion</strong><span class="muted">A small pill on job sites you have allowed.</span></div>
+                <button id="overlayPillToggle" type="button" class="switch" role="switch" aria-checked="true">On</button>
+              </div>
+              <div class="setting-row">
+                <div><strong>Refresh saved job details</strong><span class="muted">On supported employer ATS pages, fill missing details for tracked jobs while Companion is open. Never changes your stage.</span></div>
+                <button id="refreshTrackedJobs" type="button" class="switch" role="switch" aria-checked="false">Off</button>
+              </div>
+              <div class="setting-row">
+                <div><strong>Submit detection</strong><span class="muted">Marks a role applied after you submit. Never submits for you.</span></div>
+                <button id="tracking" type="button" class="btn btn-sm">Enable submit detection</button>
+              </div>
+              <div class="row-between">
+                <span id="snoozedDomainsNote" class="muted"></span>
+                <button id="clearSnoozedDomainsBtn" type="button" class="btn btn-xs btn-ghost">Reset snoozed sites</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="goalPanel" class="sec" data-sec="goal" data-hue="orange" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-flame"/></svg>
+              <span class="sec-title">Weekly goal</span>
+              <span id="goalSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="setting-row">
+                <div><strong>Applications per week</strong><span class="muted">Shown on the Track tab. Counted in this browser.</span></div>
+                <div class="stepper">
+                  <button id="goalMinus" type="button" class="btn btn-xs" aria-label="Lower weekly goal">−</button>
+                  <label for="goalInput" class="sr-only">Weekly application goal</label>
+                  <input id="goalInput" type="number" min="1" max="200" value="10" inputmode="numeric" />
+                  <button id="goalPlus" type="button" class="btn btn-xs" aria-label="Raise weekly goal">+</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details id="customRulesPanel" class="sec" data-sec="rules" data-hue="violet">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-sliders"/></svg>
+              <span class="sec-title">Custom autofill rules</span>
+              <span id="customRulesCount" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="field-grid">
+                <div class="field">
+                  <label for="customRuleSelector">CSS selector</label>
+                  <input id="customRuleSelector" type="text" placeholder="#portfolio_url" />
+                </div>
+                <div class="field">
+                  <label for="customRuleRole">Fill with</label>
+                  <select id="customRuleRole">
+                    <option value="fullName">Full name</option>
+                    <option value="firstName">First name</option>
+                    <option value="lastName">Last name</option>
+                    <option value="email">Email</option>
+                    <option value="phone">Phone</option>
+                    <option value="location">Location</option>
+                    <option value="linkedin">LinkedIn URL</option>
+                    <option value="github">GitHub URL</option>
+                    <option value="website">Portfolio / website</option>
+                    <option value="currentCompany">Current company</option>
+                    <option value="currentTitle">Current title</option>
+                  </select>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="addCustomRuleBtn" type="button" class="btn btn-sm">Add rule</button>
+              </div>
+              <div id="customRulesList" class="rows"></div>
+            </div>
+          </details>
+
+          <details id="outboxInspectorPanel" class="sec" data-sec="outbox" data-hue="sky">
+            <summary>
+              <svg class="i sec-icon"><use href="#i-cloud"/></svg>
+              <span class="sec-title">Offline queue</span>
+              <span id="outboxSummary" class="sec-meta"></span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div id="outboxItemsList" class="rows"></div>
+            </div>
+          </details>
+
+          <p class="version-line span-full"><span id="versionText">Job Companion</span> · Autofill never submits a form.</p>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" data-show="false">
+        <p id="status" role="status" aria-live="polite">Ready.</p>
+        <button id="toastAction" type="button" class="toast-action" hidden>Undo</button>
+      </div>
+      <div id="confettiLayer" class="confetti" aria-hidden="true"></div>
+    </main>
+
+    <!-- Command palette -->
+    <dialog id="commandPalette" class="modal" closedby="any" aria-label="Command palette">
+      <div class="modal-inner">
+        <div class="palette-search">
+          <svg class="i"><use href="#i-search"/></svg>
+          <input
+            id="commandPaletteInput"
+            type="search"
+            placeholder="Search actions and recent roles"
+            aria-label="Search Companion actions and recent roles"
+            autocomplete="off"
+          />
+          <button id="closeCommandPaletteBtn" type="button" class="btn btn-xs">Esc</button>
+        </div>
+        <ul id="commandPaletteList" class="cmd-list" role="listbox"></ul>
+      </div>
+    </dialog>
+
+    <!-- Autofill preview -->
+    <dialog id="autofillPreviewDialog" class="modal" closedby="any" aria-label="Autofill preview">
+      <div class="modal-inner">
+        <div class="row-between">
+          <strong class="modal-title">Preview autofill</strong>
+          <button id="closePreviewDialogBtn" type="button" class="btn btn-xs">Close</button>
+        </div>
+        <p id="autofillPreviewMeta" class="muted"></p>
+        <div id="autofillPreviewList" class="rows preview-list"></div>
+        <p class="note">Only empty fields are filled. You review and submit the application yourself.</p>
+        <div class="btn-row">
+          <button id="confirmPreviewFillBtn" type="button" class="btn btn-primary btn-sm">Fill selected</button>
+          <button id="selectAllPreviewBtn" type="button" class="btn btn-sm">Toggle all</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="companion-kit.js"></script>
+    <script src="popup-format.js"></script>
+    <script src="popup-insights.js"></script>
+    <script src="popup-apply.js"></script>
+    <script src="popup-track.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

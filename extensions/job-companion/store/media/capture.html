@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Job Companion store capture</title>
+    <style>
+      :root {
+        color: #171821;
+        font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #eef0f7;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 1280px; min-height: 800px; overflow: hidden; }
+
+      .stage {
+        width: 1280px;
+        height: 800px;
+        background:
+          radial-gradient(circle at 8% 5%, rgba(84, 73, 235, 0.14), transparent 26%),
+          linear-gradient(135deg, #f7f8fc 0%, #eceef7 100%);
+      }
+
+      .browser {
+        height: 800px;
+        overflow: hidden;
+        background: #fff;
+      }
+
+      .browser-bar {
+        display: grid;
+        grid-template-columns: 88px 230px minmax(0, 1fr) 120px;
+        align-items: center;
+        gap: 14px;
+        height: 64px;
+        padding: 0 18px;
+        border-bottom: 1px solid #e2e4ed;
+        background: #f8f9fc;
+      }
+
+      .dots { display: flex; gap: 8px; }
+      .dot { width: 12px; height: 12px; border-radius: 50%; }
+      .dot:nth-child(1) { background: #ff665c; }
+      .dot:nth-child(2) { background: #f7bd3d; }
+      .dot:nth-child(3) { background: #32c95c; }
+
+      .tab-label { font-size: 14px; font-weight: 750; color: #313441; }
+      .address {
+        overflow: hidden;
+        border: 1px solid #dde0e9;
+        border-radius: 12px;
+        background: #fff;
+        padding: 10px 14px;
+        color: #777b8d;
+        font-size: 13px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .secure { color: #2e9b66; font-weight: 800; }
+
+      .companion-chip {
+        justify-self: end;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #5148da;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .companion-chip img { width: 28px; height: 28px; border-radius: 8px; }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 436px;
+        height: 736px;
+      }
+
+      .job-page { position: relative; overflow: hidden; padding: 34px 44px; background: #fff; }
+      .job-page::after {
+        position: absolute;
+        inset: auto -140px -180px auto;
+        width: 440px;
+        height: 440px;
+        border-radius: 50%;
+        background: rgba(87, 213, 151, 0.08);
+        content: "";
+      }
+
+      .employer { display: flex; align-items: center; gap: 12px; }
+      .employer-mark {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        place-items: center;
+        border-radius: 13px;
+        background: #171821;
+        color: #8fe3b7;
+        font-size: 21px;
+        font-weight: 900;
+      }
+      .employer-name { font-size: 17px; font-weight: 850; }
+      .employer-site { margin-top: 2px; color: #828697; font-size: 12px; }
+
+      h1 { margin: 31px 0 10px; max-width: 720px; font-size: 42px; line-height: 1.08; letter-spacing: -0.04em; }
+      .meta { color: #626678; font-size: 16px; }
+      .tags { display: flex; gap: 8px; margin: 20px 0 25px; }
+      .tag { border-radius: 999px; background: #f0f1f6; padding: 7px 11px; color: #55596a; font-size: 12px; font-weight: 750; }
+
+      .copy { max-width: 710px; color: #515565; font-size: 15px; line-height: 1.65; }
+      .copy h2 { margin: 22px 0 7px; color: #20222c; font-size: 17px; }
+      .copy ul { margin: 8px 0 0; padding-left: 20px; }
+
+      .apply-button {
+        display: inline-flex;
+        margin-top: 25px;
+        border: 0;
+        border-radius: 12px;
+        background: #171821;
+        padding: 13px 22px;
+        color: #fff;
+        font: inherit;
+        font-weight: 800;
+      }
+
+      .application-form { display: none; max-width: 720px; margin-top: 26px; }
+      .form-heading { margin-bottom: 14px; font-size: 18px; font-weight: 850; }
+      .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .field { display: grid; gap: 6px; color: #6a6e7f; font-size: 12px; font-weight: 700; }
+      .field.full { grid-column: 1 / -1; }
+      .field input, .field textarea {
+        width: 100%;
+        border: 1px solid #d9dce6;
+        border-radius: 10px;
+        background: #fafbfe;
+        padding: 10px 12px;
+        color: #282a34;
+        font: inherit;
+        font-size: 13px;
+      }
+      .field textarea { height: 72px; resize: none; }
+
+      .confirmation, .offline-banner { display: none; }
+      .confirmation {
+        max-width: 700px;
+        margin-top: 28px;
+        border: 1px solid #a8e5c4;
+        border-radius: 16px;
+        background: #edf9f3;
+        padding: 20px;
+        color: #226743;
+      }
+      .confirmation strong { display: block; margin-bottom: 6px; font-size: 19px; }
+      .offline-banner {
+        margin-bottom: 18px;
+        border: 1px solid #f1d29d;
+        border-radius: 12px;
+        background: #fff8e9;
+        padding: 11px 14px;
+        color: #8a5a17;
+        font-size: 13px;
+        font-weight: 750;
+      }
+
+      .popup-rail {
+        display: grid;
+        align-content: start;
+        justify-content: center;
+        border-left: 1px solid #dfe2eb;
+        background: #e9ebf3;
+        padding: 12px 14px;
+      }
+      iframe { width: 400px; height: 600px; border: 0; border-radius: 14px; background: #f5f6fa; box-shadow: 0 18px 48px rgba(19, 18, 29, 0.3); }
+
+      body[data-state="autofill"] .job-copy { display: none; }
+      body[data-state="autofill"] .application-form { display: block; }
+      body[data-state="track"] .confirmation { display: block; }
+      body[data-state="track"] .apply-button { display: none; }
+      body[data-state="offline"] .offline-banner { display: block; }
+      body[data-state="offline"] .address { color: #9a681d; }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="browser">
+        <header class="browser-bar">
+          <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          <div class="tab-label">Senior Product Engineer</div>
+          <div class="address"><span class="secure">●</span>&nbsp; jobs.northstarlabs.example/product-engineer</div>
+          <div class="companion-chip"><img src="/assets/icon.svg" alt="" /> Companion</div>
+        </header>
+        <div class="workspace">
+          <main class="job-page">
+            <div class="offline-banner">You are offline. Linear Job will retry queued updates when the connection returns.</div>
+            <div class="employer">
+              <div class="employer-mark">N</div>
+              <div><div class="employer-name">Northstar Labs</div><div class="employer-site">Build tools that help teams do their best work</div></div>
+            </div>
+            <h1>Senior Product Engineer</h1>
+            <div class="meta">Austin, TX · Remote &nbsp;·&nbsp; Product Engineering</div>
+            <div class="tags"><span class="tag">Full time</span><span class="tag">Remote friendly</span><span class="tag">$165k–$205k</span></div>
+            <section class="job-copy">
+              <div class="copy">
+                <p>Join a small product team building thoughtful workflow software used by growing companies around the world.</p>
+                <h2>What you’ll do</h2>
+                <ul><li>Own customer-facing product work from discovery through launch.</li><li>Partner closely with design and platform engineering.</li><li>Raise the quality bar for performance and accessibility.</li></ul>
+              </div>
+              <button class="apply-button" type="button">Apply for this role</button>
+            </section>
+            <section class="application-form">
+              <div class="form-heading">Apply to Northstar Labs</div>
+              <div class="form-grid">
+                <label class="field">First name<input value="Taylor" readonly /></label>
+                <label class="field">Last name<input value="Morgan" readonly /></label>
+                <label class="field full">Email<input value="taylor.morgan@example.test" readonly /></label>
+                <label class="field full">Why Northstar?<textarea readonly>I enjoy building calm, high-quality tools that make complex work feel simple.</textarea></label>
+              </div>
+              <button class="apply-button" type="button">Review application</button>
+            </section>
+            <section class="confirmation"><strong>Application received</strong>Thanks, Taylor. Northstar Labs has received your application.</section>
+          </main>
+          <aside class="popup-rail"><iframe title="Job Companion"></iframe></aside>
+        </div>
+      </div>
+    </div>
+    <script>
+      const allowed = new Set(['detected', 'apply', 'autofill', 'track', 'offline']);
+      const requested = new URLSearchParams(location.search).get('state') || 'detected';
+      const state = allowed.has(requested) ? requested : 'detected';
+      document.body.dataset.state = state;
+      const frame = document.querySelector('iframe');
+      frame.addEventListener('load', () => {
+        window.setTimeout(() => {
+          const popupDocument = frame.contentDocument;
+          if (!popupDocument) return;
+          const win = frame.contentWindow;
+          const scrollTo = (selector) => {
+            const target = popupDocument.querySelector(selector);
+            const tabs = popupDocument.querySelector('.tabs');
+            if (!target || !popupDocument.scrollingElement) return;
+            const offset = target.getBoundingClientRect().top + popupDocument.scrollingElement.scrollTop;
+            popupDocument.scrollingElement.scrollTop = offset - (tabs ? tabs.offsetHeight + 52 : 90);
+          };
+          if (state === 'apply') {
+            win.activateTab('apply');
+            popupDocument.querySelector('#runAtsScoreBtn')?.click();
+            popupDocument.querySelector('#resumePanel')?.removeAttribute('open');
+            popupDocument.querySelector('#atsPanel')?.removeAttribute('open');
+            setTimeout(() => popupDocument.querySelector('#status')?.setAttribute('data-show', 'false'), 200);
+            setTimeout(() => scrollTo('#panel-apply'), 250);
+          }
+          if (state === 'track') {
+            win.activateTab('track');
+            setTimeout(() => scrollTo('#panel-track'), 250);
+          }
+          if (state === 'offline') {
+            win.activateTab('settings');
+            popupDocument.querySelector('#outboxInspectorPanel')?.setAttribute('open', '');
+            popupDocument.querySelector('#settingsPanel')?.removeAttribute('open');
+            popupDocument.querySelector('#goalPanel')?.removeAttribute('open');
+            setTimeout(() => scrollTo('#panel-settings'), 250);
+          }
+          if (state === 'autofill') popupDocument.querySelector('#previewFillBtn')?.click();
+        }, 400);
+      });
+      fetch('/popup.html')
+        .then((response) => {
+          if (!response.ok) throw new Error(`Popup fixture returned HTTP ${response.status}`);
+          return response.text();
+        })
+        .then((popup) => {
+          const instrumented = popup.replace(
+            '<script src="popup.js"><\/script>',
+            '<script src="/store/media/capture-mock.js"><\/script><script src="/popup.js"><\/script>',
+          );
+          frame.srcdoc = instrumented.replace('<head>', '<head><base href="/">');
+        })
+        .catch((error) => {
+          frame.srcdoc = `<p style="font:16px sans-serif;color:#b42318;padding:24px">${String(error.message || error)}</p>`;
+        });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,44 @@
+LinearBits Browser Extensions (linear-browser-extension)
+Copyright (C) 2026 Ahmed Abdelmaaboud
+Linear Bits LLC operates LinearBits.
+
+LinearBits Creators, Linear Job Companion, LinearBits Spatial Memory Rooms for
+LeetCode, and the self-hosted AI Apply worker.
+
+First-party software and documentation use the GNU Affero General Public
+License, version 3 or (at your option) any later version (AGPL-3.0-or-later).
+See LICENSE for the full text. The repository's LICENSE-MAP.md,
+ATTRIBUTIONS.md and TRADEMARKS.md identify the terms for imported
+components, third-party libraries, names, icons and store artwork.
+
+See COMMERCIAL-LICENSE.md for separate agreements covering rights the
+licensor controls and CLA.md for the contributor agreement.
+
+===============================================================================
+Additional terms under section 7 of the GNU Affero General Public License v3
+===============================================================================
+
+These terms apply to first-party AGPL material that includes them or
+refers to them in its source. They do not change other licenses, impose
+terms on third-party code or restrict commercial use of the AGPL software.
+
+1. Preservation of attribution (section 7(b))
+   Preserve the following attribution in the material or in the Appropriate
+   Legal Notices displayed by a work containing it. This term requires no
+   new interface, advertising, footer or network link. Section 5(d) of the
+   AGPL continues to apply.
+
+     "Based on LinearBits Browser Extensions by LinearBits
+      (https://github.com/LinearBits/linear-browser-extension-oss), licensed under the
+      GNU AGPL-3.0-or-later."
+
+2. Marking of modified versions (section 7(c))
+   Modified versions must be clearly marked as changed from the original
+   LinearBits release and must not be presented as an official LinearBits
+   release, build, store listing or service.
+
+3. Names and trademarks (sections 7(d) and 7(e))
+   This license grants no right to use the trade names, trademarks, service
+   marks, logos or product names of LinearBits for publicity, endorsement, or
+   to suggest official affiliation, except as needed to keep the notice in
+   item 1. See TRADEMARKS.md.

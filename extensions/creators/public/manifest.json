@@ -1,0 +1,77 @@
+{
+  "manifest_version": 3,
+  "name": "LinearBits Creators",
+  "version": "1.0.5",
+  "description": "Annotate websites with off-camera drawing controls, highlights and a floating teleprompter for your screen recordings.",
+  "homepage_url": "https://linearbits.com/capture-extension.html",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Open the LinearBits Creators dock",
+    "default_icon": "icons/icon32.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+Q",
+        "mac": "MacCtrl+Shift+D"
+      },
+      "description": "Open the capture dock"
+    },
+    "toggle-prompter": {
+      "suggested_key": {
+        "default": "Alt+Shift+8",
+        "mac": "MacCtrl+Shift+P"
+      },
+      "description": "Open or close the floating teleprompter"
+    },
+    "prompter-play": {
+      "suggested_key": {
+        "default": "Alt+Shift+Space",
+        "mac": "MacCtrl+Shift+Space"
+      },
+      "description": "Play or pause the teleprompter"
+    },
+    "clear-marks": {
+      "suggested_key": {
+        "default": "Alt+Shift+9",
+        "mac": "MacCtrl+Shift+X"
+      },
+      "description": "Clear annotations: marks, spotlight, zoom and blur"
+    }
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "system.display",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "js": [
+        "capture-origins.js",
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

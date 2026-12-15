@@ -1,0 +1,68 @@
+{
+  "name": "@linearbits/extension-creators",
+  "version": "1.0.5",
+  "author": "Ahmed Abdelmaaboud",
+  "license": "AGPL-3.0-or-later",
+  "description": "LinearBits Creators Chrome MV3 extension with off-camera drawing controls and floating teleprompter.",
+  "homepage": "https://linearbits.com/capture-extension.html",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LinearBits/linear-browser-extension-oss.git",
+    "directory": "extensions/creators"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "files": [
+    "NOTICE",
+    "dist/linearbits-capture-extension.zip",
+    "scripts/customize-zip.mjs",
+    "scripts/extension-notices.mjs",
+    "dist/notices/",
+    "scripts/customize-zip.d.ts",
+    "listing/store-listing.md"
+  ],
+  "exports": {
+    "./capture-extension.zip": "./dist/linearbits-capture-extension.zip",
+    "./customize-zip": {
+      "types": "./scripts/customize-zip.d.ts",
+      "import": "./scripts/customize-zip.mjs"
+    }
+  },
+  "scripts": {
+    "prepare:assets": "node scripts/prepare-assets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test tests/*.test.mjs && vitest run",
+    "test:browser": "node --test tests/browser/*.e2e.mjs",
+    "build": "node scripts/prepare-assets.mjs && vite build --config vite.config.ts && vite build --config vite.prompter.config.ts && tsc -p tsconfig.json --noEmit && node scripts/package.mjs",
+    "package": "npm run build -- --release",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "adm-zip": "0.6.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "autoprefixer": "^10.4.21",
+    "happy-dom": "21.0.4",
+    "lucide-react": "^0.456.0",
+    "postcss": "^8.5.28",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.5",
+    "tailwindcss": "4.3.5",
+    "typescript": "^5.6.3",
+    "vite": "^8.3.2",
+    "vitest": "^4.1.11"
+  },
+  "linearbits": {
+    "kind": "lib",
+    "pack": false
+  }
+}

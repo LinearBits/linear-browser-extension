@@ -1,0 +1,11 @@
+{
+  "assets": [
+    { "file": "01-detected-job.png", "width": 1280, "height": 800, "purpose": "Role tab: fit ring, pay and deadline chips, next best action, jobs-database match, and skill match" },
+    { "file": "02-saved-applied.png", "width": 1280, "height": 800, "purpose": "Track tab: applied role, weekly goal, day streak, and follow-ups due" },
+    { "file": "03-autofill-review.png", "width": 1280, "height": 800, "purpose": "Autofill preview listing every field before anything is filled" },
+    { "file": "04-apply-kit.png", "width": 1280, "height": 800, "purpose": "Apply tab: AI Apply runner, active résumé, ATS fit, and quick-copy snippets" },
+    { "file": "05-offline-queue.png", "width": 1280, "height": 800, "purpose": "Settings tab: connection, on-page helpers, and the offline queue" },
+    { "file": "promo-small.png", "width": 440, "height": 280, "purpose": "Small promotional tile" },
+    { "file": "promo-marquee.png", "width": 1400, "height": 560, "purpose": "Marquee promotional tile" }
+  ]
+}

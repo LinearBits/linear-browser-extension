@@ -1,0 +1,35 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "paths": {
+      "react": ["../../node_modules/@types/react/index.d.ts"],
+      "react/*": ["../../node_modules/@types/react/*"],
+      "react-dom": ["../../node_modules/@types/react-dom/index.d.ts"],
+      "react-dom/*": ["../../node_modules/@types/react-dom/*"],
+      "csstype": ["../../node_modules/csstype/index.d.ts"],
+      "lucide-react": ["../../node_modules/lucide-react/dist/lucide-react.d.ts"],
+      "@linearbits/recording-tools": [
+        "../../../linear-bits-oss/packages/recording-tools/src/index.ts",
+        "../../.sources/linear-bits/packages/recording-tools/src/index.ts"
+      ],
+      "@linearbits/recording-tools/remote": [
+        "../../../linear-bits-oss/packages/recording-tools/src/useRecordingToolsRemote.ts",
+        "../../.sources/linear-bits/packages/recording-tools/src/useRecordingToolsRemote.ts"
+      ],
+      "@linearbits/recording-tools/recordingTools.css": [
+        "../../../linear-bits-oss/packages/recording-tools/src/recordingTools.css",
+        "../../.sources/linear-bits/packages/recording-tools/src/recordingTools.css"
+      ]
+    },
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmit": true
+  },
+  "include": ["src", "vite.config.ts", "vite.prompter.config.ts"]
+}

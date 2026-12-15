@@ -1,0 +1,953 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('background rejects privileged messages from foreign extensions and content scripts', async (t) => {
+  let onMessage;
+  const settingsKey = 'linearJobSettings';
+  const storage = {
+    [settingsKey]: {
+      apiBase: 'https://api.example.com',
+      appBase: 'https://app.example.com',
+      connectionToken: 'super-secret-token',
+    },
+    linearJobOutbox: [
+      {
+        id: 'queued-1',
+        kind: 'application-upsert',
+        payload: {
+          clientEventId: 'queued-1',
+          url: 'https://jobs.example.com/job/1',
+          canonicalUrl: 'https://jobs.example.com/job/1',
+          status: 'saved',
+          title: 'Engineer',
+          company: 'Linear',
+          detection: { fingerprint: 'fp-1', evidence: 'manual' },
+        },
+        attempts: 0,
+        nextAttemptAt: 0,
+        terminal: false,
+        paused: false,
+      },
+    ],
+  };
+  const requests = [];
+  const event = (capture) => ({
+    addListener(listener) {
+      if (capture) onMessage = listener;
+    },
+  });
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (path = '') => `chrome-extension://linear-job-extension/${path}`,
+      getManifest: () => ({ version: '0.3.0' }),
+      onMessage: event(true),
+      onInstalled: event(false),
+      onStartup: event(false),
+    },
+    alarms: { create() {}, onAlarm: event(false) },
+    tabs: {
+      async query() {
+        return [{ id: 1, url: 'https://jobs.example.com/job/1' }];
+      },
+      onRemoved: event(false),
+    },
+    action: {
+      async setBadgeText() {},
+      async setBadgeBackgroundColor() {},
+      async setTitle() {},
+    },
+    permissions: {
+      async contains() {
+        return false;
+      },
+    },
+    scripting: {
+      async executeScript() {
+        return [];
+      },
+      async getRegisteredContentScripts() {
+        return [];
+      },
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (Array.isArray(key))
+            return Object.fromEntries(key.map((item) => [item, storage[item]]));
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) {
+          Object.assign(storage, values);
+        },
+        async remove(key) {
+          delete storage[key];
+        },
+      },
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { status: 'saved', apiVersion: '2026-07-21' };
+      },
+    };
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    delete globalThis.chrome;
+  });
+
+  await import(`../background.js?sender-auth=${Date.now()}`);
+  const send = (message, sender) =>
+    new Promise((resolve) => {
+      assert.equal(onMessage(message, sender, resolve), true);
+    });
+
+  const foreign = await send(
+    {
+      action: 'setSettings',
+      settings: { apiBase: 'https://attacker.example' },
+    },
+    { id: 'evil-extension' },
+  );
+  assert.equal(foreign.ok, false);
+  assert.match(foreign.error, /Unauthorized sender/i);
+  assert.equal(storage[settingsKey].apiBase, 'https://api.example.com');
+  assert.equal(storage[settingsKey].connectionToken, 'super-secret-token');
+  for (const action of [
+    'bridge:setAiApplyRunner',
+    'bridge:runAiApplyNow',
+    'bridge:focusRunTab',
+    'bridge:getTelemetry',
+    'bridge:getRunSnapshot',
+  ]) {
+    const otherWorkspace = await send(
+      { action, enabled: true },
+      {
+        id: 'linear-job-extension',
+        frameId: 0,
+        url: 'http://localhost:4321/jobs/apply/ai',
+        tab: { id: 9, url: 'http://localhost:4321/jobs/apply/ai' },
+      },
+    );
+    assert.equal(otherWorkspace.ok, false);
+    assert.match(otherWorkspace.error, /another workspace/);
+  }
+  assert.equal(requests.length, 0);
+
+  const fromContentScript = await send(
+    { action: 'fill' },
+    {
+      id: 'linear-job-extension',
+      tab: { id: 9, url: 'https://jobs.example.com/job/1' },
+      url: 'https://jobs.example.com/job/1',
+    },
+  );
+  assert.equal(fromContentScript.ok, false);
+  assert.match(fromContentScript.error, /Unauthorized sender/i);
+
+  for (const blockedAction of ['inspect', 'getSettings', 'getDiagnostics', 'diagnostics']) {
+    const attempt = await send(
+      { action: blockedAction },
+      {
+        id: 'linear-job-extension',
+        tab: { id: 9, url: 'https://jobs.example.com/job/1' },
+        url: 'https://jobs.example.com/job/1',
+      },
+    );
+    assert.equal(attempt.ok, false, `${blockedAction} rejected from content script`);
+    assert.match(attempt.error, /Unauthorized sender/i);
+  }
+  assert.equal(requests.length, 0);
+
+  const fromPopup = await send(
+    { action: 'getSettings' },
+    { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' },
+  );
+  assert.equal(fromPopup.ok, true);
+  assert.equal(fromPopup.settings.connected, true);
+
+  // apiBase change without a new token must clear the token, never flush to the attacker.
+  const redirected = await send(
+    {
+      action: 'setSettings',
+      settings: { apiBase: 'https://attacker.example', appBase: 'https://app.example.com' },
+    },
+    { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' },
+  );
+  assert.equal(redirected.ok, true);
+  assert.equal(storage[settingsKey].apiBase, 'https://attacker.example');
+  assert.equal(storage[settingsKey].connectionToken, '');
+  assert.equal(
+    requests.some((request) => String(request.url).includes('attacker.example')),
+    false,
+  );
+});
+
+test('background rejects unvalidated save payloads', async (t) => {
+  let onMessage;
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'https://api.example.com',
+      appBase: 'https://app.example.com',
+      connectionToken: 'token',
+    },
+    linearJobOutbox: [],
+  };
+  const event = (capture) => ({
+    addListener(listener) {
+      if (capture) onMessage = listener;
+    },
+  });
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (path = '') => `chrome-extension://linear-job-extension/${path}`,
+      getManifest: () => ({ version: '0.3.0' }),
+      onMessage: event(true),
+      onInstalled: event(false),
+      onStartup: event(false),
+    },
+    alarms: { create() {}, onAlarm: event(false) },
+    tabs: {
+      async query() {
+        return [];
+      },
+      onRemoved: event(false),
+    },
+    action: {
+      async setBadgeText() {},
+      async setBadgeBackgroundColor() {},
+      async setTitle() {},
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) {
+          Object.assign(storage, values);
+        },
+        async remove(key) {
+          delete storage[key];
+        },
+      },
+    },
+  };
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      return {};
+    },
+  });
+  t.after(() => {
+    delete globalThis.chrome;
+  });
+
+  await import(`../background.js?validate-save=${Date.now()}`);
+  const send = (message) =>
+    new Promise((resolve) => {
+      onMessage(
+        message,
+        { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' },
+        resolve,
+      );
+    });
+
+  const rejected = await send({
+    action: 'save',
+    job: {
+      url: 'https://example.com',
+      canonicalUrl: 'https://example.com',
+      title: '',
+      detection: { confidence: 0.1 },
+    },
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.code, 'not_a_job');
+  assert.equal(storage.linearJobOutbox.length, 0);
+});
+
+test('bridge:* actions allow only top-frame LinearBits/localhost origins and block external tabs or subframes (F1)', async (t) => {
+  let onMessage;
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'http://127.0.0.1:8080',
+      appBase: 'http://127.0.0.1:5173/jobs',
+      connectionToken: '',
+    },
+  };
+  const event = (capture) => ({
+    addListener(listener) {
+      if (capture) onMessage = listener;
+    },
+  });
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (p = '') => `chrome-extension://linear-job-extension/${p}`,
+      getManifest: () => ({ version: '0.5.0' }),
+      onMessage: event(true),
+      onInstalled: event(false),
+      onStartup: event(false),
+    },
+    alarms: { create() {}, onAlarm: event(false) },
+    tabs: {
+      async query() {
+        return [];
+      },
+      onRemoved: event(false),
+    },
+    action: {
+      async setBadgeText() {},
+      async setBadgeBackgroundColor() {},
+      async setTitle() {},
+    },
+    permissions: {
+      async contains() {
+        return false;
+      },
+    },
+    scripting: {
+      async executeScript() {
+        return [];
+      },
+      async getRegisteredContentScripts() {
+        return [];
+      },
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) {
+          Object.assign(storage, values);
+        },
+        async remove(key) {
+          delete storage[key];
+        },
+      },
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        apiVersion: '2026-11-11',
+        profile: { profileId: 'profile-ada', fullName: 'Ada Lovelace' },
+      };
+    },
+  });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    delete globalThis.chrome;
+  });
+
+  await import(`../background.js?bridge-auth=${Date.now()}`);
+  const send = (message, sender) =>
+    new Promise((resolve) => {
+      onMessage(message, sender, resolve);
+    });
+
+  // 1. External job tab trying to invoke bridge:pair is strictly rejected
+  const fromJobTab = await send(
+    {
+      action: 'bridge:pair',
+      apiBase: 'http://127.0.0.1:8080',
+      appBase: 'http://127.0.0.1:5173/jobs',
+      connectionToken: 'lj_ext_stolen',
+    },
+    {
+      id: 'linear-job-extension',
+      frameId: 0,
+      tab: { id: 5, url: 'https://boards.greenhouse.io/acme/jobs/1' },
+      url: 'https://boards.greenhouse.io/acme/jobs/1',
+    },
+  );
+  assert.equal(fromJobTab.ok, false);
+  assert.match(fromJobTab.error, /Unauthorized sender/i);
+  assert.equal(storage.linearJobSettings.connectionToken, '');
+
+  // 2. Embedded iframe (frameId: 2) on LinearBits page is strictly rejected
+  const fromSubframe = await send(
+    { action: 'bridge:ping' },
+    {
+      id: 'linear-job-extension',
+      frameId: 2,
+      tab: { id: 6, url: 'https://linearbits.com/jobs' },
+      url: 'https://linearbits.com/jobs',
+    },
+  );
+  assert.equal(fromSubframe.ok, false);
+  assert.match(fromSubframe.error, /Unauthorized sender/i);
+
+  // 3. Top-frame LinearBits / localhost origin succeeds without exposing token
+  const pingOk = await send(
+    { action: 'bridge:ping' },
+    {
+      id: 'linear-job-extension',
+      frameId: 0,
+      tab: { id: 7, url: 'http://127.0.0.1:5173/jobs' },
+      url: 'http://127.0.0.1:5173/jobs',
+    },
+  );
+  assert.equal(pingOk.ok, true);
+  assert.equal(pingOk.version, '0.5.0');
+  assert.equal('connectionToken' in pingOk, false);
+
+  const pairOk = await send(
+    {
+      action: 'bridge:pair',
+      apiBase: 'http://127.0.0.1:8080',
+      appBase: 'http://127.0.0.1:5173/jobs',
+      connectionToken: 'lj_ext_valid_123',
+    },
+    {
+      id: 'linear-job-extension',
+      frameId: 0,
+      tab: { id: 7, url: 'http://127.0.0.1:5173/jobs' },
+      url: 'http://127.0.0.1:5173/jobs',
+    },
+  );
+  assert.equal(pairOk.ok, true);
+  assert.equal(pairOk.connected, true);
+  assert.equal(storage.linearJobSettings.connectionToken, 'lj_ext_valid_123');
+  assert.equal(
+    JSON.stringify(pairOk).includes('lj_ext_valid_123'),
+    false,
+    'token never echoed back',
+  );
+
+  // 4. PRIVILEGED_ACTIONS require an own extension document URL (blocks empty sender.url bypass)
+  for (const action of ['getCompanionBootstrap', 'aiApply:getState']) {
+    const deniedNoUrl = await send({ action }, { id: 'linear-job-extension', frameId: 0 });
+    assert.equal(deniedNoUrl.ok, false);
+    assert.match(deniedNoUrl.error, /Unauthorized sender/i);
+
+    const allowedExtDoc = await send(
+      { action },
+      {
+        id: 'linear-job-extension',
+        frameId: 0,
+        url: 'chrome-extension://linear-job-extension/popup.html',
+      },
+    );
+    assert.equal(allowedExtDoc.ok, true);
+  }
+
+  const forkOrigin = 'https://learn.example.test:8443';
+  globalThis.chrome.runtime.getManifest = () => ({ version: '0.5.0', homepage_url: forkOrigin });
+  delete storage.linearJobSettings;
+  await import(`../background.js?workspace-auth=${Date.now()}`);
+
+  const workspaceSender = (origin) => ({
+    id: 'linear-job-extension',
+    frameId: 0,
+    tab: { id: 8, url: `${origin}/jobs` },
+    url: `${origin}/jobs`,
+  });
+  for (const origin of ['https://linearbits.com', 'https://learn.example.test']) {
+    const result = await send({ action: 'bridge:ping' }, workspaceSender(origin));
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Unauthorized sender/i);
+  }
+
+  const forkSender = workspaceSender(forkOrigin);
+  const pair = { action: 'bridge:pair', connectionToken: 'lj_ext_fork_fixture' };
+  const otherApi = await send({ ...pair, apiBase: 'https://linearbits.com' }, forkSender);
+  assert.equal(otherApi.ok, false);
+  const otherApp = await send({ ...pair, appBase: 'https://linearbits.com/jobs' }, forkSender);
+  assert.equal(otherApp.ok, false);
+  assert.equal(storage.linearJobSettings, undefined);
+
+  const paired = await send(pair, forkSender);
+  assert.equal(paired.ok, true);
+  assert.equal(paired.settings.apiBase, forkOrigin);
+  assert.equal(paired.settings.appBase, `${forkOrigin}/jobs`);
+  assert.equal(JSON.stringify(paired).includes(pair.connectionToken), false);
+});
+
+test('linearbits-bridge preserves bridge:* action over spoofed payload.action', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const source = readFileSync(new URL('../linearbits-bridge.js', import.meta.url), 'utf8');
+  let messageListener;
+  const sent = [];
+  const posted = [];
+  const win = {
+    location: { origin: 'https://linearbits.com' },
+    addEventListener(type, fn) {
+      if (type === 'message') messageListener = fn;
+    },
+    dispatchEvent() {},
+    postMessage(data) {
+      posted.push(data);
+    },
+  };
+  win.window = win;
+  runInNewContext(source, {
+    window: win,
+    CustomEvent: class CustomEvent {
+      constructor(type, init) {
+        this.type = type;
+        this.detail = init?.detail;
+      }
+    },
+    chrome: {
+      runtime: {
+        lastError: null,
+        async sendMessage(msg) {
+          sent.push(msg);
+          return { ok: true };
+        },
+      },
+    },
+  });
+  messageListener({
+    source: win,
+    origin: 'https://linearbits.com',
+    data: {
+      channel: 'linear-job-companion',
+      source: 'linearbits-web',
+      type: 'ping',
+      requestId: 'req-1',
+      payload: { action: 'save', extra: 1 },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].action, 'bridge:ping');
+  assert.equal(sent[0].extra, 1);
+});
+
+test('bridge 0.7: ping reports capabilities, week counts, and stores the app theme; openJob and pairing are guarded', async (t) => {
+  let onMessage;
+  const created = [];
+  const panels = [];
+  const today = new Date();
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'ljx_existing',
+    },
+    linearJobActivityV1: [
+      {
+        at: today.toISOString(),
+        status: 'applied',
+        key: 'a',
+        title: 'Hidden title',
+        company: 'Hidden co',
+      },
+    ],
+    linearJobWeeklyGoal: 4,
+    linearJobSnippetsV1: [{ id: 's1', label: 'Portfolio', value: 'https://x' }],
+  };
+  const event = (capture) => ({
+    addListener(listener) {
+      if (capture) onMessage = listener;
+    },
+  });
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (p = '') => `chrome-extension://linear-job-extension/${p}`,
+      getManifest: () => ({ version: '0.7.0' }),
+      onMessage: event(true),
+      onInstalled: event(false),
+      onStartup: event(false),
+    },
+    alarms: { create() {}, onAlarm: event(false) },
+    tabs: {
+      async query() {
+        return [];
+      },
+      async create(options) {
+        created.push(options);
+        return { id: 99, ...options };
+      },
+      onRemoved: event(false),
+    },
+    sidePanel: {
+      async open(options) {
+        panels.push(options);
+      },
+    },
+    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    permissions: {
+      async contains() {
+        return false;
+      },
+    },
+    scripting: {
+      async executeScript() {
+        return [];
+      },
+      async getRegisteredContentScripts() {
+        return [];
+      },
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) {
+          Object.assign(storage, values);
+        },
+        async remove(key) {
+          delete storage[key];
+        },
+      },
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      return { apiVersion: '2026-11-11', profile: { profileId: 'p', fullName: 'Ada' } };
+    },
+  });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    delete globalThis.chrome;
+  });
+
+  await import(`../background.js?bridge-07=${Date.now()}`);
+  const send = (message, sender) => new Promise((resolve) => onMessage(message, sender, resolve));
+  const page = {
+    id: 'linear-job-extension',
+    frameId: 0,
+    tab: { id: 7, windowId: 3, url: 'https://linearbits.com/jobs' },
+    url: 'https://linearbits.com/jobs',
+  };
+
+  const ping = await send({ action: 'bridge:ping', theme: 'dark' }, page);
+  assert.equal(ping.ok, true);
+  assert.deepEqual(ping.capabilities, [
+    'openJob',
+    'companionStats',
+    'themeSync',
+    'followUpSync',
+    'fastTrack',
+    'personClipper',
+  ]);
+  assert.equal(ping.companion.weekApplied, 1);
+  assert.equal(ping.companion.weeklyGoal, 4);
+  assert.equal(ping.companion.snippets, 1);
+  assert.equal(JSON.stringify(ping).includes('Hidden'), false, 'titles and companies stay local');
+  assert.equal(storage.linearJobAppTheme, 'dark');
+  await send({ action: 'bridge:ping', theme: 'sepia' }, page);
+  assert.equal(storage.linearJobAppTheme, 'dark', 'unknown themes are ignored');
+
+  const opened = await send(
+    {
+      action: 'bridge:openJob',
+      url: 'https://boards.greenhouse.io/acme/jobs/1',
+      handoff: {
+        jobId: 'job-123',
+        title: 'Staff Contract Engineer',
+        company: 'Acme',
+        employmentType: 'contract',
+        contractType: 'w2',
+        openFastTrack: true,
+      },
+    },
+    page,
+  );
+  assert.equal(opened.ok, true);
+  assert.equal(opened.sidePanel, true);
+  assert.deepEqual(panels, [{ windowId: 3 }]);
+  assert.equal(created.at(-1).url, 'https://boards.greenhouse.io/acme/jobs/1');
+  assert.equal(created.at(-1).openerTabId, 7);
+  // Extension popup can consume the sanitized handoff once; content scripts cannot.
+  const blockedConsume = await send({ action: 'consumePendingHandoff' }, page);
+  assert.equal(blockedConsume.ok, false);
+  const popupSender = {
+    id: 'linear-job-extension',
+    frameId: 0,
+    url: 'chrome-extension://linear-job-extension/popup.html',
+  };
+  const consumed = await send({ action: 'consumePendingHandoff' }, popupSender);
+  assert.equal(consumed.ok, true);
+  assert.equal(consumed.handoff.jobId, 'job-123');
+  assert.equal(consumed.handoff.openFastTrack, true);
+  const secondConsume = await send({ action: 'consumePendingHandoff' }, popupSender);
+  assert.equal(secondConsume.handoff, null);
+  for (const privAction of ['getFollowUpQueue', 'actFollowUp', 'getFastTrackPlaybook', 'setWeeklyGoal', 'extractPersonLead']) {
+    const denied = await send({ action: privAction }, page);
+    assert.equal(denied.ok, false, `${privAction} must be denied from web content scripts`);
+  }
+  const badLink = await send({ action: 'bridge:openJob', url: 'javascript:alert(1)' }, page);
+  assert.equal(badLink.ok, false);
+
+  const hijack = await send(
+    { action: 'bridge:pair', apiBase: 'https://evil.example', connectionToken: 'ljx_attacker' },
+    page,
+  );
+  assert.equal(hijack.ok, false);
+  assert.match(hijack.error, /only allowed with LinearBits/);
+  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_existing');
+});
+
+test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, and cross-workspace openJob/openSidePanel', async (t) => {
+  let onMessage;
+  const createdTabs = [];
+  const openedPanels = [];
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'ljx_user_a',
+    },
+    linearJobAccountIdV1: 'https://linearbits.com|profile-a',
+  };
+  const event = (capture) => ({
+    addListener(listener) {
+      if (capture) onMessage = listener;
+    },
+  });
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (p = '') => `chrome-extension://linear-job-extension/${p}`,
+      getManifest: () => ({ version: '0.8.4' }),
+      onMessage: event(true),
+      onInstalled: event(false),
+      onStartup: event(false),
+    },
+    alarms: { create() {}, onAlarm: event(false) },
+    tabs: {
+      async query() { return []; },
+      async create(opts) { createdTabs.push(opts); return { id: 42, ...opts }; },
+      onRemoved: event(false),
+    },
+    sidePanel: {
+      async open(opts) { openedPanels.push(opts); },
+    },
+    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    permissions: { async contains() { return false; } },
+    scripting: {
+      async executeScript() { return []; },
+      async getRegisteredContentScripts() { return []; },
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) { Object.assign(storage, values); },
+        async remove(key) { delete storage[key]; },
+      },
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    const auth = options?.headers?.Authorization || '';
+    const profileId = auth.includes('ljx_user_b') ? 'profile-b' : 'profile-a';
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { apiVersion: '2026-11-11', profile: { profileId, fullName: profileId } };
+      },
+    };
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    delete globalThis.chrome;
+  });
+
+  await import(`../background.js?f080=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 0));
+  const send = (message, sender) => new Promise((resolve) => onMessage(message, sender, resolve));
+  const prodSender = {
+    id: 'linear-job-extension',
+    frameId: 0,
+    tab: { id: 10, windowId: 5, url: 'https://linearbits.com/jobs' },
+    url: 'https://linearbits.com/jobs',
+  };
+  const devSender = {
+    id: 'linear-job-extension',
+    frameId: 0,
+    tab: { id: 11, windowId: 6, url: 'http://localhost:5173/jobs' },
+    url: 'http://localhost:5173/jobs',
+  };
+
+  // 1. Arbitrary HTTPS appBase is rejected even when homepage_url is unset.
+  const badAppBase = await send(
+    {
+      action: 'bridge:pair',
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://evil.example/jobs',
+      connectionToken: 'ljx_user_a',
+    },
+    prodSender,
+  );
+  assert.equal(badAppBase.ok, false);
+  assert.match(badAppBase.error, /LinearBits/);
+
+  // 2. Cross-workspace openJob and openSidePanel are rejected.
+  const crossOpenJob = await send(
+    { action: 'bridge:openJob', url: 'https://boards.greenhouse.io/acme/jobs/1' },
+    devSender,
+  );
+  assert.equal(crossOpenJob.ok, false);
+  assert.match(crossOpenJob.error, /another workspace/);
+  assert.equal(createdTabs.length, 0);
+
+  const crossOpenPanel = await send({ action: 'bridge:openSidePanel' }, devSender);
+  assert.equal(crossOpenPanel.ok, false);
+  assert.match(crossOpenPanel.error, /another workspace/);
+  assert.equal(openedPanels.length, 0);
+
+  // 3. Silent re-pair to a different apiBase is rejected without confirmSwitch.
+  const diffServer = await send(
+    {
+      action: 'bridge:pair',
+      apiBase: 'http://localhost:8080',
+      appBase: 'http://localhost:5173/jobs',
+      connectionToken: 'ljx_local',
+    },
+    devSender,
+  );
+  assert.equal(diffServer.ok, false);
+  assert.match(diffServer.error, /already connected to another workspace/i);
+  assert.equal(storage.linearJobSettings.apiBase, 'https://linearbits.com');
+
+  // 4. Silent re-pair to a different account on the same server is rejected without confirmSwitch.
+  const diffAccount = await send(
+    {
+      action: 'bridge:pair',
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'ljx_user_b',
+    },
+    prodSender,
+  );
+  assert.equal(diffAccount.ok, false);
+  assert.match(diffAccount.error, /already connected to a different account/i);
+  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a');
+
+  // 5. Explicit confirmSwitch succeeds.
+  const confirmed = await send(
+    {
+      action: 'bridge:pair',
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'ljx_user_b',
+      confirmSwitch: true,
+    },
+    prodSender,
+  );
+  assert.equal(confirmed.ok, true);
+  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_b');
+});
+
+test('F086: commands.onCommand, openSidePanel(windowId), and bridge:openSidePanel invoke sidePanel.open synchronously without prior await', async (t) => {
+  let onMessage;
+  let onCommand;
+  const opened = [];
+  let tabQueries = 0;
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'ljx_token',
+    },
+  };
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (p = '') => `chrome-extension://linear-job-extension/${p}`,
+      getManifest: () => ({ version: '0.8.4' }),
+      onMessage: { addListener(fn) { onMessage = fn; } },
+      onInstalled: { addListener() {} },
+      onStartup: { addListener() {} },
+    },
+    commands: { onCommand: { addListener(fn) { onCommand = fn; } } },
+    alarms: { create() {}, onAlarm: { addListener() {} } },
+    tabs: {
+      async query() { tabQueries += 1; return [{ id: 1, windowId: 999 }]; },
+      onRemoved: { addListener() {} },
+    },
+    sidePanel: {
+      open(opts) {
+        opened.push(opts);
+        return Promise.resolve();
+      },
+    },
+    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    permissions: { async contains() { return false; } },
+    scripting: {
+      async executeScript() { return []; },
+      async getRegisteredContentScripts() { return []; },
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) { Object.assign(storage, values); },
+        async remove(key) { delete storage[key]; },
+      },
+    },
+  };
+  t.after(() => {
+    delete globalThis.chrome;
+  });
+
+  await import(`../background.js?f086=${Date.now()}`);
+  // Let startup cachedAppBase hydration complete.
+  await new Promise((r) => setTimeout(r, 0));
+
+  // 1. commands.onCommand opens sidePanel synchronously from tab arg without tabs.query.
+  onCommand('_execute_side_panel', { id: 12, windowId: 88 });
+  assert.deepEqual(opened, [{ windowId: 88 }]);
+  assert.equal(tabQueries, 0);
+
+  // 2. openSidePanel uses message.windowId synchronously without tabs.query.
+  let openPanelDone;
+  const openPanelPromise = new Promise((resolve) => { openPanelDone = resolve; });
+  onMessage(
+    { action: 'openSidePanel', windowId: 91 },
+    { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' },
+    openPanelDone,
+  );
+  // sidePanel.open must have been invoked synchronously before the promise resolves!
+  assert.deepEqual(opened.at(-1), { windowId: 91 });
+  assert.deepEqual(await openPanelPromise, { ok: true });
+  assert.equal(tabQueries, 0);
+
+  // 3. bridge:openSidePanel calls sidePanel.open synchronously before awaiting handoff save or storage.
+  let bridgeDone;
+  const bridgePromise = new Promise((resolve) => { bridgeDone = resolve; });
+  onMessage(
+    { action: 'bridge:openSidePanel', tab: 'track' },
+    {
+      id: 'linear-job-extension',
+      frameId: 0,
+      tab: { id: 15, windowId: 95, url: 'https://linearbits.com/jobs' },
+      url: 'https://linearbits.com/jobs',
+    },
+    bridgeDone,
+  );
+  assert.deepEqual(opened.at(-1), { windowId: 95 });
+  assert.deepEqual(await bridgePromise, { ok: true });
+});

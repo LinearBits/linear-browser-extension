@@ -1,0 +1,40 @@
+{
+  "name": "@linearbits/browser-extension",
+  "author": "Ahmed Abdelmaaboud",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "LinearBits Chrome MV3 browser extensions (Creators, Job Companion, and LeetCode Spatial Memory Rooms) and the self-hosted AI Apply worker.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LinearBits/linear-browser-extension-oss.git"
+  },
+  "workspaces": [
+    "extensions/*"
+  ],
+  "engines": {
+    "node": "24.19.0"
+  },
+  "overrides": {
+    "adm-zip": "^0.6.0"
+  },
+  "scripts": {
+    "prepare:sources": "node scripts/prepare-linear-bits.mjs",
+    "check:job-companion": "npm run check -w @linearbits/extension-job-companion",
+    "typecheck:creators": "npm run typecheck -w @linearbits/extension-creators",
+    "typecheck:leetcode": "npm run typecheck -w @linearbits/extension-leetcode",
+    "typecheck": "npm run typecheck:creators && npm run typecheck:leetcode",
+    "check": "npm run check:job-companion && npm run typecheck",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "test:creators": "npm test -w @linearbits/extension-creators",
+    "test:job-companion": "npm test -w @linearbits/extension-job-companion",
+    "test:leetcode": "npm test -w @linearbits/extension-leetcode",
+    "test:worker": "node --test services/ai-apply-worker/worker.test.mjs",
+    "test:worker:browser": "npm --prefix services/ai-apply-worker run test:browser",
+    "test": "npm run test:scripts && npm run test:creators && npm run test:job-companion && npm run test:leetcode && npm run test:worker",
+    "build:creators": "npm run build -w @linearbits/extension-creators",
+    "build:job-companion": "npm run build -w @linearbits/extension-job-companion",
+    "build:leetcode": "LEETCODE_PACKAGE_OUT=dist/extension-leetcode.zip npm run pack -w @linearbits/extension-leetcode",
+    "build": "npm run build:creators && npm run build:job-companion && npm run build:leetcode",
+    "package": "npm run package -w @linearbits/extension-creators && npm run package -w @linearbits/extension-job-companion && npm run pack -w @linearbits/extension-leetcode"
+  }
+}

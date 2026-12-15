@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  extensions:
+    name: Check, Typecheck, Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run repository script tests
+        run: npm run test:scripts
+      - name: Check and test Job Companion
+        run: |
+          npm run check:job-companion
+          npm run test:job-companion
+          npm run build:job-companion
+      - name: Test the AI Apply worker
+        run: npm run test:worker
+      - name: Typecheck, test, and pack LeetCode extension
+        run: |
+          npm run typecheck:leetcode
+          npm run test:leetcode
+          npm run build:leetcode
+      - name: Prepare @linearbits/recording-tools source for Creators
+        env:
+          LINEARBITS_SOURCE_TOKEN: ${{ secrets.LINEARBITS_SOURCE_TOKEN }}
+        run: npm run prepare:sources
+      - name: Typecheck, build, and test Creators extension
+        run: |
+          npm run typecheck:creators
+          npm run build:creators
+          npm run test:creators

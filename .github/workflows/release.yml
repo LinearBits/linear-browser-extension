@@ -1,0 +1,60 @@
+name: Release
+
+# Builds the Chrome archives and attaches them to the GitHub release for the
+# pushed tag. Built archives are not committed to the repository.
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package and publish release assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test and package Job Companion
+        env:
+          JOB_COMPANION_PACKAGE_DIR: ${{ runner.temp }}/release
+        run: |
+          npm run check:job-companion
+          npm run test:job-companion
+          npm run package -w @linearbits/extension-job-companion
+      - name: Test and pack the LeetCode extension
+        env:
+          LEETCODE_PACKAGE_OUT: ${{ runner.temp }}/release/extension-leetcode.zip
+        run: |
+          npm run typecheck:leetcode
+          npm run test:leetcode
+          npm run pack -w @linearbits/extension-leetcode
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          RELEASE_DIR: ${{ runner.temp }}/release
+        run: |
+          cd "$RELEASE_DIR"
+          sha256sum extension-leetcode.zip >> SHA256SUMS
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" ./*.zip SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" ./*.zip SHA256SUMS --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi

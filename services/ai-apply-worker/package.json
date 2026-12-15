@@ -1,0 +1,21 @@
+{
+  "name": "@linearbits/ai-apply-worker",
+  "author": "Ahmed Abdelmaaboud",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LinearBits/linear-browser-extension-oss.git",
+    "directory": "services/ai-apply-worker"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node worker.mjs",
+    "test": "node --test worker.test.mjs",
+    "test:browser": "node --test browser.test.mjs",
+    "browser:install": "playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}

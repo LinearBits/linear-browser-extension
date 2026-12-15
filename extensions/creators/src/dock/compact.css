@@ -1,0 +1,195 @@
+.dock-shell {
+  gap: 6px;
+  padding: 6px;
+}
+.dock-main {
+  gap: 4px;
+}
+.dock-bar {
+  padding-inline: 4px;
+  border-radius: 12px;
+}
+.dock-sep {
+  margin-inline: 7px;
+}
+.dock-btn {
+  gap: 4px;
+  padding-inline: 6px;
+}
+.dock-btn svg {
+  flex-shrink: 0;
+}
+.dock-btn:active:not(:disabled) {
+  background: var(--dock-accent-soft);
+}
+.dock-btn.is-active {
+  box-shadow: inset 0 -2px var(--dock-accent);
+}
+.dock-btn:disabled {
+  cursor: not-allowed;
+}
+.dock-caret:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 2px;
+}
+.dock-target {
+  min-width: 0;
+}
+.dock-target-text {
+  min-width: 0;
+  gap: 1px;
+}
+.dock-target-text b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-target-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-target:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 2px;
+}
+.dock-dot {
+  flex-shrink: 0;
+}
+.dock-notice {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dock-tray {
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.dock-tray-head {
+  gap: 8px;
+}
+.dock-tray-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dock-tray-body {
+  gap: 8px;
+}
+.dock-section {
+  min-width: 0;
+  scroll-margin-block: 8px;
+}
+.dock-section h3 {
+  letter-spacing: 0.04em;
+}
+.dock-row {
+  gap: 4px;
+}
+.dock-tool-grid {
+  gap: 3px;
+}
+.dock-tool {
+  min-width: 0;
+  min-height: 38px;
+  height: auto;
+  padding-block: 4px;
+}
+.dock-tool span {
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.dock-tool:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 1px;
+}
+.dock-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dock-kbd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dock-retake-badge {
+  font-variant-numeric: tabular-nums;
+}
+.dock-chips {
+  gap: 4px;
+}
+.dock-chip {
+  min-height: 26px;
+}
+.dock-chip:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 2px;
+}
+.dock-chip.is-active {
+  box-shadow: inset 0 -2px var(--dock-accent);
+}
+.dock-swatches {
+  gap: 5px;
+}
+.dock-swatch:focus-visible {
+  outline: 2px solid var(--dock-text);
+  outline-offset: 3px;
+}
+.dock-swatch.is-active {
+  outline-offset: 2px;
+}
+.dock-stamps {
+  gap: 4px;
+}
+.dock-stamp:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 2px;
+}
+.dock-inline-form {
+  flex-wrap: wrap;
+}
+.dock-inline-form input {
+  min-width: 0;
+  max-width: 100%;
+}
+.dock-inline-form input::placeholder {
+  color: var(--dock-muted);
+  opacity: 1;
+}
+.dock-range {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dock-range input {
+  min-width: 80px;
+  max-width: 100%;
+  cursor: ew-resize;
+}
+.dock-mini:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 2px;
+}
+.dock-mini:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dock-transport {
+  gap: 3px;
+}
+.dock-primary:focus-visible {
+  outline: 2px solid var(--dock-text);
+  outline-offset: 2px;
+}
+.dock-note {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dock-readout {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+input,
+textarea {
+  caret-color: var(--dock-accent);
+}

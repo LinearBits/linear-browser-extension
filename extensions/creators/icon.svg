@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="LinearBits Capture">
+  <!-- 96px tile inside the 16px transparent safe area the Chrome Web Store asks for. -->
+  <rect x="16" y="16" width="96" height="96" rx="24" fill="#0b2522"/>
+  <rect x="17" y="17" width="94" height="94" rx="23" fill="none" stroke="#e5fff9" stroke-opacity="0.16" stroke-width="2"/>
+  <!-- "Highlighter": a marker drawing a highlight stroke on the page. -->
+  <rect x="28" y="76" width="56" height="15" rx="7.5" fill="#3ad07f" fill-opacity="0.9"/>
+  <g transform="translate(-4 4) rotate(40 80 58)">
+    <rect x="71" y="22" width="19" height="46" rx="5" fill="#e5fff9"/>
+    <path d="M71 66h19l-5 13h-9Z" fill="#4fd3c4"/>
+  </g>
+</svg>

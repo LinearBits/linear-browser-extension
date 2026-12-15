@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "Job Companion",
+  "short_name": "Job Companion",
+  "version": "0.8.4",
+  "description": "Capture jobs, check ATS fit, autofill forms, track applications, and optionally run AI Apply with Linear Job.",
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "contextMenus",
+    "favicon",
+    "notifications",
+    "omnibox",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://linearbits.com/*",
+    "https://www.linearbits.com/*",
+    "https://learn-dev.linearbits.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "omnibox": {
+    "keyword": "lj"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://linearbits.com/*",
+        "https://www.linearbits.com/*",
+        "https://learn-dev.linearbits.com/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "linearbits-bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Job Companion",
+    "default_popup": "popup.html"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+J"
+      },
+      "description": "Open Job Companion"
+    },
+    "_execute_side_panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Open Linear Job Side Panel"
+    }
+  }
+}

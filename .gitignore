@@ -1,0 +1,15 @@
+node_modules/
+extensions/*/node_modules/
+extensions/*/dist/
+.sources/
+.local/
+.tmp/
+coverage/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+# Built archives are published as GitHub release assets, not committed.
+extensions/job-companion/artifacts/
+extensions/leetcode/extension-leetcode.zip

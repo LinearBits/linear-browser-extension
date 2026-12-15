@@ -1,0 +1,815 @@
+globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
+  const {
+    extensionApi,
+    kit,
+    elements,
+    state,
+    AI_APPLY_ORIGIN,
+    aiApplySetupPage,
+    AI_APPLY_POLL_MS,
+    SNIPPETS_KEY,
+    MAX_SNIPPETS,
+    send,
+    withBusy,
+    setStatus,
+    openApp,
+    writeClipboard,
+    serviceBase,
+    requestOrigins,
+    renderInsights,
+    renderCatalogAndFit,
+    loadCatalogMatch,
+    storageGet,
+    storageSet,
+    getSnippets,
+    setSnippets,
+  } = ctx;
+
+  let resumeLoadSequence = 0;
+  let aiApplyBusy = false;
+  let aiApplyPollTimer = null;
+
+  function selectedResumeSelection() {
+    const raw = String(elements.resumeSelect?.value || state.activeResumeId || '').trim();
+    if (!raw) return {};
+    const [resumeId, resumeVariantId] = raw.includes('::') ? raw.split('::', 2) : [raw, ''];
+    return {
+      ...(resumeId ? { resumeId } : {}),
+      ...(resumeVariantId ? { resumeVariantId } : {}),
+    };
+  }
+
+  async function loadResumes() {
+    const sequence = ++resumeLoadSequence;
+    if (!state.settings.connected || !elements.resumeSelect) return;
+    const res = await send('listResumes');
+    if (sequence !== resumeLoadSequence) return;
+    if (elements.resumeSummary) elements.resumeSummary.textContent = '';
+    const items = Array.isArray(res.items) ? res.items : [];
+    state.resumes = items;
+    state.activeResumeId = res.activeResumeId || '';
+    const activeVariantId = res.activeResumeVariantId || '';
+    elements.resumeSelect.replaceChildren();
+    if (!items.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No uploaded résumés yet — create one in Linear Job';
+      elements.resumeSelect.append(opt);
+      return;
+    }
+    for (const item of items) {
+      const originalFilename = cleanText(item.originalFilename || '', 72);
+      const sourceLabel = /^(resume|seed)\.txt$/i.test(originalFilename) ? '' : originalFilename;
+      const baseLabel =
+        cleanText(item.name || '', 72) || cleanText(item.title || '', 72) || sourceLabel || 'Résumé';
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      const isAct = !activeVariantId && (item.id === state.activeResumeId || item.isActive);
+      opt.textContent = `${baseLabel}${isAct ? ' (Active)' : ''}`;
+      if (isAct) {
+        opt.selected = true;
+        if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(baseLabel, 28);
+      }
+      elements.resumeSelect.append(opt);
+
+      const variants = Array.isArray(item.variants) ? item.variants : [];
+      for (const v of variants) {
+        if (!v || !v.id) continue;
+        const vOpt = document.createElement('option');
+        vOpt.value = `${item.id}::${v.id}`;
+        const vAct = item.id === state.activeResumeId && v.id === activeVariantId;
+        const vTitle = cleanText(
+          v.title || v.targetRole || v.targetCompany || 'Tailored Variant',
+          68,
+        );
+        vOpt.textContent = `↳ ${vTitle}${vAct ? ' (Active)' : ''}`;
+        if (vAct) {
+          vOpt.selected = true;
+          if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(vTitle, 28);
+        }
+        elements.resumeSelect.append(vOpt);
+      }
+    }
+  }
+
+  async function triggerResumeDownload(format) {
+    const resumeId = elements.resumeSelect?.value || state.activeResumeId;
+    if (!resumeId) {
+      setStatus('Select or upload a résumé in Linear Job first.', 'warn');
+      return;
+    }
+    await withBusy(`Downloading ${format.toUpperCase()} résumé…`, async () => {
+      const file = await send('downloadResumeFile', { resumeId, format });
+      downloadBase64File(file.filename || `Resume.${format}`, file.base64, file.mimeType);
+      return { message: `Downloaded ${file.filename || 'résumé'}.`, kind: 'ok' };
+    });
+  }
+
+  async function maybeRefineWithBrowserPromptApi(draft, job, tone) {
+    try {
+      const lm = globalThis.LanguageModel;
+      if (!lm || typeof lm.availability !== 'function' || typeof lm.create !== 'function') {
+        return null;
+      }
+      const avail = await lm.availability();
+      if (avail !== 'available') return null;
+      const session = await lm.create({
+        systemPrompt:
+          'You write concise, credible, metric-grounded software engineering cover letters with zero clichés.',
+      });
+      try {
+        const refined = await session.prompt(
+          `Refine this ${tone} cover letter for ${job?.title || 'the role'} at ${job?.company || 'the company'} in under 190 words:\n\n${draft}`,
+        );
+        return typeof refined === 'string' && refined.trim() ? refined.trim() : null;
+      } finally {
+        session.destroy?.();
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  function renderCounter(target, text, { targetWords = 0 } = {}) {
+    if (!target) return;
+    const { words, chars } = kit.wordStats(text);
+    target.hidden = words === 0;
+    target.textContent = targetWords
+      ? `${words} / ${targetWords} words · ${chars} characters`
+      : `${words} word${words === 1 ? '' : 's'} · ${chars} characters`;
+    target.dataset.over = String(Boolean(targetWords && words > targetWords));
+  }
+
+  function updateWritingCounters() {
+    renderCounter(elements.coverLetterCount, elements.coverLetterOutput?.value, {
+      targetWords: elements.coverLetterTone?.value === 'concise' ? 150 : 0,
+    });
+    renderCounter(elements.answerCount, elements.answerDraftOutput?.value);
+  }
+
+  async function loadInboxSummary() {
+    if (!elements.inboxItemsList) return;
+    try {
+      const res = await send('getInboxSummary');
+      if (elements.inboxAddressText) {
+        elements.inboxAddressText.textContent =
+          res.address || 'Configure your @apply alias in Linear Job';
+      }
+      if (elements.inboxUnreadBadge) {
+        elements.inboxUnreadBadge.textContent = `${res.unreadCount || 0} unread`;
+        elements.inboxUnreadBadge.className = `pill ${res.unreadCount > 0 ? 'saved' : ''}`;
+      }
+      elements.inboxItemsList.replaceChildren();
+      const items = Array.isArray(res.items) ? res.items : [];
+      for (const item of items.slice(0, 5)) {
+        const li = document.createElement('li');
+        li.className = 'list-row';
+        const left = document.createElement('span');
+        left.textContent = cleanText(item.subject || item.fromAddress || 'Verification message', 72);
+        const actions = document.createElement('div');
+        actions.className = 'btn-row';
+        if (item.code) {
+          const codeChip = document.createElement('span');
+          codeChip.className = 'code-chip';
+          codeChip.textContent = item.code;
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn btn-sm';
+          copyBtn.textContent = 'Copy OTP';
+          copyBtn.addEventListener('click', async () => {
+            await writeClipboard(item.code);
+            setStatus(`Copied verification code ${item.code}.`, 'ok');
+          });
+          actions.append(codeChip, copyBtn);
+        }
+        if (item.verificationLink) {
+          let safeVerificationUrl = '';
+          try {
+            const parsedLink = new URL(String(item.verificationLink));
+            if (parsedLink.protocol === 'https:' || parsedLink.protocol === 'http:') {
+              safeVerificationUrl = parsedLink.href;
+            }
+          } catch {
+            // Reject malformed or non-HTTP(S) schemes.
+          }
+          if (safeVerificationUrl) {
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'btn btn-sm';
+            openBtn.textContent = 'Verify';
+            openBtn.addEventListener('click', () => {
+              extensionApi.tabs.create({ url: safeVerificationUrl });
+            });
+            actions.append(openBtn);
+          }
+        }
+        li.append(left, actions);
+        elements.inboxItemsList.append(li);
+      }
+    } catch {
+      // Ignore offline inbox fetch errors.
+    }
+  }
+
+  async function copySnippet(snippet, button) {
+    await writeClipboard(snippet.value);
+    setStatus(`Copied “${snippet.label}”.`, 'ok');
+    if (button?.dataset) {
+      button.dataset.copied = 'true';
+      if (typeof setTimeout === 'function') setTimeout(() => (button.dataset.copied = 'false'), 1400);
+    }
+  }
+
+  function renderSnippets() {
+    const snippets = getSnippets();
+    if (!elements.snippetsList) return;
+    elements.snippetsList.replaceChildren();
+    for (const snippet of snippets) {
+      const li = document.createElement('li');
+      li.className = 'snippet';
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'snippet-copy';
+      copy.title = 'Copy to clipboard';
+      const label = document.createElement('strong');
+      label.textContent = snippet.label;
+      const value = document.createElement('span');
+      value.textContent = snippet.value;
+      const index = snippets.indexOf(snippet);
+      if (index < 9) {
+        const key = document.createElement('kbd');
+        key.className = 'snippet-key';
+        key.textContent = String(index + 1);
+        key.title = `Alt+${index + 1}`;
+        label.prepend?.(key);
+      }
+      copy.append(label, value);
+      copy.addEventListener('click', () => copySnippet(snippet, copy).catch(() => {}));
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn-icon-del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', `Delete snippet ${snippet.label}`);
+      del.addEventListener('click', () => {
+        setSnippets(getSnippets().filter((item) => item.id !== snippet.id));
+        saveSnippets().catch(() => {});
+      });
+      li.append(copy, del);
+      elements.snippetsList.append(li);
+    }
+    if (elements.snippetsCount)
+      elements.snippetsCount.textContent = snippets.length ? String(snippets.length) : '';
+    if (elements.snippetsEmpty) elements.snippetsEmpty.hidden = snippets.length > 0;
+    if (elements.snippetsKeyHint) elements.snippetsKeyHint.hidden = snippets.length === 0;
+    const taken = new Set(snippets.map((item) => item.label.toLowerCase()));
+    for (const chip of elements.snippetSuggestions?.children || []) {
+      chip.hidden = taken.has(String(chip.dataset?.snippet || '').toLowerCase());
+    }
+  }
+
+  async function saveSnippets() {
+    await storageSet({ [SNIPPETS_KEY]: getSnippets() });
+    renderSnippets();
+  }
+
+  async function loadSnippets() {
+    const stored = await storageGet(SNIPPETS_KEY);
+    const list = Array.isArray(stored?.[SNIPPETS_KEY]) ? stored[SNIPPETS_KEY] : [];
+    setSnippets(
+      list
+        .filter((item) => item && typeof item === 'object')
+        .map((item) => ({
+          id: cleanText(item.id, 40) || `s${Math.random().toString(36).slice(2, 10)}`,
+          label: cleanText(item.label, 40),
+          value: String(item.value || '').slice(0, 600),
+        }))
+        .filter((item) => item.label && item.value)
+        .slice(0, MAX_SNIPPETS),
+    );
+    renderSnippets();
+  }
+
+  async function addSnippet() {
+    const snippets = getSnippets();
+    const label = cleanText(elements.snippetLabelInput.value, 40);
+    const value = String(elements.snippetValueInput.value || '')
+      .trim()
+      .slice(0, 600);
+    if (!label || !value) {
+      setStatus('Add a name and the text to copy.', 'warn');
+      (!label ? elements.snippetLabelInput : elements.snippetValueInput).focus();
+      return;
+    }
+    if (snippets.length >= MAX_SNIPPETS) {
+      setStatus(`Keep up to ${MAX_SNIPPETS} snippets. Delete one first.`, 'warn');
+      return;
+    }
+    const existing = snippets.find((item) => item.label.toLowerCase() === label.toLowerCase());
+    if (existing) existing.value = value;
+    else snippets.push({ id: `s${Date.now().toString(36)}`, label, value });
+    setSnippets(snippets);
+    elements.snippetLabelInput.value = '';
+    elements.snippetValueInput.value = '';
+    await saveSnippets();
+    setStatus(existing ? `Updated “${label}”.` : `Saved “${label}”.`, 'ok');
+    elements.snippetLabelInput.focus();
+  }
+
+  function renderAiApply(ai) {
+    if (!elements.aiApplyToggle) return;
+    state.aiApply = ai && typeof ai === 'object' ? ai : null;
+    const current = state.aiApply;
+    const proLocked = current?.status?.entitled === false || current?.pauseReason === 'pro';
+    const on = Boolean(current?.enabled) && !proLocked;
+    const label = aiApplyStateLabel(current);
+    elements.aiApplyState.textContent = label.text;
+    elements.aiApplyState.className = `ai-apply-state${label.tone ? ` ${label.tone}` : ''}`;
+    elements.aiApplyToggle.setAttribute('aria-checked', String(on));
+    elements.aiApplyToggle.textContent = proLocked ? 'Upgrade to Pro' : on ? 'Turn off' : 'Turn on';
+    elements.aiApplyToggle.disabled =
+      aiApplyBusy || (!proLocked && !on && current?.connected === false);
+    if (elements.aiApplyRunNowBtn) {
+      elements.aiApplyRunNowBtn.disabled =
+        aiApplyBusy ||
+        proLocked ||
+        !on ||
+        current?.connected !== true ||
+        current?.status?.enabled === false ||
+        Boolean(current?.active);
+    }
+    const active = current?.active;
+    elements.aiApplyRun.hidden = !active;
+    elements.aiApplyRun.textContent = active
+      ? `${cleanText(active.title, 120)} at ${cleanText(active.company, 120)}: ${cleanText(active.step, 160) || 'Working…'}`
+      : '';
+    const parts = [];
+    const status = current?.status;
+    if (status) {
+      const queued = Math.max(0, Number(status.queued) || 0);
+      const needsUser = Math.max(0, Number(status.needsUser) || 0);
+      parts.push(`${queued} queued`);
+      if (needsUser) parts.push(`${needsUser} need${needsUser === 1 ? 's' : ''} you`);
+      parts.push(status.mode === 'auto' ? 'Auto mode' : 'Manual mode');
+    }
+    if (!active && current?.last?.title) {
+      const outcome = AI_APPLY_OUTCOMES[current.last.outcome] || cleanText(current.last.outcome, 24);
+      parts.push(`Last: ${cleanText(current.last.title, 80)} (${outcome})`);
+    }
+    elements.aiApplyQueue.textContent = parts.join(' · ');
+    if (elements.aiApplyChip) {
+      elements.aiApplyChip.hidden = !on;
+      elements.aiApplyChip.dataset.active = String(Boolean(active));
+      elements.aiApplyChip.textContent = 'AI';
+      elements.aiApplyChip.title = active ? 'AI Apply is applying now' : 'AI Apply is on';
+    }
+    const needsYou = Math.max(0, Number(status?.needsUser) || 0);
+    if (elements.applyTabBadge) {
+      elements.applyTabBadge.hidden = needsYou === 0;
+      elements.applyTabBadge.textContent = String(needsYou);
+      elements.applyTabBadge.title = `${needsYou} AI Apply run${needsYou === 1 ? '' : 's'} need you`;
+    }
+
+    if (elements.aiApplyTimeline) {
+      elements.aiApplyTimeline.replaceChildren();
+      const events = Array.isArray(current?.recentEvents)
+        ? current.recentEvents.slice(-5).reverse()
+        : [];
+      for (const ev of events) {
+        const li = document.createElement('li');
+        li.className = 'list-row';
+        const span = document.createElement('span');
+        span.textContent = `${cleanText(ev.step, 24)} · ${cleanText(ev.detail || ev.title, 90)}`;
+        li.append(span);
+        elements.aiApplyTimeline.append(li);
+      }
+    }
+  }
+
+  async function refreshAiApply(refresh = false) {
+    try {
+      renderAiApply(await send('aiApply:getState', { refresh }));
+    } catch {
+      renderAiApply(state.aiApply);
+    }
+  }
+
+  function stopAiApplyPoll() {
+    if (aiApplyPollTimer !== null && typeof clearInterval === 'function') {
+      clearInterval(aiApplyPollTimer);
+      aiApplyPollTimer = null;
+    }
+  }
+
+  function startAiApplyPoll() {
+    let aiApplyPollInFlight = false;
+    stopAiApplyPoll();
+    if (typeof setInterval === 'function') {
+      aiApplyPollTimer = setInterval(() => {
+        if (aiApplyPollInFlight || document.visibilityState === 'hidden') return;
+        aiApplyPollInFlight = true;
+        Promise.resolve(refreshAiApply(false)).finally(() => {
+          aiApplyPollInFlight = false;
+        });
+      }, AI_APPLY_POLL_MS);
+    }
+  }
+
+  function bindApplyEvents() {
+    elements.setActiveResumeBtn?.addEventListener('click', () =>
+      withBusy('Switching active résumé…', async () => {
+        const resumeId = elements.resumeSelect?.value;
+        if (!resumeId) throw new Error('Choose a résumé variant first.');
+        const res = await send('setActiveResume', { resumeId });
+        state.activeResumeId = res.activeResumeId || resumeId;
+        if (state.job && state.catalog) renderCatalogAndFit(state.catalog, state.job, { force: true });
+        await loadResumes().catch(() => {});
+        return { message: 'Active résumé updated across autofill and AI Apply.', kind: 'ok' };
+      }),
+    );
+
+    elements.downloadResumePdfBtn?.addEventListener('click', () => triggerResumeDownload('pdf'));
+    elements.downloadResumeDocxBtn?.addEventListener('click', () => triggerResumeDownload('docx'));
+
+    elements.tailorResumeBtn?.addEventListener('click', () => {
+      const resumeId = (elements.resumeSelect?.value || state.activeResumeId || '').split('::')[0];
+      openApp(resumeId ? `/resumes?view=editor&resume=${encodeURIComponent(resumeId)}` : '/resumes');
+    });
+
+    elements.runAtsScoreBtn?.addEventListener('click', () =>
+      withBusy('Scoring JD against your active résumé…', async () => {
+        if (!state.job) throw new Error('Inspect a job page first.');
+        const res = await send('scoreAts', {
+          job: state.job,
+          resumeId: elements.resumeSelect?.value || state.activeResumeId,
+        });
+        const raw = res.overallScore ?? res.score;
+        if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
+          throw new Error(
+            res.reason ||
+              'Linear Job could not score this posting. Connect your account or open a posting that lists its skills.',
+          );
+        }
+        const score = Math.round(Number(raw));
+        const estimate = res.source === 'local-fallback';
+        state.matchScore = score;
+        state.atsScored = true;
+        state.atsEstimate = estimate;
+        state.matchVerdict = cleanText(res.verdict, 24);
+        elements.atsScoreBadge.textContent = estimate
+          ? `${score}% · estimate`
+          : `${score}% · ${res.verdict || 'Scored'}`;
+        elements.atsScoreBadge.className = `pill ${score >= 75 ? 'good' : score >= 50 ? 'warn' : 'danger'}`;
+        elements.atsScoreSummary.textContent =
+          res.summary ||
+          (estimate
+            ? `Estimated from the skills on your profile (${(res.matchedKeywords || []).length} matched, ${(res.missingKeywords || []).length} missing). The Linear Job ATS score was unavailable.`
+            : `Matched ${(res.matchedKeywords || []).length} keywords · ${(res.missingKeywords || []).length} gaps (${res.source || 'server'}).`);
+
+        elements.atsMatchedList.replaceChildren();
+        for (const kw of (res.matchedKeywords || []).slice(0, 12)) {
+          const chip = document.createElement('span');
+          chip.className = 'skill matched';
+          chip.textContent = kw;
+          elements.atsMatchedList.append(chip);
+        }
+        elements.atsMissingList.replaceChildren();
+        for (const kw of (res.missingKeywords || []).slice(0, 12)) {
+          const chip = document.createElement('span');
+          chip.className = 'skill missing';
+          chip.textContent = kw;
+          elements.atsMissingList.append(chip);
+        }
+        elements.atsSuggestionsList.replaceChildren();
+        for (const tip of (res.suggestions || []).slice(0, 4)) {
+          const li = document.createElement('li');
+          li.className = 'list-row';
+          li.textContent = cleanText(tip, 220);
+          elements.atsSuggestionsList.append(li);
+        }
+        renderInsights(state.job);
+        return { message: `ATS score: ${score}% (${res.verdict || 'complete'}).`, kind: 'ok' };
+      }),
+    );
+
+    elements.generateCoverLetterBtn?.addEventListener('click', () =>
+      withBusy('Generating tailored cover letter…', async () => {
+        if (!state.job) throw new Error('Inspect a job page first.');
+        const tone = elements.coverLetterTone?.value || 'confident';
+        const res = await send('generateCoverLetter', {
+          job: state.job,
+          tone,
+          resumeId: elements.resumeSelect?.value || state.activeResumeId,
+        });
+        let content = res.content || '';
+        let sourceLabel = res.source || 'server';
+        if (sourceLabel === 'template-fallback') {
+          const localAi = await maybeRefineWithBrowserPromptApi(content, state.job, tone);
+          if (localAi) {
+            content = localAi;
+            sourceLabel = 'chrome-ai';
+          }
+        }
+        elements.coverLetterOutput.value = content;
+        updateWritingCounters();
+        if (elements.coverLetterSourceBadge) {
+          elements.coverLetterSourceBadge.hidden = false;
+          elements.coverLetterSourceBadge.textContent = sourceLabel;
+        }
+        return { message: 'Cover letter ready and synced.', kind: 'ok' };
+      }),
+    );
+
+    elements.copyCoverLetterBtn?.addEventListener('click', async () => {
+      const text = elements.coverLetterOutput?.value?.trim();
+      if (!text) {
+        setStatus('Generate or type a cover letter first.', 'warn');
+        return;
+      }
+      await writeClipboard(text);
+      setStatus('Cover letter copied to clipboard.', 'ok');
+    });
+
+    elements.suggestAnswerBtn?.addEventListener('click', () =>
+      withBusy('Drafting screening answer…', async () => {
+        const question = elements.answerQuestionInput?.value?.trim();
+        if (!question) throw new Error('Enter a screening question to draft an answer.');
+        const res = await send('suggestAnswer', { question, job: state.job || {} });
+        if (!res.answer) throw new Error('No grounded answer is available. Enter your own answer.');
+        elements.answerDraftOutput.value = res.answer || '';
+        updateWritingCounters();
+        if (elements.answerSourceBadge) {
+          elements.answerSourceBadge.hidden = false;
+          elements.answerSourceBadge.textContent = res.source || 'vault';
+        }
+        return { message: `Answer drafted (${res.source || 'vault'}).`, kind: 'ok' };
+      }),
+    );
+
+    elements.copyAnswerBtn?.addEventListener('click', async () => {
+      const text = elements.answerDraftOutput?.value?.trim();
+      if (!text) return;
+      await writeClipboard(text);
+      setStatus('Answer copied to clipboard.', 'ok');
+    });
+
+    elements.saveAnswerLibraryBtn?.addEventListener('click', () =>
+      withBusy('Saving Q&A to your Linear Job vault…', async () => {
+        const question = elements.answerQuestionInput?.value?.trim();
+        const answer = elements.answerDraftOutput?.value?.trim();
+        if (!question || !answer) throw new Error('Both question and answer are required.');
+        await send('saveAnswer', { question, answer, category: 'screening' });
+        return { message: 'Saved to your Linear Job Answer Library.', kind: 'ok' };
+      }),
+    );
+
+    elements.refreshInboxBtn?.addEventListener('click', () => loadInboxSummary());
+    elements.copyInboxAddressBtn?.addEventListener('click', async () => {
+      const addr = elements.inboxAddressText?.textContent?.trim();
+      if (addr && addr.includes('@')) {
+        await writeClipboard(addr);
+        setStatus('Apply-Inbox address copied.', 'ok');
+      }
+    });
+
+    for (const id of ['coverLetterOutput', 'answerDraftOutput', 'coverLetterTone']) {
+      elements[id]?.addEventListener(
+        id === 'coverLetterTone' ? 'change' : 'input',
+        updateWritingCounters,
+      );
+    }
+
+    elements.downloadCoverLetterBtn?.addEventListener('click', () => {
+      const text = elements.coverLetterOutput?.value?.trim();
+      if (!text) {
+        setStatus('Generate or paste a cover letter first.', 'warn');
+        return;
+      }
+      const name = [fileSlug(state.job?.company), fileSlug(state.job?.title), 'cover-letter']
+        .filter(Boolean)
+        .join('-');
+      downloadFile(`${name}.txt`, `${text}\n`, 'text/plain');
+      setStatus('Cover letter downloaded.', 'ok');
+    });
+
+    elements.addSnippetBtn?.addEventListener('click', () => addSnippet().catch(() => {}));
+    elements.snippetValueInput?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addSnippet().catch(() => {});
+      }
+    });
+    elements.snippetLabelInput?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        elements.snippetValueInput.focus();
+      }
+    });
+    elements.snippetSuggestions?.addEventListener('click', (event) => {
+      const chip = event.target.closest?.('[data-snippet]');
+      if (!chip) return;
+      elements.snippetLabelInput.value = chip.dataset.snippet;
+      elements.snippetValueInput.focus();
+    });
+
+    elements.previewFillBtn?.addEventListener('click', () =>
+      withBusy('Simulating dry-run autofill…', async () => {
+        await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
+        const res = await send('previewAutofill');
+        const preview = Array.isArray(res.preview) ? res.preview : [];
+        state.autofillPreview = { tabId: res.tabId, tabUrl: res.tabUrl, fields: preview };
+        elements.autofillPreviewMeta.textContent = preview.length
+          ? `${preview.length} field${preview.length === 1 ? '' : 's'} ready${res.provider ? ` (${res.provider})` : ''}. Uncheck any field you want to skip.`
+          : 'No empty matching application fields were detected on this page.';
+        elements.autofillPreviewList.replaceChildren();
+        preview.forEach((item, idx) => {
+          const row = document.createElement('label');
+          row.className = 'preview-row';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = true;
+          cb.id = `preview-cb-${idx}`;
+          const copy = document.createElement('div');
+          copy.className = 'preview-row-copy';
+          const strong = document.createElement('strong');
+          strong.textContent = `${item.label} (${item.strategy})`;
+          const span = document.createElement('span');
+          span.textContent = `→ ${cleanText(item.nextValue, 110)}`;
+          copy.append(strong, span);
+          row.append(cb, copy);
+          elements.autofillPreviewList.append(row);
+        });
+        ctx.openModal(elements.autofillPreviewDialog);
+        return {
+          message: preview.length
+            ? `Dry-run matched ${preview.length} field${preview.length === 1 ? '' : 's'}.`
+            : 'No empty matching fields found.',
+          kind: preview.length ? 'ok' : 'warn',
+        };
+      }),
+    );
+
+    elements.closePreviewDialogBtn?.addEventListener('click', () =>
+      ctx.closeModal(elements.autofillPreviewDialog),
+    );
+
+    elements.selectAllPreviewBtn?.addEventListener('click', () => {
+      const boxes = elements.autofillPreviewList?.children || [];
+      let anyUnchecked = false;
+      for (const row of boxes) {
+        const cb = row.children?.[0];
+        if (cb && !cb.checked) anyUnchecked = true;
+      }
+      for (const row of boxes) {
+        const cb = row.children?.[0];
+        if (cb) cb.checked = anyUnchecked;
+      }
+    });
+
+    elements.confirmPreviewFillBtn?.addEventListener('click', async () => {
+      const preview = state.autofillPreview;
+      state.autofillPreview = null;
+      const boxes = elements.autofillPreviewList.querySelectorAll('input[type="checkbox"]');
+      const fields = preview?.fields
+        .filter((_, index) => boxes[index]?.checked)
+        .map(({ key, documentId, pageUrl }) => ({ key, documentId, pageUrl }));
+      ctx.closeModal(elements.autofillPreviewDialog);
+      if (!fields?.length) {
+        setStatus('No fields selected for autofill.', 'warn');
+        return;
+      }
+      await withBusy('Filling selected fields…', async () => {
+        const res = await send('fillSelected', {
+          tabId: preview.tabId,
+          tabUrl: preview.tabUrl,
+          fields,
+        });
+        const message = `Filled ${res.count || 0} selected fields.`;
+        return res.skipped
+          ? { message: `${message} Open a new preview for forms that changed.`, kind: 'warn' }
+          : { message, kind: 'ok' };
+      });
+    });
+
+    elements.undoFillBtn?.addEventListener('click', () =>
+      withBusy('Reverting last autofill…', async () => {
+        const res = await send('undoAutofill');
+        return {
+          message:
+            res.restored > 0
+              ? `Reverted ${res.restored} autofilled field${res.restored === 1 ? '' : 's'}.`
+              : 'Nothing to undo on this page.',
+          kind: res.restored > 0 ? 'ok' : 'warn',
+        };
+      }),
+    );
+
+    elements.highlightJdBtn?.addEventListener('click', () =>
+      withBusy('Toggling in-page JD skill highlighter…', async () => {
+        if (state.job?.url) await requestOrigins([state.job.url]);
+        const res = await send('toggleHighlightKeywords', { job: state.job });
+        return {
+          message: res.highlighted
+            ? `Highlighted ${res.count || 0} skill & policy terms on the page.`
+            : 'Cleared JD highlights.',
+          kind: 'ok',
+        };
+      }),
+    );
+
+    elements.aiApplyToggle?.addEventListener('click', async () => {
+      if (aiApplyBusy) return;
+      if (state.aiApply?.status?.entitled === false || state.aiApply?.pauseReason === 'pro') {
+        const appBase = serviceBase(state.settings.appBase).replace(/\/jobs\/?$/, '');
+        await extensionApi.tabs.create({ url: `${appBase}/pricing` });
+        return;
+      }
+      const turningOn = !state.aiApply?.enabled;
+      aiApplyBusy = true;
+      elements.aiApplyToggle.disabled = true;
+      try {
+        if (turningOn && !state.aiApply?.permission && !aiApplySetupPage) {
+          await extensionApi.tabs.create({
+            url: extensionApi.runtime.getURL('popup.html?setup=ai-apply'),
+          });
+          setStatus('Finish enabling AI Apply in the setup tab.', 'ok');
+          return;
+        }
+        if (turningOn) {
+          const granted = await extensionApi.permissions.request({ origins: [AI_APPLY_ORIGIN] });
+          if (!granted)
+            throw new Error('AI Apply needs access to HTTPS sites to open employer apply pages.');
+        }
+        const result = await send('aiApply:setEnabled', { enabled: turningOn });
+        renderAiApply(result);
+        setStatus(
+          turningOn
+            ? 'AI Apply is on. Queued jobs open in a background tab and are submitted for you.'
+            : 'AI Apply is off.',
+          'ok',
+        );
+      } catch (error) {
+        setStatus(error?.message || String(error), 'err');
+      } finally {
+        aiApplyBusy = false;
+        renderAiApply(state.aiApply);
+      }
+    });
+
+    elements.aiApplyRunNowBtn?.addEventListener('click', async () => {
+      if (
+        aiApplyBusy ||
+        !state.aiApply?.enabled ||
+        state.aiApply?.connected !== true ||
+        state.aiApply?.status?.enabled === false ||
+        state.aiApply?.active
+      )
+        return;
+      aiApplyBusy = true;
+      renderAiApply(state.aiApply);
+      try {
+        const granted = await extensionApi.permissions.request({ origins: [AI_APPLY_ORIGIN] });
+        if (!granted) {
+          setStatus('AI Apply needs access to HTTPS sites to run queued jobs.', 'err');
+          return;
+        }
+        const res = await send('aiApply:runNow');
+        renderAiApply(res);
+        setStatus('Triggered AI Apply runner tick.', 'ok');
+      } catch (error) {
+        setStatus(error?.message || String(error), 'err');
+      } finally {
+        aiApplyBusy = false;
+        renderAiApply(state.aiApply);
+      }
+    });
+
+    elements.aiApplyOpen?.addEventListener('click', async () => {
+      try {
+        const url = state.aiApply?.appUrl || `${serviceBase(state.settings.appBase)}/apply/ai`;
+        await extensionApi.tabs.create({ url: serviceBase(url) });
+      } catch (error) {
+        setStatus(error?.message || String(error), 'err');
+      }
+    });
+  }
+
+  return {
+    selectedResumeSelection,
+    loadResumes,
+    triggerResumeDownload,
+    maybeRefineWithBrowserPromptApi,
+    renderCounter,
+    updateWritingCounters,
+    loadInboxSummary,
+    copySnippet,
+    renderSnippets,
+    saveSnippets,
+    loadSnippets,
+    addSnippet,
+    renderAiApply,
+    refreshAiApply,
+    stopAiApplyPoll,
+    startAiApplyPoll,
+    bindApplyEvents,
+  };
+};

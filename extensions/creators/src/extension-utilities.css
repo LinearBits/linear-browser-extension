@@ -1,0 +1,8 @@
+/* Unlayered like the host app's sheets. */
+@import 'tailwindcss/theme.css' theme(inline reference);
+@import './styles/tailwind-theme.css';
+@import 'tailwindcss/preflight.css';
+@import './styles/tailwind-preflight-compat.css';
+@import 'tailwindcss/utilities.css' source(none);
+
+@source '.';

@@ -1,0 +1,27 @@
+// Runs job-overlay.js in a happy-dom window and hands the test the overlay's shadow root.
+// The root is closed, so `host.shadowRoot` is null for the page and for tests alike; the
+// harness keeps the root that attachShadow returns while the script loads.
+export function loadOverlay(window, source) {
+  const attachShadow = window.Element.prototype.attachShadow;
+  let shadow = null;
+  let mode = null;
+  window.Element.prototype.attachShadow = function (init) {
+    const root = attachShadow.call(this, init);
+    if (this.id === 'linear-job-companion-root') {
+      shadow = root;
+      mode = init?.mode ?? null;
+    }
+    return root;
+  };
+  try {
+    window.eval(source);
+  } finally {
+    window.Element.prototype.attachShadow = attachShadow;
+  }
+  return {
+    controller: window.__linearJobOverlayController,
+    host: window.document.getElementById('linear-job-companion-root'),
+    shadow,
+    mode,
+  };
+}

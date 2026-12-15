@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Job Companion">
+  <!-- 96px tile inside the 16px transparent safe area the Chrome Web Store asks for. -->
+  <rect x="16" y="16" width="96" height="96" rx="24" fill="#0b2522"/>
+  <rect x="17" y="17" width="94" height="94" rx="23" fill="none" stroke="#e5fff9" stroke-opacity="0.16" stroke-width="2"/>
+  <!-- "Rising case": a briefcase with the LinearBits bits climbing inside it. -->
+  <path d="M52 44v-6a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v6" fill="none" stroke="#e5fff9" stroke-width="6" stroke-linejoin="round"/>
+  <rect x="30" y="43" width="68" height="50" rx="11" fill="#e5fff9"/>
+  <rect x="40" y="71" width="13" height="13" rx="2" fill="#3ad07f"/>
+  <rect x="57.5" y="62" width="13" height="13" rx="2" fill="#4fd3c4"/>
+  <rect x="75" y="53" width="13" height="13" rx="2" fill="#56b8ee"/>
+</svg>

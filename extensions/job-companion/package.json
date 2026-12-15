@@ -1,0 +1,54 @@
+{
+  "name": "@linearbits/extension-job-companion",
+  "author": "Ahmed Abdelmaaboud",
+  "version": "0.8.4",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Standalone Linear Job Chrome browser extension.",
+  "homepage": "https://linearbits.com/jobs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LinearBits/linear-browser-extension-oss.git",
+    "directory": "extensions/job-companion"
+  },
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "files": [
+    "NOTICE",
+    "ai-apply.js",
+    "ai-apply-helpers.js",
+    "ai-apply-page.js",
+    "fill.d.ts",
+    "fill.js",
+    "companion-kit.js",
+    "extract.js",
+    "learn-prep.js",
+    "README.md",
+    "API.md"
+  ],
+  "exports": {
+    "./ai-apply.js": "./ai-apply.js",
+    "./ai-apply-helpers.js": "./ai-apply-helpers.js",
+    "./ai-apply-page.js": "./ai-apply-page.js",
+    "./fill.js": "./fill.js"
+  },
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs && vitest run tests/autofillExtension.test.ts tests/aiApplyRunner.test.ts",
+    "test:chrome": "node tests/browser/realChrome.e2e.mjs",
+    "build": "node scripts/build.mjs",
+    "icons": "node scripts/render-icons.mjs",
+    "media:check": "node scripts/check-store-media.mjs",
+    "package": "node scripts/package.mjs",
+    "release:check": "npm run check && npm test && npm run package && npm run media:check"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4",
+    "vitest": "^4.1.11"
+  },
+  "linearbits": {
+    "kind": "lib",
+    "pack": false
+  }
+}

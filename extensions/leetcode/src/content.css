@@ -1,0 +1,5 @@
+/* LinearBits for LeetCode Host Styles */
+#linearbits-extension-host {
+  position: static !important;
+  z-index: 2147483647 !important;
+}

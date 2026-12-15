@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Job Companion promotional tile</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+      body {
+        color: #fff;
+        font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background:
+          radial-gradient(circle at 18% 12%, rgba(122, 109, 255, 0.8), transparent 34%),
+          radial-gradient(circle at 88% 72%, rgba(88, 220, 154, 0.3), transparent 32%),
+          #14131c;
+      }
+      .canvas { position: relative; display: flex; width: 100%; height: 100%; align-items: center; overflow: hidden; }
+      .canvas::before { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.11) 1px, transparent 1px); background-size: 22px 22px; content: ""; mask-image: linear-gradient(to right, #000, transparent 78%); }
+      .copy { position: relative; z-index: 1; padding: 9%; }
+      .brand { display: flex; align-items: center; gap: 18px; }
+      .brand img { width: 82px; height: 82px; border-radius: 23px; box-shadow: 0 18px 42px rgba(65, 50, 229, 0.45); }
+      .eyebrow { color: #9ce9c0; font-size: 17px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+      h1 { margin: 15px 0 12px; max-width: 720px; font-size: 62px; line-height: .98; letter-spacing: -.045em; }
+      p { margin: 0; max-width: 650px; color: #c6c4d1; font-size: 24px; line-height: 1.35; }
+      .flow { position: relative; z-index: 1; display: flex; margin-left: auto; margin-right: 8%; align-items: center; gap: 16px; }
+      .card { width: 238px; border: 1px solid rgba(255,255,255,.15); border-radius: 22px; background: rgba(31,30,41,.86); padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,.28); backdrop-filter: blur(16px); }
+      .card small { color: #8e899d; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+      .card strong { display: block; margin-top: 9px; font-size: 20px; }
+      .card span { display: block; margin-top: 5px; color: #a9a5b5; font-size: 14px; }
+      .pill { display: inline-flex !important; margin-top: 18px !important; border-radius: 999px; background: rgba(99,224,157,.15); padding: 7px 10px; color: #8ce6b6 !important; font-size: 12px !important; font-weight: 800; }
+      .arrow { color: #7f76ff; font-size: 28px; font-weight: 900; }
+
+      body[data-mode="small"] .canvas { padding: 28px; }
+      body[data-mode="small"] .copy { padding: 0; }
+      body[data-mode="small"] .brand { gap: 13px; }
+      body[data-mode="small"] .brand img { width: 58px; height: 58px; border-radius: 16px; }
+      body[data-mode="small"] .eyebrow { font-size: 11px; }
+      body[data-mode="small"] h1 { margin: 14px 0 8px; max-width: 360px; font-size: 35px; }
+      body[data-mode="small"] p { max-width: 355px; font-size: 15px; }
+      body[data-mode="small"] .flow { display: none; }
+    </style>
+  </head>
+  <body>
+    <main class="canvas">
+      <section class="copy">
+        <div class="brand"><img src="/icons/icon128.png" alt="" /><div class="eyebrow">Job Companion</div></div>
+        <h1>Track jobs as you browse.</h1>
+        <p>Capture · check status · autofill</p>
+      </section>
+      <section class="flow" aria-label="Job capture to pipeline">
+        <div class="card"><small>Job detected</small><strong>Senior Product Engineer</strong><span>Northstar Labs · Remote</span><span class="pill">Ready to capture</span></div>
+        <div class="arrow">→</div>
+        <div class="card"><small>Your pipeline</small><strong>Application tracked</strong><span>Source and status preserved</span><span class="pill">Applied</span></div>
+      </section>
+    </main>
+    <script>
+      document.body.dataset.mode = new URLSearchParams(location.search).get('mode') === 'small' ? 'small' : 'marquee';
+    </script>
+  </body>
+</html>

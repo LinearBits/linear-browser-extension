@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LinearBits Creators — Settings</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #070b12;
+        --card: #0d1420;
+        --line: rgba(148, 163, 184, 0.2);
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #34d399;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 720px;
+        margin: 40px auto;
+        padding: 0 20px 48px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14.5px/1.55 Inter,
+          system-ui,
+          sans-serif;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 10px;
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.12);
+        color: #6ee7b7;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 12px 0 6px;
+        font-size: 26px;
+        letter-spacing: -0.03em;
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      p,
+      li {
+        color: #cbd5e1;
+      }
+      .card {
+        margin-top: 18px;
+        padding: 18px 20px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+      }
+      label.field {
+        display: block;
+        margin: 12px 0 6px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      input[type='url'],
+      select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 8px;
+        background: var(--bg);
+        color: white;
+        font: inherit;
+      }
+      button {
+        margin-top: 12px;
+        padding: 9px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #032217;
+        font: inherit;
+        font-weight: 750;
+        cursor: pointer;
+      }
+      button.secondary {
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--text);
+      }
+      :focus-visible {
+        outline: 2px solid #6ee7b7;
+        outline-offset: 2px;
+      }
+      .status {
+        min-height: 22px;
+        margin: 6px 0 0;
+        color: #6ee7b7;
+        font-size: 13px;
+      }
+      .toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 10px 0;
+        cursor: pointer;
+      }
+      .toggle + .toggle {
+        border-top: 1px solid rgba(148, 163, 184, 0.14);
+      }
+      .toggle strong {
+        display: block;
+        font-size: 13.5px;
+      }
+      .toggle small {
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .toggle input {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        accent-color: var(--accent);
+      }
+      .shortcuts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 8px;
+        margin: 10px 0 0;
+      }
+      .shortcuts div {
+        padding: 10px 12px;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.55);
+        font-size: 12.5px;
+      }
+      .shortcuts dt {
+        color: #6ee7b7;
+        font-weight: 700;
+      }
+      .shortcuts dd {
+        margin: 2px 0 0;
+        color: var(--muted);
+      }
+      ol {
+        margin: 8px 0 0;
+        padding-left: 20px;
+      }
+      code {
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(148, 163, 184, 0.14);
+        font-size: 12.5px;
+      }
+      a {
+        color: #6ee7b7;
+      }
+      .version {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .version.is-stale {
+        padding: 10px 12px;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        border-radius: 10px;
+        background: rgba(120, 53, 15, 0.3);
+        color: #fde68a;
+      }
+      .version button {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <span class="brand">◉ LinearBits Creators</span>
+    <h1>Record websites with off-camera controls</h1>
+    <p id="version" class="version" role="status"></p>
+    <p>
+      The dock and the teleprompter are their own windows. Record the website page window, and
+      the recording shows the page and your marks — never the controls.
+    </p>
+
+    <section class="card" aria-labelledby="obs-title">
+      <h2 id="obs-title">Set up OBS once</h2>
+      <ol>
+        <li>
+          Open a website page and click the extension icon. The dock appears along the bottom.
+        </li>
+        <li>
+          In the dock, open <b>Layout</b> and choose <b>Arrange windows</b>. The page gets an exact
+          16:9 size, the prompter sits under the camera, and the dock stays clear of the page.
+        </li>
+        <li>
+          In OBS add <b>macOS Screen Capture</b> (or <b>Window Capture</b> on Windows), set the
+          method to <b>Window Capture</b>, and pick the website page window.
+        </li>
+        <li>
+          Crop the window's title bar in OBS (<b>Edit Transform → Crop</b>). The dock shows the
+          exact pixels after you arrange.
+        </li>
+      </ol>
+      <p>
+        A <b>Display Capture</b> records the whole screen, so it includes the dock and prompter. Use
+        Window Capture.
+      </p>
+    </section>
+
+    <section class="card" aria-labelledby="layout-title">
+      <h2 id="layout-title">Recording layout</h2>
+      <label class="field" for="recording-size">Page size when arranging</label>
+      <select id="recording-size">
+        <option value="fit">Largest 16:9 that fits the screen</option>
+        <option value="720p">1280 × 720</option>
+        <option value="1080p">1920 × 1080 (needs a large display)</option>
+      </select>
+      <label class="toggle" for="clean-window">
+        <span>
+          <strong>Hide tabs and address bar</strong>
+          <small>Arrange moves the page into its own chromeless window for a clean frame</small>
+        </span>
+        <input id="clean-window" type="checkbox" role="switch" />
+      </label>
+      <label class="toggle" for="prompter-on-top">
+        <span>
+          <strong>Keep the prompter on top</strong>
+          <small
+            >Pins the prompter above every app (Chrome allows one such window), so it can sit under
+            your camera over the page and still stay out of the recording</small
+          >
+        </span>
+        <input id="prompter-on-top" type="checkbox" role="switch" />
+      </label>
+      <label class="toggle" for="make-room">
+        <span>
+          <strong>Keep the dock clear of the page</strong>
+          <small
+            >When the dock opens, shorten an overlapping page window so clicks never bury the
+            dock</small
+          >
+        </span>
+        <input id="make-room" type="checkbox" role="switch" />
+      </label>
+      <p id="layout-status" class="status" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="shortcuts-title">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <p>
+        These work while Chrome is in front. To use one while OBS or another app is focused, set its
+        scope to <b>Global</b> at <code>chrome://extensions/shortcuts</code>.
+      </p>
+      <dl id="shortcuts" class="shortcuts"></dl>
+      <p>
+        On the page itself, <b>⌥⇧</b> + a tool letter switches tools (H highlight, P pen, A arrow, S
+        spotlight, Z zoom, E erase…), and <b>Esc</b> returns to Interact. In the dock the same
+        letters work without modifiers.
+      </p>
+    </section>
+
+    <form id="studio-form" class="card">
+      <h2>Script studio (optional)</h2>
+      <p>
+        The prompter works on its own: paste or write a script in it. If you keep scripts in a
+        LinearBits creator studio, such as Linear Video Studio on this computer, set its address
+        here so it can send scripts to the prompter. Leave it empty for none.
+      </p>
+      <label class="field" for="studio-url">Studio address</label>
+      <input id="studio-url" type="url" placeholder="http://localhost:4410/creatives" />
+      <button type="submit">Save</button>
+      <p id="status" class="status" role="status"></p>
+    </form>
+
+    <p>
+      <a id="privacy-link" href="https://linearbits.com/capture-extension.html#privacy">Install guide and privacy</a>
+    </p>
+    <script src="options.js" type="module"></script>
+  </body>
+</html>

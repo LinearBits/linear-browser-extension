@@ -1,0 +1,25 @@
+[
+  {
+    "name": "linear-bits",
+    "siblingPath": "../linear-bits-oss",
+    "path": ".sources/linear-bits",
+    "remote": "https://github.com/LinearBits/linear-bits-oss.git",
+    "remoteEnv": "LINEARBITS_SOURCE_REMOTE",
+    "revision": "main",
+    "sparse": [
+      "extensions/tsconfig.base.json",
+      "packages/recording-tools"
+    ],
+    "required": [
+      "extensions/tsconfig.base.json",
+      "packages/recording-tools/package.json",
+      "packages/recording-tools/src/index.ts",
+      "packages/recording-tools/src/recordingTools.css",
+      "packages/recording-tools/src/useRecordingToolsRemote.ts"
+    ],
+    "objects": {
+      "extensions/tsconfig.base.json": "f142c31830fac4abb43fcd87507eed9e3b85c87c",
+      "packages/recording-tools": "c4304b976b416c612d51bb8bbb7fdf6fff2a47b4"
+    }
+  }
+]

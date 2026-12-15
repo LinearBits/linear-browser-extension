@@ -1,0 +1,228 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Window } from 'happy-dom';
+import { loadOverlay } from './overlayHarness.mjs';
+const source = readFileSync(new URL('../job-overlay.js', import.meta.url), 'utf8');
+const answer = (label) => ({
+  ok: true,
+  hasJob: true,
+  pillEnabled: true,
+  postingRating: { score: 50, label, level: 'unverified' },
+});
+
+function setup(t) {
+  const window = new Window({ url: 'https://www.linkedin.com/jobs/view/1' });
+  const pending = [];
+  window.chrome = {
+    runtime: {
+      sendMessage: () => new Promise((resolve) => pending.push(resolve)),
+      onMessage: { addListener() {}, removeListener() {} },
+    },
+  };
+  const { controller, shadow } = loadOverlay(window, source);
+  t.after(async () => {
+    controller.teardown();
+    await window.happyDOM.close();
+  });
+  return { window, pending, controller, shadow };
+}
+
+test('on-page rating discards late responses and hides old evidence during refresh', async (t) => {
+  const { controller, pending, shadow } = setup(t);
+  const first = controller.refresh();
+  const second = controller.refresh();
+  pending[1](answer('Newest job'));
+  await second;
+  assert.equal(shadow.getElementById('ljRatingBadge').textContent, '50/100 · Newest job');
+  pending[0](answer('Old job'));
+  await first;
+  assert.equal(shadow.getElementById('ljRatingBadge').textContent, '50/100 · Newest job');
+  const next = controller.refresh();
+  assert.equal(shadow.querySelector('.lj-pill').hidden, true);
+  pending[2]({ ok: false });
+  await next;
+  assert.equal(shadow.querySelector('.lj-pill').hidden, true);
+});
+
+test('LinkedIn navigation cannot display the previous job rating', async (t) => {
+  const { window, controller, pending, shadow } = setup(t);
+  const request = controller.refresh();
+  window.happyDOM.setURL('https://www.linkedin.com/jobs/view/2');
+  pending[0](answer('Wrong job'));
+  await request;
+  assert.equal(shadow.querySelector('.lj-pill').hidden, true);
+});
+
+test('page scripts can neither reach the overlay nor click it into autofill, save, or draft', async (t) => {
+  const window = new Window({ url: 'https://jobs.example.com/apply/1' });
+  const sent = [];
+  window.chrome = {
+    runtime: {
+      sendMessage: async (message) => {
+        sent.push(message.action);
+        return { ok: true, filled: 0 };
+      },
+      onMessage: { addListener() {}, removeListener() {} },
+    },
+  };
+  const { controller, host, shadow, mode } = loadOverlay(window, source);
+  t.after(async () => {
+    controller.teardown();
+    await window.happyDOM.close();
+  });
+  assert.equal(mode, 'closed');
+  assert.equal(host.shadowRoot, null);
+  assert.equal(window.document.querySelector('.lj-pill, #ljMatchBadge, #ljWarmBadge'), null);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  sent.length = 0;
+
+  for (const id of ['ljFillBtn', 'ljSaveBtn', 'ljHighlightBtn', 'ljSnoozeBtn']) {
+    shadow.getElementById(id).click();
+  }
+  shadow.querySelector('.lj-chip').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent, []);
+
+  const userClick = new window.MouseEvent('click', { bubbles: true });
+  Object.defineProperty(userClick, 'isTrusted', { value: true });
+  shadow.getElementById('ljFillBtn').dispatchEvent(userClick);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent, ['overlay:autofill']);
+});
+
+test('F088: applyHighlights runs rAF batches when first 90 nodes have 0 matches, and clears highlighted when total matches remain 0', async (t) => {
+  const window = new Window({ url: 'https://jobs.example.com/apply/1' });
+  let runtimeListener = null;
+  const rafQueue = [];
+  window.requestAnimationFrame = (fn) => {
+    rafQueue.push(fn);
+    return rafQueue.length;
+  };
+  window.cancelAnimationFrame = () => {};
+  window.chrome = {
+    runtime: {
+      sendMessage: async () => ({ ok: true }),
+      onMessage: {
+        addListener(fn) { runtimeListener = fn; },
+        removeListener() {},
+      },
+    },
+  };
+  // Populate > 95 text nodes before the matching skill so batch 1 (first 90) has 0 matches.
+  const container = window.document.createElement('main');
+  for (let i = 0; i < 95; i += 1) {
+    const p = window.document.createElement('p');
+    p.textContent = `Neutral paragraph item number ${i} without skills`;
+    container.appendChild(p);
+  }
+  const late = window.document.createElement('p');
+  late.textContent = 'We use TypeScript extensively in production.';
+  container.appendChild(late);
+  window.document.body.appendChild(container);
+
+  const { controller } = loadOverlay(window, source);
+  t.after(async () => {
+    controller.teardown();
+    await window.happyDOM.close();
+  });
+
+  // 1. Match appears in batch 2 (node > 90): rAF step must actually run and highlight it.
+  let res1;
+  runtimeListener(
+    { action: 'overlay:toggleHighlight', force: true, matched: ['TypeScript'], missing: [], risks: [] },
+    {},
+    (r) => { res1 = r; },
+  );
+  assert.equal(res1.ok, true);
+  assert.equal(res1.highlighted, true, 'highlighted stays true while rAF chunks remain');
+  assert.ok(rafQueue.length > 0);
+  while (rafQueue.length) rafQueue.shift()();
+  assert.ok(
+    window.document.querySelectorAll('mark[data-lj-highlight="matched"]').length >= 1,
+    'rAF batch highlighted TypeScript beyond the first 90 text nodes',
+  );
+
+  // 2. Toggle off, then highlight a missing term: after final rAF batch completes with 0 matches, state.highlighted clears.
+  runtimeListener({ action: 'overlay:toggleHighlight', force: false }, {}, () => {});
+  let res2;
+  runtimeListener(
+    { action: 'overlay:toggleHighlight', force: true, matched: ['NonExistentSkillXYZ'], missing: [], risks: [] },
+    {},
+    (r) => { res2 = r; },
+  );
+  assert.equal(res2.highlighted, true);
+  while (rafQueue.length) rafQueue.shift()();
+  // Calling toggleHighlight without force after 0 matches should treat state as unhighlighted (not clear-only).
+  let res3;
+  runtimeListener(
+    { action: 'overlay:toggleHighlight', matched: ['TypeScript'], missing: [], risks: [] },
+    {},
+    (r) => { res3 = r; },
+  );
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(res3.highlighted, true);
+  assert.ok(window.document.querySelectorAll('mark[data-lj-highlight="matched"]').length >= 1);
+});
+
+test('F088: refreshes on navigation currententrychange/popstate, catches overlay:refreshState errors, and cleans up focusout timer on teardown', async (t) => {
+  const window = new Window({ url: 'https://www.linkedin.com/jobs/view/10' });
+  let runtimeListener = null;
+  const navListeners = new Set();
+  window.navigation = {
+    addEventListener(type, fn) { if (type === 'currententrychange') navListeners.add(fn); },
+    removeEventListener(type, fn) { if (type === 'currententrychange') navListeners.delete(fn); },
+  };
+  let refreshCalls = 0;
+  let throwOnQuery = false;
+  window.chrome = {
+    runtime: {
+      sendMessage: async (msg) => {
+        if (msg.action === 'overlay:getState') {
+          refreshCalls += 1;
+          return answer('Job');
+        }
+        return { ok: true };
+      },
+      onMessage: {
+        addListener(fn) { runtimeListener = fn; },
+        removeListener() {},
+      },
+    },
+  };
+  const { controller } = loadOverlay(window, source);
+  t.after(async () => {
+    controller.teardown();
+    await window.happyDOM.close();
+  });
+
+  // Trigger focusout so focusOutTimer is active before teardown.
+  window.document.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }));
+
+  // 1. Navigation API currententrychange triggers a debounced refresh when URL changes.
+  assert.equal(navListeners.size, 1);
+  const before = refreshCalls;
+  window.happyDOM.setURL('https://www.linkedin.com/jobs/view/11');
+  for (const fn of navListeners) fn();
+  await new Promise((r) => setTimeout(r, 320));
+  assert.ok(refreshCalls > before, 'currententrychange refreshed overlay state');
+
+  // 2. overlay:refreshState catches rejected refreshOverlayState and returns { ok: false, error }.
+  const origQsa = window.document.querySelectorAll.bind(window.document);
+  window.document.querySelectorAll = (...args) => {
+    if (throwOnQuery) throw new Error('boom during scan');
+    return origQsa(...args);
+  };
+  throwOnQuery = true;
+  const errRes = await new Promise((resolve) => {
+    const keepOpen = runtimeListener({ action: 'overlay:refreshState' }, {}, resolve);
+    assert.equal(keepOpen, true);
+  });
+  throwOnQuery = false;
+  assert.equal(errRes.ok, false);
+  assert.match(errRes.error, /boom during scan/);
+
+  // 3. teardown removes navigation listener and cancels pending timers cleanly.
+  controller.teardown();
+  assert.equal(navListeners.size, 0);
+});

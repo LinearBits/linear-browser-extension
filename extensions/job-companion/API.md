@@ -1,0 +1,305 @@
+# Extension API contract
+
+All production requests use the configured HTTPS API origin plus `/api/extension/v1`. A connection token generated in Linear Job is sent as `Authorization: Bearer <token>`; HTTP service origins are accepted only on loopback hosts for local development.
+
+## `GET /bootstrap`
+
+Returns the API version, connection state, stable `profile.profileId`, applicant vault used by explicit autofill, résumé catalog summary, active résumé ID, pipeline status counts, and Apply-Inbox summary. The extension verifies that profile ID when connecting, keeps local queues and caches per API origin and profile, and restores them when the same profile reconnects. Pending legacy updates with unverifiable ownership must be resolved before switching accounts. Disconnect waits until AI Apply is paused and its active or pending run has settled.
+
+```json
+{
+  "apiVersion": "2026-11-11",
+  "connected": true,
+  "profile": { "profileId": "profile-1", "fullName": "Sam Rivera", "email": "person@example.com" },
+  "profileSummary": {
+    "fullName": "Sam Rivera",
+    "headline": "Staff Engineer",
+    "skills": ["Go", "TypeScript", "PostgreSQL"],
+    "requiresSponsorship": false
+  },
+  "answers": [{ "question": "Why this role?", "answer": "Saved answer" }],
+  "resumes": [{ "id": "res-1", "title": "Platform Resume", "isDefault": true }],
+  "activeResumeId": "res-1",
+  "pipelineCounts": { "saved": 4, "applied": 7, "interviewing": 2 },
+  "inboxSummary": { "address": "sam@careers.linearbits.com", "unreadCount": 1 }
+}
+```
+
+## Companion Workspace Endpoints (`v0.5.0`)
+
+All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer authentication:
+
+- `GET /resumes` — lists the user's uploaded résumés, tailored variants, `activeResumeId`, and `activeResumeVariantId`.
+- `PUT /resumes/active` — `{ "resumeId": "…", "variantId": "…" }` persists the preferred active résumé (and optional tailored variant) in `ApplicantProfile.Extra` for scoring, downloads, and autofill.
+- `POST /resumes/recommend` — `{ "title", "company", "description", "skills" }` ranks all of the candidate's résumé versions (including Search Role affinity) against the current posting and returns `recommendedResumeId` plus per-résumé match scores.
+- `POST /ai-apply/import-and-queue` — Pro-only (`auto_apply`). Atomically imports the captured external job into the pipeline (attaching the chosen or best-matching résumé version), auto-enables AI Apply if paused, and queues an AI Apply run in one request.
+- `GET /resumes/{id}/file?format=pdf|docx&variantId=…` — downloads the active or selected résumé/variant binary (`id` may be `"latest"`) for 1-click upload attachment.
+- `POST /ats-score` — `{ "jobTitle", "company", "jobDescription", "resumeId", "variantId" }` returns server-backed ATS `match` (`score`, `verdict`, `matchedSkills`, `missingSkills`, `recommendations`).
+- `GET /cover-letters` — lists saved cover letters in the vault.
+- `POST /cover-letters/generate` — `{ "jobTitle", "company", "jobDescription", "tone", "resumeId", "save" }` generates a tailored cover letter with personal or entitled platform AI, otherwise a neutral draft, and optionally persists it.
+- `POST /answers/suggest` — `{ "question", "jobTitle", "company", "jobDescription" }` uses matching saved answers or verified profile facts first, then the active personal or entitled platform AI for safe free text. It returns `{ "answer": "", "source": "none" }` when a personal fact is unknown; neutral motivation templates are the only non-AI fallback.
+- `POST /answers` — `{ "question", "answer", "category" }` saves a reusable answer back to the Answer Library.
+- Unfinished `[[detail]]` or `{{field}}` tokens are rejected when saving answers and cover letters and are ignored in older saved answers.
+- `GET /intel?title=…&company=…&location=…` — returns P25/Median/P75 market salary benchmark, employer dossier, open Linear Job roles at the company, and prior user applications at that employer.
+- `GET /contacts?company=…&q=…` and `POST /contacts` — lists or clips recruiter/hiring contacts (including `relationship`, `source` `manual|extension|linkedin`, `leadStatus`, `nextFollowUpAt`/`followUpDays`, `tags`, and `applicationId`) into the Linear Job CRM and optionally logs outreach touches.
+- `GET /network/overview` — returns CRM contact counts by relationship/lead status and due contact follow-ups.
+- `POST /contacts/{id}/outreach` — logs an outreach touch and advances the contact's `leadStatus` / `nextFollowUpAt`.
+- `GET /applications?status=…&q=…&limit=…` — returns server-synced pipeline applications (including priority, job/contract type, rate, lead source, tags, and follow-up schedule) for the Track tab and `lj` omnibox search.
+- `PATCH /applications/{id}` — updates `status`, `notes`, `tags`, `priority`, `leadSource`, `employmentType`, `contractType`, `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `nextFollowUpAt`/`followUpAt`, `nextAction`, and `snoozedUntil`.
+- `GET /follow-ups` — returns the unified server-synced Follow-Ups Due queue across applications (explicit dates + smart cadences) and Network CRM contacts.
+- `POST /follow-ups/act` — executes `done`, `snooze`, `log_outreach`, `send_email` (via Apply Inbox), or `polish_ai` on a follow-up item or outreach draft.
+- `GET /daily-plan?tz=<IANA zone>` — returns the Daily Battle Plan (`weeklyGoal`, `appliedThisWeek`, `appliedToday`, `followUpsDueCount`, `sprintTasks`, `playbooks`). `tz` sets where "today" and "this week" start; it falls back to UTC when missing or unknown.
+- `POST /fast-track/playbook` — returns the per-role "Land This Fast" playbook (speed score, zero-scraping LinkedIn people/post search links, warm CRM contacts at the employer, and tailored outreach scripts with optional `polishWithAi`).
+- `PUT /goal` — `{ "weeklyGoal": 10 }` persists the synced weekly application target (`1..200`) shared between Linear Jobs web and Job Companion.
+- `POST /applications/batch-status` — `{ "urls": ["…"] }` batch-checks up to 50 canonical job URLs for feed duplicate badges.
+- `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Job catalog already lists the posting; see [below](#post-catalogmatch).
+- `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and latest extracted OTP verification codes and magic links.
+
+## `POST /applications/status`
+
+Accepts the sanitized canonical identity in JSON so sensitive URLs never enter access-log query strings. The ATS, tenant, and external posting ID improve matching when an employer exposes the same job under multiple URLs.
+
+```json
+{
+  "url": "https://boards.greenhouse.io/example/jobs/42",
+  "ats": "greenhouse",
+  "externalJobId": "42"
+}
+```
+
+```json
+{
+  "status": "applied",
+  "application": { "id": "application-id", "status": "applied" }
+}
+```
+
+`status` is one of `tentative`, `saved`, `applied`, `interviewing`, `offer`, `accepted`, `rejected`, `withdrawn`, or `no_response` for tracked jobs, or `untracked` when no application matches.
+
+## `POST /catalog/match`
+
+Checks the catalog (ATS-ingested postings plus the user's own clips), not the user's applications. The body is capped at 16 KB. Every field is optional, but the request needs `url`, or both `title` and `company`. An invalid `url` returns `400`. An `applyUrl` that is not an http(s) URL is ignored. `ats`/`externalJobId` count only for ATS providers; `linkedin`, `indeed`, `glassdoor`, `ziprecruiter`, `dice`, `wellfound`, `handshake` and `generic` are ignored.
+
+```json
+{
+  "url": "https://www.linkedin.com/jobs/view/4242424242",
+  "applyUrl": "https://boards.greenhouse.io/example/jobs/42",
+  "ats": "greenhouse",
+  "externalJobId": "42",
+  "title": "Platform Engineer",
+  "company": "Example",
+  "location": "Chicago, IL"
+}
+```
+
+A valid request always returns `200`. The first rule that hits wins:
+
+| Rule | `confidence` | `matchedBy` |
+| --- | --- | --- |
+| Canonical apply URL equals `applyUrl` or `url` | `exact` | `applyUrl` / `url` |
+| ATS provider + posting id (an id shared by several employers must also match the URL tenant or company) | `exact` | `atsId` |
+| Ingest dedupe fingerprint (company + title + location) | `strong` | `fingerprint` |
+| Open role at the same employer whose normalized title is equal, or contains / is contained in the other on word boundaries (both ≥ 6 chars) | `possible` | `title` |
+
+```json
+{
+  "matched": true,
+  "confidence": "exact",
+  "matchedBy": "applyUrl",
+  "job": {
+    "id": "…", "title": "Platform Engineer", "company": "Example", "companyId": "…",
+    "location": "Chicago, IL", "remote": false, "workMode": "hybrid", "employmentType": "full_time",
+    "seniority": "mid", "salaryMin": 145000, "salaryMax": 180000, "salaryCurrency": "USD",
+    "salaryPeriod": "year", "postedAt": "2026-11-01T00:00:00Z", "lastSeenAt": "2026-11-16T08:00:00Z",
+    "applyUrl": "https://boards.greenhouse.io/example/jobs/42", "source": "greenhouse", "origin": "public_catalog",
+    "skills": ["go", "postgres"], "status": "active", "descriptionPreview": "…"
+  },
+  "candidates": [],
+  "company": { "id": "…", "name": "Example", "slug": "example", "logoUrl": "…", "openRoles": 12 },
+  "companyRoles": [{ "id": "…", "title": "SRE", "location": "Remote", "postedAt": null }]
+}
+```
+
+- `job.source` is the catalog employer’s ATS/provider label; it is not proof of the specific ingestion channel or a live employer verification.
+- `job.origin` is `public_catalog` for shared catalog rows and `account_clip` for owner-scoped saved postings. A clip is not independent corroboration, even when its employer has an ATS provider. Older responses without `origin` must not earn independent-evidence credit.
+- `job.id` is the canonical posting id. Send it back as `catalogJobId` when saving. `status` is `active` or `gone`, so a closed posting can still be an `exact` match.
+- Salary is the posted range in `salaryPeriod` (`hour`, `day`, `week`, `fortnight`, `month` or `year`). Undisclosed values are `null`, never `0`. `postedAt` is `null` when the source gave no date. `descriptionPreview` is at most 280 characters.
+- `candidates` is filled only for `possible`: up to 3 open roles, best first. The first one is `job`.
+- `company` is the employer of the matched job, or else of the named company. A company with no open roles is omitted when nothing matched. `companyRoles` lists up to 4 of its other newest open roles.
+- A miss returns `{ "matched": false, "confidence": "none", "job": null, "candidates": [], "company": null, "companyRoles": [] }`. `company` and `companyRoles` can still be present on a miss. A lookup that fails, takes over 3 seconds, or has no catalog store returns the miss shape with `unavailable: true`; the extension does not cache this as a normal miss or treat it as evidence against a posting.
+
+## `PUT /applications/by-url`
+
+Idempotently creates or updates the application. The extension sends an `Idempotency-Key` header and retries the same operation after offline or server failures.
+
+```json
+{
+  "clientEventId": "7ffb8104-efc1-42e4-94aa-43acfa6e8e45",
+  "url": "https://boards.greenhouse.io/example/jobs/42",
+  "canonicalUrl": "https://boards.greenhouse.io/example/jobs/42",
+  "ats": "greenhouse",
+  "externalJobId": "42",
+  "status": "applied",
+  "title": "Platform Engineer",
+  "company": "Example",
+  "location": "Chicago, IL",
+  "description": "Extracted job description",
+  "detection": {
+    "fingerprint": "greenhouse:42",
+    "source": "boards.greenhouse.io",
+    "employmentType": "FULL_TIME",
+    "salary": "",
+    "datePosted": "2026-07-20",
+    "validThrough": "",
+    "detectedAt": "2026-07-21T12:00:00.000Z",
+    "method": "json-ld",
+    "confidence": 0.98,
+    "evidence": "popup-manual",
+    "extensionVersion": "0.3.0",
+    "insights": {
+      "employmentTypes": ["Full-time"],
+      "workplaceType": "Hybrid",
+      "salary": {
+        "display": "$145,000–$180,000 a year",
+        "value": null,
+        "min": 145000,
+        "max": 180000,
+        "currency": "USD",
+        "unit": "year"
+      },
+      "validThrough": "2026-08-15",
+      "seniority": "Senior",
+      "skills": ["TypeScript", "React", "PostgreSQL"],
+      "completeness": 92,
+      "signals": ["Structured job posting", "Compensation disclosed"]
+    }
+  },
+  "appliedAt": "2026-07-21T12:02:00.000Z"
+}
+```
+
+Optional enrichment fields:
+
+- `refreshOnly` — updates an already tracked posting; returns 404 for an untracked URL. It cannot create an application, change its stage or applied date, attach a résumé, or overwrite notes. Employer apply links captured earlier also match the original application. Missing fields are filled, existing nested metadata survives sparse captures, and descriptions expand only when they include the existing text. The five latest distinct observations stay private in `capture_payload.enrichmentObservations`. Shared catalog fields are never copied from browser captures.
+
+- `catalogJobId` — the `job.id` from `POST /catalog/match`. An application with no linked job is linked to that posting's canonical row, so no personal copy is created. A malformed id, an id the user cannot see (hidden or another member's clip), or an application that already has a linked job leaves the link unchanged. The request still succeeds.
+- `applyUrl` — the employer apply link. It is sanitized like `url` and stored in the capture as `applyUrl`. A value that is not an http(s) URL is dropped.
+- `post` — `{ "author", "authorHeadline", "authorUrl", "url", "postedAgo" }` for the feed post the job came from. Only string values for these keys are kept, each capped at 300 characters. `authorUrl` and `url` must be http(s) and are sanitized. The result is stored in the capture under `post`.
+- Lead organizer fields — `priority` (`1..3`), `leadSource`, `employmentType`, `contractType` (`w2`, `c2c`, `1099`, `contract_to_hire`, `freelance`, `fractional`), `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `tags`, `nextFollowUpAt`, `nextAction`, and `snoozedUntil`. When omitted on the real database store, `employmentType`, `contractType`, `workMode`, compensation, and `leadSource` are auto-derived from the captured posting metadata.
+
+`GET /bootstrap` also includes `weeklyGoal`, `searchRoles`, `followUpsDueCount`, and `dailyPlanSummary` so the popup and side panel stay synced on load.
+
+The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
+
+## AI Apply runner
+
+Used only while the user has turned the runner on in the popup or side panel. Every call is under the same API origin and `/api/extension/v1` prefix, with `Authorization: Bearer <ljx_ token>` and `credentials: 'omit'`. Every run-scoped `POST` body carries the claim's `"runnerId"`; run-scoped `GET` requests also send it in `X-AI-Apply-Runner-Id`. The server answers `400` without it and `409` when another runner now holds the run. Résumé and verification reads also return `409` when the lease expired or the run is no longer running. Run-scoped calls return `409` when the run was canceled in the web app or taken over; the runner then closes its tab and stops without calling `finish`. A run-scoped call that fails with a network error, `408`, `429`, or `5xx` is retried twice (1 s, then 2 s) before the run fails.
+
+### `GET /ai-apply/status`
+
+```json
+{ "enabled": true, "entitled": true, "mode": "auto", "queued": 3, "needsUser": 1 }
+```
+
+Polled by a one-minute alarm before every claim. `entitled: false` indicates the account lacks `auto_apply` (LinearBits Pro), causing the runner to pause with `pauseReason: 'pro'` instead of claiming. `enabled: false` means the user paused AI Apply in the web app (or lacks `auto_apply`), and the runner does not claim. Runner execution routes (`POST /ai-apply/claim`, resume, answers, events, account, finish) also return `402` if the plan lacks `auto_apply`, and `503` while the server's AI Apply module flag is off. `mode` is `manual`, `auto`, or `hybrid`; the extension only displays it.
+
+### `POST /ai-apply/claim`
+
+```json
+{ "runnerId": "6c1f3f1e-8d2a-4b1c-9a7e-2f0d5b9c4e11" }
+```
+
+`runnerId` is a UUID generated once and kept in extension-local storage; it is required. `204` means nothing is queued, or every remaining credit is held by runs other runners are working (each running run reserves one credit). `402` means the user is out of application credits; the runner stops claiming for one hour. `503` means the server cannot run AI Apply right now: secret storage is not configured, or the apply inbox is not ready or not delivering; the runner retries on its next alarm.
+
+A run that is queued but held by pacing (the candidate's daily or hourly limits, the gap between starts, or an employer site resting) answers `200` with no run and a `Retry-After` header:
+
+```json
+{ "run": null, "hold": { "reason": "hourly", "until": "RFC3339", "retryAfterSeconds": 900 } }
+```
+
+`retryAfterSeconds` is between 30 and 900. The runner pauses claiming for that long (within its own pacing bounds) and shows the hold reason. Otherwise `200` returns the run and its packet:
+
+```json
+{
+  "run": { "id": "uuid", "applicationId": "uuid", "jobId": "uuid", "status": "running", "applyUrl": "https://…", "atsProvider": "greenhouse", "attempts": 1, "leaseExpiresAt": "RFC3339" },
+  "packet": {
+    "job": { "id": "uuid", "title": "Platform Engineer", "company": "Acme", "location": "Remote", "applyUrl": "https://…", "description": "plain text" },
+    "profile": { "fullName": "", "email": "<apply inbox address>", "phone": "", "location": "", "address": "", "linkedinUrl": "", "githubUrl": "", "portfolioUrl": "", "salaryExpectation": "", "workAuthorized": true, "needsSponsorship": false, "willingToRelocate": null, "gender": "", "veteranStatus": "", "disabilityStatus": "" },
+    "coverLetter": "plain text or empty",
+    "resume": { "available": true, "filename": "Sam_Rivera_Resume.pdf", "contentType": "application/pdf", "path": "/ai-apply/runs/<id>/resume" },
+    "photo": { "available": true, "path": "/ai-apply/runs/<id>/photo" },
+    "account": { "siteKey": "workday:nvidia.wd5.myworkdayjobs.com", "siteLabel": "NVIDIA (Workday)", "username": "<apply inbox address>", "email": "<apply inbox address>", "siteUsername": "samrivera4821", "password": "<generated>", "exists": false, "passwordRef": "<opaque>" },
+    "policy": { "acceptRequiredConsents": false, "maxPages": 12 }
+  }
+}
+```
+
+The runner opens `run.applyUrl` (falling back to `packet.job.applyUrl`; HTTPS only) in a background tab. `account.exists: false` means it creates the employer-site account if the site demands one; `true` means it signs in. A sign-up form gets `account.email` in its email fields (including a re-enter-email field) and `account.siteUsername` — the candidate's one stable username — in a separate username field; a sign-in form gets `account.username`, the login the account was created with (the apply email for a new account). When `exists` is `false`, `password` is a new random password generated for this site alone (every employer site gets its own) and `passwordRef` is an opaque token bound to this run that names it; the runner echoes `passwordRef` on `/account` so the server stores exactly the password typed. The packet stays in memory for the run and is never written to storage. The first autofill pass fills core contact fields; saved screening answers are resolved on the server through `/answers`, so the claim packet omits the candidate's answer library. `policy.maxPages` defaults to 12 when absent.
+
+The runner types a site password only on the claimed HTTPS apply origin and the host in `account.siteKey`. On shared ATS boards, the tenant path (or Greenhouse `for` board) must also match. The page routine rechecks the exact tab URL and rejects sign-in forms that submit outside that site scope; a mismatch pauses the run for the user with `account-site`.
+
+### `GET /ai-apply/runs/{id}/resume`
+
+Returns the résumé bytes. The runner reads `Content-Type` and the `Content-Disposition` filename (falling back to `packet.resume`), rejects files over 10 MB, and attaches the file to the résumé/CV input. `packet.resume.path` is used only when it matches `/ai-apply/runs/<id>/resume`.
+
+### `GET /ai-apply/runs/{id}/photo`
+
+Returns the candidate's profile photo when `packet.photo.available` is `true`, for a site that asks for one. The runner reads `Content-Type` and the `Content-Disposition` filename and rejects an empty file or one over 2 MB.
+
+### `POST /ai-apply/runs/{id}/answers`
+
+Sent only for required fields that are still empty after the vault fill (and, once per page, for fields the form flags as invalid after Next/Submit):
+
+```json
+{
+  "questions": [
+    { "key": "name:question_3", "label": "How did you hear about this job?", "type": "select", "options": ["LinkedIn", "Employee referral"], "required": true }
+  ],
+  "runnerId": "…"
+}
+```
+
+`key` is derived from the field's `name`, then `id`, then Workday `data-automation-id` (`name:…`, `id:…`, `wd:…`, `radio:<name>`, `checkbox:<name>`). `type` is `text`, `textarea`, `select` (native selects and ARIA listboxes/comboboxes), `radio`, or `checkbox`; a single checkbox is sent with options `["Yes", "No"]`.
+
+```json
+{ "answers": [{ "key": "name:question_3", "answer": "LinkedIn", "source": "library" }] }
+```
+
+`source` is `library`, `profile`, `ai`, `template`, or `none`. An AI answer may include `provider` (`platform` or a connected provider ID); the runner records its safe display name with the accepted-answer count, without recording answer text or credentials. AI drafts (at most 8) run in parallel under an 18-second deadline so the call finishes inside Chrome's 30-second service-worker fetch limit; a draft still running at the deadline comes back `none`. For select/radio/listbox fields the runner picks the option that equals the answer (case-insensitive), then one that starts with it, then one that contains it, on whole words. A required question answered with `none`, an empty answer, or an answer that matches no option ends the run as `needs_user` with reason `unknown-field:<label>`. EEO/demographic questions accept only `profile` or `library` answers.
+
+AI never drafts attestations, EEO responses, work authorization, sponsorship, relocation, pay, notice period, start-date, preferred-name, or job-source facts. Saved factual answers for these questions require an exact normalized question match; otherwise the runner asks the user. Signature and explicit certification or agreement answers are never reused. The profile's desired salary is never used for a current-pay question, and its legal first name is never used as a preferred name.
+Signature fields always wait for the candidate with reason `signature`, even when required consents are enabled or a matching answer was saved. Required legal attestations wait with reason `attestation`; the consent setting covers privacy and terms notices only. Applicant profile values never fill another person's name, contact details, or work-eligibility question.
+
+### `POST /ai-apply/runs/{id}/account`
+
+```json
+{ "runnerId": "…", "siteKey": "workday:nvidia.wd5.myworkdayjobs.com", "siteLabel": "NVIDIA (Workday)", "loginUrl": "https://nvidia.wd5.myworkdayjobs.com/…/apply/applyManually", "status": "created", "passwordRef": "<from the claim>", "loginWith": "username" }
+```
+
+`created` after the site accepts the sign-up form, `verified` after its email verification completes (or after a first successful sign-in when `exists` was `false`), and `failed` when the site rejects the account. `loginUrl` is the sign-in/sign-up page; the server drops its query and fragment. `loginWith` is `username` when the sign-up form had a separate username field (the server stores the candidate's username as the account login) and `email` otherwise. The password itself is never sent: `passwordRef` names it. A new account without `passwordRef`, or with a token not minted for this run, is refused with `400`. The response `{ "account": { … } }` is read only for its `status` (anything but `failed` means the account now exists).
+
+### `GET /ai-apply/runs/{id}/verification?since=<RFC3339>`
+
+Polled every 5 seconds for up to 3 minutes when a page asks for a code or says to check email. `since` is 30 seconds before the click that triggered the email (or 1 ms after the previous code's `receivedAt` on a retry). The server reaches 30 seconds further back for clock skew, so on a retry the runner ignores any result whose `receivedAt` is not after the code it already used.
+
+```json
+{ "found": true, "code": "482913", "link": "https://…", "from": "…", "subject": "…", "receivedAt": "RFC3339" }
+```
+
+A code is typed into the page's code input(s); when the page has no code input and `link` is HTTPS, the link is opened in the same tab. `{ "found": false }` until the timeout ends the run as `needs_user` / `verification`.
+
+### `POST /ai-apply/runs/{id}/events`
+
+```json
+{ "step": "submit", "detail": "Submitting the application", "url": "https://job-boards.greenhouse.io/acme/jobs/4012345" }
+```
+
+The body also carries `runnerId`. `step` is one of `open`, `apply-button`, `signup`, `signin`, `verify`, `fill`, `upload`, `answers`, `next`, `submit`, `confirm`, `captcha`, `error`. An `answers` event may include `providers`, an array of at most eight distinct known provider IDs (for example `platform` or `anthropic`) that supplied accepted answers. The server stores those IDs for Activity search; it never stores provider tokens in an event. `detail` is at most 200 characters (the server trims anything past 300) and never contains a password or code; `url` never includes the query string. The response `{ "leaseExpiresAt": "RFC3339" }` doubles as the heartbeat: the runner sends a heartbeat event (repeating the last step) after 45 seconds without one.
+
+### `POST /ai-apply/runs/{id}/finish`
+
+```json
+{ "outcome": "submitted", "reason": "", "confirmation": "Thank you for applying.", "confirmationUrl": "https://…", "confirmationSnippet": "Thank you for applying.", "runnerId": "…" }
+```
+
+`outcome` is `submitted`, `needs_user`, or `failed`; `outcome`, `reason`, `confirmation`, and `runnerId` are always present, and `submitted` outcomes may attach sanitized `confirmationUrl` (origin + path) and `confirmationSnippet` for persisted proof receipts. `reason` values: `captcha`, `consent`, `signature`, `attestation`, `verification`, `unknown-field:<label>`, `account`, `account-site`, `changed-page`, `stuck`, `uncertain-submit`, `no-submit-button`, `stopped` (needs_user); `timeout`, `closed`, `no-form`, `max-pages`, `invalid-url`, `invalid-packet`, `interrupted`, `rate-limited`, `blocked`, `error` (failed). `rate-limited` and `blocked` also rest that employer site, so later claims for it are held. `changed-page` means the tab moved away from the inspected HTTPS application page before a form action, or opened on an unrecognized origin. Explicit Apply links and embedded forms add their HTTPS origins before navigation. `confirmation` is the confirmation message, at most 500 characters. After `submitted` or `failed` the runner closes the tab; after `needs_user` it leaves the tab open and focused. A `finish` that cannot be delivered is retried on the next alarm.

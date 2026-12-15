@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="440" y2="280" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#25204F"/>
+      <stop offset="0.58" stop-color="#171621"/>
+      <stop offset="1" stop-color="#12271F"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0A0815" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+  <rect width="440" height="280" fill="url(#background)"/>
+  <circle cx="55" cy="22" r="110" fill="#6D5BFF" opacity="0.12"/>
+  <circle cx="428" cy="268" r="104" fill="#61DB9C" opacity="0.10"/>
+
+  <g filter="url(#shadow)">
+    <svg x="26" y="24" width="64" height="64" viewBox="16 16 96 96">
+      <rect x="16" y="16" width="96" height="96" rx="24" fill="#0b2522"/>
+      <rect x="17" y="17" width="94" height="94" rx="23" fill="none" stroke="#e5fff9" stroke-opacity="0.16" stroke-width="2"/>
+      <path d="M52 44v-6a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v6" fill="none" stroke="#e5fff9" stroke-width="6" stroke-linejoin="round"/>
+      <rect x="30" y="43" width="68" height="50" rx="11" fill="#e5fff9"/>
+      <rect x="40" y="71" width="13" height="13" rx="2" fill="#3ad07f"/>
+      <rect x="57.5" y="62" width="13" height="13" rx="2" fill="#4fd3c4"/>
+      <rect x="75" y="53" width="13" height="13" rx="2" fill="#56b8ee"/>
+    </svg>
+  </g>
+  <text x="106" y="50" fill="#9CE9C0" font-family="Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4">LINEAR JOB</text>
+  <text x="106" y="70" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="16" font-weight="700">Companion</text>
+
+  <text x="26" y="136" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.2">Track jobs</text>
+  <text x="26" y="174" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.2">as you browse.</text>
+  <text x="27" y="212" fill="#C6C4D1" font-family="Arial, sans-serif" font-size="14">Capture  ·  status  ·  autofill</text>
+
+  <g transform="translate(286 94)" filter="url(#shadow)">
+    <rect width="126" height="122" rx="18" fill="#24232F" stroke="#484553"/>
+    <rect x="16" y="16" width="30" height="30" rx="9" fill="#6B5CFA"/>
+    <path d="M25 26h12v10H25z" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <path d="M28 26v-3h6v3" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <text x="16" y="66" fill="#9691A5" font-family="Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="0.7">JOB DETECTED</text>
+    <text x="16" y="86" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="13" font-weight="700">Northstar Labs</text>
+    <rect x="16" y="98" width="70" height="15" rx="7.5" fill="#284B3B"/>
+    <text x="25" y="109" fill="#91E5B7" font-family="Arial, sans-serif" font-size="8" font-weight="700">READY</text>
+  </g>
+</svg>

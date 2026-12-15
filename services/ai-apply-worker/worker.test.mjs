@@ -1,0 +1,607 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import net from 'node:net';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  bindProfile,
+  configuration,
+  createEgressProxy,
+  isBlockedIpAddress,
+  isPublicWorkerTarget,
+  prepareExtension,
+  pruneStalePages,
+  resolveJobCompanionDir,
+  runWorkerLoop,
+  startWorker,
+} from './worker.mjs';
+
+test('rejects credential-bearing and remote plaintext API origins', () => {
+  const env = { AI_APPLY_TOKEN_FILE: '/tmp/token', AI_APPLY_PROFILE_DIR: '/tmp/profile' };
+  for (const url of ['http://example.com', 'https://secret@example.com', 'https://example.com/api', 'https://example.com/?token=x']) {
+    assert.throws(() => configuration({ ...env, AI_APPLY_API_URL: url }, []));
+  }
+  assert.throws(() => configuration(env, []), /Set AI_APPLY_API_URL/);
+  assert.equal(configuration({ ...env, AI_APPLY_API_URL: 'https://learn.example.test' }, []).apiBase, 'https://learn.example.test');
+  assert.equal(configuration({ ...env, AI_APPLY_API_URL: 'http://127.0.0.1:9000' }, ['--once']).once, true);
+});
+
+test('isolates account connections and builds from the shared runner source', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-test-'));
+  try {
+    await bindProfile(dir, 'https://linearbits.com', 'ljx_test');
+    await bindProfile(dir, 'https://linearbits.com', 'ljx_test');
+    await assert.rejects(bindProfile(dir, 'https://linearbits.com', 'ljx_other'), /another connection/);
+    await assert.rejects(bindProfile(dir, 'https://other.test', 'ljx_test'), /another connection/);
+    await prepareExtension(join(dir, 'extension'), 'https://linearbits.com');
+    const manifest = JSON.parse(await readFile(join(dir, 'extension/manifest.json')));
+    assert.equal(manifest.background.type, 'module');
+    const aiApplySource = await readFile(join(dir, 'extension/ai-apply.js'), 'utf8');
+    assert.equal(aiApplySource,
+      await readFile(join(resolveJobCompanionDir(), 'ai-apply.js'), 'utf8'));
+    for (const match of aiApplySource.matchAll(/(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?['"]\.\/([A-Za-z0-9._-]+\.js)['"]/g)) {
+      const depContent = await readFile(join(dir, 'extension', match[1]), 'utf8');
+      assert.ok(depContent.length > 0, `expected relative dependency ${match[1]} to be staged`);
+    }
+    assert.ok(!(await readFile(join(dir, 'account-binding'), 'utf8')).includes('ljx_test'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolveJobCompanionDir honors explicit overrides and rejects missing directories', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-resolve-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const extDir = join(dir, 'extensions/job-companion');
+  await import('node:fs/promises').then(({ mkdir }) => mkdir(extDir, { recursive: true }));
+  await writeFile(join(extDir, 'ai-apply.js'), 'export {};\n');
+
+  assert.equal(resolveJobCompanionDir({ LINEARBITS_JOB_COMPANION_DIR: extDir }), extDir);
+  assert.equal(resolveJobCompanionDir({ LINEARBITS_BROWSER_EXTENSION_ROOT: dir }), extDir);
+  assert.throws(
+    () => resolveJobCompanionDir({ LINEARBITS_BROWSER_EXTENSION_ROOT: join(dir, 'missing') }),
+    /Unable to locate Job Companion runner sources/,
+  );
+});
+
+test('waits for the runner service worker when other app workers are present', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_test', { mode: 0o600 });
+  const appWorker = { url: () => 'https://learn.example.test/extension-worker.js' };
+  const runnerWorker = {
+    url: () => 'chrome-extension://test/extension-worker.js',
+    async evaluate(_script, { command }) {
+      return command;
+    },
+  };
+  const context = {
+    serviceWorkers: () => [appWorker],
+    async waitForEvent(event, { predicate }) {
+      assert.equal(event, 'serviceworker');
+      assert.equal(predicate(appWorker), false);
+      assert.equal(predicate(runnerWorker), true);
+      return runnerWorker;
+    },
+  };
+  const worker = await startWorker(
+    { apiBase: 'https://learn.example.test', profileDir: join(dir, 'profile'), tokenFile },
+    { launchPersistentContext: async () => context },
+  );
+  assert.equal(await worker.control('tick'), 'tick');
+});
+
+test('strips restore-last-session, enforces SSRF route blocking, and bounds missing-worker control', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_test', { mode: 0o600 });
+
+  let capturedLaunchOptions;
+  let routeHandler;
+  const context = {
+    serviceWorkers: () => [],
+    async waitForEvent() {
+      return new Promise(() => {});
+    },
+    async route(_pattern, fn) {
+      routeHandler = fn;
+    },
+  };
+  const worker = await startWorker(
+    { apiBase: 'https://learn.example.test', profileDir: join(dir, 'profile'), tokenFile },
+    {
+      launchPersistentContext: async (_dir, opts) => {
+        capturedLaunchOptions = opts;
+        return context;
+      },
+    },
+  );
+  assert.ok(!capturedLaunchOptions.args.includes('--restore-last-session'));
+  assert.equal(typeof routeHandler, 'function');
+
+  const checkRoute = async (url) => {
+    let outcome = '';
+    await routeHandler({
+      request: () => ({ url: () => url }),
+      continue: () => {
+        outcome = 'continue';
+      },
+      abort: (reason) => {
+        outcome = `abort:${reason}`;
+      },
+    });
+    return outcome;
+  };
+  assert.equal(await checkRoute('https://learn.example.test/api/extension/v1/status'), 'continue');
+  assert.equal(await checkRoute('https://careers.acme.test/apply'), 'continue');
+  assert.equal(await checkRoute('https://169.254.169.254/latest/meta-data/'), 'abort:blockedbyclient');
+  assert.equal(await checkRoute('https://127.0.0.1:8080/admin'), 'abort:blockedbyclient');
+  assert.equal(await checkRoute('http://careers.acme.test/apply'), 'abort:blockedbyclient');
+
+  let loopbackRouteHandler;
+  await startWorker(
+    { apiBase: 'http://127.0.0.1:4321', profileDir: join(dir, 'profile-loopback'), tokenFile },
+    {
+      launchPersistentContext: async () => ({
+        serviceWorkers: () => [],
+        async waitForEvent() {
+          return new Promise(() => {});
+        },
+        async route(_pattern, fn) {
+          loopbackRouteHandler = fn;
+        },
+      }),
+    },
+  );
+  const checkLoopbackRoute = async (url) => {
+    let outcome = '';
+    await loopbackRouteHandler({
+      request: () => ({ url: () => url }),
+      continue: () => {
+        outcome = 'continue';
+      },
+      abort: (reason) => {
+        outcome = `abort:${reason}`;
+      },
+    });
+    return outcome;
+  };
+  assert.equal(await checkLoopbackRoute('https://127.0.0.1:9443/apply'), 'continue');
+  assert.equal(await checkLoopbackRoute('https://169.254.169.254/latest/meta-data/'), 'abort:blockedbyclient');
+  assert.equal(await checkLoopbackRoute('https://10.0.0.1/internal'), 'abort:blockedbyclient');
+
+  await assert.rejects(
+    () => worker.control('stop', { waitForWorkerMs: 25 }),
+    /Runner service worker unavailable/,
+  );
+  await worker.close();
+});
+
+test('F091: isBlockedIpAddress, isPublicWorkerTarget, and createEgressProxy block private/metadata/rebound/redirect SSRF targets', async (t) => {
+  // 1. Blocked IPv4 and IPv6 ranges (RFC1918, loopback, link-local, 198.18/15, CGNAT, ULA, NAT64, Teredo, 6to4, v4-mapped).
+  for (const ip of [
+    '127.0.0.1',
+    '10.0.0.1',
+    '172.16.0.1',
+    '192.168.1.1',
+    '169.254.169.254',
+    '100.64.0.1',
+    '198.18.0.1',
+    '198.19.255.254',
+    '::1',
+    'fc00::1',
+    'fd12:3456::1',
+    'fe80::1',
+    '64:ff9b::169.254.169.254',
+    '64:ff9b:1::10.0.0.1',
+    '2001:0::1',
+    '2002:0a00:0001::1',
+    '::ffff:127.0.0.1',
+    '::ffff:169.254.169.254',
+    '::ffff:0:10.0.0.5',
+  ]) {
+    assert.equal(isBlockedIpAddress(ip), true, `expected ${ip} to be blocked`);
+  }
+  assert.equal(isBlockedIpAddress('93.184.216.34'), false);
+  assert.equal(isBlockedIpAddress('2606:2800:220:1:248:1893:25c8:1946'), false);
+
+  for (const url of [
+    'https://metadata.google.internal/computeMetadata/v1/',
+    'https://printer.local/apply',
+    'https://host.localdomain/apply',
+    'https://198.18.0.5/apply',
+    'https://100.64.0.5/apply',
+    'https://[64:ff9b::169.254.169.254]/latest/meta-data/',
+    'https://[fc00::1]/apply',
+  ]) {
+    assert.equal(isPublicWorkerTarget(url, 'https://linearbits.com'), false, `expected ${url} blocked`);
+  }
+
+  // 2. Local egress proxy rejects CONNECT to private IPs, DNS rebinding / redirect-to-private domains, and plaintext HTTP.
+  const proxy = await createEgressProxy({
+    apiBase: 'https://linearbits.com',
+    allowLoopback: false,
+    lookup: async (hostname) => {
+      if (hostname === 'rebind.attacker.test') {
+        return [{ address: '169.254.169.254', family: 4 }];
+      }
+      if (hostname === 'split.attacker.test') {
+        return [
+          { address: '93.184.216.34', family: 4 },
+          { address: '10.0.0.5', family: 4 },
+        ];
+      }
+      return [{ address: '127.0.0.1', family: 4 }];
+    },
+  });
+  t.after(() => proxy.close());
+
+  const connectStatus = (target) =>
+    new Promise((resolve, reject) => {
+      const sock = net.connect(proxy.port, '127.0.0.1', () => {
+        sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
+      });
+      let data = '';
+      sock.on('data', (chunk) => {
+        data += chunk.toString('utf8');
+        if (data.includes('\r\n')) {
+          sock.destroy();
+          resolve(data.split('\r\n')[0]);
+        }
+      });
+      sock.on('error', reject);
+    });
+
+  assert.match(await connectStatus('169.254.169.254:443'), /^HTTP\/1\.1 403/);
+  assert.match(await connectStatus('127.0.0.1:443'), /^HTTP\/1\.1 403/);
+  assert.match(await connectStatus('rebind.attacker.test:443'), /^HTTP\/1\.1 403/);
+  assert.match(await connectStatus('split.attacker.test:443'), /^HTTP\/1\.1 403/);
+  assert.match(await connectStatus('metadata.google.internal:443'), /^HTTP\/1\.1 403/);
+
+  // Plaintext HTTP through proxy is rejected with 403.
+  const httpStatus = await new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: proxy.port, method: 'GET', path: 'http://169.254.169.254/latest/meta-data/' },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(httpStatus, 403);
+
+  // 3. startWorker configures Chromium proxy with `<-loopback>` to prevent implicit loopback bypass.
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-proxy-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_test', { mode: 0o600 });
+  let launchOpts;
+  const worker = await startWorker(
+    { apiBase: 'https://linearbits.com', profileDir: join(dir, 'profile'), tokenFile },
+    {
+      launchPersistentContext: async (_d, opts) => {
+        launchOpts = opts;
+        return { serviceWorkers: () => [], async route() {}, async unrouteAll() {}, async close() {} };
+      },
+    },
+  );
+  t.after(() => worker.close());
+  assert.match(launchOpts.proxy.server, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.equal(launchOpts.proxy.bypass, '<-loopback>');
+});
+
+test('egress proxy allows loopback CONNECT only to the configured dev API host:port', async (t) => {
+  const upstream = net.createServer((socket) => socket.end());
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  t.after(() => upstream.close());
+  const apiPort = upstream.address().port;
+  const proxy = await createEgressProxy({
+    apiBase: `http://127.0.0.1:${apiPort}`,
+    allowLoopback: true,
+    lookup: async () => [{ address: '127.0.0.1', family: 4 }],
+  });
+  t.after(() => proxy.close());
+  const connectStatus = (target) =>
+    new Promise((resolve, reject) => {
+      const sock = net.connect(proxy.port, '127.0.0.1', () => {
+        sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
+      });
+      let data = '';
+      sock.on('data', (chunk) => {
+        data += chunk.toString('utf8');
+        if (data.includes('\r\n')) {
+          sock.destroy();
+          resolve(data.split('\r\n')[0]);
+        }
+      });
+      sock.on('error', reject);
+    });
+
+  assert.match(await connectStatus(`127.0.0.1:${apiPort}`), /^HTTP\/1\.1 200/);
+  assert.match(await connectStatus('127.0.0.1:22'), /^HTTP\/1\.1 403/);
+  assert.match(await connectStatus(`localhost:${apiPort}`), /^HTTP\/1\.1 403/);
+  assert.match(await connectStatus('rebind.attacker.test:443'), /^HTTP\/1\.1 403/);
+});
+
+test('F092 & F093 & F095: route errors are swallowed, unrouteAll runs on close, dialogs auto-dismiss, evaluate times out, and setup failure closes context', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-resilience-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_test', { mode: 0o600 });
+
+  // 1. Setup failure after launchPersistentContext closes context cleanly.
+  let closedOnSetupError = false;
+  await assert.rejects(
+    () =>
+      startWorker(
+        { apiBase: 'https://linearbits.com', profileDir: join(dir, 'p1'), tokenFile },
+        {
+          launchPersistentContext: async () => ({
+            async route() {
+              throw new Error('route init failed');
+            },
+            async close() {
+              closedOnSetupError = true;
+            },
+          }),
+        },
+      ),
+    /route init failed/,
+  );
+  assert.equal(closedOnSetupError, true);
+
+  // 2. Route handler ignores target-closed errors, dialogs auto-dismiss, unrouteAll runs before close, evaluateTimeoutMs bounds hung evaluate.
+  let routeHandler;
+  let pageListener;
+  const calls = [];
+  const existingPageListeners = {};
+  const existingPage = {
+    on(evt, fn) { existingPageListeners[evt] = fn; },
+  };
+  const hungWorker = {
+    url: () => 'chrome-extension://test/extension-worker.js',
+    evaluate: () => new Promise(() => {}),
+  };
+  const worker = await startWorker(
+    { apiBase: 'https://linearbits.com', profileDir: join(dir, 'p2'), tokenFile },
+    {
+      launchPersistentContext: async () => ({
+        serviceWorkers: () => [hungWorker],
+        pages: () => [existingPage],
+        on(evt, fn) { if (evt === 'page') pageListener = fn; },
+        async route(_pat, fn) { routeHandler = fn; },
+        async unrouteAll(opts) { calls.push(['unrouteAll', opts]); },
+        async close() { calls.push(['close']); },
+      }),
+    },
+  );
+
+  // Route throwing TargetClosedError must NOT produce an unhandled rejection.
+  await routeHandler({
+    request: () => ({ url: () => 'https://careers.acme.test/apply' }),
+    continue: () => Promise.reject(new Error('Target page, context or browser has been closed')),
+    abort: () => Promise.reject(new Error('Target closed')),
+  });
+  await routeHandler({
+    request: () => ({ url: () => 'https://10.0.0.1/internal' }),
+    continue: () => Promise.resolve(),
+    abort: () => Promise.reject(new Error('Target page, context or browser has been closed')),
+  });
+
+  // Dialog auto-dismiss on both existing and newly opened pages.
+  let dismissedCount = 0;
+  existingPageListeners.dialog({ dismiss: async () => { dismissedCount += 1; } });
+  const newPageListeners = {};
+  pageListener({ on(evt, fn) { newPageListeners[evt] = fn; } });
+  newPageListeners.dialog({ dismiss: async () => { dismissedCount += 1; } });
+  assert.equal(dismissedCount, 2);
+
+  // Hard ceiling timeout on hung worker.evaluate.
+  await assert.rejects(
+    () => worker.control('tick', { evaluateTimeoutMs: 30 }),
+    /timed out on tick/,
+  );
+
+  // unrouteAll runs before context.close().
+  await worker.close();
+  assert.deepEqual(calls, [['unrouteAll', { behavior: 'ignoreErrors' }], ['close']]);
+});
+
+test('F095 & F101: runWorkerLoop recovers from transient SW disconnects, races stop signal promptly, and pruneStalePages closes idle tabs only', async () => {
+  const events = [];
+  const stopController = new AbortController();
+  let tickAttempt = 0;
+  let staleClosed = 0;
+  let blankCreated = 0;
+
+  const mockContext = {
+    pages: () => [
+      { url: () => 'https://boards.greenhouse.io/acme/jobs/1', isClosed: () => false, close: async () => { staleClosed += 1; } },
+    ],
+    newPage: async () => { blankCreated += 1; },
+  };
+  const mockWorker = {
+    context: mockContext,
+    async control(command, opts = {}) {
+      events.push(command);
+      if (command === 'tick') {
+        tickAttempt += 1;
+        if (tickAttempt === 1) {
+          throw new Error('Runner service worker unavailable.');
+        }
+        if (tickAttempt === 2) {
+          // Succeed once (triggers pruneStalePages), then block on attempt 3 until stopSignal fires.
+          return { enabled: true, busy: false, halted: false };
+        }
+        return new Promise((_resolve, reject) => {
+          opts.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+          setTimeout(() => stopController.abort(), 15);
+        });
+      }
+      return { stopped: true };
+    },
+    async close() {
+      events.push('close');
+    },
+  };
+
+  const result = await runWorkerLoop(mockWorker, { once: false, resume: false }, {
+    stopSignal: stopController.signal,
+    pollMs: 5,
+    backoffBaseMs: 5,
+    maxBackoffMs: 20,
+    log: () => {},
+    logError: () => {},
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(tickAttempt, 3, 'recovered from transient disconnect and ran subsequent ticks');
+  assert.equal(blankCreated, 1, 'kept a blank page open before pruning stale https tab');
+  assert.equal(staleClosed, 1, 'closed stale https tab when idle and unhalted');
+  assert.equal(events.at(-2), 'stop', 'sent stop command promptly on abort');
+  assert.equal(events.at(-1), 'close', 'closed worker cleanly');
+
+  // pruneStalePages must NOT close tabs while halted (user reviewing needs_user tab).
+  let haltedClosed = 0;
+  const prunedHalted = await pruneStalePages(
+    {
+      pages: () => [{ url: () => 'https://boards.greenhouse.io/acme/jobs/2', isClosed: () => false, close: async () => { haltedClosed += 1; } }],
+    },
+    { busy: false, halted: true },
+  );
+  assert.equal(prunedHalted, 0);
+  assert.equal(haltedClosed, 0);
+});
+
+test('F094 & F101: extension-worker flushes submitted/failed pendingFinish, halts only unreviewed needs_user, respects pausedUntil, catches setEnabled errors, and closes reviewed tabs on resume', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-ext-worker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const extDir = join(dir, 'extension');
+  await prepareExtension(extDir, 'https://linearbits.com');
+
+  const localStore = {};
+  const sessionStore = {};
+  const removedTabs = [];
+  const origChrome = globalThis.chrome;
+  const origFetch = globalThis.fetch;
+  globalThis.chrome = {
+    runtime: { getURL: (p = '') => `chrome-extension://worker-test/${p}` },
+    alarms: { create() {}, async clear() { return true; } },
+    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    notifications: { async create() {}, async clear() {} },
+    permissions: { async contains() { return true; } },
+    tabs: {
+      onRemoved: { addListener() {} },
+      onCreated: { addListener() {} },
+      async remove(id) { removedTabs.push(id); },
+    },
+    storage: {
+      local: {
+        async get(keys) {
+          if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, localStore[k]]));
+          if (typeof keys === 'string') return { [keys]: localStore[keys] };
+          return { ...localStore };
+        },
+        async set(values) { Object.assign(localStore, values); },
+        async remove(key) { delete localStore[key]; },
+      },
+      session: {
+        async get(key) { return typeof key === 'string' ? { [key]: sessionStore[key] } : { ...sessionStore }; },
+        async set(values) { Object.assign(sessionStore, values); },
+      },
+    },
+  };
+
+  let finishPosts = 0;
+  let statusCalls = 0;
+  let failStatus = false;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/finish')) {
+      finishPosts += 1;
+      return new Response(JSON.stringify({ run: { id: 'run-1', status: 'submitted' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (target.endsWith('/ai-apply/status')) {
+      statusCalls += 1;
+      if (failStatus) return new Response(JSON.stringify({ error: 'down' }), { status: 503 });
+      return new Response(JSON.stringify({ enabled: true, mode: 'auto', queued: 0, needsUser: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response(null, { status: 204 });
+  };
+  t.after(() => {
+    if (origChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = origChrome;
+    globalThis.fetch = origFetch;
+    delete globalThis.workerControl;
+  });
+
+  await import(`${pathToFileURL(join(extDir, 'extension-worker.js')).href}?f094=${Date.now()}`);
+  await globalThis.workerControl('configure', {
+    apiBase: 'https://linearbits.com',
+    appBase: 'https://linearbits.com/jobs',
+    connectionToken: 'ljx_worker_test',
+  });
+
+  // 1. F094: pendingFinish for a 'submitted' run MUST NOT halt automatic tick; tick flushes it!
+  localStore.linearJobAiApply = {
+    enabled: true,
+    runnerId: 'runner-w1',
+    last: { runId: 'run-sub', outcome: 'submitted' },
+    pendingFinish: { runId: 'run-sub', body: { runnerId: 'runner-w1', outcome: 'submitted' } },
+  };
+  const flushStatus = await globalThis.workerControl('tick');
+  assert.equal(flushStatus.halted, false);
+  assert.equal(finishPosts, 1, 'pendingFinish for submitted run was flushed on automatic tick');
+  assert.equal(localStore.linearJobAiApply.pendingFinish, null);
+
+  // 2. F101: pausedUntil prevents calling setEnabled(true) while paused.
+  statusCalls = 0;
+  localStore.linearJobAiApply = {
+    enabled: false,
+    runnerId: 'runner-w1',
+    pausedUntil: Date.now() + 60_000,
+  };
+  const pausedStatus = await globalThis.workerControl('tick');
+  assert.equal(pausedStatus.enabled, false);
+  assert.equal(statusCalls, 0, 'did not call setEnabled(true) while pausedUntil is active');
+
+  // 3. F101: throwing setEnabled(true) returns tickError instead of crashing workerControl.
+  failStatus = true;
+  localStore.linearJobAiApply = { enabled: false, runnerId: 'runner-w1', pausedUntil: 0 };
+  const errStatus = await globalThis.workerControl('tick');
+  assert.match(errStatus.tickError || '', /failed/i);
+  failStatus = false;
+
+  // 4. F094 & F101: unreviewed needs_user halts automatic tick, and resume marks it reviewed + closes its tab.
+  localStore.linearJobAiApply = {
+    enabled: true,
+    runnerId: 'runner-w1',
+    last: { runId: 'run-needs', outcome: 'needs_user' },
+    needsUser: {
+      'linear-job-ai-apply-run-needs': { runId: 'run-needs', tabId: 777 },
+    },
+  };
+  const haltedStatus = await globalThis.workerControl('tick');
+  assert.equal(haltedStatus.halted, true);
+  assert.equal(removedTabs.length, 0);
+
+  const resumedStatus = await globalThis.workerControl('resume');
+  assert.equal(resumedStatus.halted, false);
+  assert.deepEqual(removedTabs, [777], 'resume closed prior needs_user tab');
+});
