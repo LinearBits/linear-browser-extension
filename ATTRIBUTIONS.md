@@ -18,6 +18,12 @@ All first-party source code and documentation in this repository are licensed un
 
 These browser extensions are independent tools. They are **not affiliated with, endorsed by, or sponsored by** Google Chrome, LeetCode, LinkedIn, Workday, Greenhouse, Lever, Ashby, BambooHR, SmartRecruiters, or any other third-party website, employer, or browser vendor they interact with. All third-party product names, logos, and trademarks belong to their respective owners.
 
+## Job Companion policy rules
+
+Linear Jobs, copyright (C) 2026 Ahmed Abdelmaaboud. The pre-BSL revision `f3b13685b930108701e39dd68dcd897d9bb6c221` licensed `backend/jobs/policyrules/rules.json` and `backend/jobs/policyrules/testdata/policy_golden.json` under AGPL-3.0-or-later. See [LICENSE](LICENSE) and the Linear Jobs attribution in [NOTICE](NOTICE).
+
+Job Companion wraps the rules in `policy-rules.js` and inlines them into `extract.js` and `companion-kit.js`. It copies the test cases to `tests/fixtures/policy-golden.json`. These files are included in the extension source repository. The standalone build uses those copies. Before updating the hashes in `scripts/policy-rules.mjs`, verify that both new inputs can be distributed under the extension's license and update this record.
+
 ## Open-source dependencies
 
 Third-party libraries retain their own license terms and notices. Key dependencies used across the workspaces:
@@ -25,7 +31,7 @@ Third-party libraries retain their own license terms and notices. Key dependenci
 | Library | License | Used by |
 | --- | --- | --- |
 | [React](https://react.dev/), React DOM and Scheduler | MIT | `extensions/creators` |
-| [Vite](https://vitejs.dev/) & `@vitejs/plugin-react` | MIT | `extensions/creators` |
+| [Vite](https://vitejs.dev/), [Rolldown](https://rolldown.rs/) & `@vitejs/plugin-react` | MIT | `extensions/creators` |
 | [Tailwind CSS](https://tailwindcss.com/) & PostCSS / Autoprefixer | MIT | `extensions/creators` |
 | [Lucide](https://lucide.dev/) | ISC, with original Feather attribution | `extensions/creators` |
 | [adm-zip](https://github.com/cthackers/adm-zip) | MIT | `extensions/creators` |
@@ -136,6 +142,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### Rolldown runtime helpers
+
+```text
+MIT License
+
+Copyright (c) 2024-present VoidZero Inc. & Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+end of terms and conditions
+
+The licenses of externally maintained libraries from which parts of the Software is derived are listed [here](https://github.com/rolldown/rolldown/blob/main/THIRD-PARTY-LICENSE).
 ```
 
 ## Contact

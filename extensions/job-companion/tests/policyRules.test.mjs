@@ -134,7 +134,7 @@ test('extract.js and companion-kit.js carry no copies of the rule regexes outsid
   }
 });
 
-test('the build copies the backend rules and golden cases, and a stale copy fails the check', async (t) => {
+test('the build imports only reviewed backend rules and golden cases', async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'policy-rules-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const extension = path.join(dir, 'ext');
@@ -144,7 +144,9 @@ test('the build copies the backend rules and golden cases, and a stale copy fail
   const rules = await readFile(path.join(root, POLICY_RULES_MODULE), 'utf8');
   const source = `${JSON.stringify(policyRulesDocument(), null, 2)}\n`;
   await writeFile(path.join(backend, 'backend/jobs/policyrules/rules.json'), source);
-  await writeFile(path.join(backend, 'backend/jobs/policyrules/testdata/policy_golden.json'), '[]\n');
+  const casesPath = path.join(backend, 'backend/jobs/policyrules/testdata/policy_golden.json');
+  const cases = await readFile(path.join(root, POLICY_GOLDEN_FIXTURE), 'utf8');
+  await writeFile(casesPath, cases);
   const env = { LINEAR_JOB_ROOT: backend };
 
   assert.equal(renderPolicyRulesModule(source), rules, 'the committed copy matches its rules');
@@ -157,7 +159,12 @@ test('the build copies the backend rules and golden cases, and a stale copy fail
   const changed = JSON.parse(source);
   changed.version += 1;
   await writeFile(path.join(backend, 'backend/jobs/policyrules/rules.json'), JSON.stringify(changed));
-  assert.deepEqual((await syncPolicyRules(extension, { env })).stale, [POLICY_RULES_MODULE]);
+  await assert.rejects(syncPolicyRules(extension, { env, write: true }), /Unreviewed Linear Jobs input .*rules\.json/);
+  assert.equal(await readFile(path.join(extension, POLICY_RULES_MODULE), 'utf8'), rules);
+  await writeFile(path.join(backend, 'backend/jobs/policyrules/rules.json'), source);
+  await writeFile(casesPath, '[]\n');
+  await assert.rejects(syncPolicyRules(extension, { env, write: true }), /Unreviewed Linear Jobs input .*policy_golden\.json/);
+  assert.equal(await readFile(path.join(extension, POLICY_GOLDEN_FIXTURE), 'utf8'), cases);
 
   const missing = await syncPolicyRules(extension, { env: {} });
   assert.equal(typeof missing.available, 'boolean');
