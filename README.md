@@ -81,7 +81,7 @@ The worker keeps its own `package-lock.json` (`npm ci --prefix services/ai-apply
 ## Integration with `linear-bits`
 
 - **Creators download ZIP**: `linear-bits/web` syncs its `/downloads/linearbits-capture-extension.zip` archive from `../linear-browser-extension-oss/extensions/creators` via `npm --prefix web run sync:capture-extension` (and Docker stages `.release-deps/linear-browser-extension`).
-- **Self-hosted worker** — The [operator guide](https://github.com/LinearBits/linear-bits-oss/blob/main/docs/DEPLOYMENT.md#self-hosted-ai-apply-worker) covers running the worker with this repository’s Job Companion source. Use the local browser test for a synthetic employer and account.
+- **Self-hosted worker** — The [operator guide](services/ai-apply-worker/README.md) covers running the worker with this repository’s Job Companion source. Use the local browser test for a synthetic employer and account.
 - **Workspace integration** — Keep this checkout beside the host as `../linear-browser-extension-oss`. Operators can pin the reviewed revision in the host’s `.github/workspace-revisions.json`.
 
 ## License & attribution

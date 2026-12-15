@@ -79,7 +79,7 @@ unfilled. Existing answers remain untouched.
 
 The same runner can execute on one self-hosted Chromium worker (`services/ai-apply-worker/` in
 this repository); see
-[worker operation](https://github.com/LinearBits/linear-bits-oss/blob/main/docs/DEPLOYMENT.md#self-hosted-ai-apply-worker).
+[worker operation](../../services/ai-apply-worker/README.md).
 Successful answers are reused in memory only within the current run when the page URL,
 field key, question, type, options and demographic classification are unchanged. Validation
 corrections bypass that cache. No generated-answer cache is persisted in the browser profile.
