@@ -21,14 +21,21 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   storage.linearJobRecentJobsV1 = [{ title: 'Account A role', url: accountAOperation.payload.url }];
   storage.linearJobSnapshotsV1 = [{ id: 'account-a', markdown: 'Private account A snapshot' }];
   storage.linearJobAiApply = { enabled: true, recentEvents: [{ detail: 'Account A run' }] };
+  const consent = await send({ action: 'setTelemetryEnabled', enabled: true });
+  assert.equal(consent.telemetry.enabled, true);
+  storage['companion:telemetry'].queue = [{ type: 'extraction' }];
   const blockedSwitch = await send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
   assert.equal(blockedSwitch.ok, false);
   assert.match(blockedSwitch.error, /Pause AI Apply/);
+  assert.equal((await send({ action: 'getTelemetrySettings' })).telemetry.queued, 1);
   assert.equal(await storedToken(storage), 'replacement-token');
   storage.linearJobAiApply.enabled = false;
 
   const switchToB = await send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
   assert.equal(switchToB.ok, true);
+  const { telemetry } = await send({ action: 'getTelemetrySettings' });
+  assert.equal(telemetry.enabled, false);
+  assert.equal(telemetry.queued, 0);
   assert.equal(storage.linearJobOutbox.length, 0);
   assert.deepEqual(storage.linearJobNotesTags, {});
   assert.deepEqual(storage.linearJobStatusCache, {});
@@ -66,9 +73,11 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   assert.equal(storage.linearJobRecentJobsV1[0].title, 'Account A role');
   assert.equal(storage.linearJobSnapshotsV1[0].id, 'account-a');
   storage.linearJobAiApply.enabled = true;
+  await send({ action: 'setTelemetryEnabled', enabled: true });
   const blockedDisconnect = await send({ action: 'setSettings', settings: { clearToken: true } });
   assert.equal(blockedDisconnect.ok, false);
   assert.match(blockedDisconnect.error, /Pause AI Apply/);
+  assert.equal((await send({ action: 'getTelemetrySettings' })).telemetry.enabled, true);
   assert.equal(await storedToken(storage), 'replacement-token');
   storage.linearJobAiApply.enabled = false;
   storage.linearJobAiApply.pendingFinish = { runId: 'pending-run' };
@@ -85,6 +94,7 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   };
   harness.sessionStorage.linearJobSavedAnswersV1 = [{ question: 'Q', answer: 'Session answer' }];
   await send({ action: 'setSettings', settings: { clearToken: true } });
+  assert.equal((await send({ action: 'getTelemetrySettings' })).telemetry.enabled, false);
   assert.equal(storage.linearJobBootstrapCache, null);
   assert.equal(JSON.stringify(storage).includes('Archived legacy answer'), false);
   assert.equal(harness.sessionStorage.linearJobSavedAnswersV1, undefined);

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-15T04:17:00.000Z",
+  "targets": [
+    {
+      "id": "greenhouse",
+      "label": "Greenhouse",
+      "ats": "greenhouse",
+      "status": "ok",
+      "url": "https://job-boards.greenhouse.io/acme/jobs/4012345",
+      "extraction": { "ok": false, "title": true, "company": false, "method": "ats-greenhouse", "confidence": 0.68, "ats": "greenhouse", "error": "" },
+      "fill": { "scopes": 0, "fillable": 0, "remaining": 0 }
+    },
+    {
+      "id": "lever",
+      "label": "Lever",
+      "ats": "lever",
+      "status": "ok",
+      "url": "https://jobs.lever.co/acme/6ed76ce8-4156-4b60-b120-403538bd66cd?lever-source=canary&token=secret-value",
+      "extraction": { "ok": true, "title": true, "company": true, "method": "json-ld", "confidence": 0.98, "ats": "lever", "error": "" },
+      "fill": { "scopes": 1, "fillable": 5, "remaining": 17 }
+    },
+    {
+      "id": "workday",
+      "label": "Workday",
+      "ats": "workday",
+      "status": "ok",
+      "url": "https://acme.wd5.myworkdayjobs.com/External/job/Remote/Engineer_JR1",
+      "extraction": { "ok": true, "title": true, "company": true, "method": "json-ld", "confidence": 0.98, "ats": "workday", "error": "" },
+      "fill": null
+    },
+    {
+      "id": "smartrecruiters",
+      "label": "SmartRecruiters",
+      "ats": "smartrecruiters",
+      "status": "ok",
+      "url": "https://jobs.smartrecruiters.com/Acme/744000167107305-engineer",
+      "extraction": { "ok": true, "title": true, "company": true, "method": "ats-smartrecruiters", "confidence": 0.86, "ats": "smartrecruiters", "error": "" },
+      "fill": null,
+      "fillUnavailable": "http-403"
+    }
+  ]
+}

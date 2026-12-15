@@ -99,7 +99,7 @@ test('mismatching application domains are explained, board redirects are unknown
 
 for (const [text, code] of [
   ['You must pay an upfront training fee before applying.', 'payment'],
-  ['We will send a check to buy equipment from our vendor.', 'check'],
+  ['We will mail you a check for $2,500 to buy equipment from our vendor.', 'check'],
   ['Please submit your SSN before the interview.', 'identity'],
   ['We conduct the interview via Telegram.', 'chat'],
 ]) {

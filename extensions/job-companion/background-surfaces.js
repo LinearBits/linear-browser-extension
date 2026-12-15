@@ -379,14 +379,18 @@ export function createSurfaceHandlers(deps) {
           withdrawn: 'Withdrawn',
           no_response: 'No response',
         };
-        const computedMatch =
+        // A Linear Job score and this browser's estimate are never shown as one.
+        const serverMatch =
           fit?.matched && typeof fit.score === 'number'
             ? fit.score
             : typeof statusInfo.matchScore === 'number'
               ? statusInfo.matchScore
-              : job
-                ? localAtsFallback(job, cachedBoot).overallScore
-                : null;
+              : null;
+        const estimate =
+          serverMatch === null && job ? localAtsFallback(job, cachedBoot).overallScore : null;
+        const matchSource = companionKit.fitScoreSource(
+          serverMatch === null ? { source: 'local-fallback' } : fit?.matched ? fit : {},
+        );
         return {
           ok: true,
           pillEnabled: prefs.pillEnabled,
@@ -395,7 +399,9 @@ export function createSurfaceHandlers(deps) {
           hasApplyForm: frameIds.length > 0,
           status: statusInfo.status || 'untracked',
           statusLabel: statusLabels[statusInfo.status] || 'Untracked',
-          matchScore: computedMatch,
+          matchScore: serverMatch,
+          matchEstimate: estimate,
+          matchTitle: serverMatch === null && estimate === null ? '' : matchSource.title,
           riskLevel,
           riskSummary,
           postingRating: rating

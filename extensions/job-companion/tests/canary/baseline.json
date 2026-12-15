@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-15",
+  "targets": {
+    "greenhouse": {
+      "label": "Greenhouse",
+      "extraction": {
+        "minConfidence": 0.6,
+        "requireCompany": false
+      },
+      "fill": null
+    },
+    "lever": {
+      "label": "Lever",
+      "extraction": {
+        "minConfidence": 0.9
+      },
+      "fill": {
+        "minFillable": 3
+      }
+    },
+    "ashby": {
+      "label": "Ashby",
+      "extraction": {
+        "minConfidence": 0.9
+      },
+      "fill": {
+        "minFillable": 2
+      }
+    },
+    "workday": {
+      "label": "Workday",
+      "extraction": {
+        "minConfidence": 0.9
+      },
+      "fill": null
+    },
+    "icims": {
+      "label": "iCIMS",
+      "extraction": {
+        "minConfidence": 0.9
+      },
+      "fill": null
+    },
+    "smartrecruiters": {
+      "label": "SmartRecruiters",
+      "extraction": {
+        "minConfidence": 0.8
+      },
+      "fill": null
+    },
+    "linkedin": {
+      "label": "LinkedIn public job view",
+      "extraction": {
+        "minConfidence": 0.6
+      },
+      "fill": null
+    }
+  }
+}

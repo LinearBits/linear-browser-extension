@@ -24,7 +24,9 @@ export function createTrackingAndAutofill(deps) {
     downloadResumeFile,
     suggestFieldAnswer,
     saveLibraryAnswer,
+    onFilled = () => {},
   } = deps;
+  const reportFilled = (tab, results) => Promise.resolve().then(() => onFilled(tab.url, results)).catch(() => {});
   const { readFillReport, mergeFillReport, runFormAssist } = createFillReports({
     extensionApi,
     getActiveTab,
@@ -69,6 +71,7 @@ export function createTrackingAndAutofill(deps) {
       return total + Math.max(0, Number(isRecord(res) ? res.count : res) || 0);
     }, 0);
     const report = await mergeFillReport(tab, results);
+    void reportFilled(tab, results);
     return { count, report };
   }
 
@@ -139,6 +142,7 @@ export function createTrackingAndAutofill(deps) {
     }
     if (!count && skipped) throw new Error(changed);
     const report = await mergeFillReport(tab, filled);
+    void reportFilled(tab, filled);
     return { count, skipped, report };
   }
 

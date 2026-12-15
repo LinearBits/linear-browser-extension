@@ -366,8 +366,13 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     if (Number.isFinite(state.matchScore)) {
       return {
         value: state.matchScore,
-        label: state.atsScored ? (state.atsEstimate ? 'Est.' : 'ATS') : 'Fit',
+        label: state.atsScored ? 'ATS' : 'Fit',
+        title: state.matchScoreTitle || kit.fitScoreSource(state.jobFit?.matched ? state.jobFit : {}).title,
       };
+    }
+    if (Number.isFinite(state.matchEstimate)) {
+      const source = kit.fitScoreSource({ estimate: true });
+      return { value: state.matchEstimate, label: 'Est.', title: source.title, name: source.label };
     }
     if (state.skillMatch?.total) {
       return {
@@ -627,9 +632,10 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     elements.fitRingArc.setAttribute('stroke-dasharray', `${value} 100`);
     elements.fitRing.dataset.tone =
       value >= 75 ? 'good' : value >= 50 ? '' : value >= 35 ? 'warn' : 'bad';
+    elements.fitRing.title = fit.title || '';
     elements.fitRing.setAttribute(
       'aria-label',
-      `${fit.label} score ${value} of 100. Open ATS scoring.`,
+      `${fit.name || fit.label} score ${value} of 100. Open ATS scoring.`,
     );
   }
 
@@ -666,9 +672,11 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     appendFact('Deadline', deadline?.dateLabel || '');
     appendFact(
       'Match',
-      state.matchScore === null
-        ? ''
-        : `${state.matchScore}%${state.matchVerdict ? ` (${state.matchVerdict})` : ''}`,
+      Number.isFinite(state.matchScore)
+        ? `${state.matchScore}%${state.matchVerdict ? ` (${state.matchVerdict})` : ''}`
+        : Number.isFinite(state.matchEstimate)
+          ? `${state.matchEstimate}% · ${kit.ESTIMATE_LABEL}`
+          : '',
     );
 
     elements.completenessGroup.hidden = insights.completeness === null;
@@ -966,7 +974,9 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     const fit = state.jobFit;
     if (fit && typeof fit === 'object') {
       if (fit.matched && typeof fit.score === 'number') {
-        facts.append(catalogFactChip(`Fit ${Math.round(fit.score)}%`, 'is-new'));
+        const chip = catalogFactChip(`Fit ${Math.round(fit.score)}%`, 'is-new');
+        chip.title = kit.fitScoreSource(fit).title;
+        facts.append(chip);
       }
       if (fit.recommendedResumeTitle) {
         facts.append(catalogFactChip(`Best résumé: ${cleanText(fit.recommendedResumeTitle, 40)}`));

@@ -9,6 +9,7 @@ import {
   preferEmbeddedJob,
 } from './extract.js';
 import { AI_APPLY_ALARM, AI_APPLY_STATE_KEY, createAiApplyRunner } from './ai-apply.js';
+import { TELEMETRY_ALARM, createTelemetry } from './background-telemetry.js';
 import { buildLearnPrepPlan } from './learn-prep.js';
 import {
   boundedNumber,
@@ -71,6 +72,13 @@ const companionHeaders = companionClientHeaders(
   companionBuildKind(extensionApi.runtime?.getManifest?.(), configuredWorkspaceOrigin),
 );
 const tokenVault = createTokenVault();
+const telemetry = createTelemetry({
+  extensionApi,
+  getSettings: () => getSettings(),
+  version: companionVersion,
+  build: companionHeaders['X-Companion-Build'],
+  clientHeaders: companionHeaders,
+});
 const API_PREFIX = '/api/extension/v1';
 const SETTINGS_KEY = 'linearJobSettings';
 const OUTBOX_KEY = 'linearJobOutbox';
@@ -193,6 +201,8 @@ const PRIVILEGED_ACTIONS = new Set([
   'getInboxSummary',
   'getOverlayPrefs',
   'setOverlayPrefs',
+  'getTelemetrySettings',
+  'setTelemetryEnabled',
   'getFollowUpQueue',
   'actFollowUp',
   'getFastTrackPlaybook',
@@ -494,6 +504,7 @@ async function eraseLocalData() {
       throw new Error('Pause AI Apply and let its current run finish before erasing local data.');
     }
     const counts = countQueuedUpdates(stored);
+    await telemetry.clear();
     for (const key of Object.keys(stored[REMINDERS_KEY] || {})) {
       await extensionApi.alarms?.clear?.(`${REMINDER_ALARM_PREFIX}${key}`);
     }
@@ -601,6 +612,7 @@ async function saveSettings(input, { verified = null } = {}) {
         if (aiApplyBlocksAccountChange(stored[AI_APPLY_STATE_KEY])) {
           throw new Error('Pause AI Apply and let its current run finish before disconnecting.');
         }
+        await telemetry.clear();
         // Queued work and notes stay for a re-pair of the same account; the
         // profile copy does not.
         await extensionApi.storage.local.set({
@@ -610,6 +622,7 @@ async function saveSettings(input, { verified = null } = {}) {
         });
         return;
       }
+      if (apiBaseChanged || input?.clearToken) await telemetry.clear();
       await extensionApi.storage.local.set({ [SETTINGS_KEY]: nextRecord });
       return;
     }
@@ -670,6 +683,7 @@ async function saveSettings(input, { verified = null } = {}) {
         ACCOUNT_SCOPED_KEYS.map((key) => [key, restored[key] ?? defaults[key] ?? null]),
       );
       scoped[AI_APPLY_STATE_KEY] = { ...scoped[AI_APPLY_STATE_KEY], enabled: false };
+      await telemetry.clear();
       try {
         await extensionApi.storage.local.set({
           ...scoped,
@@ -703,6 +717,7 @@ async function saveSettings(input, { verified = null } = {}) {
       if (tokenChanged && current.connectionToken && aiApplyRunBusy(stored[AI_APPLY_STATE_KEY])) {
         throw new Error('Let the current AI Apply run finish before re-pairing this browser.');
       }
+      if (apiBaseChanged || (tokenChanged && !previousId)) await telemetry.clear();
       // A new token can carry other scopes: the cached bootstrap described the old one.
       await extensionApi.storage.local.set({
         [SETTINGS_KEY]: nextRecord,
@@ -1260,6 +1275,7 @@ const {
     liveSync.noteDelivered(body);
     return applicationSync.upsertDelivered(operation, body, outbox);
   },
+  onDeadLetter: (operation) => telemetry.recordDeadLetter(operation),
 });
 
 // After a flush, open Linear Jobs tabs reload what this browser just changed.
@@ -1326,6 +1342,7 @@ async function extractFromTab(tabId, href, frameId) {
     args: [href || ''],
   });
   let job = results?.[0]?.result;
+  let fromFrame = Number.isInteger(frameId) && frameId !== 0;
   if (!Number.isInteger(frameId) && job?.embeddedAtsOrigins?.length) {
     const frames = await extensionApi.scripting
       .executeScript({ target: { tabId, allFrames: true }, func: extractJobPage, args: [''] })
@@ -1333,11 +1350,14 @@ async function extractFromTab(tabId, href, frameId) {
     const embedded = (Array.isArray(frames) ? frames : [])
       .filter((entry) => entry?.frameId !== 0)
       .map((entry) => entry?.result);
-    job = preferEmbeddedJob(job, embedded) || job;
+    const preferred = preferEmbeddedJob(job, embedded);
+    if (preferred && preferred !== job) fromFrame = true;
+    job = preferred || job;
   }
   if (!job?.canonicalUrl) throw new Error('This page could not be read as a job post.');
   if (!isValidatedJob(job))
     throw new Error('This page does not appear to contain a specific job post.');
+  void telemetry.recordExtraction(job, { tabId, frame: fromFrame });
   return job;
 }
 
@@ -1601,6 +1621,7 @@ const {
   downloadResumeFile: (...args) => downloadResumeFile(...args),
   suggestFieldAnswer: (...args) => suggestFieldAnswer(...args),
   saveLibraryAnswer: (...args) => saveLibraryAnswer(...args),
+  onFilled: (tabUrl, results) => telemetry.recordFill(tabUrl, results),
 });
 
 // The popup's job may be stale once the tab navigated (SPA boards especially):
@@ -1846,6 +1867,7 @@ const aiApplyRunner = createAiApplyRunner({
       { key: `ai-apply:${run.runId}`, title: run.title, company: run.company },
       'applied',
     ),
+  onRunEnded: (run) => telemetry.recordRunner(run),
 });
 
 const dailyPlan = createDailyPlan({ extensionApi, getSettings, apiRequest, WEEKLY_GOAL_KEY });
@@ -2308,6 +2330,11 @@ async function handleMessage(message, sender) {
       return { ok: true, prefs: await readOverlayPrefs() };
     case 'setOverlayPrefs':
       return { ok: true, prefs: await writeOverlayPrefs(message.prefs) };
+    case 'getTelemetrySettings':
+      return { ok: true, telemetry: await telemetry.status() };
+    case 'setTelemetryEnabled':
+      await telemetry.setEnabled(message.enabled === true);
+      return { ok: true, telemetry: await telemetry.status() };
     case 'enableTracking':
       return { ok: true, ...(await enableTracking(message.urls || [message.url])) };
     case 'disableTracking':
@@ -2394,6 +2421,7 @@ extensionApi.runtime.onInstalled.addListener((details) => {
   runMaintenance(false).catch(() => {});
   aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
   restoreReminderAlarms().catch(() => {});
+  telemetry.resume().catch(() => {});
 });
 
 extensionApi.runtime.onStartup.addListener(() => {
@@ -2401,6 +2429,7 @@ extensionApi.runtime.onStartup.addListener(() => {
   runMaintenance(false).catch(() => {});
   aiApplyRunner.resume().catch(() => {});
   restoreReminderAlarms().catch(() => {});
+  telemetry.resume().catch(() => {});
 });
 
 registerSurfaceListeners();
@@ -2435,6 +2464,8 @@ extensionApi.alarms.onAlarm.addListener((alarm) => {
     connectionLifecycle.maybeRotate().catch(() => {});
   } else if (alarm.name === AI_APPLY_ALARM) {
     aiApplyRunner.tick().catch(() => {});
+  } else if (alarm.name === TELEMETRY_ALARM) {
+    telemetry.flush().catch(() => {});
   } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
     const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
     extensionApi.storage.local

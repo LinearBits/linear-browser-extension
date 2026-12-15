@@ -480,6 +480,8 @@ export function localAtsFallback(job = {}, cachedBootstrap = null) {
       missingKeywords: jdSkills,
       suggestions: [],
       source: 'local-fallback',
+      estimate: true,
+      label: 'Estimate (offline)',
       reason: userSkills.length
         ? 'This posting lists no skills to compare, and the Linear Job ATS score was unavailable.'
         : 'Connect Linear Job and add skills to your profile to score this posting.',
@@ -498,6 +500,8 @@ export function localAtsFallback(job = {}, cachedBootstrap = null) {
         ]
       : ['Quantify outcomes on your top experience bullets before submitting.'],
     source: 'local-fallback',
+    estimate: true,
+    label: 'Estimate (offline)',
   };
 }
 

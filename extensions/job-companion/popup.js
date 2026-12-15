@@ -79,6 +79,9 @@ let state = {
   currentStatus: 'untracked',
   queued: false,
   matchScore: null,
+  matchEstimate: null,
+  matchScoreTitle: '',
+  telemetryEnabled: false,
   matchVerdict: '',
   outboxCount: 0,
   recentJobs: [],
@@ -382,6 +385,25 @@ function updateConnectionIndicator() {
   }
 }
 
+const telemetryDescription = elements.telemetryNote?.textContent;
+
+async function refreshTelemetry() {
+  const { telemetry } = await send('getTelemetrySettings');
+  renderTelemetry(telemetry);
+}
+
+function renderTelemetry(telemetry) {
+  if (!elements.telemetryToggle || !telemetry) return;
+  state.telemetryEnabled = telemetry.enabled === true;
+  elements.telemetryToggle.textContent = state.telemetryEnabled ? 'On' : 'Off';
+  elements.telemetryToggle.setAttribute('aria-checked', String(state.telemetryEnabled));
+  if (elements.telemetryNote) {
+    elements.telemetryNote.textContent = telemetry.unavailable
+      ? 'This Linear Job server does not collect reliability counts, so nothing is sent.'
+      : telemetryDescription;
+  }
+}
+
 function syncControls() {
   if (elements.refreshTrackedJobs) {
     elements.refreshTrackedJobs.textContent = state.settings.refreshTrackedJobs ? 'On' : 'Off';
@@ -468,6 +490,8 @@ function render(result = {}) {
   if (hasStatus) {
     state.atsScored = false;
     state.atsEstimate = false;
+    state.matchEstimate = null;
+    state.matchScoreTitle = '';
     const score = Number(status.matchScore);
     state.matchScore = Number.isFinite(score) ? Math.round(score) : null;
     state.matchVerdict = typeof status.matchVerdict === 'string' ? status.matchVerdict : '';
@@ -1329,6 +1353,19 @@ elements.refreshTrackedJobs?.addEventListener('click', () =>
   }),
 );
 
+elements.telemetryToggle?.addEventListener('click', () =>
+  withBusy('Updating sharing preference…', async () => {
+    const result = await send('setTelemetryEnabled', { enabled: !state.telemetryEnabled });
+    renderTelemetry(result.telemetry);
+    return {
+      message: state.telemetryEnabled
+        ? 'Sharing anonymous reliability counts. Turn it off here at any time.'
+        : 'Stopped sharing. Counts not yet sent were deleted.',
+      kind: 'ok',
+    };
+  }),
+);
+
 elements.tracking.addEventListener('click', () =>
   withBusy(
     state.tracking ? 'Disabling submit detection…' : 'Enabling submit detection for this site…',
@@ -1539,9 +1576,12 @@ elements.connect.addEventListener('click', () =>
     const settings = { apiBase, appBase, connectionToken };
     const saved = await send('setSettings', { settings });
     state.settings = saved.settings;
+    await refreshTelemetry().catch(() => renderTelemetry({ enabled: false }));
     state.bootstrap = null;
     state.activeResumeId = '';
     state.matchScore = null;
+    state.matchEstimate = null;
+    state.matchScoreTitle = '';
     state.matchVerdict = '';
     elements.connectionToken.value = '';
     elements.connectionToken.placeholder = 'Connected — paste a new token to replace it';
@@ -1569,6 +1609,7 @@ elements.clearToken.addEventListener('click', () =>
   withBusy('Disconnecting…', async () => {
     const saved = await send('setSettings', { settings: { clearToken: true } });
     state.settings = saved.settings;
+    renderTelemetry({ enabled: false });
     state.bootstrap = null;
     state.activeResumeId = '';
     if (state.job) renderInsights(state.job);
@@ -1617,6 +1658,7 @@ elements.eraseLocalData.addEventListener('click', () =>
     disarmErase();
     const erased = await send('eraseLocalData');
     state.settings = erased.settings;
+    renderTelemetry({ enabled: false });
     state.bootstrap = null;
     state.activeResumeId = '';
     state.outboxCount = 0;
@@ -1841,6 +1883,7 @@ async function initialize() {
     maybeShowWhatsNew().catch(() => {});
     loadSnapshots().catch(() => {});
     loadSnippets().catch(() => {});
+    refreshTelemetry().catch(() => {});
     loadWeeklyGoal()
       .then(() => renderToday())
       .catch(() => {});
