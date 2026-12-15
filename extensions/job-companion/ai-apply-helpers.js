@@ -69,6 +69,13 @@ export function aiApplyIsScopeError(error) {
   return Number(error?.status) === 403 && error?.code === 'insufficient_scope';
 }
 
+export const AI_APPLY_UPDATE_MESSAGE = 'Update Job Companion to keep using AI Apply.';
+export const AI_APPLY_REVIEW_REASON = 'review-before-submit';
+
+export function aiApplyIsUpgradeError(error) {
+  return Number(error?.status) === 426 || error?.code === 'upgrade_required';
+}
+
 /**
  * true when the bootstrap's scopes grant AI Apply, false when they rule it out,
  * null when unknown. A token minted before scopes were enforced may report the
@@ -405,6 +412,9 @@ export function createAiApplyTransport({
   writeState,
   runnerId,
   onSubmitted,
+  clientHeaders = {},
+  onAuthFailure = null,
+  captureTab = null,
 }) {
   const jobTitle = (ctx) => aiApplyText(ctx.packet.job?.title, 120) || 'this job';
   const jobCompany = (ctx) => aiApplyText(ctx.packet.job?.company, 120) || 'the employer';
@@ -419,6 +429,42 @@ export function createAiApplyTransport({
     await Promise.resolve(api.alarms?.clear?.(AI_APPLY_ALARM_NAME)).catch(() => {});
   }
 
+  // The server needs a newer runner: stop until the extension is updated.
+  async function pauseForUpdate(minVersion) {
+    const previous = await readState().catch(() => ({}));
+    await writeState({
+      enabled: false,
+      pauseReason: 'update',
+      pausedUntil: 0,
+      requiredVersion: aiApplyText(minVersion, 32),
+      // Turned back on by itself once the update lands, if the server stopped it.
+      resumeAfterUpdate:
+        previous?.enabled === true ||
+        (previous?.pauseReason === 'update' && previous?.resumeAfterUpdate === true),
+    }).catch(() => {});
+    await Promise.resolve(api.alarms?.clear?.(AI_APPLY_ALARM_NAME)).catch(() => {});
+  }
+
+  async function failedResponse(response, data, settings) {
+    const error = new AiApplyHttpError(
+      aiApplyText(data?.error || data?.message, 200) ||
+        `Linear Job API returned HTTP ${response.status}.`,
+      response.status,
+      aiApplyText(data?.code, 40),
+    );
+    if (aiApplyIsScopeError(error)) {
+      await pauseForScope();
+      error.message = AI_APPLY_SCOPE_MESSAGE;
+    } else if (aiApplyIsUpgradeError(error)) {
+      await pauseForUpdate(data?.minExtensionVersion);
+      error.code = 'upgrade_required';
+      error.message = AI_APPLY_UPDATE_MESSAGE;
+    } else if (response.status === 401 && onAuthFailure) {
+      await Promise.resolve(onAuthFailure(settings, error.code)).catch(() => {});
+    }
+    return error;
+  }
+
   async function request(
     path,
     { method = 'GET', body, allow = [], runnerId: scopedRunnerId } = {},
@@ -429,6 +475,7 @@ export function createAiApplyTransport({
     }
     const headers = {
       Accept: 'application/json',
+      ...clientHeaders,
       Authorization: `Bearer ${settings.connectionToken}`,
     };
     if (scopedRunnerId) headers['X-AI-Apply-Runner-Id'] = scopedRunnerId;
@@ -451,17 +498,7 @@ export function createAiApplyTransport({
     }
     const data = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok && !allow.includes(response.status)) {
-      const error = new AiApplyHttpError(
-        aiApplyText(data?.error || data?.message, 200) ||
-          `Linear Job API returned HTTP ${response.status}.`,
-        response.status,
-        aiApplyText(data?.code, 40),
-      );
-      if (aiApplyIsScopeError(error)) {
-        await pauseForScope();
-        error.message = AI_APPLY_SCOPE_MESSAGE;
-      }
-      throw error;
+      throw await failedResponse(response, data, settings);
     }
     return { status: response.status, data };
   }
@@ -485,6 +522,11 @@ export function createAiApplyTransport({
           runnerId: scopedRunnerId,
           allow: [...(options.allow || []), 409],
         });
+        if (result.status === 409 && result.data?.code === 'review_required') {
+          // Review before submit: the server holds the run until the user approves its answers.
+          ctx.reviewRequired = true;
+          throw new AiApplyStop('review');
+        }
         if (result.status === 409) {
           ctx.canceled = true;
           throw new AiApplyStop('canceled');
@@ -700,7 +742,7 @@ export function createAiApplyTransport({
     }
   }
 
-  async function notifyNeedsUser(ctx) {
+  async function notifyNeedsUser(ctx, message = '') {
     const id = `${AI_APPLY_NOTIF_PREFIX}${ctx.runId}`;
     try {
       const state = await readState();
@@ -716,7 +758,7 @@ export function createAiApplyTransport({
         type: 'basic',
         iconUrl: api.runtime?.getURL?.('icons/icon128.png') || '',
         title: 'Linear Job AI Apply',
-        message: `AI Apply needs you to finish ${jobTitle(ctx)} at ${jobCompany(ctx)}`,
+        message: message || `AI Apply needs you to finish ${jobTitle(ctx)} at ${jobCompany(ctx)}`,
         priority: 2,
         requireInteraction: true,
       });
@@ -854,6 +896,49 @@ export function createAiApplyTransport({
     throw new AiApplyStop('handoff');
   }
 
+  // The tab stays as it is, unsubmitted, while the user reviews in Linear Jobs.
+  async function holdForReview(ctx, message) {
+    await recordRecentEvent(ctx, 'review', 'Waiting for you to approve the answers in Linear Jobs');
+    await finish(ctx, 'needs_user', AI_APPLY_REVIEW_REASON, '').catch(() => {});
+    await notifyNeedsUser(ctx, message);
+    throw new AiApplyStop('handoff');
+  }
+
+  // Best effort: a missing screenshot never holds up or fails a run.
+  async function captureProof(ctx, kind) {
+    if (!captureTab || !['review', 'confirmation'].includes(kind)) return false;
+    const image = await Promise.resolve(captureTab(ctx)).catch(() => null);
+    return image ? uploadProof(ctx, kind, image) : false;
+  }
+
+  async function uploadProof(ctx, kind, image) {
+    try {
+      const settings = await getSettings();
+      if (!settings?.connectionToken) return false;
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('image', image, `${kind}.${image.type === 'image/png' ? 'png' : 'jpg'}`);
+      const response = await fetch(
+        `${settings.apiBase}${AI_APPLY_API_PREFIX}/ai-apply/runs/${encodeURIComponent(ctx.runId)}/proof`,
+        {
+          method: 'POST',
+          credentials: 'omit',
+          headers: {
+            Accept: 'application/json',
+            ...clientHeaders,
+            Authorization: `Bearer ${settings.connectionToken}`,
+            'X-AI-Apply-Runner-Id': ctx.runnerId || (await runnerId()),
+          },
+          body: form,
+          signal: AbortSignal.timeout(timing.requestTimeoutMs),
+        },
+      );
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
   async function finishFailed(ctx, reason, detail) {
     if (ctx.submitClicked) await handOff(ctx, 'uncertain-submit', 'error', detail);
     await sendEvent(ctx, 'error', detail);
@@ -874,6 +959,7 @@ export function createAiApplyTransport({
       lateConfirm = true;
       ctx.canceled = false;
     }
+    await captureProof(ctx, 'confirmation');
     const answer = await finish(ctx, 'submitted', '', confirmation || 'Application submitted', meta);
     if (lateConfirm && answer?.status === 409) {
       ctx.canceled = true;
@@ -905,6 +991,7 @@ export function createAiApplyTransport({
         credentials: 'omit',
         headers: {
           Accept: accept,
+          ...clientHeaders,
           Authorization: `Bearer ${settings.connectionToken}`,
           'X-AI-Apply-Runner-Id': ctx.runnerId || (await runnerId()),
         },
@@ -925,6 +1012,10 @@ export function createAiApplyTransport({
       if (code === 'insufficient_scope') {
         await pauseForScope();
         throw new AiApplyHttpError(AI_APPLY_SCOPE_MESSAGE, 403, code);
+      }
+      if (response.status === 426) {
+        await pauseForUpdate((await response.json?.().catch(() => null))?.minExtensionVersion);
+        throw new AiApplyHttpError(AI_APPLY_UPDATE_MESSAGE, 426, 'upgrade_required');
       }
       throw new AiApplyHttpError(`${errorPrefix} download failed (HTTP ${response.status}).`, response.status);
     }
@@ -1054,6 +1145,8 @@ export function createAiApplyTransport({
     handOff,
     finishFailed,
     finishSubmitted,
+    holdForReview,
+    captureProof,
     beginTransition,
     photoFile,
     resumeFile,

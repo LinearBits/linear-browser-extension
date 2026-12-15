@@ -14,9 +14,11 @@ import {
   AI_APPLY_HOST_PERMISSION_ORIGIN,
   AI_APPLY_NOTIF_PREFIX,
   AI_APPLY_PROVIDER_LABELS,
+  AI_APPLY_REVIEW_REASON,
   AI_APPLY_RUN_ID,
   AI_APPLY_SCOPE_MESSAGE,
   AI_APPLY_STATE_STORAGE_KEY,
+  AI_APPLY_UPDATE_MESSAGE,
   AiApplyStop,
   aiApplyBase64,
   aiApplyClampInt,
@@ -27,6 +29,7 @@ import {
   aiApplyIsRecognizedAtsHost,
   aiApplyIsRecord,
   aiApplyIsScopeError,
+  aiApplyIsUpgradeError,
   aiApplyScopeAllows,
   aiApplySafeMessage,
   aiApplySameRegistrableDomain,
@@ -34,6 +37,16 @@ import {
   aiApplyUuid,
   createAiApplyTransport,
 } from './ai-apply-helpers.js';
+import {
+  aiApplyApprovedAnswerFor,
+  aiApplyApprovedAnswers,
+  aiApplyCaptureRunTab,
+  aiApplyHandOffText,
+  aiApplyProofAllowed,
+  aiApplyProofPermission,
+  aiApplyVerificationLinkTrusted,
+  aiApplyVersionAtLeast,
+} from './ai-apply-controls.js';
 
 export const AI_APPLY_ALARM = AI_APPLY_ALARM_NAME;
 export const AI_APPLY_STATE_KEY = AI_APPLY_STATE_STORAGE_KEY;
@@ -47,6 +60,9 @@ export const AI_APPLY_DEFAULT_TIMING = AI_APPLY_DEFAULT_TIMING_VALUES;
  * @param {() => Promise<{apiBase: string, appBase: string, connectionToken: string}>} deps.getSettings
  * @param {() => Promise<Array>} [deps.getCustomFieldRules]
  * @param {() => Promise<string[]|null>} [deps.getGrantedScopes] the connection's token scopes, when known
+ * @param {Record<string,string>} [deps.clientHeaders] X-Companion-Version / X-Companion-Build for every API call
+ * @param {(settings: object, code: string) => unknown} [deps.onAuthFailure] called on a 401
+ * @param {'extension'|'worker'} [deps.surface] where hand-off text is read
  * @param {object} [deps.timing] overrides for AI_APPLY_DEFAULT_TIMING
  */
 export function createAiApplyRunner(deps = {}) {
@@ -66,8 +82,12 @@ export function createAiApplyRunner(deps = {}) {
   const onSubmitted = typeof deps.onSubmitted === 'function' ? deps.onSubmitted : null;
   const getGrantedScopes =
     typeof deps.getGrantedScopes === 'function' ? deps.getGrantedScopes : async () => null;
+  const clientHeaders = aiApplyIsRecord(deps.clientHeaders) ? deps.clientHeaders : {};
+  const surface = deps.surface === 'worker' ? 'worker' : 'extension';
   let current = null;
   let tickPromise = null;
+  // Bumped by every on/off request: the latest one wins over a slower, earlier one.
+  let toggleGeneration = 0;
   let writeChain = Promise.resolve();
 
   // ------------------------------------------------------------ local state
@@ -135,6 +155,8 @@ export function createAiApplyRunner(deps = {}) {
     handOff,
     finishFailed,
     finishSubmitted,
+    holdForReview,
+    captureProof,
     beginTransition,
     photoFile,
     resumeFile,
@@ -148,6 +170,10 @@ export function createAiApplyRunner(deps = {}) {
     writeState,
     runnerId,
     onSubmitted,
+    clientHeaders,
+    onAuthFailure: typeof deps.onAuthFailure === 'function' ? deps.onAuthFailure : null,
+    captureTab: async (ctx) =>
+      (await aiApplyProofAllowed(api, await readState())) ? aiApplyCaptureRunTab(api, ctx) : null,
   });
 
   function checkedHttpsUrl(raw, targetCtx) {
@@ -744,10 +770,11 @@ export function createAiApplyRunner(deps = {}) {
       return;
     }
     if (link) {
-      const linkTrusted =
-        ctx.allowedOrigins.has(link.origin) ||
-        aiApplySameRegistrableDomain(link.hostname, ctx.allowedOrigins) ||
-        aiApplyIsRecognizedAtsHost(link.hostname);
+      const linkTrusted = aiApplyVerificationLinkTrusted(link, {
+        applyUrls: [ctx.applyUrl, ctx.lastApplicationUrl].filter(Boolean),
+        allowedOrigins: [...ctx.allowedOrigins],
+        siteKey: ctx.packet.account?.siteKey,
+      });
       if (!linkTrusted) {
         await handOff(
           ctx,
@@ -866,8 +893,17 @@ export function createAiApplyRunner(deps = {}) {
         Boolean(required),
         Boolean(eeo),
       ]);
+    // Answers the user approved in Linear Jobs are typed exactly as approved.
+    ctx.approvedAnswers ||= aiApplyApprovedAnswers(ctx.packet);
+    const approvedFor = new Map();
+    for (const question of list) {
+      if (question.eeo) continue;
+      const approved = aiApplyApprovedAnswerFor(ctx.approvedAnswers, question);
+      if (approved != null) approvedFor.set(question.key, approved);
+    }
     const missing = list.filter(
-      (question) => overwrite || !ctx.answerCache.has(cacheKey(question)),
+      (question) =>
+        !approvedFor.has(question.key) && (overwrite || !ctx.answerCache.has(cacheKey(question))),
     );
     const { data } = missing.length
       ? await runRequest(ctx, '/answers', {
@@ -898,17 +934,20 @@ export function createAiApplyRunner(deps = {}) {
         byKey.set(question.key, { ...ctx.answerCache.get(key), key: question.key });
       }
     }
+    for (const [key, answer] of approvedFor) byKey.set(key, { key, answer, source: 'approved' });
     const usable = [];
     const unresolved = [];
     for (const question of list) {
       const answer = byKey.get(question.key);
-      const text =
-        typeof answer?.answer === 'string' ||
-        typeof answer?.answer === 'number' ||
-        typeof answer?.answer === 'boolean'
-          ? String(answer.answer).trim()
-          : '';
       const source = String(answer?.source || 'none');
+      const text =
+        source === 'approved'
+          ? answer.answer
+          : typeof answer?.answer === 'string' ||
+              typeof answer?.answer === 'number' ||
+              typeof answer?.answer === 'boolean'
+            ? String(answer.answer).trim()
+            : '';
       const provider =
         source === 'ai' && typeof answer?.provider === 'string' ? answer.provider : '';
       // EEO / demographic questions accept only the user's own saved values.
@@ -929,6 +968,7 @@ export function createAiApplyRunner(deps = {}) {
     const matched = usable.filter((item) => !failedKeys.has(item.key));
     const sources = [];
     for (const [source, label] of [
+      ['approved', 'approved'],
       ['profile', 'profile'],
       ['library', 'saved'],
     ]) {
@@ -998,13 +1038,24 @@ export function createAiApplyRunner(deps = {}) {
     }
     const submit = plan.kind === 'submit';
     await beginTransition(ctx);
-    await sendEvent(
-      ctx,
-      submit ? 'submit' : 'next',
-      submit ? 'Submitting the application' : `Clicked "${aiApplyText(plan.label, 60)}"`,
-      [],
-      submit,
-    );
+    if (submit) await captureProof(ctx, 'review');
+    try {
+      await sendEvent(
+        ctx,
+        submit ? 'submit' : 'next',
+        submit ? 'Submitting the application' : `Clicked "${aiApplyText(plan.label, 60)}"`,
+        [],
+        submit,
+      );
+    } catch (error) {
+      if (error instanceof AiApplyStop && error.kind === 'review') {
+        await holdForReview(
+          ctx,
+          aiApplyHandOffText(AI_APPLY_REVIEW_REASON, { surface, title: jobTitle(ctx), company: jobCompany(ctx) }),
+        );
+      }
+      throw error;
+    }
     if (submit) {
       ctx.submitClicked = true;
       ctx.lastStep = 'submit';
@@ -1249,6 +1300,30 @@ export function createAiApplyRunner(deps = {}) {
     });
   }
 
+  // A 409 after Submit (a heartbeat or progress event after the lease lapsed)
+  // must not lose a submission the page already confirms: look once more,
+  // within one page step, and report it late; finishSubmitted() treats a
+  // refused late finish as canceled.
+  async function reportLateSubmission(ctx) {
+    if (!ctx.submitClicked || ctx.finished || ctx.closedByUser) return false;
+    ctx.canceled = false;
+    ctx.deadline = now() + timing.tabLoadTimeoutMs;
+    try {
+      await waitForTab(ctx);
+      const state = await inspect(ctx);
+      if (state.kind !== 'confirmation') return false;
+      await finishSubmitted(ctx, state.confirmation, {
+        url: state.url || '',
+        snippet: state.confirmation || state.title || '',
+      });
+      return false;
+    } catch (error) {
+      return error instanceof AiApplyStop && error.kind === 'finished';
+    } finally {
+      ctx.canceled = !ctx.finished || ctx.canceled;
+    }
+  }
+
   async function conclude(ctx, error) {
     const kind = error instanceof AiApplyStop ? error.kind : 'error';
     if (kind === 'handoff' || kind === 'finished') return;
@@ -1258,6 +1333,7 @@ export function createAiApplyRunner(deps = {}) {
         return;
       }
       if (kind === 'canceled') {
+        if (await reportLateSubmission(ctx)) return;
         await concludeLocally(ctx, 'canceled', '');
         return;
       }
@@ -1503,6 +1579,8 @@ export function createAiApplyRunner(deps = {}) {
 
   async function drain() {
     if (!(await recoverInterrupted())) return;
+    const settled = await readState();
+    if (settled.enabled !== true && !settled.pendingFinish) await clearAlarm();
     const tickStartedAt = now();
     const maxTickMs = Number(timing.maxTickMs) > 0 ? Number(timing.maxTickMs) : 3 * 60 * 1000;
     let ranInTick = 0;
@@ -1551,8 +1629,8 @@ export function createAiApplyRunner(deps = {}) {
     if (tickPromise) return tickPromise;
     tickPromise = drain()
       .catch((error) => {
-        // The transport already paused the runner with pauseReason 'scope'.
-        if (!aiApplyIsScopeError(error)) throw error;
+        // The transport already paused the runner with pauseReason 'scope' or 'update'.
+        if (!aiApplyIsScopeError(error) && !aiApplyIsUpgradeError(error)) throw error;
       })
       .finally(() => {
         tickPromise = null;
@@ -1560,7 +1638,28 @@ export function createAiApplyRunner(deps = {}) {
     return tickPromise;
   }
 
+  // A 426 pause ends once this build meets the server's minimum (or, when the
+  // server named none, once the extension has updated), and the runner goes
+  // back to the on/off state it had when the server stopped it.
+  async function releaseUpdatePause({ updated = false } = {}) {
+    const state = await readState();
+    if (state.pauseReason !== 'update') return false;
+    const version = clientHeaders['X-Companion-Version'] || api.runtime?.getManifest?.()?.version || '';
+    const required = aiApplyText(state.requiredVersion, 32);
+    if (!(required ? aiApplyVersionAtLeast(version, required) : updated)) return false;
+    const enabled = state.resumeAfterUpdate === true;
+    await writeState({
+      pauseReason: '',
+      requiredVersion: '',
+      resumeAfterUpdate: false,
+      ...(enabled ? { enabled: true } : {}),
+    });
+    if (enabled) api.alarms?.create?.(AI_APPLY_ALARM, { periodInMinutes: 1 });
+    return true;
+  }
+
   async function getState({ refresh = false } = {}) {
+    await releaseUpdatePause().catch(() => false);
     const [state, settings, permission] = await Promise.all([
       readState(),
       getSettings(),
@@ -1590,17 +1689,31 @@ export function createAiApplyRunner(deps = {}) {
     const scopeBlocked =
       scopeAllowed === false ||
       (scopeAllowed === null && state.pauseReason === 'scope' && state.enabled !== true);
+    const updateRequired = state.pauseReason === 'update' && state.enabled !== true;
+    const pauseReason = scopeBlocked
+      ? 'scope'
+      : updateRequired
+        ? 'update'
+        : pausedUntil
+          ? aiApplyText(state.pauseReason, 20)
+          : '';
     return {
       enabled: state.enabled === true,
       permission,
+      proofScreenshots: state.proofScreenshots === true,
+      proofPermission: await aiApplyProofPermission(api),
       connected: Boolean(settings?.connectionToken),
       status,
       active: current ? publicActive(current) : null,
       last: aiApplyIsRecord(state.last) ? state.last : null,
       recentEvents: Array.isArray(state.recentEvents) ? state.recentEvents : [],
       pausedUntil,
-      pauseReason: scopeBlocked ? 'scope' : pausedUntil ? aiApplyText(state.pauseReason, 20) : '',
+      pauseReason,
       pauseHold: pausedUntil ? aiApplyText(state.pauseHold, 40) : '',
+      ...(updateRequired && state.requiredVersion ? { requiredVersion: aiApplyText(state.requiredVersion, 32) } : {}),
+      ...(pauseReason === 'update' || pauseReason === 'scope'
+        ? { pauseMessage: aiApplyHandOffText(pauseReason, { surface }) }
+        : {}),
       appUrl: `${settings?.appBase || 'https://linearbits.com/jobs'}/apply/ai`,
       ...(error ? { error } : {}),
     };
@@ -1622,7 +1735,18 @@ export function createAiApplyRunner(deps = {}) {
     return getState({ refresh: true });
   }
 
+  /** The opt-in proof screenshots switch; on needs Chrome's <all_urls> grant first. */
+  async function setProofScreenshots(enabled) {
+    if (enabled && !(await aiApplyProofPermission(api))) {
+      throw new Error('Allow access to all sites so Chrome lets AI Apply capture its own tab.');
+    }
+    await writeState({ proofScreenshots: enabled === true });
+    return getState();
+  }
+
   async function setEnabled(enabled, { runImmediately = true, drainMs = 0 } = {}) {
+    toggleGeneration += 1;
+    const generation = toggleGeneration;
     if (enabled) {
       if (!(await hasPermission())) {
         throw new Error('Allow access to HTTPS sites so AI Apply can open employer apply pages.');
@@ -1638,6 +1762,7 @@ export function createAiApplyRunner(deps = {}) {
         status = await fetchStatus();
       } catch (error) {
         if (aiApplyIsScopeError(error)) throw new Error(AI_APPLY_SCOPE_MESSAGE);
+        if (aiApplyIsUpgradeError(error)) throw new Error(AI_APPLY_UPDATE_MESSAGE);
       }
       if (status?.entitled === false) {
         await writeState({ enabled: false, pauseReason: 'pro' });
@@ -1645,15 +1770,25 @@ export function createAiApplyRunner(deps = {}) {
       }
       await runnerId();
       const previous = await readState();
-      await writeState({ enabled: true, ...(previous.pauseReason === 'scope' ? { pauseReason: '' } : {}) });
+      if (generation !== toggleGeneration) return getState();
+      await writeState({
+        enabled: true,
+        resumeAfterUpdate: false,
+        ...(previous.pauseReason === 'scope' || previous.pauseReason === 'update'
+          ? { pauseReason: '', requiredVersion: '' }
+          : {}),
+      });
       api.alarms?.create?.(AI_APPLY_ALARM, { periodInMinutes: 1 });
       if (runImmediately) tick().catch(() => {});
     } else {
-      await writeState({ enabled: false });
-      try {
-        await api.alarms?.clear?.(AI_APPLY_ALARM);
-      } catch {
-        // No alarm to clear.
+      await writeState({ enabled: false, resumeAfterUpdate: false });
+      // An unsent finish keeps its alarm while AI Apply is off: until it reaches
+      // the server it holds the run, and with it Disconnect and account changes.
+      if ((await readState()).pendingFinish) {
+        api.alarms?.create?.(AI_APPLY_ALARM, { periodInMinutes: 1 });
+        if (!current) tick().catch(() => {});
+      } else {
+        await clearAlarm();
       }
       if (current) current.stopRequested = true;
       if (drainMs > 0 && tickPromise) {
@@ -1666,9 +1801,18 @@ export function createAiApplyRunner(deps = {}) {
     return getState();
   }
 
-  async function resume() {
+  async function clearAlarm() {
+    try {
+      await api.alarms?.clear?.(AI_APPLY_ALARM);
+    } catch {
+      // No alarm to clear.
+    }
+  }
+
+  async function resume({ updated = false } = {}) {
+    await releaseUpdatePause({ updated }).catch(() => false);
     const state = await readState();
-    if (state.enabled === true) {
+    if (state.enabled === true || state.pendingFinish) {
       api.alarms?.create?.(AI_APPLY_ALARM, { periodInMinutes: 1 });
       void tick().catch(() => {});
     }
@@ -1783,9 +1927,11 @@ export function createAiApplyRunner(deps = {}) {
   return {
     tick,
     isBusy: () => Boolean(tickPromise || current),
+    toggleGeneration: () => toggleGeneration,
     runNow,
     getState,
     setEnabled,
+    setProofScreenshots,
     resume,
     focusRunTab,
     snapshotRun,

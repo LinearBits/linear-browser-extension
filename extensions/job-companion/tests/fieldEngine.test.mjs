@@ -1,0 +1,471 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
+import { fillFormFromVault, undoLastAutofill } from '../fill.js';
+import { inlineSources, syncFieldEngine } from '../scripts/field-engine.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const injectedFill = Function(`"use strict"; return (${fillFormFromVault.toString()});`)();
+const injectedUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const VAULT = {
+  fullName: 'Sam Rivera',
+  email: 's@example.com',
+  phone: '+1 555 0100',
+  location: 'Austin, TX, USA',
+};
+const GLOBALS = [
+  'window',
+  'document',
+  'location',
+  'getComputedStyle',
+  'HTMLElement',
+  'HTMLInputElement',
+  'HTMLTextAreaElement',
+  'HTMLSelectElement',
+  'HTMLButtonElement',
+  'Event',
+  'InputEvent',
+  'MouseEvent',
+  'KeyboardEvent',
+  'Node',
+  'NodeFilter',
+  'MutationObserver',
+  'DataTransfer',
+  'File',
+];
+
+function mount(t, url, html) {
+  const win = new Window({ url });
+  const saved = Object.fromEntries(GLOBALS.map((key) => [key, globalThis[key]]));
+  for (const key of GLOBALS) globalThis[key] = win[key];
+  globalThis.getComputedStyle = win.getComputedStyle.bind(win);
+  t.after(async () => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+    await win.happyDOM.close();
+  });
+  win.document.body.innerHTML = html;
+  return { win, byId: (id) => win.document.getElementById(id) };
+}
+
+test('fill.js and ai-apply-page.js carry current copies of the shared field engine', async () => {
+  assert.deepEqual(await syncFieldEngine(root), []);
+  const host = 'function host() {\n  // <inline a.js>\n  stale();\n  // </inline>\n  return 1;\n}';
+  const out = inlineSources(host, () => '// doc\nexport function a() {\n  return 2;\n}\n');
+  assert.match(out, /\/\/ <inline a\.js> Generated/);
+  assert.match(out, /\n {2}function a\(\) \{\n {4}return 2;\n {2}\}\n {2}\/\/ <\/inline>/);
+  assert.doesNotMatch(out, /stale|export/);
+  assert.throws(() => inlineSources('// <inline a.js>\n', () => ''), /not closed/);
+});
+
+test('labels come from aria-labelledby and the question beside a field (C8)', async (t) => {
+  const { byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <label for="email">Email</label><input id="email" type="email">
+      <span id="li-label">LinkedIn profile</span><input id="li" aria-labelledby="li-label">
+      <div class="application-question"><div class="label">What is your notice period?</div><input id="notice"></div>
+    </form>`,
+  );
+  const count = await injectedFill({
+    ...VAULT,
+    linkedinUrl: 'https://linkedin.com/in/sam',
+    noticePeriod: '2 weeks',
+  });
+  assert.equal(byId('li').value, 'https://linkedin.com/in/sam');
+  assert.equal(byId('notice').value, '2 weeks');
+  assert.equal(count, 3);
+});
+
+test('structured names and the richer vault fill their own fields only (C12)', async (t) => {
+  const { byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <label for="fn">First name</label><input id="fn">
+      <label for="ln">Last name</label><input id="ln">
+      <label for="pn">Preferred name</label><input id="pn">
+      <label for="lang">Languages</label><input id="lang">
+      <label for="certs">Certifications</label><textarea id="certs"></textarea>
+      <label for="cc">Current company</label><input id="cc">
+      <label for="why">Why do you speak so many languages?</label><textarea id="why"></textarea>
+    </form>`,
+  );
+  await injectedFill({
+    fullName: 'María José García López',
+    firstName: 'María José',
+    lastName: 'García López',
+    preferredName: 'Majo',
+    languages: [
+      { language: 'Spanish', proficiency: 'Native' },
+      { language: 'English', proficiency: '' },
+    ],
+    certifications: [{ name: 'CKA', issuer: 'CNCF', year: 2023 }],
+    workHistory: [{ company: 'Globex', title: 'Staff Engineer', current: true }],
+  });
+  assert.equal(byId('fn').value, 'María José');
+  assert.equal(byId('ln').value, 'García López');
+  assert.equal(byId('pn').value, 'Majo');
+  assert.equal(byId('lang').value, 'Spanish (Native), English');
+  assert.equal(byId('certs').value, 'CKA (CNCF, 2023)');
+  assert.equal(byId('cc').value, 'Globex');
+  assert.equal(byId('why').value, '');
+});
+
+const typeahead = `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+  <label for="email">Email</label><input id="email" type="email">
+  <label for="loc">Location</label>
+  <div class="select__container"><span class="select__value"></span>
+    <input id="loc" role="combobox" aria-autocomplete="list" aria-controls="loc-list"></div>
+  <div id="loc-list" role="listbox"></div>
+</form>`;
+const wireTypeahead = (win, byId, places) => {
+  const input = byId('loc');
+  const list = byId('loc-list');
+  input.addEventListener('input', () => {
+    list.innerHTML = '';
+    const typed = input.value.toLowerCase();
+    for (const place of places.filter((item) => typed && item.toLowerCase().startsWith(typed))) {
+      const option = win.document.createElement('div');
+      option.setAttribute('role', 'option');
+      option.textContent = place;
+      option.addEventListener('click', () => {
+        input.parentElement.querySelector('.select__value').className = 'select__single-value';
+        input.parentElement.querySelector('.select__single-value').textContent = place;
+        input.value = '';
+        list.innerHTML = '';
+      });
+      list.appendChild(option);
+    }
+  });
+  input.addEventListener('blur', () => {
+    input.value = '';
+  });
+};
+
+test('a typeahead gets a clicked option, and a miss is cleared and not counted (C7)', async (t) => {
+  const first = mount(t, 'https://careers.example.com/jobs/1/apply', typeahead);
+  wireTypeahead(first.win, first.byId, ['Austin, TX, USA', 'Austin, MN, USA']);
+  const count = await injectedFill(VAULT);
+  assert.equal(count, 2);
+  assert.equal(first.win.document.querySelector('.select__single-value')?.textContent, 'Austin, TX, USA');
+
+  const second = mount(t, 'https://careers.example.com/jobs/1/apply', typeahead);
+  wireTypeahead(second.win, second.byId, ['Austin, TX, USA']);
+  const report = {};
+  const missed = await injectedFill({ ...VAULT, location: 'Remote' }, undefined, report);
+  assert.equal(missed, 1, 'only the email counts');
+  assert.equal(second.byId('loc').value, '');
+  assert.equal(second.win.document.querySelector('.select__single-value'), null);
+  assert.ok(report.remaining.some((item) => item.label === 'Location' && item.type === 'listbox'));
+});
+
+test('a custom yes/no dropdown is answered from the vault through its listbox', async (t) => {
+  const { win, byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <label for="email">Email</label><input id="email" type="email">
+      <span id="q">Will you now or in the future require visa sponsorship?</span>
+      <button type="button" id="sponsor" aria-haspopup="listbox" aria-labelledby="q" aria-controls="opts">Select...</button>
+      <ul id="opts" role="listbox" hidden><li role="option">Yes</li><li role="option">No</li></ul>
+    </form>`,
+  );
+  const button = byId('sponsor');
+  button.addEventListener('click', () => {
+    byId('opts').hidden = false;
+  });
+  for (const option of win.document.querySelectorAll('[role="option"]')) {
+    option.addEventListener('click', () => {
+      button.textContent = option.textContent;
+      byId('opts').hidden = true;
+    });
+  }
+  assert.equal(await injectedFill({ ...VAULT, needsSponsorship: false }), 2);
+  assert.equal(button.textContent, 'No');
+});
+
+const employment = (index) => `<div class="employment-entry">
+  <label for="company_${index}">Company name</label><input id="company_${index}" name="employment[${index}][company]">
+  <label for="title_${index}">Title</label><input id="title_${index}" name="employment[${index}][title]">
+  <label for="start_${index}">Start date</label><input id="start_${index}" placeholder="MM/YYYY">
+  <label for="end_${index}">End date</label><input id="end_${index}" placeholder="MM/YYYY">
+  <label><input type="checkbox" id="current_${index}"> I currently work here</label>
+</div>`;
+const sectionsForm = `<form aria-label="Job application"><p>Apply for Platform Engineer</p>
+  <input type="file" name="resume" aria-label="Resume">
+  <label for="email">Email</label><input id="email" type="email">
+  <label for="loc">Location</label><input id="loc">
+  <div id="employment"><h3>Employment</h3>${employment(0)}<a href="#" id="add-employment">+ Add another</a></div>
+  <div id="education"><h3>Education</h3><div class="education-entry">
+    <label for="school_0">School</label><input id="school_0">
+    <label for="degree_0">Degree</label><select id="degree_0"><option value="">Select</option><option>Bachelor's Degree</option><option>Master's Degree</option></select>
+    <label for="major_0">Discipline</label><input id="major_0">
+    <label for="end_month_0">End date month</label><select id="end_month_0"><option value="">Month</option><option>April</option><option>May</option></select>
+    <label for="end_year_0">End date year</label><input id="end_year_0">
+  </div></div>
+</form>`;
+const SECTIONS = {
+  workHistory: [
+    { company: 'Globex', title: 'Staff Engineer', location: 'Austin', startDate: '2021-03', current: true },
+    { company: 'Initech', title: 'Engineer', startDate: '2018-06', endDate: '2021-02', current: false },
+  ],
+  education: [
+    { school: 'State University', degree: "Bachelor's Degree", field: 'Computer Science', endDate: '2018-05' },
+  ],
+};
+const wireAdd = (win, byId) => {
+  let added = 0;
+  byId('add-employment').addEventListener('click', (event) => {
+    event.preventDefault();
+    added += 1;
+    byId('add-employment').insertAdjacentHTML('beforebegin', employment(added));
+  });
+  return () => added;
+};
+
+test('work history and education fill their repeating entries and add one when needed', async (t) => {
+  const { win, byId } = mount(t, 'https://careers.example.com/jobs/1/apply', sectionsForm);
+  const clicks = wireAdd(win, byId);
+  const report = {};
+  await injectedFill({ ...VAULT, ...SECTIONS }, undefined, report);
+  assert.equal(clicks(), 1);
+  assert.equal(byId('company_0').value, 'Globex');
+  assert.equal(byId('title_0').value, 'Staff Engineer');
+  assert.equal(byId('start_0').value, '03/2021');
+  assert.equal(byId('end_0').value, '', 'a current job has no end date');
+  assert.equal(byId('current_0').checked, true);
+  assert.equal(byId('company_1').value, 'Initech');
+  assert.equal(byId('start_1').value, '06/2018');
+  assert.equal(byId('end_1').value, '02/2021');
+  assert.equal(byId('current_1').checked, false);
+  assert.equal(byId('school_0').value, 'State University');
+  assert.equal(byId('degree_0').value, "Bachelor's Degree");
+  assert.equal(byId('major_0').value, 'Computer Science');
+  assert.equal(byId('end_month_0').value, 'May');
+  assert.equal(byId('end_year_0').value, '2018');
+  assert.equal(byId('loc').value, 'Austin, TX, USA', 'the top-level location is not a section field');
+  assert.ok(report.fields.some((item) => item.status === 'added' && item.clicks === 1));
+
+  assert.equal(injectedUndo() > 0, true);
+  assert.equal(byId('company_0').value, '');
+  assert.equal(byId('current_0').checked, false);
+});
+
+test('preview never clicks Add; a selected fill clicks it only when that row is chosen', async (t) => {
+  const { win, byId } = mount(t, 'https://careers.example.com/jobs/1/apply', sectionsForm);
+  const clicks = wireAdd(win, byId);
+  const preview = await injectedFill({ ...VAULT, ...SECTIONS, dryRun: true, returnPreview: true });
+  assert.equal(clicks(), 0);
+  const add = preview.preview.find((item) => item.strategy === 'add-section');
+  assert.deepEqual(
+    { key: add.key, label: add.label, nextValue: add.nextValue },
+    { key: 'section:add:work', label: 'Add 1 work history entry', nextValue: 'Initech' },
+  );
+  assert.equal(byId('company_0').value, '');
+
+  const url = 'https://careers.example.com/jobs/1/apply';
+  const company = preview.preview.find((item) => item.role === 'work.company').key;
+  await injectedFill({ ...VAULT, ...SECTIONS, selectedFieldKeys: [company], expectedPageUrl: url });
+  assert.equal(clicks(), 0);
+  assert.equal(byId('company_0').value, 'Globex');
+  assert.equal(byId('title_0').value, '');
+
+  await injectedFill({ ...VAULT, ...SECTIONS, selectedFieldKeys: [add.key], expectedPageUrl: url });
+  assert.equal(clicks(), 1);
+  assert.equal(byId('company_1').value, 'Initech');
+  assert.equal(byId('title_0').value, '', 'only the added entry fills without its own row');
+});
+
+test('a Workday step without a form adds and fills an education entry', async (t) => {
+  const { win, byId } = mount(
+    t,
+    'https://acme.wd5.myworkdayjobs.com/en-US/External/job/X/apply/applyManually',
+    `<div data-automation-id="applyFlowPage"><h2>My Experience</h2>
+      <div data-automation-id="resumeSection"><input type="file" data-automation-id="file-upload-input-ref"></div>
+      <div data-automation-id="educationSection" role="group" aria-labelledby="edu"><h3 id="edu">Education</h3>
+        <button type="button" data-automation-id="Add">Add</button>
+      </div>
+    </div>`,
+  );
+  const section = win.document.querySelector('[data-automation-id="educationSection"]');
+  win.document.querySelector('[data-automation-id="Add"]').addEventListener('click', () => {
+    section.insertAdjacentHTML(
+      'beforeend',
+      `<div data-automation-id="formField-schoolName"><label for="school-1">School or University</label><input id="school-1"></div>
+       <div data-automation-id="formField-degree"><label for="degree-1">Degree</label><input id="degree-1"></div>
+       <div data-automation-id="formField-lastYearAttended"><label>To (Actual or Expected)</label>
+         <input id="year-1" data-automation-id="dateSectionYear-input" aria-label="Year"></div>`,
+    );
+  });
+  await injectedFill({ ...VAULT, education: SECTIONS.education });
+  assert.equal(byId('school-1').value, 'State University');
+  assert.equal(byId('degree-1').value, "Bachelor's Degree");
+  assert.equal(byId('year-1').value, '2018');
+});
+
+const finishForm = `<form aria-label="Job application"><p>Apply</p>
+  <label for="resume">Resume/CV *</label><input type="file" id="resume" name="resume">
+  <label for="cover">Cover letter</label><input type="file" id="cover" name="cover_letter">
+  <label for="email">Email</label><input id="email" type="email">
+  <label for="why">Why do you want to work here? *</label><textarea id="why" name="why"></textarea>
+  <label for="gender">Gender</label><select id="gender" name="gender"><option value="">Select</option><option>Female</option><option>Male</option></select>
+  <fieldset><legend>How did you hear about us?</legend>
+    <label><input type="radio" name="source" value="friend"> A friend</label>
+    <label><input type="radio" name="source" value="board"> A job board</label></fieldset>
+  <label><input type="checkbox" id="terms" name="terms" required> I agree to the privacy policy</label>
+</form>`;
+
+test('the fill report lists what is left: questions, files, consent and EEO (C10)', async (t) => {
+  mount(t, 'https://careers.example.com/jobs/1/apply', finishForm);
+  const preview = await injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
+  const byLabel = Object.fromEntries(preview.remaining.map((item) => [item.label, item]));
+  assert.equal(byLabel.Email, undefined, 'a previewed fill is not left over');
+  assert.deepEqual(
+    { kind: byLabel['Why do you want to work here?'].kind, required: byLabel['Why do you want to work here?'].required },
+    { kind: 'question', required: true },
+  );
+  assert.equal(byLabel['Resume/CV'].kind, 'file');
+  assert.equal(byLabel['Resume/CV'].role, 'resume');
+  assert.equal(byLabel['Cover letter'].role, 'cover');
+  assert.equal(byLabel.Gender.kind, 'eeo');
+  assert.equal(byLabel['I agree to the privacy policy'].kind, 'consent');
+  assert.deepEqual(byLabel['How did you hear about us?'].options, ['A friend', 'A job board']);
+});
+
+test('approved answers fill only empty question fields of this document and undo', async (t) => {
+  const url = 'https://careers.example.com/jobs/1/apply';
+  const { byId, win } = mount(t, url, finishForm);
+  const { remaining } = await injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
+  const key = (label) => remaining.find((item) => item.label === label).key;
+  const answers = [
+    { key: key('Why do you want to work here?'), answer: 'The mission.' },
+    { key: key('How did you hear about us?'), answer: 'A job board' },
+    { key: key('Gender'), answer: 'Female' },
+    { key: key('I agree to the privacy policy'), answer: 'Yes' },
+  ];
+  assert.equal(await injectedFill({ fieldAnswers: answers }), -1, 'commands need the previewed page');
+  const result = await injectedFill({ fieldAnswers: answers, expectedPageUrl: url });
+  assert.deepEqual(
+    result.results.map((item) => item.status),
+    ['filled', 'filled', 'eeo', 'consent'],
+  );
+  assert.equal(byId('why').value, 'The mission.');
+  assert.equal(win.document.querySelector('input[value="board"]').checked, true);
+  assert.equal(byId('gender').value, '');
+  assert.equal(byId('terms').checked, false);
+
+  const focused = await injectedFill({ focusFieldKey: key('Gender'), expectedPageUrl: url });
+  assert.equal(focused.focused, true);
+  assert.equal(win.document.activeElement, byId('gender'));
+
+  assert.equal(injectedUndo(), 2);
+  assert.equal(byId('why').value, '');
+});
+
+test('attaching the résumé and cover letter uses DataTransfer on empty inputs only (C9)', async (t) => {
+  const url = 'https://careers.example.com/jobs/1/apply';
+  const { byId } = mount(t, url, finishForm);
+  const files = [
+    { role: 'resume', name: 'Sam_Rivera.pdf', type: 'application/pdf', base64: Buffer.from('%PDF').toString('base64') },
+    { role: 'cover', name: 'Cover_Letter.txt', type: 'text/plain', base64: Buffer.from('Hi').toString('base64') },
+  ];
+  assert.equal(await injectedFill({ attachFiles: files }), -1);
+  const result = await injectedFill({ attachFiles: files, expectedPageUrl: url });
+  assert.deepEqual(result.attached, ['resume', 'cover']);
+  assert.deepEqual(
+    result.fields.map(({ role, label }) => [role, label]),
+    [
+      ['resume', 'Resume/CV'],
+      ['cover', 'Cover letter'],
+    ],
+  );
+  assert.equal(byId('resume').files[0].name, 'Sam_Rivera.pdf');
+  assert.equal(byId('cover').files[0].name, 'Cover_Letter.txt');
+  assert.ok(!result.remaining.some((item) => item.kind === 'file'));
+  const again = await injectedFill({ attachFiles: files, expectedPageUrl: url });
+  assert.deepEqual(again.attached, [], 'a filled file input is never replaced');
+  assert.equal(injectedUndo(), 2);
+  assert.equal(byId('resume').files.length, 0);
+});
+
+const demographicForm = `<form aria-label="Job application"><p>Apply</p>
+  <label for="email">Email</label><input id="email" type="email">
+  <label for="origin">What is your ethnic origin?</label><input id="origin" name="q_origin">
+  <label for="national">National origin</label><select id="national" name="q_national"><option value="">Select</option><option>Canada</option></select>
+  <fieldset><legend>Do you wish to self-identify?</legend>
+    <label><input type="radio" name="q_self" value="yes"> Yes</label>
+    <label><input type="radio" name="q_self" value="no"> No</label></fieldset>
+  <label for="demo">Demographic survey: age range</label><input id="demo" name="q_demo">
+  <label for="why">Why us?</label><input id="why" name="q_why">
+</form>`;
+
+test('demographic questions the old list missed are EEO and never answered', async (t) => {
+  const url = 'https://careers.example.com/jobs/2/apply';
+  const { byId, win } = mount(t, url, demographicForm);
+  const { remaining } = await injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
+  const kinds = Object.fromEntries(remaining.map((item) => [item.label, item.kind]));
+  assert.deepEqual(kinds, {
+    'What is your ethnic origin?': 'eeo',
+    'National origin': 'eeo',
+    'Do you wish to self-identify?': 'eeo',
+    'Demographic survey: age range': 'eeo',
+    'Why us?': 'question',
+  });
+  const answers = remaining.map((item) => ({ key: item.key, answer: item.type === 'select' ? 'Canada' : 'Yes' }));
+  const result = await injectedFill({ fieldAnswers: answers, expectedPageUrl: url });
+  assert.deepEqual(
+    result.results.map((item) => item.status),
+    ['eeo', 'eeo', 'eeo', 'eeo', 'filled'],
+  );
+  assert.deepEqual(
+    [byId('origin').value, byId('national').value, byId('demo').value],
+    ['', '', ''],
+  );
+  assert.equal(win.document.querySelector('input[name="q_self"]:checked'), null);
+});
+
+test('manual attach fills only résumé and cover uploads; another upload only when picked', async (t) => {
+  const url = 'https://careers.example.com/jobs/3/apply';
+  const { byId } = mount(
+    t,
+    url,
+    `<form aria-label="Job application"><p>Apply</p>
+      <label for="email">Email</label><input id="email" type="email">
+      <label for="transcript">Transcript</label><input type="file" id="transcript" name="transcript">
+      <label for="portfolio">Portfolio</label><input type="file" id="portfolio" name="portfolio">
+    </form>`,
+  );
+  const { remaining } = await injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
+  const files = remaining.filter((item) => item.kind === 'file');
+  assert.deepEqual(
+    files.map((item) => [item.label, item.role]),
+    [
+      ['Transcript', 'other'],
+      ['Portfolio', 'other'],
+    ],
+  );
+  const resume = [{ role: 'resume', name: 'Sam.pdf', type: 'application/pdf', base64: Buffer.from('%PDF').toString('base64') }];
+  const unpicked = await injectedFill({ attachFiles: resume, expectedPageUrl: url });
+  assert.deepEqual(unpicked.attached, []);
+  assert.equal(byId('transcript').files.length, 0, 'never guessed into a transcript upload');
+  const picked = await injectedFill({ attachFiles: resume, attachFieldKey: files[1].key, expectedPageUrl: url });
+  assert.deepEqual(picked.fields, [{ role: 'resume', key: files[1].key, label: 'Portfolio' }]);
+  assert.equal(byId('portfolio').files[0].name, 'Sam.pdf');
+  assert.equal(byId('transcript').files.length, 0);
+});
+
+test('a confirmation message is reported as success', async (t) => {
+  mount(t, 'https://careers.example.com/jobs/1/thanks', '<h1>Thank you for applying!</h1>');
+  assert.deepEqual(await injectedFill({ probeSuccess: true }), {
+    success: true,
+    pageUrl: 'https://careers.example.com/jobs/1/thanks',
+  });
+  mount(t, 'https://careers.example.com/jobs/1', '<h1>Platform Engineer</h1>');
+  assert.equal((await injectedFill({ probeSuccess: true })).success, false);
+});

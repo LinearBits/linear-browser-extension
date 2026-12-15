@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 test('batchStatusLookup, dead-letter pruning on delivery, and composite variantId split work cleanly', async (t) => {
   const originalChrome = globalThis.chrome;

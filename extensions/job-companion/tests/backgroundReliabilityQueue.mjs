@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 export async function runReliabilityQueueTests(harness) {
   const {
@@ -81,10 +82,11 @@ export async function runReliabilityQueueTests(harness) {
   );
   assert.equal(requests.length, watcherRequestCount);
 
-  storage.linearJobSettings.connectionToken = '';
+  const pairedSettings = storage.linearJobSettings;
+  storage.linearJobSettings = { apiBase: pairedSettings.apiBase, appBase: pairedSettings.appBase, connectionToken: '' };
   await send({ action: 'inspect' });
   assert.equal(requests.length, watcherRequestCount);
-  storage.linearJobSettings.connectionToken = 'super-secret-token';
+  storage.linearJobSettings = pairedSettings;
 
   const nonJobSubmission = await send(
     {

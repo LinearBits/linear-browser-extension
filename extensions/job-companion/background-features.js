@@ -64,6 +64,7 @@ export function createBackgroundFeatures(deps) {
     invalidateJobFitCache,
     withStorageKeyLock: sharedStorageKeyLock = null,
     applicationSync = null,
+    dailyPlan,
   } = deps;
 
   const storageLocks = new Map();
@@ -159,15 +160,31 @@ export function createBackgroundFeatures(deps) {
 
   // Local, per-browser activity log behind the popup's weekly goal and streak.
   // Entries hold a date, status, and the role's title/company; never page content or form values.
+  // Entries written before a fingerprint change keep the old key; the same
+  // title at the same company stands in for the job there.
+  function activityMatches(entry, key, url, job) {
+    if (!isRecord(entry)) return false;
+    if (entry.key === key || (url && entry.key === url)) return true;
+    if (/^https?:/i.test(String(entry.key || ''))) return false;
+    const label = (value) => boundedText(value, 120).toLowerCase();
+    return Boolean(label(job?.title) && label(job?.company)) &&
+      label(entry.title) === label(job?.title) &&
+      label(entry.company) === label(job?.company);
+  }
+
+  function activityUrl(job) {
+    return boundedText(canonicalizeJobUrl(job?.canonicalUrl || job?.url || '') || '', 2048);
+  }
+
   async function forgetActivity(job, status, at) {
     const key = boundedText(job?.fingerprint || job?.canonicalUrl || job?.key || '', 300);
+    const url = activityUrl(job);
     if (!key || !at || !ACTIVITY_STATUSES.has(status)) return;
     return withStorageKeyLock(ACTIVITY_KEY, async () => {
       const stored = await extensionApi.storage.local.get(ACTIVITY_KEY);
       const entries = Array.isArray(stored?.[ACTIVITY_KEY]) ? stored[ACTIVITY_KEY] : [];
       const index = entries.findLastIndex(
-        (entry) =>
-          isRecord(entry) && entry.key === key && entry.status === status && entry.at === at,
+        (entry) => activityMatches(entry, key, url, job) && entry.status === status && entry.at === at,
       );
       if (index < 0) return;
       entries.splice(index, 1);
@@ -178,6 +195,7 @@ export function createBackgroundFeatures(deps) {
   async function recordActivity(job, status, now = Date.now(), options = {}) {
     if (!ACTIVITY_STATUSES.has(status)) return;
     const key = boundedText(job?.fingerprint || job?.canonicalUrl || job?.key || '', 300);
+    const url = activityUrl(job);
     if (!key) return;
     const writeActivity = () =>
       withStorageKeyLock(ACTIVITY_KEY, async () => {
@@ -186,7 +204,7 @@ export function createBackgroundFeatures(deps) {
         const fresh = entries.filter(
           (entry) => isRecord(entry) && now - Date.parse(entry.at || '') <= ACTIVITY_TTL_MS,
         );
-        if (fresh.some((entry) => entry.key === key && entry.status === status)) return '';
+        if (fresh.some((entry) => activityMatches(entry, key, url, job) && entry.status === status)) return '';
         const at = new Date(now).toISOString();
         fresh.push({
           at,
@@ -264,6 +282,20 @@ export function createBackgroundFeatures(deps) {
     return '';
   }
 
+  // Reminders saved before a fingerprint change sit under the old key: match
+  // the job's URL too, so a new reminder or a clear never leaves one firing.
+  function dropReminders(reminders, key, job) {
+    const url = canonicalizeJobUrl(job?.canonicalUrl || job?.url || '');
+    for (const [existingKey, item] of Object.entries(reminders)) {
+      const sameJob =
+        existingKey === key ||
+        (url && canonicalizeJobUrl(isRecord(item) ? item.canonicalUrl || '' : '') === url);
+      if (!sameJob) continue;
+      delete reminders[existingKey];
+      if (existingKey !== key) extensionApi.alarms?.clear?.(`${REMINDER_ALARM_PREFIX}${existingKey}`);
+    }
+  }
+
   async function setFollowUpReminder(job, targetDate, options = {}) {
     const targetMs = Date.parse(targetDate);
     if (!Number.isFinite(targetMs) || targetMs <= Date.now()) {
@@ -279,6 +311,7 @@ export function createBackgroundFeatures(deps) {
       const reminderResult = await withStorageKeyLock(REMINDERS_KEY, async () => {
         const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
         const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
+        dropReminders(reminders, key, job);
         reminders[key] = {
           fingerprint: key,
           title: boundedText(job.title, 160),
@@ -318,7 +351,7 @@ export function createBackgroundFeatures(deps) {
       const clearResult = await withStorageKeyLock(REMINDERS_KEY, async () => {
         const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
         const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
-        delete reminders[key];
+        dropReminders(reminders, key, job);
         await extensionApi.storage.local.set({ [REMINDERS_KEY]: reminders });
         if (extensionApi.alarms?.clear) {
           extensionApi.alarms.clear(`${REMINDER_ALARM_PREFIX}${key}`);
@@ -336,52 +369,80 @@ export function createBackgroundFeatures(deps) {
     return { ...cleared, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
+  const normDuplicateText = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  function looselyEqual(left, right) {
+    return Boolean(left && right && (left === right || left.includes(right) || right.includes(left)));
+  }
+
+  function findDuplicate(entries, targetTitle, targetCompany, targetUrl) {
+    for (const entry of entries) {
+      const entryUrl = canonicalizeJobUrl(entry.canonicalUrl || '');
+      if (entryUrl && entryUrl === targetUrl) continue;
+      if (
+        looselyEqual(normDuplicateText(entry.company), targetCompany) &&
+        looselyEqual(normDuplicateText(entry.title), targetTitle)
+      ) {
+        return {
+          duplicate: true,
+          existingJob: {
+            title: entry.title,
+            company: entry.company,
+            status: entry.status,
+            canonicalUrl: entry.canonicalUrl,
+            updatedAt: entry.updatedAt,
+          },
+        };
+      }
+    }
+    return null;
+  }
+
+  function serverApplicationEntry(item) {
+    if (!isRecord(item)) return null;
+    return {
+      title: item.jobTitle || item.job?.title || item.title || '',
+      company: item.jobCompany || item.job?.company || item.company || '',
+      status: item.status || 'saved',
+      canonicalUrl: item.canonicalUrl || item.sourceUrl || item.job?.applyUrl || '',
+      updatedAt: item.updatedAt || '',
+      ...(item.id ? { applicationId: String(item.id) } : {}),
+    };
+  }
+
+  // The server's tracker is the source of truth; null when it cannot be asked.
+  async function searchServerApplications(query, limit = 25) {
+    const settings = await getSettings();
+    if (!settings.connectionToken || !String(query || '').trim()) return null;
+    try {
+      const params = new URLSearchParams({ q: String(query).slice(0, 120), limit: String(limit) });
+      const body = await apiRequest(`/applications?${params}`, {}, settings);
+      const items = Array.isArray(body?.items) ? body.items : Array.isArray(body?.applications) ? body.applications : null;
+      return items ? items.map(serverApplicationEntry).filter(Boolean) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function checkDuplicateJob(candidate) {
     if (!candidate?.title || !candidate?.company) return { duplicate: false };
-    const norm = (s) =>
-      String(s || '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    const targetTitle = norm(candidate.title);
-    const targetCompany = norm(candidate.company);
+    const targetTitle = normDuplicateText(candidate.title);
+    const targetCompany = normDuplicateText(candidate.company);
     const targetUrl = canonicalizeJobUrl(candidate.canonicalUrl || candidate.url || '');
     if (!targetTitle || !targetCompany) return { duplicate: false };
 
-    const cache = await readStatusCache();
-    for (const entry of Object.values(cache)) {
-      if (!isRecord(entry)) continue;
-      const entryUrl = canonicalizeJobUrl(entry.canonicalUrl || '');
-      if (entryUrl && entryUrl === targetUrl) continue;
-      const entryTitle = norm(entry.title);
-      const entryCompany = norm(entry.company);
-      if (
-        entryCompany &&
-        (entryCompany === targetCompany ||
-          entryCompany.includes(targetCompany) ||
-          targetCompany.includes(entryCompany))
-      ) {
-        if (
-          entryTitle &&
-          (entryTitle === targetTitle ||
-            entryTitle.includes(targetTitle) ||
-            targetTitle.includes(entryTitle))
-        ) {
-          return {
-            duplicate: true,
-            existingJob: {
-              title: entry.title,
-              company: entry.company,
-              status: entry.status,
-              canonicalUrl: entry.canonicalUrl,
-              updatedAt: entry.updatedAt,
-            },
-          };
-        }
-      }
+    const server = await searchServerApplications(candidate.title);
+    if (server) {
+      return { ...(findDuplicate(server, targetTitle, targetCompany, targetUrl) || { duplicate: false }), source: 'server' };
     }
-    return { duplicate: false };
+    const cache = await readStatusCache();
+    const local = Object.values(cache).filter(isRecord);
+    return { ...(findDuplicate(local, targetTitle, targetCompany, targetUrl) || { duplicate: false }), source: 'local' };
   }
 
   async function getOutboxDetails() {
@@ -430,7 +491,27 @@ export function createBackgroundFeatures(deps) {
     });
   }
 
-  async function listApplicationsForSearch() {
+  // Omnibox: the server's tracker when connected, this browser's copy offline.
+  async function listApplicationsForSearch(query = '') {
+    const server = await searchServerApplications(query, 6);
+    if (server) {
+      return {
+        server: true,
+        items: server
+          .filter((entry) => entry.canonicalUrl)
+          .map((entry) => ({
+            title: entry.title,
+            company: entry.company,
+            location: '',
+            status: entry.status,
+            url: canonicalizeJobUrl(entry.canonicalUrl) || entry.canonicalUrl,
+          })),
+      };
+    }
+    return { server: false, items: await listLocalApplications() };
+  }
+
+  async function listLocalApplications() {
     const stored = await extensionApi.storage.local.get([STATUS_KEY, 'linearJobRecentJobsV1']);
     const cache = isRecord(stored?.[STATUS_KEY]) ? stored[STATUS_KEY] : {};
     const recent = Array.isArray(stored?.linearJobRecentJobsV1) ? stored.linearJobRecentJobsV1 : [];
@@ -689,6 +770,25 @@ export function createBackgroundFeatures(deps) {
         skills,
       },
       ...(Array.isArray(body.scopes) ? { scopes: boundedStringList(body.scopes, 20, 60) } : {}),
+      ...(Array.isArray(body.capabilities)
+        ? { serverCapabilities: boundedStringList(body.capabilities, 40, 60) }
+        : {}),
+      ...(isRecord(body.connection)
+        ? {
+            connection: {
+              id: boundedText(body.connection.id, 80),
+              name: boundedText(body.connection.name, 80),
+              createdAt: boundedText(body.connection.createdAt, 40),
+              expiresAt: boundedText(body.connection.expiresAt, 40),
+              rotateAfter: boundedText(body.connection.rotateAfter, 40),
+            },
+          }
+        : {}),
+      ...(boundedText(body.accountEmail, 160) ? { accountEmail: boundedText(body.accountEmail, 160) } : {}),
+      ...(/^[0-9a-f]{32}$/.test(String(body.accountFingerprint || ''))
+        ? { accountFingerprint: String(body.accountFingerprint) }
+        : {}),
+      ...(boundedText(body.minExtensionVersion, 32) ? { minExtensionVersion: boundedText(body.minExtensionVersion, 32) } : {}),
     };
     const answers = Array.isArray(body.answers)
       ? body.answers.slice(0, 80).map((item) => ({
@@ -1367,31 +1467,6 @@ export function createBackgroundFeatures(deps) {
     return { cards };
   }
 
-  async function batchSaveFeedJobs(items = []) {
-    const connection = await getSettings();
-    const list = Array.isArray(items) ? items.slice(0, 25) : [];
-    let savedCount = 0;
-    for (const raw of list) {
-      if (!isRecord(raw) || !raw.title || !(raw.canonicalUrl || raw.url)) continue;
-      const canon = canonicalizeJobUrl(raw.canonicalUrl || raw.url);
-      const syntheticJob = {
-        url: canon,
-        canonicalUrl: canon,
-        ats: boundedText(raw.ats || 'generic', 40) || 'generic',
-        externalId: boundedText(raw.externalId || '', 200),
-        title: boundedText(raw.title, 260),
-        company: boundedText(raw.company || 'Employer', 200),
-        location: boundedText(raw.location || '', 160),
-        description: boundedText(raw.snippet || `${raw.title} at ${raw.company || 'Employer'}`, 2000),
-        detection: { method: 'feed-card', confidence: 0.8 },
-      };
-      await enqueue(syntheticJob, 'saved', 'feed-batch', connection);
-      savedCount += 1;
-    }
-    if (savedCount > 0) await flushOutbox(false).catch(() => {});
-    return { savedCount };
-  }
-
   async function toggleHighlightInActiveTab(payload = {}) {
     const tab = payload.tabId
       ? { id: payload.tabId, url: payload.tabUrl || '' }
@@ -1776,22 +1851,8 @@ export function createBackgroundFeatures(deps) {
     return { connected: Boolean(settings.connectionToken), source: 'local', playbook: localPlaybook };
   }
 
-  async function getDailyPlan() {
-    const settings = await getSettings();
-    if (!settings.connectionToken) return { connected: false, plan: null };
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-      const query = tz ? `?tz=${encodeURIComponent(tz)}` : '';
-      const res = await apiRequest(`/daily-plan${query}`, { method: 'GET' }, settings);
-      const plan = res?.plan || res;
-      if (Number.isFinite(Number(plan?.weeklyGoal)) && Number(plan.weeklyGoal) >= 1 && Number(plan.weeklyGoal) <= 200) {
-        await extensionApi.storage.local.set({ [WEEKLY_GOAL_KEY]: Math.round(Number(plan.weeklyGoal)) });
-      }
-      return { connected: true, plan };
-    } catch (error) {
-      if (error?.code === 'connection_changed') throw error;
-      return { connected: true, offline: true, plan: null, error: error?.message || '' };
-    }
+  function getDailyPlan() {
+    return dailyPlan.getDailyPlan();
   }
 
   async function syncWeeklyGoal(goal) {
@@ -1826,11 +1887,45 @@ export function createBackgroundFeatures(deps) {
     }
   }
 
-  async function getNetworkOverview() {
+  // The overview is paged (50 by default, at most 200 a page). One company is a
+  // single search; the whole network is read page by page up to 1,000 contacts.
+  // Counts come from the server, never from the contacts read.
+  const NETWORK_PAGE_LIMIT = 200;
+  const NETWORK_MAX_CONTACTS = 1000;
+
+  async function getNetworkOverview(options = {}) {
     const settings = await getSettings();
     if (!settings.connectionToken) return { connected: false, overview: null };
-    const res = await apiRequest('/network/overview', { method: 'GET' }, settings);
-    return { connected: true, overview: res };
+    const company = boundedText(options?.company, 160).trim();
+    const page = (offset) => {
+      const query = new URLSearchParams({ limit: String(NETWORK_PAGE_LIMIT), offset: String(offset) });
+      if (company) query.set('q', company);
+      return apiRequest(`/network/overview?${query}`, { method: 'GET' }, settings);
+    };
+    const first = await page(0);
+    const contacts = Array.isArray(first?.contacts) ? [...first.contacts] : [];
+    const total = Math.max(0, Number(first?.total) || 0);
+    while (!company && contacts.length < Math.min(total, NETWORK_MAX_CONTACTS)) {
+      const next = await page(contacts.length);
+      const more = Array.isArray(next?.contacts) ? next.contacts : [];
+      if (!more.length) break;
+      contacts.push(...more.slice(0, NETWORK_MAX_CONTACTS - contacts.length));
+    }
+    const count = (field) => (Number.isFinite(Number(first?.[field])) ? Number(first[field]) : undefined);
+    return {
+      connected: true,
+      overview: {
+        ...(isRecord(first) ? first : {}),
+        contacts,
+        total,
+        limit: contacts.length,
+        offset: 0,
+        contactCount: count('contactCount') ?? total,
+        warmReferralCount: count('warmReferralCount') ?? 0,
+        needsOutreachCount: count('needsOutreachCount') ?? 0,
+        truncated: first?.truncated === true || contacts.length < total,
+      },
+    };
   }
 
   function handoffStorage() {
@@ -1941,7 +2036,7 @@ export function createBackgroundFeatures(deps) {
     if (typeof bootDue === 'number' && Number.isFinite(bootDue)) {
       summary.followUpsDue = Math.max(summary.followUpsDue, Math.round(bootDue));
     }
-    return summary;
+    return dailyPlan.withServerCounts(summary);
   }
 
   return {
@@ -1981,7 +2076,6 @@ export function createBackgroundFeatures(deps) {
     writeOverlayPrefs,
     batchStatusLookup,
     scanFeedCardsInActiveTab,
-    batchSaveFeedJobs,
     toggleHighlightInActiveTab,
     readSnapshots,
     saveJobSnapshot,

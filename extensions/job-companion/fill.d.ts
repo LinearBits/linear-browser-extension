@@ -7,8 +7,42 @@ export interface CustomFieldRule {
   host?: string;
 }
 
+export interface WorkHistoryEntry {
+  company?: string;
+  title?: string;
+  location?: string;
+  /** "YYYY-MM" */
+  startDate?: string;
+  endDate?: string;
+  current?: boolean;
+  summary?: string;
+}
+
+export interface EducationEntry {
+  school?: string;
+  degree?: string;
+  field?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface AttachFile {
+  role: 'resume' | 'cover' | 'photo' | 'other';
+  name: string;
+  type: string;
+  base64: string;
+}
+
 export interface AutofillVault {
   fullName?: string;
+  firstName?: string;
+  lastName?: string;
+  preferredName?: string;
+  noticePeriod?: string;
+  languages?: Array<{ language: string; proficiency?: string }>;
+  certifications?: Array<{ name: string; issuer?: string; year?: number | string }>;
+  workHistory?: WorkHistoryEntry[];
+  education?: EducationEntry[];
   email?: string;
   phone?: string;
   location?: string;
@@ -34,6 +68,27 @@ export interface AutofillVault {
   selectedFieldKeys?: string[];
   /** AI Apply only: CSS selector of the application container the runner already identified. */
   scopeSelector?: string;
+  /** The page URL the preview ran on; a fill on any other document returns -1. */
+  expectedPageUrl?: string;
+  /** Commands (each needs `expectedPageUrl`): attach files, jump to a field, fill approved answers. */
+  attachFiles?: AttachFile[];
+  /** Puts the résumé on this "other" upload, which the person picked. */
+  attachFieldKey?: string;
+  focusFieldKey?: string;
+  fieldAnswers?: Array<{ key: string; answer: string }>;
+  /** Report whether a confirmation message is visible instead of filling. */
+  probeSuccess?: boolean;
+}
+
+/** A field still empty after a fill: what the "Finish this form" panel lists. */
+export interface RemainingField {
+  key: string;
+  label: string;
+  kind: 'question' | 'file' | 'consent' | 'eeo';
+  type: string;
+  required: boolean;
+  options: string[];
+  role?: AttachFile['role'];
 }
 
 export interface AutofillPreviewItem {
@@ -41,7 +96,15 @@ export interface AutofillPreviewItem {
   role: string;
   label: string;
   selector: string | null;
-  strategy: 'text' | 'select' | 'radio' | 'file' | 'contenteditable';
+  strategy:
+    | 'text'
+    | 'select'
+    | 'radio'
+    | 'file'
+    | 'contenteditable'
+    | 'listbox'
+    | 'checkbox'
+    | 'add-section';
   currentValue: string;
   nextValue: string;
 }
@@ -57,14 +120,15 @@ export type FieldStatus =
   | 'consent' // consent-bearing field, left for the user by policy
   | 'attach' // file input found; user must attach manually
   | 'no-value' // no vault value for this role
-  | 'unmatched'; // value existed but no option/answer matched
+  | 'unmatched' // value existed but no option/answer matched
+  | 'added'; // a repeating section gained entries ("Add another")
 
 export interface FieldOutcome {
   role: string;
   selector: string | null;
-  strategy: 'text' | 'select' | 'radio' | 'file' | 'contenteditable';
+  strategy: AutofillPreviewItem['strategy'];
   required?: boolean;
-  via: 'map' | 'generic' | 'answer';
+  via: 'map' | 'generic' | 'answer' | 'custom' | 'section';
   status: FieldStatus;
 }
 
@@ -82,6 +146,7 @@ export interface FillReport {
     generic: number;
   };
   fields: FieldOutcome[];
+  remaining: RemainingField[];
 }
 
 /** Per-provider declared support level; the popup can say what will happen. */
@@ -99,7 +164,7 @@ export function fillFormFromVault(
   vault: AutofillVault | null,
   href?: string,
   report?: Partial<FillReport>,
-):
+): Promise<
   | number
   | boolean
   | {
@@ -107,7 +172,23 @@ export function fillFormFromVault(
       provider: string | null;
       support: SupportLevel | null;
       preview: AutofillPreviewItem[];
-    };
+      remaining: RemainingField[];
+    }
+  | {
+      attached: string[];
+      fields: Array<{ role: string; key: string; label: string }>;
+      remaining: RemainingField[];
+      undoAvailable: boolean;
+    }
+  | {
+      results: Array<{ key: string; status: string }>;
+      count: number;
+      remaining: RemainingField[];
+      undoAvailable: boolean;
+    }
+  | { focused: boolean }
+  | { success: boolean; pageUrl: string }
+>;
 
 /**
  * Reverts all form fields modified by the most recent `fillFormFromVault` call

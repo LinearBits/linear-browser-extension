@@ -357,16 +357,28 @@ function closeModal(dialogEl) {
   }
 }
 
+const RECONNECT_TEXT = {
+  connection_expired: 'This browser\'s connection to Linear Jobs expired.',
+  connection_revoked: 'This browser\'s connection was revoked in Linear Jobs.',
+};
+
 function updateConnectionIndicator() {
   const connected = Boolean(state.settings?.connected);
+  const needsReconnect = connected && state.settings?.needsReconnect === true;
   if (elements.connectionBadge) {
-    elements.connectionBadge.setAttribute('data-connected', String(connected));
+    elements.connectionBadge.setAttribute('data-connected', String(connected && !needsReconnect));
   }
   if (elements.connectionBadgeText) {
-    elements.connectionBadgeText.textContent = connected ? 'Paired' : 'Unpaired';
+    elements.connectionBadgeText.textContent = needsReconnect ? 'Reconnect' : connected ? 'Paired' : 'Unpaired';
   }
   if (elements.connectionSummary) {
-    elements.connectionSummary.textContent = connected ? 'Paired' : 'Not paired';
+    elements.connectionSummary.textContent = needsReconnect ? 'Reconnect needed' : connected ? 'Paired' : 'Not paired';
+  }
+  if (elements.reconnectBanner) elements.reconnectBanner.hidden = !needsReconnect;
+  if (elements.reconnectText && needsReconnect) {
+    elements.reconnectText.textContent = `${
+      RECONNECT_TEXT[state.settings?.reconnectReason] || 'Linear Jobs no longer accepts this browser\'s connection.'
+    } Reconnect to keep syncing; nothing queued here is lost.`;
   }
 }
 
@@ -925,6 +937,7 @@ const {
   renderPersonLead,
   renderLeadOrganizer,
   collectLeadOrganizerFields,
+  changedLeadOrganizerFields,
   loadFastTrackPlaybook,
   bindInsightsEvents,
 } = globalThis.LinearJobPopupInsights({
@@ -1228,7 +1241,7 @@ elements.applied.addEventListener('click', () =>
     const details = {
       verifyActiveTab: true,
       ...selectedResumeSelection(),
-      ...collectLeadOrganizerFields(),
+      ...(isTrackedStatus(previous) ? changedLeadOrganizerFields() : collectLeadOrganizerFields()),
       ...(notes || currentTags.length ? { notes, tags: currentTags } : {}),
     };
     const result = await send('markApplied', { job: state.job, ...details }).catch(rescanIfStale);
@@ -1262,7 +1275,7 @@ elements.statusSelect.addEventListener('change', () => {
       status: newStatus,
       notes: elements.candidateNotes.value.trim(),
       tags: currentTags,
-      ...collectLeadOrganizerFields(),
+      ...changedLeadOrganizerFields(),
     });
     render({ ...result, job: state.job, settings: state.settings, status: { status: newStatus } });
     await recordRecentJob(state.job);

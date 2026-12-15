@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import './tokenVaultHarness.mjs';
 
 test('tracked-page enrichment requires opt-in, supported source, owned status, and no pending write', async () => {
   const source = await readFile(new URL('../background.js', import.meta.url), 'utf8');

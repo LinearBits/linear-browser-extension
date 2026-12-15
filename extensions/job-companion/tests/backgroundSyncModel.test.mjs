@@ -8,6 +8,7 @@ import {
   fitPayloadBudget,
   mergePatchConflict,
   parseRetryAfter,
+  patchForConflictChoice,
   resolvePatchConflict,
   serverSnapshot,
   baseFromSnapshot,
@@ -155,4 +156,34 @@ test('queued patches for one application merge and keep the oldest server versio
   assert.deepEqual(merged.payload.patch, { notes: 'Two', status: 'offer' });
   assert.equal(merged.payload.expectedUpdatedAt, 'v1');
   assert.deepEqual(merged.payload.base, { notesHash: 'h1', status: 'applied' });
+});
+
+test('a follow-up date the server snapshot stored as epoch ms still compares equal (Phase 1 review #1)', () => {
+  const at = '2026-12-20T09:00:00.000Z';
+  const snapshot = serverSnapshot({ ...baseRow, nextFollowUpAt: at });
+  const base = baseFromSnapshot(snapshot, { nextFollowUpAt: '' });
+  assert.equal(typeof base.nextFollowUpAt, 'number');
+  // Only this browser moved the date: no conflict, the edit goes through.
+  const mineOnly = mergePatchConflict({ nextFollowUpAt: '2026-12-22T09:00:00.000Z' }, base, { ...baseRow, nextFollowUpAt: at });
+  assert.deepEqual(mineOnly, { patch: { nextFollowUpAt: '2026-12-22T09:00:00.000Z' }, conflicts: [] });
+  // Only the server moved it: this browser's stale copy yields.
+  const theirsOnly = mergePatchConflict({ nextFollowUpAt: at }, base, { ...baseRow, nextFollowUpAt: '2026-12-25T09:00:00.000Z' });
+  assert.deepEqual(theirsOnly, { patch: {}, conflicts: [] });
+});
+
+test('settling a conflict keeps the fields that merged cleanly, and Combine never repeats shared text (Phase 1 review #2, #12)', () => {
+  const deadLetter = {
+    payload: { patch: { notes: 'orig\nmine', status: 'interviewing', tags: ['remote'] } },
+    conflict: { fields: ['notes'], application: { ...baseRow, notes: 'orig\nweb', tags: ['onsite'] } },
+  };
+  assert.deepEqual(patchForConflictChoice(deadLetter, 'theirs'), { status: 'interviewing', tags: ['remote'] });
+  assert.equal(patchForConflictChoice({ ...deadLetter, payload: { patch: { notes: 'x' } } }, 'theirs'), null);
+  const combined = patchForConflictChoice(deadLetter, 'merge');
+  assert.equal(combined.notes, 'orig\nweb\n\nmine');
+  assert.equal(combined.status, 'interviewing');
+  assert.deepEqual(combined.tags, ['onsite', 'remote']);
+  const appended = { ...deadLetter, payload: { patch: { notes: 'orig\nweb\nmore' } } };
+  assert.equal(patchForConflictChoice(appended, 'merge').notes, 'orig\nweb\nmore');
+  const unrelated = { ...deadLetter, payload: { patch: { notes: 'Mine' } } };
+  assert.equal(patchForConflictChoice(unrelated, 'merge').notes, 'orig\nweb\n\nMine');
 });

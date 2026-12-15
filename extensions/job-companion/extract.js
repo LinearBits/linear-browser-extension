@@ -2288,16 +2288,17 @@ export function extractJobPage(href, suppliedDocument) {
         ? `ats-${ats}`
         : 'dom';
   const embeddedAtsOrigins = [];
+  // HR suites that host the apply flow in an iframe without a public board of their own.
+  const embeddedApplyHost =
+    /(^|\.)((workforcenow|myjobs|recruiting)\.adp\.com|recruiting\.paylocity\.com|ultipro\.com|rec\.pro\.ukg\.net|dayforcehcm\.com|avature\.net|teamtailor\.com)$/i;
   for (const frame of doc.querySelectorAll?.('iframe[src]') || []) {
     try {
       const frameUrl = new URL(frame.src || frame.getAttribute?.('src'), pageUrl);
       const frameAts = atsFor(frameUrl.href);
-      if (
-        frameAts !== 'generic' &&
-        frameAts !== 'linkedin' &&
-        frameAts !== 'indeed' &&
-        !embeddedAtsOrigins.includes(frameUrl.origin)
-      ) {
+      const knownFrame =
+        (frameAts !== 'generic' && frameAts !== 'linkedin' && frameAts !== 'indeed') ||
+        (frameUrl.protocol === 'https:' && embeddedApplyHost.test(frameUrl.hostname));
+      if (knownFrame && !embeddedAtsOrigins.includes(frameUrl.origin)) {
         embeddedAtsOrigins.push(frameUrl.origin);
       }
     } catch {
@@ -2896,6 +2897,28 @@ export function extractJobPage(href, suppliedDocument) {
  * Greenhouse, Lever, Ashby, Workable, Rippling, Gem, and career portals.
  * Injected via scripting.executeScript or run from job-overlay.js.
  */
+// A careers page wrapped around an embedded ATS often carries only its own
+// heading; the posting lives in the frame. Returns the frame's job when the
+// wrapper is that thin, or null to keep the wrapper's.
+export function preferEmbeddedJob(top, frameJobs) {
+  const origins = new Set(Array.isArray(top?.embeddedAtsOrigins) ? top.embeddedAtsOrigins : []);
+  if (!origins.size) return null;
+  const length = (job) => String(job?.description || '').trim().length;
+  const frame = (Array.isArray(frameJobs) ? frameJobs : [])
+    .filter((job) => {
+      try {
+        return Boolean(job?.canonicalUrl && job.title && origins.has(new URL(job.url).origin));
+      } catch {
+        return false;
+      }
+    })
+    .sort((a, b) => length(b) - length(a))[0];
+  if (!frame || length(frame) < 200) return null;
+  const thin = !top?.canonicalUrl || !top.title || length(top) < Math.min(600, length(frame) / 2);
+  if (!thin) return null;
+  return { ...frame, embeddedAtsOrigins: [...origins].slice(0, 5) };
+}
+
 export function extractFeedJobCards(href, suppliedDocument) {
   const doc = suppliedDocument || document;
   const baseHref = href || (typeof location !== 'undefined' ? location.href : '');

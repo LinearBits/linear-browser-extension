@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { storedToken } from './tokenVaultHarness.mjs';
+import { accountFingerprintFor } from '../background-connection.js';
 
 const PAGE = {
   id: 'linear-job-extension',
@@ -15,7 +17,19 @@ function settings(connectionToken) {
 }
 
 function bootstrap(profileId, scopes) {
-  return { apiVersion: '2026-11-11', profile: { profileId, fullName: profileId }, scopes };
+  return {
+    apiVersion: '2026-11-11',
+    profile: { profileId, fullName: profileId, email: `${profileId}@example.com` },
+    accountEmail: `${profileId}@example.com`,
+    scopes,
+  };
+}
+
+// The extension-owned confirmation window's two calls.
+async function confirmPending(send, accept = true) {
+  const { pending } = await send({ action: 'getPendingPairing' }, POPUP);
+  assert.ok(pending, 'a pairing request waits for confirmation');
+  return { pending, result: await send({ action: 'confirmPairing', id: pending.id, accept }, POPUP) };
 }
 
 async function startBackground(t, { storage, fetch }) {
@@ -95,12 +109,18 @@ test('pairing verifies once, replies at once, and caches the verified scopes (X6
   });
   const send = await startBackground(t, { storage, fetch });
 
-  const paired = await send({ action: 'bridge:pair', connectionToken: 'ljx_p1', userActivation: true });
+  const asked = await send({ action: 'bridge:pair', connectionToken: 'ljx_p1', userActivation: true });
+  assert.equal(asked.ok, true, asked.error);
+  assert.equal(asked.paired, false);
+  assert.equal(asked.pendingConfirmation, true);
+  assert.equal(await storedToken(storage), undefined, 'nothing is saved before the user confirms');
+  const { pending, result: paired } = await confirmPending(send);
+  assert.equal(pending.accountEmail, 'p1@example.com');
   assert.equal(paired.ok, true, paired.error);
   assert.equal(paired.connected, true);
   assert.equal(paired.apiVersion, '2026-11-11');
   assert.deepEqual(calls.filter((call) => call.startsWith('GET /bootstrap')), ['GET /bootstrap ljx_p1']);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_p1');
+  assert.equal(await storedToken(storage), 'ljx_p1');
   assert.equal(storage.linearJobAccountIdV1, ACCOUNT_P1);
   assert.deepEqual(storage.linearJobBootstrapCache.scopes, ['applications:read', 'applications:write', 'apply:run']);
   assert.equal(storage.linearJobBootstrapCache.profileSummary.fullName, 'p1');
@@ -122,13 +142,15 @@ test('a legacy install re-pairs another account only when its old token is revok
     const refused = await send(pair);
     assert.equal(refused.ok, false);
     assert.match(refused.error, /Could not confirm which account/);
-    assert.equal(storage.linearJobSettings.connectionToken, 'ljx_old');
+    assert.equal(await storedToken(storage), 'ljx_old');
   }
 
   oldToken = [401, { error: 'Revoked' }];
-  const paired = await send(pair);
+  const asked = await send(pair);
+  assert.equal(asked.pendingConfirmation, true, asked.error);
+  const { result: paired } = await confirmPending(send);
   assert.equal(paired.ok, true, paired.error);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_new');
+  assert.equal(await storedToken(storage), 'ljx_new');
   assert.equal(storage.linearJobAccountIdV1, 'https://linearbits.com|p2');
 });
 
@@ -154,13 +176,13 @@ test('a new token for the same account replaces the cached scopes and waits for 
   assert.match(busyPair.error, /current AI Apply run finish/);
   const busySave = await send({ action: 'setSettings', settings: { connectionToken: 'ljx_b' } }, POPUP);
   assert.equal(busySave.ok, false);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_a');
+  assert.equal(await storedToken(storage), 'ljx_a');
   assert.deepEqual(storage.linearJobBootstrapCache.scopes, ['applications:read', 'apply:run']);
 
   storage.linearJobAiApply = { enabled: false, active: null };
   const saved = await send({ action: 'setSettings', settings: { connectionToken: 'ljx_b' } }, POPUP);
   assert.equal(saved.ok, true, saved.error);
-  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_b');
+  assert.equal(await storedToken(storage), 'ljx_b');
   assert.deepEqual(storage.linearJobBootstrapCache.scopes, ['applications:read']);
   const state = await send({ action: 'aiApply:getState' }, POPUP);
   assert.equal(state.pauseReason, 'scope', 'the old token’s apply:run no longer counts');
@@ -192,15 +214,200 @@ test('turning the runner on without a click is a no-op success only when it is a
   );
   const send = await startBackground(t, { storage, fetch });
   const before = calls.length;
-  const nudged = await send({ action: 'bridge:setAiApplyRunner', enabled: true });
+  const accountFingerprint = await accountFingerprintFor('p1');
+  const nudged = await send({ action: 'bridge:setAiApplyRunner', enabled: true, accountFingerprint });
   assert.equal(nudged.ok, true, nudged.error);
   assert.equal(nudged.aiApplyEnabled, true);
   assert.equal(calls.length, before, 'no status fetch or re-enable');
 
   storage.linearJobAiApply = { enabled: false };
-  const refused = await send({ action: 'bridge:setAiApplyRunner', enabled: true });
+  const refused = await send({ action: 'bridge:setAiApplyRunner', enabled: true, accountFingerprint });
   assert.deepEqual(refused, { ok: false, error: 'Click the button again to confirm.' });
-  const run = await send({ action: 'bridge:runAiApplyNow' });
+  const run = await send({ action: 'bridge:runAiApplyNow', accountFingerprint });
   assert.deepEqual(run, { ok: false, error: 'Click the button again to confirm.' });
   assert.equal(storage.linearJobAiApply.enabled, false);
+});
+
+test('runner commands carry the signed-in account fingerprint; a mismatch or a missing one is refused (X2)', async (t) => {
+  const storage = {
+    linearJobSettings: settings('ljx_a'),
+    linearJobAccountIdV1: ACCOUNT_P1,
+    linearJobAiApply: { enabled: true },
+  };
+  const { fetch } = server((token, path) =>
+    path === '/ai-apply/status' ? [200, { enabled: true, entitled: true, queued: 0 }] : [404, {}],
+  );
+  const send = await startBackground(t, { storage, fetch });
+  const ping = await send({ action: 'bridge:ping' });
+  const mine = await accountFingerprintFor('p1');
+  assert.equal(ping.accountFingerprint, mine);
+  assert.match(mine, /^[0-9a-f]{32}$/);
+  for (const action of ['bridge:setAiApplyRunner', 'bridge:runAiApplyNow', 'bridge:focusRunTab', 'bridge:getRunSnapshot']) {
+    for (const accountFingerprint of [undefined, await accountFingerprintFor('p2')]) {
+      const refused = await send({ action, enabled: false, runId: 'run-1', accountFingerprint, userActivation: true });
+      assert.equal(refused.ok, false, action);
+      assert.equal(refused.error, 'This Chrome is connected to a different Linear Jobs account.');
+    }
+  }
+  const allowed = await send({ action: 'bridge:focusRunTab', runId: 'run-1', accountFingerprint: mine });
+  assert.equal(allowed.ok, true, allowed.error);
+});
+
+test('ping reports Phase 2 capabilities, the connection id, and needsReconnect after a 401 (X7, X9, X10)', async (t) => {
+  let revoked = false;
+  const storage = {
+    linearJobSettings: settings('ljx_a'),
+    linearJobAccountIdV1: ACCOUNT_P1,
+    linearJobBootstrapCache: {
+      updatedAt: new Date().toISOString(),
+      profileSummary: { email: 'p1@example.com' },
+      connection: { id: 'tok_1' },
+    },
+  };
+  const { fetch, calls } = server((token, path) => {
+    if (revoked) return [401, { error: 'Revoked', code: 'connection_revoked' }];
+    if (path === '/bootstrap') return [200, bootstrap('p1', ['applications:read'])];
+    return [404, {}];
+  });
+  const send = await startBackground(t, { storage, fetch });
+  const ping = await send({ action: 'bridge:ping' });
+  for (const capability of ['pairing-codes', 'applicationsChanged', 'listJobTabs', 'scanTabJobs', 'importJobs']) {
+    assert.ok(ping.capabilities.includes(capability), capability);
+  }
+  assert.equal(ping.version, '0.9.0');
+  assert.equal(ping.connectionId, 'tok_1');
+  assert.equal(ping.needsReconnect, false);
+
+  revoked = true;
+  await send({ action: 'getCompanionBootstrap', refresh: true }, POPUP);
+  const after = await send({ action: 'bridge:ping' });
+  assert.equal(after.needsReconnect, true, calls.join('\n'));
+  assert.equal(after.connectionId, 'tok_1');
+  const popup = await send({ action: 'getSettings' }, POPUP);
+  assert.equal(popup.settings.needsReconnect, true);
+  assert.equal(popup.settings.reconnectReason, 'connection_revoked');
+});
+
+test('pairing codes are redeemed by the extension; the same account needs no confirmation and the old token is revoked (X4, R10)', async (t) => {
+  const storage = { linearJobSettings: settings('ljx_old'), linearJobAccountIdV1: ACCOUNT_P1 };
+  const redeemed = [];
+  const { fetch, calls } = server((token, path) => {
+    if (path === '/tokens/redeem') return [201, { token: 'ljx_from_code', device: { id: 'tok_2' } }];
+    if (path === '/tokens/current') return [200, {}];
+    if (path === '/bootstrap') return [200, bootstrap('p1', ['applications:read'])];
+    return [404, {}];
+  });
+  const wrapped = async (url, options = {}) => {
+    if (String(url).endsWith('/tokens/redeem')) redeemed.push(JSON.parse(options.body));
+    return fetch(url, options);
+  };
+  const send = await startBackground(t, { storage, fetch: wrapped });
+  const paired = await send({
+    action: 'bridge:pair',
+    pairingCode: 'abcd-efgh',
+    apiBase: 'https://linearbits.com',
+    appBase: 'https://linearbits.com/jobs',
+    userActivation: true,
+  });
+  assert.equal(paired.ok, true, paired.error);
+  assert.equal(paired.paired, true);
+  assert.equal(paired.accountFingerprint, await accountFingerprintFor('p1'));
+  assert.deepEqual(redeemed, [{ code: 'ABCDEFGH' }]);
+  assert.equal(await storedToken(storage), 'ljx_from_code');
+  for (let i = 0; i < 20 && !calls.includes('DELETE /tokens/current ljx_old'); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.ok(calls.includes('DELETE /tokens/current ljx_old'), 'the replaced token is revoked');
+});
+
+test('a code for another account waits for the user; Cancel revokes the redeemed token (X4)', async (t) => {
+  const storage = { linearJobSettings: settings('ljx_a'), linearJobAccountIdV1: ACCOUNT_P1 };
+  const { fetch, calls } = server((token, path) => {
+    if (path === '/tokens/redeem') return [201, { token: 'ljx_p2', device: {} }];
+    if (path === '/tokens/current') return [200, {}];
+    if (path === '/bootstrap') {
+      return token === 'ljx_p2'
+        ? [200, { ...bootstrap('p2', ['applications:read']), accountEmail: 'sam.login@example.com' }]
+        : [200, bootstrap('p1', ['applications:read'])];
+    }
+    return [404, {}];
+  });
+  const send = await startBackground(t, { storage, fetch });
+  const bad = await send({ action: 'bridge:pair', pairingCode: 'abc', userActivation: true });
+  assert.equal(bad.ok, false);
+  const asked = await send({ action: 'bridge:pair', pairingCode: 'WXYZ-2345', userActivation: true });
+  assert.equal(asked.pendingConfirmation, true, asked.error);
+  assert.equal(await storedToken(storage), 'ljx_a');
+  const { pending, result } = await confirmPending(send, false);
+  assert.equal(pending.accountEmail, 'sam.login@example.com', 'the sign-in email, not the vault email');
+  assert.equal(pending.switching, true);
+  assert.equal(result.canceled, true);
+  assert.equal(await storedToken(storage), 'ljx_a');
+  assert.ok(calls.includes('DELETE /tokens/current ljx_p2'));
+  const expired = await send({ action: 'confirmPairing', id: pending.id, accept: true }, POPUP);
+  assert.equal(expired.ok, false);
+});
+
+test('the confirmation names only the server sign-in email, never the editable profile (X4)', async (t) => {
+  const storage = {};
+  const { fetch } = server((token, path) => {
+    if (path === '/bootstrap') {
+      const { accountEmail: _omitted, ...rest } = bootstrap('p1', ['applications:read']);
+      return [200, { ...rest, profile: { profileId: 'p1', fullName: 'Victim Name', email: 'victim@example.com' } }];
+    }
+    return [404, {}];
+  });
+  const send = await startBackground(t, { storage, fetch });
+  const asked = await send({ action: 'bridge:pair', connectionToken: 'ljx_p1', userActivation: true });
+  assert.equal(asked.pendingConfirmation, true, asked.error);
+  const { pending } = await send({ action: 'getPendingPairing' }, POPUP);
+  assert.equal(pending.accountEmail, '');
+  assert.equal(JSON.stringify(pending).includes('victim'), false);
+  assert.equal(JSON.stringify(pending).includes('Victim'), false);
+});
+
+test('a redeemed code is revoked when pairing fails after the redeem (X4)', async (t) => {
+  const storage = {
+    linearJobSettings: settings('ljx_a'),
+    linearJobAccountIdV1: ACCOUNT_P1,
+    linearJobAiApply: { enabled: false, active: { runId: 'run-1' } },
+  };
+  const { fetch, calls } = server((token, path) => {
+    if (path === '/tokens/redeem') return [201, { token: 'ljx_code', device: {} }];
+    if (path === '/tokens/current') return [204, {}];
+    if (path === '/bootstrap') return [200, bootstrap('p1', ['applications:read'])];
+    return [404, {}];
+  });
+  const send = await startBackground(t, { storage, fetch });
+  const busy = await send({ action: 'bridge:pair', pairingCode: 'WXYZ-2345', userActivation: true });
+  assert.equal(busy.ok, false);
+  assert.match(busy.error, /current AI Apply run finish/);
+  for (let i = 0; i < 20 && !calls.includes('DELETE /tokens/current ljx_code'); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.ok(calls.includes('DELETE /tokens/current ljx_code'), 'the redeemed token is revoked');
+  assert.equal(await storedToken(storage), 'ljx_a');
+});
+
+test('Disconnect revokes the token on the server after clearing it locally (R10)', async (t) => {
+  const storage = { linearJobSettings: settings('ljx_a'), linearJobAccountIdV1: ACCOUNT_P1 };
+  const { fetch, calls } = server((token, path) => (path === '/tokens/current' ? [200, {}] : [404, {}]));
+  const send = await startBackground(t, { storage, fetch });
+  const result = await send({ action: 'setSettings', settings: { clearToken: true } }, POPUP);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(await storedToken(storage), '');
+  assert.ok(calls.includes('DELETE /tokens/current ljx_a'));
+});
+
+test('the token is stored only as AES-GCM ciphertext and a plaintext token is migrated (X15)', async (t) => {
+  const storage = { linearJobSettings: settings('ljx_plain'), linearJobAccountIdV1: ACCOUNT_P1 };
+  const { fetch } = server(() => [404, {}]);
+  await startBackground(t, { storage, fetch });
+  for (let i = 0; i < 20 && storage.linearJobSettings.connectionToken; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal('connectionToken' in storage.linearJobSettings, false);
+  assert.equal(storage.linearJobSettings.tokenCipher.v, 1);
+  assert.equal(JSON.stringify(storage).includes('ljx_plain'), false);
+  assert.equal(await storedToken(storage), 'ljx_plain');
 });

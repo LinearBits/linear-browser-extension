@@ -196,7 +196,6 @@ export function createApplicationSync(deps) {
     const fields = new Set();
     for (const item of [...outbox, ...deadLetters]) {
       if (!sameTarget(item, target)) continue;
-      if (item.terminal && item.terminalReason !== 'conflict') continue;
       for (const field of Object.keys(item.payload?.patch || {})) fields.add(field);
     }
     return fields;
@@ -373,8 +372,13 @@ export function createApplicationSync(deps) {
     if (!isFlushing()) await flushOutbox(false).catch(() => null);
     const [outbox, deadLetters] = await Promise.all([readOutbox(), readDeadLetters()]);
     const stillQueued = outbox.find((item) => sameTarget(item, operation.payload));
+    const changed = new Set(Object.keys(operation.payload?.patch || {}));
     const conflict = deadLetters.find(
-      (item) => item.terminalReason === 'conflict' && sameTarget(item, operation.payload),
+      (item) =>
+        item.terminalReason === 'conflict' &&
+        sameTarget(item, operation.payload) &&
+        (String(item.terminalAt || '') >= String(operation.createdAt || '') ||
+          (item.conflict?.fields || []).some((field) => changed.has(field))),
     );
     const rejected = !stillQueued && !conflict
       ? deadLetters.find((item) => sameTarget(item, operation.payload) && item.terminalAt >= operation.createdAt)
@@ -413,13 +417,14 @@ export function createApplicationSync(deps) {
       const index = deadLetters.findIndex((item) => item.id === id && item.terminalReason === 'conflict');
       if (index < 0) throw new Error('That conflict was already settled.');
       const [item] = deadLetters.splice(index, 1);
-      await writeDeadLetters(deadLetters);
       const theirs = item.conflict?.application || {};
       const job = jobFor(item.payload, theirs);
       const patch = patchForConflictChoice(item, choice);
-      const outbox = await readOutbox();
+      // The replacement write lands before the conflict leaves the dead letters,
+      // so a crash in between can repeat the choice but never lose it.
       if (!patch || !Object.keys(patch).length) {
-        await rememberServerApplication(job, theirs, { outbox });
+        await writeDeadLetters(deadLetters);
+        await rememberServerApplication(job, theirs, { outbox: await readOutbox() });
         return { operation: null, job };
       }
       const snapshot = serverSnapshot(theirs);
@@ -428,6 +433,8 @@ export function createApplicationSync(deps) {
         patch,
         { expectedUpdatedAt: snapshot?.updatedAt || '', base: baseFromSnapshot(snapshot, patch) },
       );
+      await writeDeadLetters(deadLetters);
+      if (choice === 'theirs') await rememberServerApplication(job, theirs, { outbox: await readOutbox() });
       if ('notes' in patch || 'tags' in patch) {
         await withStorageKeyLock(NOTES_TAGS_KEY, async () => {
           const all = await readNotesTags();

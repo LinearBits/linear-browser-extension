@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { extensionNotices } from '../../../scripts/extension-notices.mjs';
 import { PRODUCTION_BRIDGE_MATCHES } from '../workspace-origins.js';
+import { syncFieldEngine } from './field-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: { 'out-dir': output } } = parseArgs({ options: { 'out-dir': { type: 'string' } } });
@@ -45,6 +46,7 @@ const workerSources = [
   'extract.js',
   'ai-apply-page.js',
   'ai-apply-helpers.js',
+  'ai-apply-controls.js',
   'ai-apply.js',
   'learn-prep.js',
   'background-helpers.js',
@@ -52,11 +54,23 @@ const workerSources = [
   'background-sync.js',
   'background-outbox-ops.js',
   'background-outbox.js',
+  'field-engine.js',
+  'background-fill-report.js',
   'background-tracking.js',
+  'background-token-vault.js',
+  'background-connection.js',
+  'background-pairing.js',
+  'background-live-sync.js',
+  'background-import.js',
+  'background-daily-plan.js',
   'background-features.js',
   'background-surfaces.js',
   'background.js',
 ];
+// fill.js and ai-apply-page.js are injected functions: each carries its own copy
+// of the modules named in its `<inline …>` markers, refreshed here first.
+const inlined = await syncFieldEngine(root, { write: true });
+if (inlined.length) console.log(`Inlined the field engine into ${inlined.join(', ')}.`);
 const workerModules = await Promise.all(
   workerSources.map((file) => readFile(path.join(root, file), 'utf8')),
 );
@@ -103,9 +117,12 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     cp(path.join(root, 'popup.css'), path.join(targetDir, 'popup.css')),
     cp(path.join(root, 'compact.css'), path.join(targetDir, 'compact.css')),
     cp(path.join(root, 'popup.html'), path.join(targetDir, 'popup.html')),
+    cp(path.join(root, 'pair-confirm.html'), path.join(targetDir, 'pair-confirm.html')),
+    cp(path.join(root, 'pair-confirm.js'), path.join(targetDir, 'pair-confirm.js')),
     cp(path.join(root, 'popup-format.js'), path.join(targetDir, 'popup-format.js')),
     cp(path.join(root, 'popup-insights.js'), path.join(targetDir, 'popup-insights.js')),
     cp(path.join(root, 'popup-apply.js'), path.join(targetDir, 'popup-apply.js')),
+    cp(path.join(root, 'popup-finish.js'), path.join(targetDir, 'popup-finish.js')),
     cp(path.join(root, 'popup-track.js'), path.join(targetDir, 'popup-track.js')),
     cp(path.join(root, 'popup.js'), path.join(targetDir, 'popup.js')),
     cp(path.join(root, 'companion-kit.js'), path.join(targetDir, 'companion-kit.js')),

@@ -26,7 +26,13 @@
     'openJob',
     'getTelemetry',
     'getRunSnapshot',
+    'applicationsChanged',
+    'listJobTabs',
+    'scanTabJobs',
+    'importJobs',
   ]);
+  // Events the background pushes to the page, unprompted.
+  const EVENT_TYPES = new Set(['applicationsChanged', 'connectionChanged']);
 
   const PRODUCTION_WORKSPACE_ORIGINS = new Set([
     'https://linearbits.com',
@@ -143,12 +149,38 @@
       });
   }
 
+  // Events carry ids only, never tokens or job content.
+  function onRuntimeMessage(message, sender) {
+    if (sender?.id && bridgeId && sender.id !== bridgeId) return;
+    if (message?.action !== 'bridge:event' || !EVENT_TYPES.has(message.type)) return;
+    if (!onJobsApp()) return;
+    const data = message.data && typeof message.data === 'object' ? message.data : {};
+    const targetOrigin =
+      window.location?.origin && window.location.origin !== 'null' ? window.location.origin : '*';
+    window.postMessage(
+      {
+        channel: CHANNEL,
+        source: EXT_SOURCE,
+        type: message.type,
+        bridgeId,
+        ...(Array.isArray(data.ids) ? { ids: data.ids.map((id) => String(id).slice(0, 80)).slice(0, 100) } : {}),
+      },
+      targetOrigin,
+    );
+  }
+
   window.addEventListener('message', onWindowMessage);
+  extApi?.runtime?.onMessage?.addListener?.(onRuntimeMessage);
 
   globalThis.__linearBitsCompanionBridge = {
     version,
     teardown() {
       window.removeEventListener('message', onWindowMessage);
+      try {
+        extApi?.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
+      } catch {
+        // Ignore.
+      }
       try {
         if (document?.documentElement?.dataset) {
           delete document.documentElement.dataset.linearJobCompanion;

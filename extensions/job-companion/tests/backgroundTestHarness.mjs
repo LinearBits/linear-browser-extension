@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 export async function setupReliabilityHarness(t) {
   const now = Date.now();

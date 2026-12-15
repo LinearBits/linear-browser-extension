@@ -144,6 +144,7 @@ const POPUP_ELEMENT_IDS = [
   'aiApplyRun',
   'aiApplyQueue',
   'aiApplyRunNowBtn',
+  'aiApplyProofToggle',
   'aiApplyOpen',
   'aiApplyTimeline',
   'salaryCard',
@@ -211,6 +212,9 @@ const POPUP_ELEMENT_IDS = [
   'clearRecent',
   'openApp',
   'pairFromWebBtn',
+  'reconnectBanner',
+  'reconnectText',
+  'reconnectBtn',
   'settingsPanel',
   'apiBase',
   'appBase',
@@ -808,6 +812,13 @@ function aiApplyStateLabel(ai) {
   if (ai.pauseReason === 'scope') {
     return {
       text: "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+      tone: 'warn',
+    };
+  }
+  if (ai.pauseReason === 'update') {
+    const version = cleanText(ai.requiredVersion, 32);
+    return {
+      text: `Update Job Companion${version ? ` to ${version} or later` : ''} to keep using AI Apply. Chrome updates extensions automatically; restart Chrome to update now.`,
       tone: 'warn',
     };
   }

@@ -63,10 +63,10 @@ const workdayInfo = `
     <button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button>
   </div>`;
 
-test('manual autofill finds a Workday step that has no <form>', (t) => {
+test('manual autofill finds a Workday step that has no <form>', async (t) => {
   const byId = mount(t, WORKDAY_APPLY, workdayInfo);
-  assert.equal(injectedFill(null), true, 'the probe finds the application');
-  const count = injectedFill(VAULT);
+  assert.equal(await injectedFill(null), true, 'the probe finds the application');
+  const count = await injectedFill(VAULT);
   assert.equal(count, 5);
   assert.equal(byId('wd-fn').value, 'Sam');
   assert.equal(byId('wd-ln').value, 'Rivera');
@@ -75,24 +75,24 @@ test('manual autofill finds a Workday step that has no <form>', (t) => {
   assert.equal(byId('site-search').value, '', 'the page search box outside the flow is never filled');
 });
 
-test('the Workday city field gets the city, never the whole location', (t) => {
+test('the Workday city field gets the city, never the whole location', async (t) => {
   const byId = mount(t, WORKDAY_APPLY, workdayInfo);
-  injectedFill(VAULT);
+  await injectedFill(VAULT);
   assert.equal(byId('wd-city').value, 'Austin');
 
   const own = mount(t, WORKDAY_APPLY, workdayInfo);
-  injectedFill({ ...VAULT, city: 'Round Rock' });
+  await injectedFill({ ...VAULT, city: 'Round Rock' });
   assert.equal(own('wd-city').value, 'Round Rock');
 
   const remote = mount(t, WORKDAY_APPLY, workdayInfo);
   const report = {};
-  injectedFill({ ...VAULT, location: 'Remote' }, undefined, report);
+  await injectedFill({ ...VAULT, location: 'Remote' }, undefined, report);
   assert.equal(remote('wd-city').value, '');
   const city = report.fields.find((item) => item.via === 'map' && item.role === 'city');
   assert.equal(city?.status, 'no-value');
 });
 
-test('a Workday step with a password (account creation) is not an application scope', (t) => {
+test('a Workday step with a password (account creation) is not an application scope', async (t) => {
   mount(
     t,
     WORKDAY_APPLY,
@@ -101,7 +101,7 @@ test('a Workday step with a password (account creation) is not an application sc
       <label for="wd-pass">Password</label><input id="wd-pass" type="password">
     </div>`,
   );
-  assert.equal(injectedFill(null), false);
+  assert.equal(await injectedFill(null), false);
 });
 
 const looseBody = `
@@ -113,10 +113,10 @@ const looseBody = `
   ${field('last', 'Last name')}
   <div><label for="mail">Email</label><input id="mail" type="email"></div>`;
 
-test('bare controls with two identity fields are an application scope', (t) => {
+test('bare controls with two identity fields are an application scope', async (t) => {
   const byId = mount(t, 'https://careers.acme.example/jobs/42', looseBody);
-  assert.equal(injectedFill(null), true);
-  assert.equal(injectedFill(VAULT), 3);
+  assert.equal(await injectedFill(null), true);
+  assert.equal(await injectedFill(VAULT), 3);
   assert.equal(byId('first').value, 'Sam');
   assert.equal(byId('last').value, 'Rivera');
   assert.equal(byId('mail').value, VAULT.email);
@@ -125,7 +125,7 @@ test('bare controls with two identity fields are an application scope', (t) => {
   assert.equal(byId('q').value, '');
 });
 
-test('fields in a shadow root of a rejected form are neither counted nor filled', (t) => {
+test('fields in a shadow root of a rejected form are neither counted nor filled', async (t) => {
   const byId = mount(
     t,
     'https://careers.acme.example/jobs/42',
@@ -133,31 +133,31 @@ test('fields in a shadow root of a rejected form are neither counted nor filled'
   );
   const shadow = byId('host').attachShadow({ mode: 'open' });
   shadow.innerHTML = `<input id="s-first" aria-label="First name"><input id="s-last" aria-label="Last name">`;
-  assert.equal(injectedFill(null), false);
-  assert.equal(injectedFill(VAULT), 0);
+  assert.equal(await injectedFill(null), false);
+  assert.equal(await injectedFill(VAULT), 0);
   assert.equal(shadow.getElementById('s-first').value, '');
 });
 
-test('a single bare field or a visible password is never a loose scope', (t) => {
+test('a single bare field or a visible password is never a loose scope', async (t) => {
   mount(t, 'https://careers.acme.example/jobs/42', field('mail', 'Email'));
-  assert.equal(injectedFill(null), false);
+  assert.equal(await injectedFill(null), false);
   mount(
     t,
     'https://careers.acme.example/jobs/42',
     `${field('first', 'First name')}${field('mail', 'Email')}
      <label for="pw">Password</label><input id="pw" type="password">`,
   );
-  assert.equal(injectedFill(null), false);
+  assert.equal(await injectedFill(null), false);
 });
 
-test('preview, selected fill and undo stay tied to the Workday document', (t) => {
+test('preview, selected fill and undo stay tied to the Workday document', async (t) => {
   const byId = mount(t, WORKDAY_APPLY, workdayInfo);
-  const preview = injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
+  const preview = await injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
   assert.equal(preview.preview.length, 5);
   assert.equal(byId('wd-fn').value, '');
   const keys = preview.preview.filter((item) => item.role === 'email').map((item) => item.key);
-  assert.equal(injectedFill({ ...VAULT, selectedFieldKeys: keys, expectedPageUrl: 'https://elsewhere.example/' }), -1);
-  assert.equal(injectedFill({ ...VAULT, selectedFieldKeys: keys, expectedPageUrl: WORKDAY_APPLY }), 1);
+  assert.equal(await injectedFill({ ...VAULT, selectedFieldKeys: keys, expectedPageUrl: 'https://elsewhere.example/' }), -1);
+  assert.equal(await injectedFill({ ...VAULT, selectedFieldKeys: keys, expectedPageUrl: WORKDAY_APPLY }), 1);
   assert.equal(byId('wd-mail').value, VAULT.email);
   assert.equal(byId('wd-fn').value, '');
   assert.equal(injectedUndo(), 1);
@@ -172,7 +172,7 @@ test('manual autofill and the AI Apply runner agree on which pages have an appli
   ];
   for (const [url, html, expected] of pages) {
     mount(t, url, html);
-    assert.equal(injectedFill(null), expected, url);
+    assert.equal(await injectedFill(null), expected, url);
     const inspected = await aiApplyPageAction('inspect', {
       expectedUrl: url,
       allowedOrigins: [new URL(url).origin],

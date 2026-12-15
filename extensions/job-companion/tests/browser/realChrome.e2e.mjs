@@ -6,6 +6,7 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runFieldEngineE2E, startFieldEngineSite } from './fieldEngineFixtures.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { version: manifestVersion } = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
@@ -107,13 +108,14 @@ class CdpPipeClient {
     });
   }
 
-  async evalInSession(sessionId, expression) {
+  async evalInSession(sessionId, expression, { userGesture = false } = {}) {
     const res = await this.send(
       'Runtime.evaluate',
       {
         expression,
         awaitPromise: true,
         returnByValue: true,
+        userGesture,
       },
       sessionId,
     );
@@ -541,6 +543,7 @@ async function startFixtureServer() {
         sendJson(res, 200, {
           apiVersion: '2026-11-11',
           connected: true,
+          accountEmail: 'ada@linearbits.example.com',
           profile: {
             profileId: 'ada-profile',
             fullName: 'Ada Lovelace',
@@ -919,6 +922,7 @@ async function runE2E(testDir) {
   const userDataDir = path.join(testDir, 'profile');
   await mkdir(userDataDir);
   const fixture = await startFixtureServer();
+  const fieldSite = await startFieldEngineSite();
   let aiSite = null;
 
   console.log(`2. Launching real Google Chrome (${chromeBin}) with CDP pipe...`);
@@ -970,6 +974,10 @@ async function runE2E(testDir) {
     });
     await cdp.send('Runtime.enable', {}, swSession);
 
+    console.log('3b. Testing the shared field engine on Workday, embedded Greenhouse and Lever pages...');
+    await runFieldEngineE2E({ cdp, extensionId, site: fieldSite });
+    console.log('   -> Field engine filled all three application pages in real Chrome!');
+
     // --- F1: 1-Click Zero-Token Browser Pairing via linearbits-bridge.js ----
     console.log('4. Testing F1: 1-Click Browser Pairing on LinearBits web origin...');
     const { targetId: jobsWebTargetId } = await cdp.send('Target.createTarget', {
@@ -1009,25 +1017,71 @@ async function runE2E(testDir) {
         appBase: ${JSON.stringify(`${fixture.baseUrl}/jobs`)},
         connectionToken: ${JSON.stringify(fixture.token)}
       })`,
+      { userGesture: true },
     );
 
     const pairReply = await waitFor(
       async () =>
         cdp.evalInSession(
           jobsWebSession,
-          `window.__bridgeReplies.find((r) => r.type === 'pair' && r.ok === true)`,
+          `window.__bridgeReplies.find((r) => r.type === 'pair')`,
         ),
-      { label: 'linearbits-bridge.js pair completion' },
+      { label: 'linearbits-bridge.js pair reply' },
     );
     const pairPayload = pairReply.data || pairReply;
-    assert.equal(pairPayload.ok, true);
-    assert.equal(pairPayload.paired, true);
-    assert.equal(pairPayload.connected, true);
+    assert.equal(pairPayload.ok, true, JSON.stringify(pairReply));
+    assert.equal(pairPayload.paired, false, 'a first pair waits for the extension-owned confirmation');
+    assert.equal(pairPayload.pendingConfirmation, true);
     assert.equal(
       JSON.stringify(pairReply).includes(fixture.token),
       false,
       'F1 security invariant: bearer token is never echoed back to page window',
     );
+
+    // X15: the extension's own window names the account; the page cannot answer it.
+    const confirmTarget = await waitFor(
+      async () => {
+        const { targetInfos } = await cdp.send('Target.getTargets');
+        return targetInfos.find((t) => t.url === `chrome-extension://${extensionId}/pair-confirm.html`);
+      },
+      { label: 'pair-confirm.html window' },
+    );
+    const { sessionId: confirmSession } = await cdp.send('Target.attachToTarget', {
+      targetId: confirmTarget.targetId,
+      flatten: true,
+    });
+    await cdp.send('Runtime.enable', {}, confirmSession);
+    const confirmTitle = await waitFor(
+      async () =>
+        cdp.evalInSession(
+          confirmSession,
+          `(() => { const button = document.getElementById('connect'); return button && !button.hidden ? document.getElementById('title').textContent : null; })()`,
+        ),
+      { label: 'pairing confirmation prompt' },
+    );
+    assert.equal(confirmTitle, 'Connect Job Companion to ada@linearbits.example.com?');
+    // A scripted click and input in the first 800 ms are ignored: connect with a real pointer click after it.
+    await cdp.evalInSession(confirmSession, `document.getElementById('connect').click()`);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const connectPoint = await cdp.evalInSession(
+      confirmSession,
+      `(() => { const r = document.getElementById('connect').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+    );
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', { type, x: connectPoint.x, y: connectPoint.y, button: 'left', clickCount: 1 }, confirmSession);
+    }
+    const pairedSettings = await waitFor(
+      async () => {
+        const settings = await cdp.evalInSession(
+          swSession,
+          `chrome.storage.local.get('linearJobSettings').then((stored) => stored.linearJobSettings || null)`,
+        );
+        return settings?.apiBase === fixture.baseUrl && settings?.tokenCipher ? settings : null;
+      },
+      { label: 'confirmed pairing saved' },
+    );
+    assert.equal(pairedSettings.connectionToken || '', '', 'the token is stored only as AES-GCM ciphertext');
+    assert.equal(JSON.stringify(pairedSettings).includes(fixture.token), false);
     await cdp.send('Target.closeTarget', { targetId: jobsWebTargetId });
     console.log('   -> F1 1-Click Browser Pairing verified!');
 
@@ -1830,6 +1884,7 @@ async function runE2E(testDir) {
   } finally {
     chromeProc.kill('SIGKILL');
     fixture.server.close();
+    await fieldSite.close();
     aiSite?.server.close();
   }
 }

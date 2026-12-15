@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 export async function runReliabilityRecoveryTests(harness, { job, operation, clone }) {
   const { storage, requests, acknowledgedCaptures, send, setFetchMode } = harness;
@@ -83,6 +84,7 @@ export async function runReliabilityRecoveryTests(harness, { job, operation, clo
   exhausted.paused = false;
   // Twelve failures inside a week keep retrying, at most an hour apart.
   exhausted.firstFailedAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  exhausted.failingMs = 24 * 60 * 60 * 1000;
   storage.linearJobOutbox = [exhausted];
   setFetchMode('failure');
   const stillRetrying = await send({ action: 'flushOutbox' });
@@ -91,7 +93,9 @@ export async function runReliabilityRecoveryTests(harness, { job, operation, clo
   assert.equal(storage.linearJobOutbox[0].attempts, 12);
   assert.equal(storage.linearJobOutbox[0].firstFailedAt, exhausted.firstFailedAt);
   assert.ok(storage.linearJobOutbox[0].lastBackoffMs <= 60 * 60 * 1000);
+  // A week of failing while online parks it.
   exhausted.firstFailedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  exhausted.failingMs = 7 * 24 * 60 * 60 * 1000;
   storage.linearJobOutbox = [exhausted];
   const exhaustedFlush = await send({ action: 'flushOutbox' });
   assert.equal(exhaustedFlush.ok, true);

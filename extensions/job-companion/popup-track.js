@@ -1083,18 +1083,35 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     }
   }
 
+  // Connected: the server's daily plan owns the counts; the local log is the offline stand-in.
+  function withServerCounts(stats, counts) {
+    if (counts?.source !== 'server' || !Number.isFinite(Number(counts.appliedThisWeek))) return stats;
+    return {
+      ...stats,
+      total: Number(counts.appliedThisWeek),
+      ...(Number.isFinite(Number(counts.appliedToday)) ? { appliedToday: Number(counts.appliedToday) } : {}),
+      ...(counts.streak != null && Number.isFinite(Number(counts.streak)) ? { streak: Number(counts.streak) } : {}),
+      source: 'server',
+    };
+  }
+
   async function renderToday(now = new Date()) {
     if (!elements.todayCard) return;
-    const weeklyGoal = getWeeklyGoal();
-    const [storedActivity, reminders, followUpRes] = await Promise.all([
+    const [storedActivity, reminders, followUpRes, counts] = await Promise.all([
       storageGet(ACTIVITY_KEY),
       readReminders(),
       state.settings?.connected ? send('getFollowUpQueue').catch(() => null) : Promise.resolve(null),
+      state.settings?.connected ? send('getTodayCounts').catch(() => null) : Promise.resolve(null),
     ]);
+    const serverGoal = Number(counts?.weeklyGoal);
+    if (counts?.source === 'server' && Number.isFinite(serverGoal) && serverGoal >= 1 && serverGoal <= 100) {
+      setWeeklyGoalValue(Math.round(serverGoal));
+    }
+    const weeklyGoal = getWeeklyGoal();
     const activity = Array.isArray(storedActivity?.[ACTIVITY_KEY])
       ? storedActivity[ACTIVITY_KEY]
       : [];
-    const stats = weekStats(activity, now);
+    const stats = withServerCounts(weekStats(activity, now), counts);
     const pct = Math.min(100, Math.round((stats.total / weeklyGoal) * 100));
     elements.goalRingArc.setAttribute('stroke-dasharray', `${pct} 100`);
     elements.goalRingValue.textContent = String(stats.total);
@@ -1368,7 +1385,13 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         const untracked = state.feedCards.filter((c) => c.status === 'untracked');
         const res = await send('batchSaveJobs', { jobs: untracked });
         elements.batchSaveFeedBtn.hidden = true;
-        return { message: `Saved ${res.savedCount || 0} roles to your pipeline.`, kind: 'ok' };
+        const remaining = Number(res.remaining) || 0;
+        return {
+          message: remaining
+            ? `Saved ${res.savedCount || 0} roles. ${remaining} wait until the offline queue syncs.`
+            : `Saved ${res.savedCount || 0} roles to your pipeline.`,
+          kind: remaining ? 'warn' : 'ok',
+        };
       }),
     );
 
@@ -1415,6 +1438,9 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     });
 
     elements.pairFromWebBtn?.addEventListener('click', () =>
+      openApp('/apply/ai?view=setup#extension'),
+    );
+    elements.reconnectBtn?.addEventListener('click', () =>
       openApp('/apply/ai?view=setup#extension'),
     );
 

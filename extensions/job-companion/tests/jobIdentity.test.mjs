@@ -7,6 +7,7 @@ import {
   extractJobPage,
   fingerprintJob,
 } from '../extract.js';
+import './tokenVaultHarness.mjs';
 
 const injectedExtract = Function(`"use strict"; return (${extractJobPage.toString()});`)();
 const injectedFeed = Function(`"use strict"; return (${extractFeedJobCards.toString()});`)();

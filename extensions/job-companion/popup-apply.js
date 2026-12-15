@@ -25,6 +25,9 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     setSnippets,
   } = ctx;
 
+  const finish = globalThis.LinearJobPopupFinish?.(ctx) || null;
+  // Chrome's captureVisibleTab needs access to all sites for a background run tab.
+  const AI_APPLY_PROOF_ORIGIN = '<all_urls>';
   let resumeLoadSequence = 0;
   let aiApplyBusy = false;
   let aiApplyPollTimer = null;
@@ -335,6 +338,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.aiApplyToggle.textContent = proLocked ? 'Upgrade to Pro' : on ? 'Turn off' : 'Turn on';
     elements.aiApplyToggle.disabled =
       aiApplyBusy || (!proLocked && !on && current?.connected === false);
+    if (elements.aiApplyProofToggle) {
+      const proof = current?.proofScreenshots === true && current?.proofPermission === true;
+      elements.aiApplyProofToggle.setAttribute('aria-checked', String(proof));
+      elements.aiApplyProofToggle.textContent = proof ? 'On' : 'Off';
+      elements.aiApplyProofToggle.disabled = aiApplyBusy;
+    }
     if (elements.aiApplyRunNowBtn) {
       elements.aiApplyRunNowBtn.disabled =
         aiApplyBusy ||
@@ -394,7 +403,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
 
   async function refreshAiApply(refresh = false) {
     try {
-      renderAiApply(await send('aiApply:getState', { refresh }));
+      let ai = await send('aiApply:getState', { refresh });
+      // Access to all sites was taken back in Chrome: the proof switch follows it.
+      if (ai?.proofScreenshots === true && ai.proofPermission === false) {
+        ai = await send('aiApply:setProofScreenshots', { enabled: false });
+      }
+      renderAiApply(ai);
     } catch {
       renderAiApply(state.aiApply);
     }
@@ -422,6 +436,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   }
 
   function bindApplyEvents() {
+    finish?.bind();
     elements.setActiveResumeBtn?.addEventListener('click', () =>
       withBusy('Switching active résumé…', async () => {
         const resumeId = elements.resumeSelect?.value;
@@ -517,6 +532,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           }
         }
         elements.coverLetterOutput.value = content;
+        finish?.coverLetterWritten();
         updateWritingCounters();
         if (elements.coverLetterSourceBadge) {
           elements.coverLetterSourceBadge.hidden = false;
@@ -622,6 +638,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       withBusy('Simulating dry-run autofill…', async () => {
         await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
         const res = await send('previewAutofill');
+        finish?.render(res.report);
         const preview = Array.isArray(res.preview) ? res.preview : [];
         state.autofillPreview = { tabId: res.tabId, tabUrl: res.tabUrl, fields: preview };
         elements.autofillPreviewMeta.textContent = preview.length
@@ -690,6 +707,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           tabUrl: preview.tabUrl,
           fields,
         });
+        finish?.render(res.report);
         const message = `Filled ${res.count || 0} selected fields.`;
         return res.skipped
           ? { message: `${message} Open a new preview for forms that changed.`, kind: 'warn' }
@@ -756,6 +774,32 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           turningOn
             ? 'AI Apply is on. Queued jobs open in a background tab and are submitted for you.'
             : 'AI Apply is off.',
+          'ok',
+        );
+      } catch (error) {
+        setStatus(error?.message || String(error), 'err');
+      } finally {
+        aiApplyBusy = false;
+        renderAiApply(state.aiApply);
+      }
+    });
+
+    elements.aiApplyProofToggle?.addEventListener('click', async () => {
+      if (aiApplyBusy) return;
+      const turningOn = elements.aiApplyProofToggle.getAttribute('aria-checked') !== 'true';
+      aiApplyBusy = true;
+      elements.aiApplyProofToggle.disabled = true;
+      try {
+        // Asked straight from the click: Chrome shows the prompt only inside the gesture.
+        if (turningOn && !(await extensionApi.permissions.request({ origins: [AI_APPLY_PROOF_ORIGIN] }))) {
+          setStatus('Proof screenshots stay off: Chrome needs access to all sites to capture the AI Apply tab.', 'warn');
+          return;
+        }
+        renderAiApply(await send('aiApply:setProofScreenshots', { enabled: turningOn }));
+        setStatus(
+          turningOn
+            ? 'AI Apply will save screenshots of the review and confirmation pages as proof.'
+            : 'Proof screenshots are off.',
           'ok',
         );
       } catch (error) {

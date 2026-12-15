@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './tokenVaultHarness.mjs';
 
 const JOB_URL = 'https://boards.greenhouse.io/acme/jobs/77';
 const T1 = '2026-12-14T08:00:00.123456Z';

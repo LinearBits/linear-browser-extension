@@ -42,7 +42,7 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
   assert.ok(buttons.every((button) => /\btype="button"/.test(button)));
   assert.doesNotMatch(
     html,
-    /<script(?![^>]*src="(?:theme-init|companion-kit|popup(?:-format|-insights|-apply|-track)?)\.js")/,
+    /<script(?![^>]*src="(?:theme-init|companion-kit|popup(?:-format|-insights|-apply|-finish|-track)?)\.js")/,
   );
 });
 
@@ -1507,4 +1507,128 @@ test('Disconnect and erase local data states what will be lost and erases only o
   assert.equal(sent.filter((action) => action === 'eraseLocalData').length, 1);
   assert.equal(button.textContent, 'Disconnect and erase local data');
   assert.match(runtime.nodes.get('status').textContent, /erased local Linear Job data/);
+});
+
+test('Today uses the server daily plan counts when Linear Jobs answers (R13)', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const runtime = popupRuntime(source);
+  const original = runtime.chrome.runtime.sendMessage;
+  runtime.chrome.runtime.sendMessage = async (message) =>
+    message.action === 'getTodayCounts'
+      ? { ok: true, source: 'server', weeklyGoal: 8, appliedThisWeek: 6, appliedToday: 2, streak: 5 }
+      : original(message);
+  await new Promise((resolve) => setImmediate(resolve));
+  const now = new Date(2030, 0, 9, 12);
+  runtime.storageValues.linearJobActivityV1 = [{ at: new Date(2030, 0, 9, 10).toISOString(), status: 'applied', key: 'a' }];
+  await vm.runInContext(`renderToday(new Date(${now.getTime()}))`, runtime.context);
+  assert.equal(runtime.nodes.get('goalRingValue').textContent, '6');
+  assert.equal(runtime.nodes.get('goalHeadline').textContent, '6 of 8 applications this week');
+  assert.match(runtime.nodes.get('goalSubline').textContent, /2 today/);
+  assert.equal(runtime.nodes.get('streakValue').textContent, '5');
+});
+
+test('a revoked connection shows Reconnect, and an outdated build shows Update Job Companion (X9, X11)', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const runtime = popupRuntime(source);
+  await new Promise((resolve) => setImmediate(resolve));
+  vm.runInContext(
+    'state.settings = { connected: true, needsReconnect: true, reconnectReason: "connection_revoked" }; updateConnectionIndicator();',
+    runtime.context,
+  );
+  assert.equal(runtime.nodes.get('reconnectBanner').hidden, false);
+  assert.equal(runtime.nodes.get('connectionBadgeText').textContent, 'Reconnect');
+  assert.match(runtime.nodes.get('reconnectText').textContent, /revoked/i);
+  vm.runInContext('state.settings = { connected: true }; updateConnectionIndicator();', runtime.context);
+  assert.equal(runtime.nodes.get('reconnectBanner').hidden, true);
+  assert.equal(runtime.nodes.get('connectionBadgeText').textContent, 'Paired');
+
+  vm.runInContext(
+    'renderAiApply({enabled:false, connected:true, permission:true, pauseReason:"update", requiredVersion:"0.9.4", status:null})',
+    runtime.context,
+  );
+  assert.match(runtime.nodes.get('aiApplyState').textContent, /^Update Job Companion to 0\.9\.4 or later/);
+});
+
+test('a stage change sends only the lead fields the user changed, never the UI defaults (Phase 1 review #3)', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes, chrome } = popupRuntime(source);
+  await new Promise((resolve) => setImmediate(resolve));
+  const sent = [];
+  chrome.runtime.sendMessage = async (message) => {
+    sent.push(message);
+    return { ok: true, status: { status: message.status || 'saved' } };
+  };
+  vm.runInContext(
+    `state.settings.connected = true;
+     state.settings.apiBase = 'https://linearbits.com';
+     render({
+       job: { title: 'Staff Go Engineer', company: 'Stripe', url: 'https://stripe.com/jobs/1', description: 'Contract role' },
+       status: { status: 'saved', application: { id: 'app-1', nextFollowUpAt: '2030-01-09T17:30:00.000Z' } }
+     });`,
+    context,
+  );
+  assert.equal(nodes.get('leadPrioritySelect').value, 'medium', 'a UI default, not a server value');
+  const changeStage = async (status) => {
+    nodes.get('statusSelect').value = status;
+    nodes.get('statusSelect').dispatch('change');
+    for (let i = 0; i < 20 && !sent.some((m) => m.action === 'setStatus' && m.status === status); i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return sent.find((m) => m.action === 'setStatus' && m.status === status);
+  };
+  const untouched = await changeStage('interview');
+  for (const field of ['priority', 'leadSource', 'employmentType', 'contractType', 'nextFollowUpAt', 'nextAction']) {
+    assert.equal(field in untouched, false, field);
+  }
+  nodes.get('leadPrioritySelect').value = 'high';
+  vm.runInContext('state.currentStatus = "interview"', context);
+  const edited = await changeStage('offer');
+  assert.equal(edited.priority, 'high');
+  assert.equal('leadSource' in edited, false);
+});
+
+test('proof screenshots are opt-in: the switch asks Chrome for all sites from the click and stays off when declined', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const runtime = popupRuntime(source);
+  const sent = [];
+  const requested = [];
+  let grant = false;
+  let proofState = { enabled: false, connected: true, permission: true, proofScreenshots: false, proofPermission: false };
+  const original = runtime.chrome.runtime.sendMessage;
+  runtime.chrome.runtime.sendMessage = async (message) => {
+    if (message.action === 'aiApply:getState') return { ok: true, ...proofState };
+    if (message.action === 'aiApply:setProofScreenshots') {
+      sent.push(message.enabled);
+      proofState = { ...proofState, proofScreenshots: message.enabled, proofPermission: grant };
+      return { ok: true, ...proofState };
+    }
+    return original(message);
+  };
+  runtime.chrome.permissions.request = async (request) => {
+    requested.push([...request.origins]);
+    return grant;
+  };
+  await new Promise((resolve) => setImmediate(resolve));
+  await vm.runInContext('refreshAiApply()', runtime.context);
+  const toggle = runtime.nodes.get('aiApplyProofToggle');
+  assert.equal(toggle.getAttribute('aria-checked'), 'false', 'off by default');
+
+  toggle.click();
+  for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(requested, [['<all_urls>']]);
+  assert.deepEqual(sent, [], 'declined: nothing turned on');
+  assert.equal(toggle.getAttribute('aria-checked'), 'false');
+
+  grant = true;
+  toggle.click();
+  for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent, [true]);
+  assert.equal(toggle.getAttribute('aria-checked'), 'true');
+
+  // Access to all sites revoked in Chrome: the next popup open turns the switch off.
+  proofState = { ...proofState, proofScreenshots: true, proofPermission: false };
+  grant = false;
+  await vm.runInContext('refreshAiApply()', runtime.context);
+  assert.deepEqual(sent, [true, false]);
+  assert.equal(toggle.getAttribute('aria-checked'), 'false');
 });

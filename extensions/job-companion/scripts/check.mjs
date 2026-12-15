@@ -2,29 +2,44 @@ import { readFile, stat } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { syncFieldEngine } from './field-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scripts = [
   'ai-apply.js',
+  'ai-apply-controls.js',
   'ai-apply-helpers.js',
   'ai-apply-page.js',
   'background.js',
+  'background-connection.js',
+  'background-daily-plan.js',
   'background-features.js',
   'background-helpers.js',
+  'background-import.js',
+  'background-live-sync.js',
   'background-outbox-ops.js',
   'background-outbox.js',
+  'background-pairing.js',
   'background-surfaces.js',
   'background-sync.js',
   'background-sync-model.js',
+  'background-token-vault.js',
   'background-tracking.js',
+  'background-fill-report.js',
   'companion-kit.js',
   'extract.js',
+  'field-engine.js',
+  'field-widgets.js',
   'fill.js',
+  'fill-assist.js',
+  'fill-sections.js',
   'job-overlay.js',
   'learn-prep.js',
   'linearbits-bridge.js',
+  'pair-confirm.js',
   'popup.js',
   'popup-apply.js',
+  'popup-finish.js',
   'popup-format.js',
   'popup-insights.js',
   'popup-track.js',
@@ -34,6 +49,7 @@ const scripts = [
   'scripts/build.mjs',
   'scripts/check.mjs',
   'scripts/check-store-media.mjs',
+  'scripts/field-engine.mjs',
   'scripts/package.mjs',
   'store/media/capture-mock.js',
   'tests/aiApplyAttachments.test.mjs',
@@ -63,8 +79,14 @@ for (const file of ['manifest.json', 'package.json']) {
   JSON.parse(await readFile(path.join(root, file), 'utf8'));
 }
 
+const staleEngine = await syncFieldEngine(root);
+if (staleEngine.length) {
+  throw new Error(
+    `${staleEngine.join(', ')} carry outdated copies of their inlined modules. Run npm run build:job-companion.`,
+  );
+}
 const fill = await readFile(path.join(root, 'fill.js'), 'utf8');
-if (!fill.includes('export function fillFormFromVault') || !fill.includes('export function undoLastAutofill')) {
+if (!fill.includes('export async function fillFormFromVault') || !fill.includes('export function undoLastAutofill')) {
   throw new Error('fill.js must keep its named exports for fillFormFromVault and undoLastAutofill.');
 }
 const extract = await readFile(path.join(root, 'extract.js'), 'utf8');

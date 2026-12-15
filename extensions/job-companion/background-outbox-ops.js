@@ -110,6 +110,7 @@ export function operationForRetry(operation) {
     autoMerges: _autoMerges,
     conflict: _conflict,
     deadLetterOverflow: _deadLetterOverflow,
+    failingMs: _failingMs,
     firstFailedAt: _firstFailedAt,
     pauseReason: _pauseReason,
     terminalAt: _terminalAt,
@@ -160,14 +161,32 @@ export function retryError(error) {
   return { code: 'network', message: 'Network unavailable; retry scheduled.' };
 }
 
+const FAILING_GAP_SLACK_MS = 15 * 60 * 1000;
+
+/**
+ * How long a write has been failing while the browser was up and online. A gap
+ * between attempts longer than the scheduled backoff (Chrome closed, the
+ * machine asleep or offline) counts only as that backoff plus some slack.
+ * Writes queued before this was tracked fall back to the wall clock.
+ */
+export function onlineFailingMs(operation, attemptedAt, { baseMs }) {
+  if (!operation?.firstFailedAt) return 0;
+  const at = Date.parse(String(attemptedAt || '')) || Date.now();
+  if (!Number.isFinite(Number(operation.failingMs))) {
+    return Math.max(0, at - (Date.parse(String(operation.firstFailedAt)) || at));
+  }
+  const last = Date.parse(String(operation.lastAttemptAt || '')) || at;
+  const expected = Math.max(Number(operation.lastBackoffMs) || 0, baseMs) + FAILING_GAP_SLACK_MS;
+  return Math.max(0, Number(operation.failingMs)) + Math.min(Math.max(0, at - last), expected);
+}
+
 // Only a real 4xx answer is permanent. Network errors, timeouts, 429 and 5xx
-// retry for a week (and at least maxAttempts times) before parking.
-export function retryDisposition(error, attempts, firstFailedAt, { maxAttempts, windowMs }) {
+// retry for a week of online failing time (and at least maxAttempts times) before parking.
+export function retryDisposition(error, attempts, failingMs, { maxAttempts, windowMs }) {
   const status = Number(error?.status || 0);
   if (status === 401) return 'authentication';
   if (status >= 400 && status < 500 && status !== 408 && status !== 429) return 'terminal';
-  const failingFor = Date.now() - (Date.parse(String(firstFailedAt || '')) || Date.now());
-  if (attempts >= maxAttempts && failingFor >= windowMs) return 'terminal';
+  if (attempts >= maxAttempts && Number(failingMs || 0) >= windowMs) return 'terminal';
   return 'retry';
 }
 

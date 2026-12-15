@@ -6,6 +6,7 @@ import {
   extractFeedJobCards,
   extractPersonLead,
   fingerprintJob,
+  preferEmbeddedJob,
 } from './extract.js';
 import { AI_APPLY_ALARM, AI_APPLY_STATE_KEY, createAiApplyRunner } from './ai-apply.js';
 import { buildLearnPrepPlan } from './learn-prep.js';
@@ -41,6 +42,19 @@ import { createApplicationSync } from './background-sync.js';
 import { createTrackingAndAutofill } from './background-tracking.js';
 import { createBackgroundFeatures } from './background-features.js';
 import { createSurfaceHandlers } from './background-surfaces.js';
+import { createTokenVault, isSealedToken } from './background-token-vault.js';
+import {
+  CONNECTION_HEALTH_KEY,
+  ROTATION_ALARM,
+  ROTATION_STATE_KEY,
+  companionBuildKind,
+  companionClientHeaders,
+  createConnectionLifecycle,
+} from './background-connection.js';
+import { createPairing } from './background-pairing.js';
+import { createLiveSync } from './background-live-sync.js';
+import { createTabImport } from './background-import.js';
+import { DAILY_PLAN_KEY, createDailyPlan } from './background-daily-plan.js';
 import { isTrustedWorkspaceUrl } from './workspace-origins.js';
 import './companion-kit.js';
 
@@ -51,6 +65,12 @@ const configuredWorkspaceOrigin = configuredWorkspaceUrl
   ? new URL(configuredWorkspaceUrl).origin
   : '';
 const defaultWorkspaceOrigin = configuredWorkspaceOrigin || 'https://linearbits.com';
+const companionVersion = extensionApi.runtime?.getManifest?.()?.version || '0.0.0';
+const companionHeaders = companionClientHeaders(
+  companionVersion,
+  companionBuildKind(extensionApi.runtime?.getManifest?.(), configuredWorkspaceOrigin),
+);
+const tokenVault = createTokenVault();
 const API_PREFIX = '/api/extension/v1';
 const SETTINGS_KEY = 'linearJobSettings';
 const OUTBOX_KEY = 'linearJobOutbox';
@@ -84,10 +104,11 @@ const ACCOUNT_SCOPED_KEYS = [
   'linearJobSnippetsV1',
   ACTIVITY_KEY,
   AI_APPLY_STATE_KEY,
+  DAILY_PLAN_KEY,
 ];
-// The bootstrap cache (profile summary) is refetched after a switch, never archived.
+// The bootstrap cache (profile summary) and daily plan are refetched after a switch, never archived.
 const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
-  (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY,
+  (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY && key !== DAILY_PLAN_KEY,
 );
 const MAX_ARCHIVED_ACCOUNTS = 5;
 const RETRY_ALARM = 'linear-job-outbox';
@@ -116,6 +137,7 @@ const PRIVILEGED_ACTIONS = new Set([
   'fillSelected',
   'previewAutofill',
   'undoAutofill',
+  'formAssist',
   'enableTracking',
   'disableTracking',
   'flushOutbox',
@@ -141,6 +163,7 @@ const PRIVILEGED_ACTIONS = new Set([
   'exportApplicationData',
   'aiApply:getState',
   'aiApply:setEnabled',
+  'aiApply:setProofScreenshots',
   'aiApply:runNow',
   'importAndAiApply',
   'getCompanionBootstrap',
@@ -174,12 +197,15 @@ const PRIVILEGED_ACTIONS = new Set([
   'actFollowUp',
   'getFastTrackPlaybook',
   'getDailyPlan',
+  'getTodayCounts',
   'setWeeklyGoal',
   'extractPersonLead',
   'getNetworkOverview',
   'consumePendingHandoff',
   'localDataSummary',
   'eraseLocalData',
+  'getPendingPairing',
+  'confirmPairing',
 ]);
 const DEFAULT_SETTINGS = {
   apiBase: defaultWorkspaceOrigin,
@@ -218,6 +244,10 @@ const BRIDGE_ACTIONS = new Set([
   'bridge:openJob',
   'bridge:getTelemetry',
   'bridge:getRunSnapshot',
+  'bridge:applicationsChanged',
+  'bridge:listJobTabs',
+  'bridge:scanTabJobs',
+  'bridge:importJobs',
 ]);
 const OVERLAY_ACTIONS = new Set([
   'overlay:getState',
@@ -252,6 +282,8 @@ function authorizeMessage(message, sender) {
   if (sender?.tab && !isOwnExtensionDocument) {
     if (CONTENT_SCRIPT_ACTIONS.has(action)) return null;
     if (OVERLAY_ACTIONS.has(action) && sender.tab.id && isTopFrame) return null;
+    // The "Draft with Linear" chip also runs in embedded application frames.
+    if (action === 'overlay:suggestAnswer' && sender.tab.id) return null;
     if (
       BRIDGE_ACTIONS.has(action) &&
       isTopFrame &&
@@ -299,24 +331,64 @@ function getCachedAppBase() {
 async function getSettings() {
   const stored = await extensionApi.storage.local.get(SETTINGS_KEY);
   const value = stored[SETTINGS_KEY] || {};
+  let connectionToken = '';
+  let tokenUnreadable = false;
+  let tokenUnavailable = false;
+  // A plaintext token (an older build wrote it, or it awaits migration) is the newer one.
+  if (typeof value.connectionToken === 'string' && value.connectionToken) {
+    connectionToken = value.connectionToken;
+  } else if (isSealedToken(value.tokenCipher)) {
+    try {
+      connectionToken = (await tokenVault.open(value.tokenCipher)) || '';
+    } catch {
+      tokenUnavailable = true;
+    }
+    tokenUnreadable = !connectionToken;
+  }
   const resolved = {
     apiBase: cleanBase(value.apiBase, DEFAULT_SETTINGS.apiBase),
     appBase: cleanBase(value.appBase, DEFAULT_SETTINGS.appBase),
-    connectionToken: String(value.connectionToken || ''),
+    connectionToken,
     refreshTrackedJobs: value.refreshTrackedJobs === true,
+    ...(tokenUnreadable ? { tokenUnreadable: true } : {}),
+    ...(tokenUnavailable ? { tokenUnavailable: true } : {}),
   };
   cachedAppBase = resolved.appBase;
   cachedAppBaseLoaded = true;
   return resolved;
 }
 
+// What chrome.storage.local keeps: the token only as ciphertext.
+async function sealedSettings(next) {
+  const { connectionToken, tokenUnreadable: _unreadable, tokenUnavailable: _unavailable, ...rest } = next;
+  if (!connectionToken) return { ...rest, connectionToken: '' };
+  if (!tokenVault.available) return { ...rest, connectionToken };
+  return { ...rest, tokenCipher: await tokenVault.seal(connectionToken) };
+}
+
+async function migratePlaintextToken() {
+  if (!tokenVault.available) return;
+  const initial = (await extensionApi.storage.local.get(SETTINGS_KEY))?.[SETTINGS_KEY];
+  if (!isRecord(initial) || !initial.connectionToken) return;
+  await withOutboxLock(async () => {
+    const latest = (await extensionApi.storage.local.get(SETTINGS_KEY))?.[SETTINGS_KEY];
+    if (!isRecord(latest) || !latest.connectionToken) return;
+    const { connectionToken, ...rest } = latest;
+    const tokenCipher = await tokenVault.seal(String(connectionToken));
+    await extensionApi.storage.local.set({ [SETTINGS_KEY]: { ...rest, tokenCipher } });
+  });
+}
+
 async function publicSettings() {
   const settings = await getSettings();
+  const health = await connectionLifecycle.health(settings);
   return {
     apiBase: settings.apiBase,
     appBase: settings.appBase,
     connected: Boolean(settings.connectionToken),
     refreshTrackedJobs: settings.refreshTrackedJobs,
+    needsReconnect: health.needsReconnect,
+    ...(health.reason ? { reconnectReason: health.reason } : {}),
   };
 }
 
@@ -411,6 +483,7 @@ async function localDataSummary() {
 // "Disconnect and erase local data": every account-scoped key, every archive,
 // and the session copy of saved answers. The API and app URLs stay.
 async function eraseLocalData() {
+  let erasedConnection = null;
   const erased = await withOutboxLock(async () => {
     const stored = await extensionApi.storage.local.get([
       SETTINGS_KEY,
@@ -430,6 +503,8 @@ async function eraseLocalData() {
       ACCOUNT_DATA_KEY,
       ACCOUNT_ID_KEY,
       WEEKLY_GOAL_KEY,
+      CONNECTION_HEALTH_KEY,
+      ROTATION_STATE_KEY,
     ]);
     await extensionApi.storage.local.set({
       [SETTINGS_KEY]: {
@@ -439,9 +514,11 @@ async function eraseLocalData() {
         refreshTrackedJobs: false,
       },
     });
+    erasedConnection = current;
     return counts;
   });
   await clearVaultSessionCache();
+  if (erasedConnection?.connectionToken) await connectionLifecycle.revokeToken(erasedConnection);
   return { ...erased, settings: await publicSettings() };
 }
 
@@ -502,7 +579,18 @@ async function saveSettings(input, { verified = null } = {}) {
           : current.refreshTrackedJobs
         : false,
   };
+  // An unreadable token stays sealed unless this save replaces or clears it:
+  // a key that failed to load now may load on the next try.
+  const keepSealed = current.tokenUnreadable && !providedToken && !input?.clearToken && !apiBaseChanged;
   await withOutboxLock(async () => {
+    let nextRecord = await sealedSettings(next);
+    if (keepSealed) {
+      const raw = (await extensionApi.storage.local.get(SETTINGS_KEY))?.[SETTINGS_KEY];
+      if (isSealedToken(raw?.tokenCipher)) {
+        const { connectionToken: _empty, ...unsealed } = nextRecord;
+        nextRecord = { ...unsealed, tokenCipher: raw.tokenCipher };
+      }
+    }
     const latest = await getSettings();
     if (latest.apiBase !== current.apiBase || latest.connectionToken !== current.connectionToken) {
       throw new Error('The connection changed while saving. Try again.');
@@ -516,13 +604,13 @@ async function saveSettings(input, { verified = null } = {}) {
         // Queued work and notes stay for a re-pair of the same account; the
         // profile copy does not.
         await extensionApi.storage.local.set({
-          [SETTINGS_KEY]: next,
+          [SETTINGS_KEY]: nextRecord,
           [BOOTSTRAP_CACHE_KEY]: null,
           ...archivesWithoutBootstrap(stored[ACCOUNT_DATA_KEY]),
         });
         return;
       }
-      await extensionApi.storage.local.set({ [SETTINGS_KEY]: next });
+      await extensionApi.storage.local.set({ [SETTINGS_KEY]: nextRecord });
       return;
     }
 
@@ -587,7 +675,7 @@ async function saveSettings(input, { verified = null } = {}) {
           ...scoped,
           [ACCOUNT_DATA_KEY]: boundedArchives,
           [ACCOUNT_ID_KEY]: accountId,
-          [SETTINGS_KEY]: next,
+          [SETTINGS_KEY]: nextRecord,
         });
       } catch (storageError) {
         if (!/quota/i.test(String(storageError?.message || storageError))) throw storageError;
@@ -597,7 +685,7 @@ async function saveSettings(input, { verified = null } = {}) {
             ? { [prevArchiveKey]: boundedArchives[prevArchiveKey] }
             : {},
           [ACCOUNT_ID_KEY]: accountId,
-          [SETTINGS_KEY]: next,
+          [SETTINGS_KEY]: nextRecord,
         });
       }
       const previousReminders = stored.linearJobReminders || {};
@@ -617,7 +705,7 @@ async function saveSettings(input, { verified = null } = {}) {
       }
       // A new token can carry other scopes: the cached bootstrap described the old one.
       await extensionApi.storage.local.set({
-        [SETTINGS_KEY]: next,
+        [SETTINGS_KEY]: nextRecord,
         [ACCOUNT_ID_KEY]: accountId,
         ...(tokenChanged ? { [BOOTSTRAP_CACHE_KEY]: null } : {}),
       });
@@ -626,6 +714,7 @@ async function saveSettings(input, { verified = null } = {}) {
   if (next.connectionToken !== current.connectionToken || apiBaseChanged) {
     await clearVaultSessionCache();
   }
+  if (current.connectionToken && !next.connectionToken) await connectionLifecycle.revokeToken(current);
   if (verifiedBody && next.connectionToken) {
     await withOutboxLock(async () => {
       if (await connectionIsCurrent(next)) await cacheBootstrapSummary(normalizeBootstrap(verifiedBody));
@@ -644,7 +733,7 @@ async function saveSettings(input, { verified = null } = {}) {
 }
 
 async function apiRequestWithSettings(settings, path, options = {}) {
-  const headers = { Accept: 'application/json', ...(options.headers || {}) };
+  const headers = { Accept: 'application/json', ...companionHeaders, ...(options.headers || {}) };
   if (settings.connectionToken) headers.Authorization = `Bearer ${settings.connectionToken}`;
   if (options.body != null) headers['Content-Type'] = 'application/json';
   let response;
@@ -691,6 +780,9 @@ async function apiRequestWithSettings(settings, path, options = {}) {
       : typeof body?.code === 'string'
         ? boundedText(body.code, 40)
         : '';
+    if (response.status === 401 && settings.connectionToken) {
+      await connectionLifecycle.noteAuthFailure(settings, code).catch(() => {});
+    }
     throw new ApiError(message, response.status, code, {
       body: isRecord(body) ? body : null,
       retryAfterMs: parseRetryAfter(response.headers?.get?.('Retry-After')),
@@ -769,7 +861,10 @@ function normalizeBootstrap(body) {
 }
 
 async function fetchBootstrap(settings) {
-  return normalizeBootstrap(await apiRequest('/bootstrap', {}, settings));
+  const connection = settings || (await getSettings());
+  const body = await apiRequest('/bootstrap', {}, connection);
+  await connectionLifecycle.noteAuthSuccess(connection).catch(() => {});
+  return normalizeBootstrap(body);
 }
 
 async function readStatusCache() {
@@ -944,6 +1039,7 @@ function applicationPayload(job, status, evidence, clientEventId, options = {}) 
   fitDetectionBudget(detection);
   const normalizedStatus = validLifecycleStatus(status) || 'saved';
   const catalogJobId = catalogJobIdFrom(options?.catalogJobId ?? normalizedJob.catalogJobId);
+  const handoffApplicationId = boundedText(options?.applicationId, 80);
   const applyUrl = canonicalizeJobUrl(boundedText(normalizedJob.applyUrl, 2000));
   const post = postCapture(normalizedJob.post);
   const notes = boundedText(options?.notes ?? job.notes, 5000);
@@ -973,6 +1069,7 @@ function applicationPayload(job, status, evidence, clientEventId, options = {}) 
     ...(tags.length ? { tags } : {}),
     ...leadFields,
     ...(catalogJobId ? { catalogJobId } : {}),
+    ...(handoffApplicationId ? { applicationId: handoffApplicationId } : {}),
     ...(applyUrl && applyUrl !== canonicalUrl ? { applyUrl } : {}),
     ...(post ? { post } : {}),
     detection,
@@ -1133,7 +1230,7 @@ const {
   resumeAuthenticationOperations,
   updateLastSync,
   retryDeadLetters,
-  flushOutbox,
+  flushOutbox: flushOutboxQueue,
 } = createOutboxController({
   extensionApi,
   OUTBOX_KEY,
@@ -1155,9 +1252,22 @@ const {
   applicationPayload,
   deliver,
   cacheStatus,
-  patchDelivered: (...args) => applicationSync.patchDelivered(...args),
-  upsertDelivered: (...args) => applicationSync.upsertDelivered(...args),
+  patchDelivered: (operation, body, outbox) => {
+    liveSync.noteDelivered(body);
+    return applicationSync.patchDelivered(operation, body, outbox);
+  },
+  upsertDelivered: (operation, body, outbox) => {
+    liveSync.noteDelivered(body);
+    return applicationSync.upsertDelivered(operation, body, outbox);
+  },
 });
+
+// After a flush, open Linear Jobs tabs reload what this browser just changed.
+function flushOutbox(force) {
+  return flushOutboxQueue(force).finally(() => {
+    void liveSync.announceChanges().catch(() => {});
+  });
+}
 
 const storageKeyLocks = new Map();
 function withStorageKeyLock(storageKey, task) {
@@ -1215,7 +1325,16 @@ async function extractFromTab(tabId, href, frameId) {
     func: extractJobPage,
     args: [href || ''],
   });
-  const job = results?.[0]?.result;
+  let job = results?.[0]?.result;
+  if (!Number.isInteger(frameId) && job?.embeddedAtsOrigins?.length) {
+    const frames = await extensionApi.scripting
+      .executeScript({ target: { tabId, allFrames: true }, func: extractJobPage, args: [''] })
+      .catch(() => []);
+    const embedded = (Array.isArray(frames) ? frames : [])
+      .filter((entry) => entry?.frameId !== 0)
+      .map((entry) => entry?.result);
+    job = preferEmbeddedJob(job, embedded) || job;
+  }
   if (!job?.canonicalUrl) throw new Error('This page could not be read as a job post.');
   if (!isValidatedJob(job))
     throw new Error('This page does not appear to contain a specific job post.');
@@ -1464,6 +1583,7 @@ const {
   previewAutofill,
   runSelectedAutofill,
   runUndoAutofill,
+  runFormAssist,
   registeredTrackingScripts,
   trackingEnabled,
   enableTracking,
@@ -1478,6 +1598,9 @@ const {
   probeApplicationFrames,
   fillFormFromVault,
   undoLastAutofill,
+  downloadResumeFile: (...args) => downloadResumeFile(...args),
+  suggestFieldAnswer: (...args) => suggestFieldAnswer(...args),
+  saveLibraryAnswer: (...args) => saveLibraryAnswer(...args),
 });
 
 // The popup's job may be stale once the tab navigated (SPA boards especially):
@@ -1524,7 +1647,13 @@ async function upsertFromPopup(job, status, evidence = 'manual', targetTabId = 0
   const viaPatch =
     !options.refreshOnly &&
     (!BY_URL_STATUSES.has(stage) || (evidence === 'status-override' && serverKnown));
+  // A tab opened from Linear Jobs for an application (or a tab it opened) saves to that application.
+  const sourceTabId = targetTabId || (await getActiveTab().catch(() => null))?.id || 0;
+  const handoff = options.refreshOnly
+    ? null
+    : await liveSync.handoffForTab(sourceTabId, identity).catch(() => null);
   const captureOptions = {
+    ...(handoff || {}),
     ...options,
     observedUpdatedAt: record.server?.updatedAt || '',
   };
@@ -1576,9 +1705,14 @@ async function upsertFromPopup(job, status, evidence = 'manual', targetTabId = 0
         item.terminalReason !== 'conflict' &&
         (!viaPatch || String(item.terminalAt || '') >= startedAt),
     ) || outbox.find((item) => item.id === operation.id && item.terminal);
+  const changedFields = new Set(Object.keys(operation.payload?.patch || {}));
   const conflict = viaPatch
     ? deadLetters.find(
-        (item) => operationKey(item) === operationKey(operation) && item.terminalReason === 'conflict',
+        (item) =>
+          operationKey(item) === operationKey(operation) &&
+          item.terminalReason === 'conflict' &&
+          (String(item.terminalAt || '') >= startedAt ||
+            (item.conflict?.fields || []).some((field) => changedFields.has(field))),
       )
     : null;
   if (tab?.id) {
@@ -1705,12 +1839,16 @@ const aiApplyRunner = createAiApplyRunner({
   getSettings,
   getCustomFieldRules: () => getCustomFieldRules(),
   getGrantedScopes: async () => (await readBootstrapCache())?.scopes ?? null,
+  clientHeaders: companionHeaders,
+  onAuthFailure: (settings, code) => connectionLifecycle.noteAuthFailure(settings, code),
   onSubmitted: (run) =>
     recordActivity(
       { key: `ai-apply:${run.runId}`, title: run.title, company: run.company },
       'applied',
     ),
 });
+
+const dailyPlan = createDailyPlan({ extensionApi, getSettings, apiRequest, WEEKLY_GOAL_KEY });
 
 const {
   getJobNotesTags,
@@ -1749,7 +1887,6 @@ const {
   writeOverlayPrefs,
   batchStatusLookup,
   scanFeedCardsInActiveTab,
-  batchSaveFeedJobs,
   toggleHighlightInActiveTab,
   readSnapshots,
   saveJobSnapshot,
@@ -1815,23 +1952,84 @@ const {
   },
   withStorageKeyLock,
   applicationSync,
+  dailyPlan,
+});
+
+async function replaceConnectionToken(previous, token) {
+  return withOutboxLock(async () => {
+    const latest = await getSettings();
+    if (latest.apiBase !== previous.apiBase || latest.connectionToken !== previous.connectionToken) {
+      return false;
+    }
+    await extensionApi.storage.local.set({
+      [SETTINGS_KEY]: await sealedSettings({ ...latest, connectionToken: token }),
+    });
+    return true;
+  });
+}
+
+const connectionLifecycle = createConnectionLifecycle({
+  extensionApi,
+  ACCOUNT_ID_KEY,
+  getSettings,
+  connectionIsCurrent,
+  apiRequestWithSettings,
+  readBootstrapCache,
+  refreshBootstrap: () => getCompanionBootstrap({ refresh: true }),
+  replaceToken: replaceConnectionToken,
+  runnerBusy: async () =>
+    aiApplyRunBusy((await extensionApi.storage.local.get(AI_APPLY_STATE_KEY))?.[AI_APPLY_STATE_KEY]),
+});
+
+const liveSync = createLiveSync({
+  extensionApi,
+  isTrustedWorkspaceSenderUrl,
+  getSettings,
+  STATUS_KEY,
+  withStatusCacheLock,
+  readStatusCache,
+});
+
+const pairing = createPairing({
+  extensionApi,
+  configuredWorkspaceOrigin,
+  defaultWorkspaceOrigin,
+  ACCOUNT_ID_KEY,
+  getAiApplyRunner: () => aiApplyRunner,
+  getSettings,
+  saveSettings,
+  cleanBase,
+  testConnectionSettings,
+  verifyConnectionSettings,
+  readBootstrapCache,
+  connection: connectionLifecycle,
+  notifyWorkspaceTabs: (type, data) => liveSync.notifyWorkspaceTabs(type, data),
+});
+
+const tabImport = createTabImport({
+  extensionApi,
+  isTrustedWorkspaceSenderUrl,
+  canonicalizeJobUrl,
+  extractFeedJobCards,
+  extractJobPage,
+  isValidatedJob,
+  catalogMatch,
+  batchStatusLookup,
+  getSettings,
+  enqueue,
+  flushOutbox,
+  readOutbox,
+  MAX_OUTBOX_ITEMS,
 });
 
 const { handleBridgeMessage, handleOverlayMessage, setupContextMenus, registerSurfaceListeners } =
   createSurfaceHandlers({
     extensionApi,
     companionKit,
-    configuredWorkspaceOrigin,
-    defaultWorkspaceOrigin,
-    ACCOUNT_ID_KEY,
     getCachedAppBase,
     getAiApplyRunner: () => aiApplyRunner,
     getSettings,
     publicSettings,
-    saveSettings,
-    cleanBase,
-    testConnectionSettings,
-    verifyConnectionSettings,
     readBootstrapCache,
     rememberAppTheme,
     readCompanionSummary,
@@ -1855,11 +2053,16 @@ const { handleBridgeMessage, handleOverlayMessage, setupContextMenus, registerSu
     exportApplicationData,
     getActiveTab,
     savePendingHandoff,
+    pairing,
+    connection: connectionLifecycle,
+    liveSync,
+    tabImport,
   });
 
 // Hydrate cached appBase on SW startup so bridge:openSidePanel / bridge:openJob can
 // verify sameWorkspaceOrigin without awaiting storage before sidePanel.open().
 void getSettings().catch(() => {});
+void migratePlaintextToken().catch(() => {});
 void scrubLegacyVaultCopies().catch(() => {});
 extensionApi.storage?.onChanged?.addListener?.((changes, area) => {
   if (area === 'local' && changes?.[SETTINGS_KEY]) {
@@ -1931,6 +2134,8 @@ async function handleMessage(message, sender) {
       return { ok: true, ...(await previewAutofill()) };
     case 'undoAutofill':
       return { ok: true, ...(await runUndoAutofill()) };
+    case 'formAssist':
+      return { ok: true, ...(await runFormAssist(message)) };
     case 'openSidePanel': {
       if (!extensionApi.sidePanel?.open) {
         return { ok: false, error: 'Side panel API unavailable.' };
@@ -2000,6 +2205,13 @@ async function handleMessage(message, sender) {
       return await retryOutboxItem(message.id);
     case 'exportApplicationData':
       return { ok: true, ...(await exportApplicationData()) };
+    case 'getPendingPairing':
+      return { ok: true, ...(await pairing.getPendingPairing()) };
+    case 'confirmPairing':
+      return await pairing.confirmPairing(
+        typeof message.id === 'string' ? message.id : '',
+        message.accept === true,
+      );
     case 'localDataSummary':
       return { ok: true, ...(await localDataSummary()) };
     case 'eraseLocalData':
@@ -2008,6 +2220,8 @@ async function handleMessage(message, sender) {
       return { ok: true, ...(await aiApplyRunner.getState({ refresh: Boolean(message.refresh) })) };
     case 'aiApply:setEnabled':
       return { ok: true, ...(await aiApplyRunner.setEnabled(message.enabled === true)) };
+    case 'aiApply:setProofScreenshots':
+      return { ok: true, ...(await aiApplyRunner.setProofScreenshots(message.enabled === true)) };
     case 'aiApply:runNow':
       return { ok: true, ...(await aiApplyRunner.runNow()) };
     case 'importAndAiApply':
@@ -2055,7 +2269,7 @@ async function handleMessage(message, sender) {
     case 'scanFeedCards':
       return { ok: true, ...(await scanFeedCardsInActiveTab()) };
     case 'batchSaveJobs':
-      return { ok: true, ...(await batchSaveFeedJobs(message.jobs)) };
+      return { ok: true, ...(await tabImport.importJobs(message.jobs)) };
     case 'saveSnapshot':
       return { ok: true, ...(await saveJobSnapshot(message.job)) };
     case 'getSnapshots':
@@ -2078,12 +2292,14 @@ async function handleMessage(message, sender) {
       return { ok: true, ...(await getFastTrackPlaybook(message)) };
     case 'getDailyPlan':
       return { ok: true, ...(await getDailyPlan()) };
+    case 'getTodayCounts':
+      return { ok: true, ...(await dailyPlan.todayCounts()) };
     case 'setWeeklyGoal':
       return await syncWeeklyGoal(message.weeklyGoal);
     case 'extractPersonLead':
       return { ok: true, ...(await extractPersonLeadFromActiveTab()) };
     case 'getNetworkOverview':
-      return { ok: true, ...(await getNetworkOverview()) };
+      return { ok: true, ...(await getNetworkOverview({ company: message.company })) };
     case 'consumePendingHandoff':
       return { ok: true, ...(await consumePendingHandoff()) };
     case 'getInboxSummary':
@@ -2140,6 +2356,8 @@ extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
 async function runMaintenance(force = false) {
   extensionApi.alarms?.create?.(RETRY_ALARM, { periodInMinutes: 5 });
   await cleanupStaleState();
+  await migratePlaintextToken().catch(() => {});
+  await connectionLifecycle.maybeRotate().catch(() => {});
   return flushOutbox(force);
 }
 
@@ -2174,7 +2392,7 @@ extensionApi.runtime.onInstalled.addListener((details) => {
   rememberInstallVersion(details).catch(() => {});
   setupContextMenus();
   runMaintenance(false).catch(() => {});
-  aiApplyRunner.resume().catch(() => {});
+  aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
   restoreReminderAlarms().catch(() => {});
 });
 
@@ -2213,6 +2431,8 @@ extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
 extensionApi.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === RETRY_ALARM) {
     runMaintenance(false).catch(() => {});
+  } else if (alarm.name === ROTATION_ALARM) {
+    connectionLifecycle.maybeRotate().catch(() => {});
   } else if (alarm.name === AI_APPLY_ALARM) {
     aiApplyRunner.tick().catch(() => {});
   } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
@@ -2249,6 +2469,7 @@ if (typeof globalThis.addEventListener === 'function') {
 
 extensionApi.tabs.onRemoved.addListener((tabId) => {
   aiApplyRunner.handleTabRemoved(tabId);
+  void liveSync.handleTabRemoved(tabId).catch(() => {});
   void withPendingSubmissionLock(async () => {
     const stored = await extensionApi.storage.local.get(PENDING_KEY);
     const pending = isRecord(stored[PENDING_KEY]) ? stored[PENDING_KEY] : {};
@@ -2263,7 +2484,13 @@ extensionApi.tabs.onRemoved.addListener((tabId) => {
   }).catch(() => {});
 });
 
-extensionApi.tabs.onCreated?.addListener?.((tab) => aiApplyRunner.handleTabCreated(tab));
+extensionApi.tabs.onCreated?.addListener?.((tab) => {
+  aiApplyRunner.handleTabCreated(tab);
+  void liveSync.handleTabCreated(tab).catch(() => {});
+});
+extensionApi.windows?.onRemoved?.addListener?.((windowId) => {
+  void pairing.handleWindowRemoved(windowId).catch(() => {});
+});
 extensionApi.notifications?.onClicked?.addListener?.((id) => {
   if (String(id).startsWith(REMINDER_ALARM_PREFIX)) {
     openReminderRole(String(id).slice(REMINDER_ALARM_PREFIX.length)).catch(() => {});

@@ -1,4 +1,3 @@
-import { FIRST_PARTY_HOSTS, isConfiguredWorkspaceOrigin, isLoopbackHost } from './workspace-origins.js';
 import {
   boundedText,
   bridgeAiApplyFields,
@@ -10,31 +9,27 @@ import {
 } from './background-helpers.js';
 
 const USER_ACTIVATION_REQUIRED = 'Click the button again to confirm.';
-
-const BRIDGE_CAPABILITIES = Object.freeze([
-  'openJob',
-  'companionStats',
-  'themeSync',
-  'followUpSync',
-  'fastTrack',
-  'personClipper',
+const ACCOUNT_BOUND_RUNNER_ACTIONS = new Set([
+  'bridge:setAiApplyRunner',
+  'bridge:runAiApplyNow',
+  'bridge:focusRunTab',
+  'bridge:getRunSnapshot',
+]);
+const WORKSPACE_ACTIONS = new Set([
+  'bridge:applicationsChanged',
+  'bridge:listJobTabs',
+  'bridge:scanTabJobs',
+  'bridge:importJobs',
 ]);
 
 export function createSurfaceHandlers(deps) {
   const {
     extensionApi,
     companionKit,
-    configuredWorkspaceOrigin,
-    defaultWorkspaceOrigin,
-    ACCOUNT_ID_KEY = 'linearJobAccountIdV1',
     getCachedAppBase,
     getAiApplyRunner,
     getSettings,
     publicSettings,
-    saveSettings,
-    cleanBase,
-    testConnectionSettings,
-    verifyConnectionSettings = testConnectionSettings,
     readBootstrapCache,
     rememberAppTheme,
     readCompanionSummary,
@@ -58,38 +53,19 @@ export function createSurfaceHandlers(deps) {
     exportApplicationData,
     getActiveTab,
     savePendingHandoff,
+    pairing,
+    connection,
+    liveSync,
+    tabImport,
   } = deps;
-
-  // A page can only pair the extension with LinearBits itself or with its own
-  // origin (local development), never with a third-party API.
-  function isTrustedPairingApi(apiBase, senderOrigin) {
-    try {
-      const api = new URL(apiBase);
-      if (api.username || api.password) return false;
-      if (configuredWorkspaceOrigin) return isConfiguredWorkspaceOrigin(api.origin, configuredWorkspaceOrigin);
-      if (api.protocol === 'https:' && FIRST_PARTY_HOSTS.has(api.hostname)) return true;
-      const sender = new URL(senderOrigin);
-      if (api.origin === sender.origin) return true;
-      // Local development: a loopback page may pair with a loopback API on another port.
-      return isLoopbackHost(api.hostname) && isLoopbackHost(sender.hostname);
-    } catch {
-      return false;
-    }
-  }
 
   async function handleBridgeMessage(message, sender) {
     const version = boundedText(extensionApi.runtime?.getManifest?.()?.version || '0.5.0', 32);
     // Set by linearbits-bridge.js from navigator.userActivation, never by the page.
     const userActivated = message.userActivation === true;
     const aiApplyRunner = getAiApplyRunner();
-    const runnerActions = new Set([
-      'bridge:setAiApplyRunner',
-      'bridge:runAiApplyNow',
-      'bridge:focusRunTab',
-      'bridge:getTelemetry',
-      'bridge:getRunSnapshot',
-    ]);
-    if (runnerActions.has(message.action)) {
+    const runnerActions = new Set([...ACCOUNT_BOUND_RUNNER_ACTIONS, 'bridge:getTelemetry']);
+    if (runnerActions.has(message.action) || WORKSPACE_ACTIONS.has(message.action)) {
       const settings = await getSettings();
       if (!sameWorkspaceOrigin(sender?.url || sender?.tab?.url, settings.appBase)) {
         return {
@@ -97,6 +73,10 @@ export function createSurfaceHandlers(deps) {
           error: 'Companion is paired with another workspace. Connect it here first.',
         };
       }
+    }
+    // Runner commands act for one account: the page proves which one it is signed in to.
+    if (ACCOUNT_BOUND_RUNNER_ACTIONS.has(message.action)) {
+      await connection.verifyAccountFingerprint(message.accountFingerprint);
     }
     switch (message.action) {
       case 'bridge:ping': {
@@ -106,12 +86,16 @@ export function createSurfaceHandlers(deps) {
           readBootstrapCache(),
         ]);
         if (!sameWorkspaceOrigin(sender?.url || sender?.tab?.url, pub.appBase)) {
+          const { capabilities } = await pairing.bridgeConnectionFields();
           return {
             ok: true,
             installed: true,
             version,
-            capabilities: BRIDGE_CAPABILITIES,
+            capabilities,
             connected: false,
+            needsReconnect: false,
+            connectionId: null,
+            accountFingerprint: null,
             apiBase: pub.apiBase,
             appBase: pub.appBase,
             aiApplyEnabled: false,
@@ -126,8 +110,7 @@ export function createSurfaceHandlers(deps) {
         return {
           ok: true,
           installed: true,
-          version,
-          capabilities: BRIDGE_CAPABILITIES,
+          ...(await pairing.bridgeConnectionFields()),
           connected: pub.connected,
           apiBase: pub.apiBase,
           appBase: pub.appBase,
@@ -173,114 +156,49 @@ export function createSurfaceHandlers(deps) {
                 () => false,
               )
             : Promise.resolve(false);
+        const handoff = message.handoff && typeof message.handoff === 'object' ? message.handoff : {};
         const [sidePanel] = await Promise.all([
           panelOpened,
-          extensionApi.tabs.create({
-            url: parsed.toString(),
-            active: true,
-            ...(windowId ? { windowId } : {}),
-            ...(sender?.tab?.id ? { openerTabId: sender.tab.id } : {}),
-          }),
+          Promise.resolve(
+            extensionApi.tabs.create({
+              url: parsed.toString(),
+              active: true,
+              ...(windowId ? { windowId } : {}),
+              ...(sender?.tab?.id ? { openerTabId: sender.tab.id } : {}),
+            }),
+          ).then((tab) =>
+            liveSync
+              .rememberOpenedTab(tab?.id, {
+                applicationId: message.applicationId ?? handoff.applicationId,
+                catalogJobId: message.catalogJobId ?? handoff.catalogJobId ?? handoff.jobId,
+                url: parsed.toString(),
+                title: handoff.title ?? message.title,
+                company: handoff.company ?? message.company,
+              })
+              .catch(() => false),
+          ),
           message.handoff && typeof message.handoff === 'object' && savePendingHandoff
             ? savePendingHandoff({ ...message.handoff, url: parsed.toString() }).catch(() => {})
             : Promise.resolve(),
         ]);
         return { ok: true, opened: true, sidePanel };
       }
-      case 'bridge:pair': {
+      case 'bridge:pair':
+        return pairing.handleBridgePair(message, sender);
+      case 'bridge:applicationsChanged':
+        return { ok: true, ...(await liveSync.forgetApplications(message.ids)) };
+      case 'bridge:listJobTabs': {
+        // Other tabs' titles leave the extension only on the user's click.
         if (!userActivated) return { ok: false, error: USER_ACTIVATION_REQUIRED };
-        const originUrl = sender?.url || sender?.tab?.url || '';
-        let defaultOrigin = defaultWorkspaceOrigin;
-        try {
-          defaultOrigin = new URL(originUrl).origin;
-        } catch {
-          // Keep default.
-        }
-        const apiBase = cleanBase(message.apiBase || defaultOrigin, defaultOrigin);
-        if (!isTrustedPairingApi(apiBase, defaultOrigin)) {
-          throw new Error(
-            configuredWorkspaceOrigin
-              ? 'Pairing is only allowed with the configured workspace server.'
-              : 'Pairing is only allowed with LinearBits or this page’s own server.',
-          );
-        }
-        const appBase = cleanBase(
-          message.appBase || `${defaultOrigin}/jobs`,
-          `${defaultOrigin}/jobs`,
-        );
-        const appOrigin = new URL(appBase).origin;
-        if (!isTrustedPairingApi(appOrigin, defaultOrigin)) {
-          throw new Error(
-            configuredWorkspaceOrigin
-              ? 'The Jobs app must use the configured workspace origin.'
-              : 'The Jobs app must use LinearBits or this page’s own server.',
-          );
-        }
-        const token =
-          typeof message.connectionToken === 'string'
-            ? message.connectionToken.trim()
-            : typeof message.token === 'string'
-              ? message.token.trim()
-              : '';
-        if (!token) throw new Error('Connection token is missing from pairing request.');
-        // A page can never switch the account or server: that takes Disconnect
-        // in the extension first.
-        const current = await getSettings();
-        if (current.connectionToken && current.apiBase !== apiBase) {
-          throw new Error(
-            'Companion is already connected to another workspace. Disconnect in the extension first before pairing with a different server.',
-          );
-        }
-        const verified = await verifyConnectionSettings({ apiBase, appBase, connectionToken: token });
-        if (current.connectionToken) {
-          const nextAccountId = `${apiBase}|${verified.profileId}`;
-          const storedAccount = (await extensionApi.storage.local.get(ACCOUNT_ID_KEY))?.[
-            ACCOUNT_ID_KEY
-          ];
-          let existingAccountId = typeof storedAccount === 'string' ? storedAccount : '';
-          if (!existingAccountId && current.connectionToken !== token) {
-            try {
-              const prev = await testConnectionSettings(current);
-              if (prev?.profileId) existingAccountId = `${current.apiBase}|${prev.profileId}`;
-            } catch (error) {
-              // Only a revoked token (401) proves nothing is left to protect; a
-              // network error or outage says nothing about which account owns it.
-              if (Number(error?.status || 0) !== 401) {
-                throw new Error(
-                  'Could not confirm which account this browser is connected to. Try again, or Disconnect in the extension first.',
-                );
-              }
-            }
-          }
-          if (existingAccountId && existingAccountId !== nextAccountId) {
-            throw new Error(
-              'Companion is already connected to a different account. Disconnect in the extension first before switching accounts.',
-            );
-          }
-        }
-        // saveSettings reuses this verification and caches its /bootstrap, so the
-        // reply goes out now; the AI Apply status refresh follows in the background.
-        const saved = await saveSettings({ apiBase, appBase, connectionToken: token }, { verified });
-        const [aiApply, boot] = await Promise.all([
-          aiApplyRunner.getState(),
-          readBootstrapCache().catch(() => null),
-        ]);
-        void (async () => {
-          const refreshed = await aiApplyRunner.getState({ refresh: true });
-          // Reached only by a user-activated pair: the web's "Pair Chrome, then run now".
-          if (!refreshed?.enabled && refreshed?.permission && refreshed?.status?.enabled) {
-            await aiApplyRunner.setEnabled(true);
-          }
-        })().catch(() => {});
-        return {
-          ok: true,
-          paired: true,
-          connected: Boolean(saved?.connected),
-          version,
-          apiVersion: verified.apiVersion,
-          settings: saved,
-          ...bridgeAiApplyFields(aiApply, boot),
-        };
+        return { ok: true, ...(await tabImport.listJobTabs(sender?.tab?.id || 0)) };
+      }
+      case 'bridge:scanTabJobs': {
+        if (!userActivated) return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        return { ok: true, ...(await tabImport.scanTabJobs(message.tabId, sender?.tab?.id || 0)) };
+      }
+      case 'bridge:importJobs': {
+        if (!userActivated) return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        return { ok: true, ...(await tabImport.importJobs(message.jobs, { evidence: 'tab-import' })) };
       }
       case 'bridge:openSidePanel': {
         const senderUrl = sender?.url || sender?.tab?.url || '';
@@ -709,16 +627,17 @@ export function createSurfaceHandlers(deps) {
               description: 'Open <match>AI Apply</match> Queue & Runner Controls',
             },
           ];
-          const searchItems = listApplicationsForSearch
-            ? await listApplicationsForSearch()
-            : (await exportApplicationData()).applications;
+          const search = listApplicationsForSearch
+            ? await listApplicationsForSearch(q)
+            : { items: (await exportApplicationData()).applications, server: false };
+          const searchItems = Array.isArray(search) ? search : search.items;
           for (const item of searchItems) {
             if (suggestions.length >= 6) break;
             const hay = `${item.title} ${item.company} ${item.status}`.toLowerCase();
-            if (!q || hay.includes(q)) {
+            if (!q || search.server || hay.includes(q)) {
               suggestions.push({
                 content: item.url,
-                description: `<match>${escapeOmniboxXml(item.title || 'Job')}</match> at ${escapeOmniboxXml(item.company || 'Employer')} <dim>(${escapeOmniboxXml(item.status)})</dim>`,
+                description: `<match>${escapeOmniboxXml(item.title || 'Job')}</match>${item.company ? ` at ${escapeOmniboxXml(item.company)}` : ''} <dim>(${escapeOmniboxXml(item.status)})</dim>`,
               });
             }
           }
