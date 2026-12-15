@@ -437,12 +437,9 @@ kbd,
 #role {
   font-size: 14px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
   letter-spacing: -0.012em;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 #role.skeleton {
@@ -1086,11 +1083,10 @@ kbd,
 .sec-title {
   flex: 1;
   min-width: 0;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 12.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .sec-meta {
@@ -1447,17 +1443,14 @@ progress::-webkit-progress-value {
 
 .recent-open strong {
   font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
-.recent-open span {
+.recent-open > span:not(.lead-badges) {
   color: var(--muted);
   font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .recent-open:hover strong {
@@ -1623,9 +1616,8 @@ progress::-webkit-progress-value {
   gap: 4px 12px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background:
-    radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 60%), var(--surface);
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
 
 .today-ring {
@@ -2325,6 +2317,7 @@ dialog.modal::backdrop {
 
 .preview-row-copy strong {
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .preview-row-copy span {
@@ -2543,29 +2536,12 @@ body {
   );
 }
 
-/* Track: a bright weekly card. */
-.today {
-  border-color: color-mix(in oklch, var(--a) 20%, var(--line));
-  background:
-    radial-gradient(
-      120% 160% at 0% 0%,
-      color-mix(in oklch, var(--a) 16%, transparent),
-      transparent 55%
-    ),
-    radial-gradient(
-      100% 140% at 100% 100%,
-      color-mix(in oklch, var(--a-2) 14%, transparent),
-      transparent 55%
-    ),
-    var(--surface);
-}
-
 .goal-arc {
   stroke: var(--a);
 }
 
 .week-bar[data-count]:not([data-count='0']) i {
-  background: var(--accent-grad);
+  background: var(--a);
 }
 
 .today-actions {

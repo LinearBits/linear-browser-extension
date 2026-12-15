@@ -651,18 +651,44 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     } catch {}
   }
 
+  function setPipelineType(type) {
+    state.pipelineEmpType = type;
+    for (const peer of elements.pipelineTypeFilter?.children || []) {
+      const active = peer.dataset?.empType === type;
+      peer.classList.toggle('active', active);
+      peer.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function updatePipelineFilters() {
+    const filters = {
+      q: elements.pipelineSearchInput?.value?.trim() || '',
+      status: elements.pipelineStatusFilter?.value || 'all',
+      employmentType: state.pipelineEmpType || 'all',
+    };
+    if (elements.pipelineClearFilters) {
+      elements.pipelineClearFilters.hidden =
+        !filters.q && filters.status === 'all' && filters.employmentType === 'all';
+    }
+    return filters;
+  }
+
   async function loadSyncedPipeline() {
     if (!elements.pipelineList) return;
+    if (pipelineDebounceTimer !== null) {
+      clearTimeout(pipelineDebounceTimer);
+      pipelineDebounceTimer = null;
+    }
     const revision = ++pipelineRequestRevision;
-    const q = elements.pipelineSearchInput?.value?.trim() || '';
-    const status = elements.pipelineStatusFilter?.value || 'all';
-    const employmentType = state.pipelineEmpType || 'all';
+    const filters = updatePipelineFilters();
     elements.pipelineList.setAttribute('aria-busy', 'true');
     try {
-      const res = await send('listPipeline', { q, status, employmentType, limit: 25 });
+      const res = await send('listPipeline', { ...filters, limit: 25 });
       if (revision !== pipelineRequestRevision) return;
-      const items = Array.isArray(res.items) ? res.items : [];
-      elements.pipelineCountBadge.textContent = String(res.total ?? items.length);
+      const items = Array.isArray(res.items) ? res.items.slice(0, 25) : [];
+      const total = res.total ?? items.length;
+      elements.pipelineCountBadge.textContent =
+        total > items.length ? `${items.length} of ${total}` : String(total);
       elements.pipelineList.replaceChildren();
       if (!items.length) {
         const empty = document.createElement('li');
@@ -671,7 +697,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         elements.pipelineList.append(empty);
         return;
       }
-      for (const app of items.slice(0, 25)) {
+      for (const app of items) {
         const li = document.createElement('li');
         li.className = 'list-row';
         const openBtn = document.createElement('button');
@@ -682,7 +708,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         const companyLabel =
           app.jobCompany || app.companyName || app.company || app.job?.companyName || '';
         const locationLabel = app.capturedLocation || app.location || app.job?.location || '';
-        titleEl.textContent = cleanText(roleTitle, 72);
+        titleEl.textContent = cleanText(roleTitle);
         const subEl = document.createElement('span');
         subEl.textContent = [companyLabel, locationLabel].filter(Boolean).join(' · ');
         openBtn.append(titleEl, subEl);
@@ -719,7 +745,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         if (app.id && state.settings.connected) {
           const sel = document.createElement('select');
           sel.className = 'row-select';
-          sel.setAttribute('aria-label', `Stage for ${cleanText(roleTitle, 60)}`);
+          sel.setAttribute('aria-label', `Stage for ${titleEl.textContent}`);
           for (const st of Object.keys(STATUS_LABELS)) {
             const opt = document.createElement('option');
             opt.value = st;
@@ -1418,12 +1444,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     elements.pipelineStatusFilter?.addEventListener('change', () => loadSyncedPipeline());
     for (const btn of elements.pipelineTypeFilter?.children || []) {
       btn.addEventListener('click', () => {
-        state.pipelineEmpType = btn.dataset?.empType || 'all';
-        for (const peer of elements.pipelineTypeFilter.children) {
-          const active = peer === btn;
-          peer.classList?.toggle('active', active);
-          peer.setAttribute?.('aria-pressed', String(active));
-        }
+        setPipelineType(btn.dataset?.empType || 'all');
         loadSyncedPipeline();
       });
     }
@@ -1431,7 +1452,15 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       renderToday().then(() => setStatus('Follow-ups synced.', 'ok')).catch(() => {}),
     );
     elements.openBattlePlanBtn?.addEventListener('click', () => openApp('').catch(() => {}));
+    elements.pipelineClearFilters?.addEventListener('click', () => {
+      elements.pipelineSearchInput.value = '';
+      elements.pipelineStatusFilter.value = 'all';
+      setPipelineType('all');
+      elements.pipelineSearchInput.focus();
+      loadSyncedPipeline();
+    });
     elements.pipelineSearchInput?.addEventListener('input', () => {
+      updatePipelineFilters();
       pipelineRequestRevision += 1;
       clearTimeout(pipelineDebounceTimer);
       pipelineDebounceTimer = setTimeout(() => loadSyncedPipeline(), 260);

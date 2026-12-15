@@ -992,11 +992,11 @@
             <summary>
               <svg class="i sec-icon"><use href="#i-kanban"/></svg>
               <span class="sec-title">Pipeline</span>
-              <span id="pipelineCountBadge" class="sec-meta">0</span>
+              <span id="pipelineCountBadge" class="sec-meta" role="status" aria-live="polite">0</span>
               <svg class="i chev"><use href="#i-chev"/></svg>
             </summary>
             <div class="sec-body">
-              <div class="inline-form">
+              <div class="inline-form pipeline-controls">
                 <label for="pipelineSearchInput" class="sr-only">Search pipeline</label>
                 <input id="pipelineSearchInput" type="search" placeholder="Search role or company" />
                 <select id="pipelineStatusFilter" aria-label="Filter pipeline by stage" class="select-inline">
@@ -1016,7 +1016,8 @@
                 <button type="button" class="seg-btn" data-emp-type="contract" aria-pressed="false">Contract</button>
                 <button type="button" class="seg-btn" data-emp-type="part_time" aria-pressed="false">Part-time</button>
               </div>
-              <ul id="pipelineList" class="rows"></ul>
+              <button type="button" class="btn btn-xs btn-ghost" id="pipelineClearFilters" hidden>Clear filters</button>
+              <ul id="pipelineList" class="rows" aria-label="Matching applications"></ul>
             </div>
           </details>
 

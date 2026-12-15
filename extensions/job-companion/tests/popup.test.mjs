@@ -949,6 +949,51 @@ test('popup checks the jobs database: a confident match links the save, a possib
   assert.equal(nodes.get('catalogMatch').hidden, true, 'pages that are not jobs are not looked up');
 });
 
+test('pipeline filters reset together and preserve long job titles and partial counts', async () => {
+  const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  const requests = [];
+  const title = 'Principal software engineer, data platforms and distributed infrastructure, observability tooling';
+  chrome.runtime.sendMessage = async (message) => {
+    requests.push(message);
+    return { ok: true, total: 60, items: Array.from({ length: 25 }, () => ({ title })) };
+  };
+  const search = nodes.get('pipelineSearchInput');
+  const stage = nodes.get('pipelineStatusFilter');
+  const reset = nodes.get('pipelineClearFilters');
+  const types = nodes.get('pipelineTypeFilter');
+  const all = context.document.createElement('button');
+  const contract = context.document.createElement('button');
+  all.dataset.empType = 'all';
+  contract.dataset.empType = 'contract';
+  types.append(all, contract);
+  search.value = 'infra';
+  stage.value = 'applied';
+  vm.runInContext("state.pipelineEmpType = 'contract'", context);
+  await vm.runInContext('loadSyncedPipeline()', context);
+  assert.equal(reset.hidden, false);
+  assert.equal(nodes.get('pipelineCountBadge').textContent, '25 of 60');
+  assert.equal(nodes.get('pipelineList').children[0].children[0].children[0].textContent, title);
+  const pendingSearch = {};
+  let canceled;
+  context.setTimeout = () => pendingSearch;
+  context.clearTimeout = (handle) => { canceled = handle; };
+  search.value = 'new query';
+  search.dispatch('input');
+  reset.click();
+  await new Promise(setImmediate);
+  assert.equal(canceled, pendingSearch);
+  assert.equal(search.value, '');
+  assert.equal(stage.value, 'all');
+  assert.equal(context.document.activeElement, search);
+  assert.equal(all.getAttribute('aria-pressed'), 'true');
+  assert.equal(contract.getAttribute('aria-pressed'), 'false');
+  assert.equal(reset.hidden, true);
+  assert.deepEqual({ ...requests.at(-1) }, {
+    action: 'listPipeline', q: '', status: 'all', employmentType: 'all', limit: 25,
+  });
+});
+
 test('pipeline keeps the newest search results and reports a retryable failure', async () => {
   const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
   for (let i = 0; i < 20; i++) await new Promise(setImmediate);

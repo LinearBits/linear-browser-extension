@@ -182,6 +182,7 @@ const POPUP_ELEMENT_IDS = [
   'pipelineCountBadge',
   'refreshPipelineBtn',
   'pipelineSearchInput',
+  'pipelineClearFilters',
   'pipelineStatusFilter',
   'pipelineList',
   'candidateNotes',
