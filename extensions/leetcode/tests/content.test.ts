@@ -29,6 +29,7 @@ it('keeps drawer state and room rendering isolated between mounted views', () =>
     first.view.updateRoom({ ...matchPatternRoom('two-sum'), roomTitle: '<img src=x onerror=alert(1)>' });
     second.view.updateRoom(matchPatternRoom('daily-temperatures'));
     first.view.setOpen(true);
+    expect(first.root.querySelector('#lb-open-btn')?.hasAttribute('inert')).toBe(true);
     expect(first.root.querySelector('#lb-room-title')?.textContent).toBe('<img src=x onerror=alert(1)>');
     expect(first.root.querySelector('#lb-room-title img')).toBeNull();
     expect(second.root.querySelector('#lb-room-title')?.textContent).toBe('The Foundry of Ordered Staves');
@@ -55,6 +56,7 @@ it('keeps drawer state and room rendering isolated between mounted views', () =>
     first.view.handleKeydown(escape);
     expect(escape.defaultPrevented).toBe(true);
     expect(first.root.querySelector('#lb-drawer')?.hasAttribute('inert')).toBe(true);
+    expect(first.root.querySelector('#lb-open-btn')?.hasAttribute('inert')).toBe(false);
     expect(second.root.querySelector('#lb-drawer')?.hasAttribute('inert')).toBe(true);
   } finally {
     views.forEach(({ host }) => host.remove());

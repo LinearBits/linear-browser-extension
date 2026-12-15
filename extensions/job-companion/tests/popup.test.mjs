@@ -36,6 +36,7 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
   for (const id of ['jobEditor', 'insightsPanel', 'recentPanel', 'shortcutHelp']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
+  assert.match(html, /id="helpToggle"[^>]*aria-controls="shortcutHelp"/);
   assert.match(html, /Shortcuts are paused while you type in a field\./);
   const buttons = html.match(/<button\b[^>]*>/g) || [];
   assert.ok(buttons.length >= 15);
@@ -44,6 +45,22 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
     html,
     /<script(?![^>]*src="(?:theme-init|companion-kit|popup(?:-format|-insights|-apply|-finish|-track)?)\.js")/,
   );
+});
+
+test('header shortcut help closes from its summary and restores focus', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes } = popupRuntime(source);
+  const help = nodes.get('shortcutHelp');
+  const summary = nodes.get('shortcutHelpSummary');
+  const trigger = nodes.get('helpToggle');
+  trigger.click();
+  assert.equal(help.hidden, false);
+  assert.equal(vm.runInContext('document.activeElement.id', context), summary.id);
+  help.open = false;
+  help.dispatch('toggle');
+  assert.equal(help.hidden, true);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(vm.runInContext('document.activeElement.id', context), trigger.id);
 });
 
 test('settings navigation opens a collapsed section and focuses its disclosure', async () => {

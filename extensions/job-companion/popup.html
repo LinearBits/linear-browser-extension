@@ -109,6 +109,7 @@
             class="icon-btn"
             aria-keyshortcuts="?"
             aria-expanded="false"
+            aria-controls="shortcutHelp"
             aria-label="Show keyboard shortcuts"
             title="Keyboard shortcuts (?)"
           >
@@ -319,9 +320,8 @@
         class="tabs"
         role="tablist"
         aria-label="Companion workspace"
-        focusgroup="tablist nomemory"
       >
-        <button id="tab-job" type="button" class="tab" role="tab" aria-selected="true" aria-controls="panel-job" focusgroupstart tabindex="0">
+        <button id="tab-job" type="button" class="tab" role="tab" aria-selected="true" aria-controls="panel-job" tabindex="0">
           <svg class="i"><use href="#i-target"/></svg><span>Role</span>
         </button>
         <button id="tab-apply" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-apply" tabindex="-1">

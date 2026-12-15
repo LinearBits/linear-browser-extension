@@ -269,8 +269,6 @@ function activateTab(tabKey, { focusTab = false } = {}) {
     if (tabBtn) {
       tabBtn.setAttribute('aria-selected', String(selected));
       tabBtn.setAttribute('tabindex', selected ? '0' : '-1');
-      if (selected) tabBtn.setAttribute('focusgroupstart', '');
-      else if (tabBtn.removeAttribute) tabBtn.removeAttribute('focusgroupstart');
       if (selected && focusTab) tabBtn.focus();
     }
     if (panel) {
@@ -307,11 +305,9 @@ for (const key of TAB_KEYS) {
   elements[`panel-${key}`]?.addEventListener('beforematch', () => activateTab(key));
 }
 
-if (
-  elements.workspaceTablist &&
-  !(typeof HTMLElement !== 'undefined' && 'focusgroup' in HTMLElement.prototype)
-) {
+if (elements.workspaceTablist) {
   elements.workspaceTablist.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const idx = TAB_KEYS.indexOf(state.activeTab);
     if (idx < 0) return;
     let nextIdx = -1;
@@ -759,16 +755,22 @@ function setEditorOpen(open) {
   elements.editTitle.focus();
 }
 
-function toggleShortcutHelp(force) {
-  const open = typeof force === 'boolean' ? force : !elements.shortcutHelp.open;
+function syncShortcutHelp() {
+  const open = elements.shortcutHelp.open;
+  const summaryHadFocus = document.activeElement === elements.shortcutHelpSummary;
   elements.shortcutHelp.hidden = !open;
-  elements.shortcutHelp.open = open;
   elements.helpToggle.setAttribute('aria-expanded', String(open));
   elements.helpToggle.setAttribute(
     'aria-label',
     open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
   );
-  if (open) elements.shortcutHelpSummary.focus();
+  if (!open && summaryHadFocus) elements.helpToggle.focus();
+}
+
+function toggleShortcutHelp(force) {
+  elements.shortcutHelp.open = typeof force === 'boolean' ? force : !elements.shortcutHelp.open;
+  syncShortcutHelp();
+  if (elements.shortcutHelp.open) elements.shortcutHelpSummary.focus();
 }
 
 function generatePitches(job) {
@@ -1752,13 +1754,7 @@ elements.retry.addEventListener('click', () =>
 );
 
 elements.helpToggle.addEventListener('click', () => toggleShortcutHelp());
-elements.shortcutHelp.addEventListener('toggle', () => {
-  elements.helpToggle.setAttribute('aria-expanded', String(elements.shortcutHelp.open));
-  elements.helpToggle.setAttribute(
-    'aria-label',
-    elements.shortcutHelp.open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
-  );
-});
+elements.shortcutHelp.addEventListener('toggle', syncShortcutHelp);
 
 elements.outbox?.addEventListener('click', () => openSection('settings', 'outboxInspectorPanel'));
 elements.aiApplyChip?.addEventListener('click', () => activateTab('apply'));
@@ -1793,6 +1789,11 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   const key = String(event.key || '').toLowerCase();
+  if (key === 'escape' && elements.shortcutHelp.open) {
+    event.preventDefault();
+    toggleShortcutHelp(false);
+    return;
+  }
   if (key === '/') {
     event.preventDefault();
     openCommandPaletteModal();
