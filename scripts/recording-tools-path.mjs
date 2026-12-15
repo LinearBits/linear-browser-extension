@@ -12,7 +12,7 @@ export function resolveRecordingToolsDir(environment = process.env) {
   if (environment.LINEAR_BITS_ROOT?.trim()) {
     candidates.push(join(resolve(environment.LINEAR_BITS_ROOT.trim()), 'packages/recording-tools'));
   }
-  candidates.push(resolve(repoRoot, '../linear-bits-oss/packages/recording-tools'));
+  candidates.push(resolve(repoRoot, '../linear-bits/packages/recording-tools'));
   candidates.push(resolve(repoRoot, '.sources/linear-bits/packages/recording-tools'));
 
   for (const dir of candidates) {
@@ -23,7 +23,7 @@ export function resolveRecordingToolsDir(environment = process.env) {
 
   throw new Error(
     `Unable to locate @linearbits/recording-tools (checked: ${candidates.join(', ')}). ` +
-      'Clone LinearBits/linear-bits-oss beside this repo as ../linear-bits-oss, set LINEAR_BITS_ROOT, ' +
+      'Clone LinearBits/linear-bits beside this repo as ../linear-bits, set LINEAR_BITS_ROOT, ' +
       'or run `npm run prepare:sources`.',
   );
 }

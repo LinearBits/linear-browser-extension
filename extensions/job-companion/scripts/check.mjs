@@ -92,10 +92,10 @@ for (const file of ['manifest.json', 'package.json']) {
 }
 
 const policy = await syncPolicyRules(root);
-if (!policy.available) console.log(`No linear-job-oss checkout at ${policy.source}; checked the committed policy rules only.`);
+if (!policy.available) console.log(`No linear-job checkout at ${policy.source}; checked the committed policy rules only.`);
 if (policy.stale.length) {
   throw new Error(
-    `${policy.stale.join(', ')} are stale copies of linear-job-oss policy rules. Run npm run build:job-companion.`,
+    `${policy.stale.join(', ')} are stale copies of linear-job policy rules. Run npm run build:job-companion.`,
   );
 }
 const staleEngine = await syncFieldEngine(root);

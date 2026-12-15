@@ -176,4 +176,4 @@ The licenses of externally maintained libraries from which parts of the Software
 
 ## Contact
 
-For questions about attribution, licensing, or commercial permissions, open an issue in `https://github.com/LinearBits/linear-browser-extension-oss` or contact **Ahmed Abdelmaaboud**.
+For questions about attribution, licensing, or commercial permissions, open an issue in `https://github.com/LinearBits/linear-browser-extension` or contact **Ahmed Abdelmaaboud**.

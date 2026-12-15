@@ -1,13 +1,13 @@
 [
   {
     "name": "linear-bits",
-    "siblingPath": "../linear-bits-oss",
+    "siblingPath": "../linear-bits",
     "path": ".sources/linear-bits",
-    "remote": "https://github.com/LinearBits/linear-bits-oss.git",
+    "remote": "https://github.com/LinearBits/linear-bits.git",
     "remoteEnv": "LINEARBITS_SOURCE_REMOTE",
     "revision": "27985cbad0b6ac1ec1425728f25088300014e3b7",
     "archive": {
-      "url": "https://github.com/LinearBits/linear-browser-extension-oss/releases/download/release%2F2026-12-15-oss/linearbits-recording-tools-7a1a48818ff4.tar.gz",
+      "url": "https://github.com/LinearBits/linear-browser-extension/releases/download/release%2F2026-12-15-oss/linearbits-recording-tools-7a1a48818ff4.tar.gz",
       "sha256": "bfc96e0c88bde5c5560580bed47e1247388bde22426a07574dece01324899920"
     },
     "sparse": [

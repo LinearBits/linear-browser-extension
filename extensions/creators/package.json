@@ -7,7 +7,7 @@
   "homepage": "https://linearbits.com/capture-extension.html",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LinearBits/linear-browser-extension-oss.git",
+    "url": "git+https://github.com/LinearBits/linear-browser-extension.git",
     "directory": "extensions/creators"
   },
   "type": "module",

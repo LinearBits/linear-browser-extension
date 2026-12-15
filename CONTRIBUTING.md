@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js `24.19.0` (see `.nvmrc`)
-- Sibling `../linear-bits-oss` checkout (or run `npm run prepare:sources` to sparse-fetch `@linearbits/recording-tools`)
+- Sibling `../linear-bits` checkout (or run `npm run prepare:sources` to sparse-fetch `@linearbits/recording-tools`)
 
 ## Local workflow
 

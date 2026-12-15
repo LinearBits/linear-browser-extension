@@ -1,5 +1,5 @@
 // Reads the backend's policy and credibility rules (policy-rules.js, generated
-// from linear-job-oss/backend/jobs/policyrules/rules.json) the way the Go
+// from linear-job/backend/jobs/policyrules/rules.json) the way the Go
 // package does. extract.js and companion-kit.js carry inlined copies; edit it
 // here, then run the build.
 export function createPolicyEngine(doc) {

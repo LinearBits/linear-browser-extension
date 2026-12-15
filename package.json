@@ -6,7 +6,7 @@
   "description": "LinearBits Chrome MV3 browser extensions (Creators, Job Companion, and LeetCode Spatial Memory Rooms) and the self-hosted AI Apply worker.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LinearBits/linear-browser-extension-oss.git"
+    "url": "https://github.com/LinearBits/linear-browser-extension.git"
   },
   "workspaces": [
     "extensions/*"
