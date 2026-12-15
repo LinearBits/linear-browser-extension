@@ -1014,6 +1014,21 @@ kbd,
   padding: 10px var(--pad) 0;
 }
 
+.settings-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.settings-jumps a {
+  text-decoration: none;
+}
+
+#panel-settings .sec > summary {
+  scroll-margin-top: calc(var(--appbar-h) + var(--nav-row) + 14px);
+}
+
 .panel-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
