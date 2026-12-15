@@ -5,7 +5,7 @@ import path from 'node:path';
 // Injected page functions must be self-contained, so each carries its own copy
 // of the shared modules between `// <inline a.js b.js>` and `// </inline>`.
 // The modules listed there are the source; the copies are generated.
-export const INLINE_HOSTS = ['fill.js', 'ai-apply-page.js'];
+export const INLINE_HOSTS = ['fill.js', 'ai-apply-page.js', 'extract.js', 'companion-kit.js'];
 const BEGIN = /^([ \t]*)\/\/ <inline ([^>]+)>/;
 const END = /^[ \t]*\/\/ <\/inline>/;
 

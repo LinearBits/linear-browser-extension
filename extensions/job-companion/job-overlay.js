@@ -342,11 +342,13 @@
         : '';
     }
     if (matchBadge) {
-      if (typeof info.matchScore === 'number' && info.matchScore > 0) {
+      const estimate = !(info.matchScore > 0) && info.matchEstimate > 0;
+      const score = estimate ? info.matchEstimate : info.matchScore;
+      if (typeof score === 'number' && score > 0) {
         matchBadge.hidden = false;
-        matchBadge.textContent = `${info.matchScore}% match`;
-        matchBadge.dataset.tone =
-          info.matchScore >= 75 ? 'good' : info.matchScore < 45 ? 'warn' : '';
+        matchBadge.textContent = estimate ? `${score}% · Estimate (offline)` : `${score}% match`;
+        matchBadge.title = info.matchTitle || '';
+        matchBadge.dataset.tone = estimate ? '' : score >= 75 ? 'good' : score < 45 ? 'warn' : '';
       } else {
         matchBadge.hidden = true;
       }

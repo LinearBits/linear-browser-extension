@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { extensionNotices } from '../../../scripts/extension-notices.mjs';
 import { PRODUCTION_BRIDGE_MATCHES } from '../workspace-origins.js';
 import { syncFieldEngine } from './field-engine.mjs';
+import { syncPolicyRules } from './policy-rules.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: { 'out-dir': output } } = parseArgs({ options: { 'out-dir': { type: 'string' } } });
@@ -65,10 +66,15 @@ const workerSources = [
   'background-daily-plan.js',
   'background-features.js',
   'background-surfaces.js',
+  'background-telemetry.js',
   'background.js',
 ];
-// fill.js and ai-apply-page.js are injected functions: each carries its own copy
-// of the modules named in its `<inline …>` markers, refreshed here first.
+// The backend's policy rules come first: extract.js and companion-kit.js inline them.
+const policy = await syncPolicyRules(root, { write: true });
+if (!policy.available) console.log(`No linear-job-oss policy rules at ${policy.source}; kept the committed copy.`);
+else if (policy.stale.length) console.log(`Copied the backend policy rules into ${policy.stale.join(', ')}.`);
+// Injected functions (fill.js, ai-apply-page.js, extract.js) and companion-kit.js
+// carry their own copy of the modules named in their `<inline …>` markers.
 const inlined = await syncFieldEngine(root, { write: true });
 if (inlined.length) console.log(`Inlined the field engine into ${inlined.join(', ')}.`);
 const workerModules = await Promise.all(

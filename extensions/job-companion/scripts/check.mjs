@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { syncFieldEngine } from './field-engine.mjs';
+import { syncPolicyRules } from './policy-rules.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scripts = [
@@ -21,6 +22,7 @@ const scripts = [
   'background-outbox.js',
   'background-pairing.js',
   'background-surfaces.js',
+  'background-telemetry.js',
   'background-sync.js',
   'background-sync-model.js',
   'background-token-vault.js',
@@ -37,6 +39,8 @@ const scripts = [
   'learn-prep.js',
   'linearbits-bridge.js',
   'pair-confirm.js',
+  'policy-engine.js',
+  'policy-rules.js',
   'popup.js',
   'popup-apply.js',
   'popup-finish.js',
@@ -51,6 +55,7 @@ const scripts = [
   'scripts/check-store-media.mjs',
   'scripts/field-engine.mjs',
   'scripts/package.mjs',
+  'scripts/policy-rules.mjs',
   'store/media/capture-mock.js',
   'tests/aiApplyAttachments.test.mjs',
   'tests/aiApplyBackground.test.mjs',
@@ -65,6 +70,13 @@ const scripts = [
   'tests/sender-auth.test.mjs',
   'tests/watcher.test.mjs',
   'tests/browser/realChrome.e2e.mjs',
+  'tests/browser/cdp.mjs',
+  'tests/canary/compare.mjs',
+  'tests/canary/targets.mjs',
+  'tests/canary/run.mjs',
+  'tests/canary/report.mjs',
+  'tests/liveAtsCanary.test.mjs',
+  'tests/policyRules.test.mjs',
 ];
 
 for (const file of scripts) {
@@ -79,6 +91,13 @@ for (const file of ['manifest.json', 'package.json']) {
   JSON.parse(await readFile(path.join(root, file), 'utf8'));
 }
 
+const policy = await syncPolicyRules(root);
+if (!policy.available) console.log(`No linear-job-oss checkout at ${policy.source}; checked the committed policy rules only.`);
+if (policy.stale.length) {
+  throw new Error(
+    `${policy.stale.join(', ')} are stale copies of linear-job-oss policy rules. Run npm run build:job-companion.`,
+  );
+}
 const staleEngine = await syncFieldEngine(root);
 if (staleEngine.length) {
   throw new Error(

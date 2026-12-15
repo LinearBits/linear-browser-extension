@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "targets": {
+    "greenhouse": { "label": "Greenhouse", "extraction": { "minConfidence": 0.6, "requireCompany": false }, "fill": null },
+    "lever": { "label": "Lever", "extraction": { "minConfidence": 0.9 }, "fill": { "minFillable": 3 } },
+    "workday": { "label": "Workday", "extraction": { "minConfidence": 0.9 }, "fill": null },
+    "smartrecruiters": { "label": "SmartRecruiters", "extraction": { "minConfidence": 0.8 }, "fill": { "minFillable": 2 } }
+  }
+}

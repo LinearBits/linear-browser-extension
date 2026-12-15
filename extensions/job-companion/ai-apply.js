@@ -63,6 +63,8 @@ export const AI_APPLY_DEFAULT_TIMING = AI_APPLY_DEFAULT_TIMING_VALUES;
  * @param {Record<string,string>} [deps.clientHeaders] X-Companion-Version / X-Companion-Build for every API call
  * @param {(settings: object, code: string) => unknown} [deps.onAuthFailure] called on a 401
  * @param {'extension'|'worker'} [deps.surface] where hand-off text is read
+ * @param {(run: {outcome: string, reason: string, applyUrl: string, atsProvider: string}) => unknown} [deps.onRunEnded]
+ *   called once a claimed run has ended, with its outcome and the page it ran on
  * @param {object} [deps.timing] overrides for AI_APPLY_DEFAULT_TIMING
  */
 export function createAiApplyRunner(deps = {}) {
@@ -80,6 +82,7 @@ export function createAiApplyRunner(deps = {}) {
   const getCustomFieldRules =
     typeof deps.getCustomFieldRules === 'function' ? deps.getCustomFieldRules : async () => [];
   const onSubmitted = typeof deps.onSubmitted === 'function' ? deps.onSubmitted : null;
+  const onRunEnded = typeof deps.onRunEnded === 'function' ? deps.onRunEnded : null;
   const getGrantedScopes =
     typeof deps.getGrantedScopes === 'function' ? deps.getGrantedScopes : async () => null;
   const clientHeaders = aiApplyIsRecord(deps.clientHeaders) ? deps.clientHeaders : {};
@@ -1446,6 +1449,23 @@ export function createAiApplyRunner(deps = {}) {
       current = null;
       await writeState({ active: null }).catch(() => {});
       await setRunBadge(ctx, false);
+      await reportRunEnded(ctx);
+    }
+  }
+
+  async function reportRunEnded(ctx) {
+    if (!onRunEnded) return;
+    try {
+      const last = (await readState()).last;
+      if (last?.runId !== ctx.runId) return;
+      await onRunEnded({
+        outcome: String(last.outcome || ''),
+        reason: String(last.reason || ''),
+        applyUrl: ctx.applyUrl,
+        atsProvider: aiApplyText(ctx.run?.atsProvider, 40),
+      });
+    } catch {
+      // Reporting never changes how a run ends.
     }
   }
 

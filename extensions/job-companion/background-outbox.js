@@ -42,6 +42,7 @@ export function createOutboxController(deps) {
     cacheStatus,
     patchDelivered = async () => {},
     upsertDelivered = async () => ({}),
+    onDeadLetter = () => {},
   } = deps;
 
   const retryTiming = {
@@ -633,6 +634,9 @@ export function createOutboxController(deps) {
             }
             await writeDeadLetters(deadLetters);
             await writeOutbox(outbox);
+            await Promise.resolve()
+              .then(() => onDeadLetter(terminalOperation))
+              .catch(() => {});
             const failedStatus = operationStatus(operation);
             const failedJob = operationJob(operation);
             if (failedStatus && (failedJob.canonicalUrl || failedJob.fingerprint)) {

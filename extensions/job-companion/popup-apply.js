@@ -472,14 +472,23 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           );
         }
         const score = Math.round(Number(raw));
-        const estimate = res.source === 'local-fallback';
-        state.matchScore = score;
-        state.atsScored = true;
+        const source = kit.fitScoreSource(res);
+        const estimate = source.estimate;
+        // An offline estimate sits beside the Linear Job score; it never replaces it.
+        if (estimate) {
+          state.matchEstimate = score;
+        } else {
+          state.matchScore = score;
+          state.matchScoreTitle = source.title;
+          state.matchVerdict = cleanText(res.verdict, 24);
+          state.matchEstimate = null;
+          state.atsScored = true;
+        }
         state.atsEstimate = estimate;
-        state.matchVerdict = cleanText(res.verdict, 24);
         elements.atsScoreBadge.textContent = estimate
-          ? `${score}% · estimate`
+          ? `${score}% · ${source.label}`
           : `${score}% · ${res.verdict || 'Scored'}`;
+        elements.atsScoreBadge.title = source.title;
         elements.atsScoreBadge.className = `pill ${score >= 75 ? 'good' : score >= 50 ? 'warn' : 'danger'}`;
         elements.atsScoreSummary.textContent =
           res.summary ||
@@ -509,7 +518,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           elements.atsSuggestionsList.append(li);
         }
         renderInsights(state.job);
-        return { message: `ATS score: ${score}% (${res.verdict || 'complete'}).`, kind: 'ok' };
+        return {
+          message: estimate
+            ? `${source.label}: ${score}%.`
+            : `ATS score: ${score}% (${res.verdict || 'complete'}).`,
+          kind: 'ok',
+        };
       }),
     );
 

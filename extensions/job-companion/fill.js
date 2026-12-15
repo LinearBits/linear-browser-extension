@@ -3973,6 +3973,7 @@ export async function fillFormFromVault(vault, href, report) {
       count: filled,
       pageUrl: typeof location === 'undefined' ? '' : location.href,
       provider: ats ? ats.name : null,
+      providerId: ats ? ats.id : null,
       support: ats ? ats.support : knownAts ? 'core' : null,
       coverage: { ...coverage },
       fields: outcomes,
