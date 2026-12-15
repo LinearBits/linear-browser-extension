@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,6 +10,10 @@ export const POLICY_RULES_MODULE = 'policy-rules.js';
 export const POLICY_GOLDEN_FIXTURE = 'tests/fixtures/policy-golden.json';
 const RULES_PATH = 'backend/jobs/policyrules/rules.json';
 const GOLDEN_PATH = 'backend/jobs/policyrules/testdata/policy_golden.json';
+const agplSources = {
+  [RULES_PATH]: '01c0d5a6911f7bc0c9d70b484e93685ff5b07d43dc4e73ca0a0a57ad8b4aea0b',
+  [GOLDEN_PATH]: 'f4058a06fc56f2b15034941f7768f6ddf8729cbe3b7a590a96295455f64cf20c',
+};
 
 export function policyRulesSource(root, env = process.env) {
   const configured = env.LINEAR_JOB_ROOT?.trim();
@@ -47,9 +52,15 @@ export async function syncPolicyRules(root, { write = false, env = process.env }
     if (source.configured || error.code !== 'ENOENT') throw error;
     return { available: false, stale: [], source: source.rules };
   }
+  const cases = await readFile(source.golden, 'utf8');
+  for (const [file, content] of [[RULES_PATH, rulesJson], [GOLDEN_PATH, cases]]) {
+    if (createHash('sha256').update(content.replaceAll('\r\n', '\n')).digest('hex') !== agplSources[file]) {
+      throw new Error(`Unreviewed Linear Jobs input ${file}. Check its license before importing it. See ATTRIBUTIONS.md.`);
+    }
+  }
   const targets = [
     [POLICY_RULES_MODULE, renderPolicyRulesModule(rulesJson)],
-    [POLICY_GOLDEN_FIXTURE, await readFile(source.golden, 'utf8')],
+    [POLICY_GOLDEN_FIXTURE, cases],
   ];
   const stale = [];
   for (const [file, next] of targets) {

@@ -14,6 +14,13 @@ components, third-party libraries, names, icons and store artwork.
 See COMMERCIAL-LICENSE.md for separate agreements covering rights the
 licensor controls and CLA.md for the contributor agreement.
 
+Job Companion includes a JavaScript adaptation of the policy rules from
+Linear Jobs. The test fixtures use the matching Linear Jobs cases.
+
+  "Based on Linear Jobs by LinearBits
+   (https://github.com/LinearBits/linear-job-oss), licensed under the
+   GNU AGPL-3.0-or-later."
+
 ===============================================================================
 Additional terms under section 7 of the GNU Affero General Public License v3
 ===============================================================================
