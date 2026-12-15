@@ -46,6 +46,67 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
   );
 });
 
+test('settings navigation opens a collapsed section and focuses its disclosure', async () => {
+  const [html, source] = await Promise.all([
+    readFile(popupHtmlUrl, 'utf8'),
+    readFile(popupScriptUrl, 'utf8'),
+  ]);
+  const settingsNavigation = html.match(/<nav id="settingsSectionNav"[^>]*>(.*?)<\/nav>/s)?.[1];
+  assert.ok(settingsNavigation);
+  const targets = [...settingsNavigation.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(targets.length, 6);
+  for (const id of targets) assert.match(html, new RegExp(`<details id="${id}"`));
+
+  const { context, nodes } = popupRuntime(source, {}, 'chrome-extension://test/popup.html?mode=side');
+  context.history = {
+    replaceState(_state, _title, href) { context.location.href = href; },
+  };
+  const panel = vm.runInContext('document.getElementById("customRulesPanel")', context);
+  const summary = vm.runInContext('document.getElementById("rulesSummary")', context);
+  panel.querySelector = (selector) => (selector === 'summary' ? summary : null);
+  let prevented = false;
+  nodes.get('settingsSectionNav').dispatch('click', {
+    button: 0,
+    target: { closest: () => ({ hash: '#customRulesPanel' }) },
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.equal(panel.open, true);
+  assert.equal(vm.runInContext('document.activeElement.id', context), summary.id);
+  assert.equal(context.location.href, 'chrome-extension://test/popup.html?mode=side#customRulesPanel');
+  nodes.get('tab-job').click();
+  assert.equal(context.location.href, 'chrome-extension://test/popup.html?mode=side');
+});
+
+test('a direct Settings link opens its disclosure even when page inspection fails', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes } = popupRuntime(source, {
+    runtime: {
+      async sendMessage(message) {
+        if (message.action === 'getSettings') return { ok: true, settings: { connected: false } };
+        if (message.action === 'inspect') throw new Error('Page unavailable');
+        return { ok: true };
+      },
+    },
+  }, 'chrome-extension://test/popup.html#customRulesPanel');
+  await new Promise(setImmediate);
+  assert.equal(vm.runInContext('state.activeTab', context), 'settings');
+  assert.equal(nodes.get('panel-settings').hidden, false);
+  assert.equal(nodes.get('customRulesPanel').open, true);
+});
+
+test('the connection prompt focuses the available pairing control', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes } = popupRuntime(source);
+  vm.runInContext("state.nextAction = 'settings'; state.settings.needsReconnect = false;", context);
+  nodes.get('nextAction').click();
+  assert.equal(nodes.get('settingsPanel').open, true);
+  assert.equal(vm.runInContext('document.activeElement.id', context), 'pairFromWebBtn');
+  vm.runInContext('state.settings.needsReconnect = true;', context);
+  nodes.get('nextAction').click();
+  assert.equal(vm.runInContext('document.activeElement.id', context), 'reconnectBtn');
+});
+
 test('popup script covers the additive insight, editing, history, copy, and rescan contracts', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   for (const field of [
