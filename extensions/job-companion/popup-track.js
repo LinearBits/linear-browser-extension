@@ -923,6 +923,20 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     ];
   }
 
+  function selectCommand(index) {
+    const list = elements.commandPaletteList;
+    const option = list?.children[index]?.children[0];
+    if (!filteredCommands[index] || !option) return;
+    const previous = list.children[commandActiveIndex]?.children[0];
+    previous?.setAttribute('data-active', 'false');
+    previous?.setAttribute('aria-selected', 'false');
+    commandActiveIndex = index;
+    option.setAttribute('data-active', 'true');
+    option.setAttribute('aria-selected', 'true');
+    elements.commandPaletteInput?.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView?.({ block: 'nearest' });
+  }
+
   function renderCommandPalette() {
     if (!elements.commandPaletteList) return;
     const q = cleanText(elements.commandPaletteInput?.value || '', 80).toLowerCase();
@@ -943,13 +957,39 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     }
     filteredCommands = base.filter((c) => !q || c.label.toLowerCase().includes(q));
     commandActiveIndex = Math.min(commandActiveIndex, Math.max(0, filteredCommands.length - 1));
-    elements.commandPaletteList.replaceChildren();
+    const list = elements.commandPaletteList;
+    const input = elements.commandPaletteInput;
+    list.setAttribute('aria-label', 'Available actions and recent roles');
+    input?.setAttribute('role', 'combobox');
+    input?.setAttribute('aria-expanded', 'true');
+    input?.setAttribute('aria-autocomplete', 'list');
+    input?.setAttribute('aria-controls', list.id);
+    list.replaceChildren();
+    list.scrollTop = 0;
+    if (!filteredCommands.length) {
+      const empty = document.createElement('li');
+      empty.id = 'cmd-empty';
+      empty.setAttribute('role', 'option');
+      empty.setAttribute('aria-disabled', 'true');
+      empty.className = 'muted';
+      empty.textContent = 'No matching actions or recent roles.';
+      list.append(empty);
+      input?.setAttribute('aria-activedescendant', empty.id);
+      return;
+    }
     filteredCommands.forEach((cmd, idx) => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
+      li.setAttribute('role', 'presentation');
       btn.className = 'cmd-item';
+      btn.id = `cmd-option-${idx}`;
+      btn.title = cmd.label;
+      btn.tabIndex = -1;
+      btn.setAttribute('role', 'option');
       btn.setAttribute('data-active', String(idx === commandActiveIndex));
+      btn.setAttribute('aria-selected', String(idx === commandActiveIndex));
+      if (idx === commandActiveIndex) input?.setAttribute('aria-activedescendant', btn.id);
       const span = document.createElement('span');
       span.textContent = cmd.label;
       const kbd = document.createElement('span');
@@ -1499,15 +1539,14 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       renderCommandPalette();
     });
     elements.commandPaletteInput?.addEventListener('keydown', (event) => {
+      if (event.isComposing || !filteredCommands.length) return;
       if (event.key === 'ArrowDown') {
         event.preventDefault();
-        commandActiveIndex = Math.min(filteredCommands.length - 1, commandActiveIndex + 1);
-        renderCommandPalette();
+        selectCommand(Math.min(filteredCommands.length - 1, commandActiveIndex + 1));
       } else if (event.key === 'ArrowUp') {
         event.preventDefault();
-        commandActiveIndex = Math.max(0, commandActiveIndex - 1);
-        renderCommandPalette();
-      } else if (event.key === 'Enter' && filteredCommands[commandActiveIndex]) {
+        selectCommand(Math.max(0, commandActiveIndex - 1));
+      } else if (event.key === 'Enter' && !event.repeat && filteredCommands[commandActiveIndex]) {
         event.preventDefault();
         const picked = filteredCommands[commandActiveIndex];
         closeModal(elements.commandPalette);
