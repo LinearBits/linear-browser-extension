@@ -13,6 +13,17 @@ Standalone repository for the LinearBits Chrome Manifest V3 browser extensions a
 
 Created by **Ahmed Abdelmaaboud**.
 
+## Install a release
+
+[Download the Chrome packages and checksums](https://github.com/LinearBits/linear-browser-extension-oss/releases/tag/release/2026-12-15-oss). Extract the ZIP for the extension you want. In `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
+
+| Creators 1.0.5 | Job Companion 0.8.4 |
+| --- | --- |
+| <img src="docs/creators-settings.png" width="320" alt="Creators recording layout and keyboard shortcut settings"> | <img src="docs/job-companion.png" width="320" alt="Job Companion before pairing or opening a job posting"> |
+
+The screenshots show the packaged extensions in a fresh Chrome profile. Job Companion requires pairing before account features become available.
+
+
 ## Sibling checkouts & shared sources
 
 `extensions/creators` compiles the shared screen-annotation overlay (`@linearbits/recording-tools`) from the sibling `../linear-bits-oss/packages/recording-tools` checkout (or `.sources/linear-bits/packages/recording-tools` when built standalone).
