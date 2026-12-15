@@ -10,15 +10,15 @@
       "csstype": ["../../node_modules/csstype/index.d.ts"],
       "lucide-react": ["../../node_modules/lucide-react/dist/lucide-react.d.ts"],
       "@linearbits/recording-tools": [
-        "../../../linear-bits-oss/packages/recording-tools/src/index.ts",
+        "../../../linear-bits/packages/recording-tools/src/index.ts",
         "../../.sources/linear-bits/packages/recording-tools/src/index.ts"
       ],
       "@linearbits/recording-tools/remote": [
-        "../../../linear-bits-oss/packages/recording-tools/src/useRecordingToolsRemote.ts",
+        "../../../linear-bits/packages/recording-tools/src/useRecordingToolsRemote.ts",
         "../../.sources/linear-bits/packages/recording-tools/src/useRecordingToolsRemote.ts"
       ],
       "@linearbits/recording-tools/recordingTools.css": [
-        "../../../linear-bits-oss/packages/recording-tools/src/recordingTools.css",
+        "../../../linear-bits/packages/recording-tools/src/recordingTools.css",
         "../../.sources/linear-bits/packages/recording-tools/src/recordingTools.css"
       ]
     },

@@ -6,7 +6,7 @@
   const DAY_MS = 86_400_000;
   const DEFAULT_WEEKLY_GOAL = 10;
 
-  // The Jobs app's section hues (../linear-job-oss/web/apps/jobs/styles/jobs-design.css).
+  // The Jobs app's section hues (../linear-job/web/apps/jobs/styles/jobs-design.css).
   const ACCENTS = Object.freeze([
     { id: 'brand', label: 'LinearBits' },
     { id: 'indigo', label: 'Indigo' },
@@ -532,7 +532,7 @@
   function policyRulesDocument() {
     return {
       "version": 2,
-      "generatedBy": "go generate ./jobs/policyrules (linear-job-oss/backend); do not edit",
+      "generatedBy": "go generate ./jobs/policyrules (linear-job/backend); do not edit",
       "flags": "i",
       "policy": {
         "precedence": [

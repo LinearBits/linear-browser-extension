@@ -2447,7 +2447,7 @@ export function extractJobPage(href, suppliedDocument) {
   function policyRulesDocument() {
     return {
       "version": 2,
-      "generatedBy": "go generate ./jobs/policyrules (linear-job-oss/backend); do not edit",
+      "generatedBy": "go generate ./jobs/policyrules (linear-job/backend); do not edit",
       "flags": "i",
       "policy": {
         "precedence": [

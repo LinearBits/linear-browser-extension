@@ -18,7 +18,7 @@ const devOriginsEnabled =
   process.env.JOB_COMPANION_DEV_ORIGINS === 'true' || process.env.JOB_COMPANION_DEV_ORIGINS === '1';
 const PRODUCTION_HOMEPAGE_URL = 'https://linearbits.com/';
 const PRODUCTION_HOST_PERMISSIONS = ['https://linearbits.com/*', 'https://www.linearbits.com/*'];
-// The bridge's only consumer is the Jobs app (linear-job-oss/web/apps/jobs/jobsPaths.ts).
+// The bridge's only consumer is the Jobs app (linear-job/web/apps/jobs/jobsPaths.ts).
 let workspace;
 if (configuredOrigin) {
   try {
@@ -71,7 +71,7 @@ const workerSources = [
 ];
 // The backend's policy rules come first: extract.js and companion-kit.js inline them.
 const policy = await syncPolicyRules(root, { write: true });
-if (!policy.available) console.log(`No linear-job-oss policy rules at ${policy.source}; kept the committed copy.`);
+if (!policy.available) console.log(`No linear-job policy rules at ${policy.source}; kept the committed copy.`);
 else if (policy.stale.length) console.log(`Copied the backend policy rules into ${policy.stale.join(', ')}.`);
 // Injected functions (fill.js, ai-apply-page.js, extract.js) and companion-kit.js
 // carry their own copy of the modules named in their `<inline …>` markers.

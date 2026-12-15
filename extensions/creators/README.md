@@ -37,7 +37,7 @@ Set `CREATORS_EXTENSION_DIR` when running `npm run test:browser` against an isol
 ## Architecture
 
 The dock drives the host site's recording overlay (`@linearbits/recording-tools` in
-`../linear-bits-oss/packages/recording-tools/`).
+`../linear-bits/packages/recording-tools/`).
 
 The extension supports HTTP and HTTPS websites
 (excluding Chrome internal pages and extension stores); script exchange stays restricted to trusted

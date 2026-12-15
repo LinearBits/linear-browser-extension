@@ -1,8 +1,8 @@
 <img align="right" src=".github/icon.svg" width="84" height="84" alt="A browser window with a bright pencil stroke and pointer">
 
-# LinearBits Browser Extensions (`linear-browser-extension-oss`)
+# LinearBits Browser Extensions (`linear-browser-extension`)
 
-[Discussions](https://github.com/LinearBits/linear-browser-extension-oss/discussions) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
+[Discussions](https://github.com/LinearBits/linear-browser-extension/discussions) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
 
 > **License:** [GNU AGPL-3.0-or-later](LICENSE) with [Section 7 attribution terms](NOTICE) — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md)
 
@@ -19,7 +19,7 @@ Created by **Ahmed Abdelmaaboud**.
 
 ## Install a release
 
-[Download the Chrome packages and checksums](https://github.com/LinearBits/linear-browser-extension-oss/releases/tag/release/2026-12-15-oss). Extract the ZIP for the extension you want. In `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
+[Download the Chrome packages and checksums](https://github.com/LinearBits/linear-browser-extension/releases/tag/release/2026-12-15-oss). Extract the ZIP for the extension you want. In `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`.
 
 | Creators 1.0.5 | Job Companion 0.8.4 |
 | --- | --- |
@@ -30,16 +30,16 @@ The screenshots show the packaged extensions in a fresh Chrome profile. Job Comp
 
 ## Sibling checkouts & shared sources
 
-`extensions/creators` compiles the shared screen-annotation overlay (`@linearbits/recording-tools`) from the sibling `../linear-bits-oss/packages/recording-tools` checkout (or `.sources/linear-bits/packages/recording-tools` when built standalone).
+`extensions/creators` compiles the shared screen-annotation overlay (`@linearbits/recording-tools`) from the sibling `../linear-bits/packages/recording-tools` checkout (or `.sources/linear-bits/packages/recording-tools` when built standalone).
 
 ```text
 linearbits/
-├── linear-browser-extension-oss/           This repository
+├── linear-browser-extension/           This repository
 │   ├── extensions/creators/
 │   ├── extensions/job-companion/
 │   ├── extensions/leetcode/
 │   └── services/ai-apply-worker/
-└── linear-bits-oss/                 Provides packages/recording-tools/ and consumes Creators + Job Companion
+└── linear-bits/                 Provides packages/recording-tools/ and consumes Creators + Job Companion
 ```
 
 ### Standalone build
@@ -54,9 +54,9 @@ npm run build
 npm test
 ```
 
-`prepare:sources` downloads the [recording tools source archive](https://github.com/LinearBits/linear-browser-extension-oss/releases/download/release%2F2026-12-15-oss/linearbits-recording-tools-7a1a48818ff4.tar.gz), checks its SHA-256 before extraction, then verifies both source objects against [the release pins](scripts/source-revisions.json). The cache lives in `.sources/linear-bits/`. To build offline with dependencies already available, point `LINEARBITS_SOURCE_ARCHIVE` at the downloaded file.
+`prepare:sources` downloads the [recording tools source archive](https://github.com/LinearBits/linear-browser-extension/releases/download/release%2F2026-12-15-oss/linearbits-recording-tools-7a1a48818ff4.tar.gz), checks its SHA-256 before extraction, then verifies both source objects against [the release pins](scripts/source-revisions.json). The cache lives in `.sources/linear-bits/`. To build offline with dependencies already available, point `LINEARBITS_SOURCE_ARCHIVE` at the downloaded file.
 
-For development, an adjacent `../linear-bits-oss` checkout takes precedence. You can set `LINEAR_BITS_ROOT` or `LINEARBITS_RECORDING_TOOLS_DIR` to use a local source tree. For a Git mirror, set `LINEARBITS_SOURCE_REMOTE`. The optional `LINEARBITS_SOURCE_TOKEN` applies only to the configured upstream host repository. The Git path checks out the pinned revision.
+For development, an adjacent `../linear-bits` checkout takes precedence. You can set `LINEAR_BITS_ROOT` or `LINEARBITS_RECORDING_TOOLS_DIR` to use a local source tree. For a Git mirror, set `LINEARBITS_SOURCE_REMOTE`. The optional `LINEARBITS_SOURCE_TOKEN` applies only to the configured upstream host repository. The Git path checks out the pinned revision.
 
 ## Commands
 
@@ -84,9 +84,9 @@ The worker keeps its own `package-lock.json` (`npm ci --prefix services/ai-apply
 
 ## Integration with `linear-bits`
 
-- **Creators download ZIP**: `linear-bits/web` syncs its `/downloads/linearbits-capture-extension.zip` archive from `../linear-browser-extension-oss/extensions/creators` via `npm --prefix web run sync:capture-extension` (and Docker stages `.release-deps/linear-browser-extension`).
+- **Creators download ZIP**: `linear-bits/web` syncs its `/downloads/linearbits-capture-extension.zip` archive from `../linear-browser-extension/extensions/creators` via `npm --prefix web run sync:capture-extension` (and Docker stages `.release-deps/linear-browser-extension`).
 - **Self-hosted worker** — The [operator guide](services/ai-apply-worker/README.md) covers running the worker with this repository’s Job Companion source. Use the local browser test for a synthetic employer and account.
-- **Workspace integration** — Keep this checkout beside the host as `../linear-browser-extension-oss`. Operators can pin the reviewed revision in the host’s `.github/workspace-revisions.json`.
+- **Workspace integration** — Keep this checkout beside the host as `../linear-browser-extension`. Operators can pin the reviewed revision in the host’s `.github/workspace-revisions.json`.
 
 ## License & attribution
 

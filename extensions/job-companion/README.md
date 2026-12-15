@@ -4,7 +4,7 @@ Standalone, dependency-free Manifest V3 Chrome extension (`0.9.0`) for capturing
 
 ## Product boundary
 
-This directory owns its package, Chrome browser manifest, tests, builds, marketplace archives, release metadata, and privacy documentation. The Linear Job web app references published store URLs and issues connection tokens without bundling this extension; the self-hosted AI Apply worker in [LinearBits/linear-bits](https://github.com/LinearBits/linear-bits-oss) loads its shared runner routines from this sibling repository (`../linear-browser-extension-oss/extensions/job-companion`).
+This directory owns its package, Chrome browser manifest, tests, builds, marketplace archives, release metadata, and privacy documentation. The Linear Job web app references published store URLs and issues connection tokens without bundling this extension; the self-hosted AI Apply worker in [LinearBits/linear-bits](https://github.com/LinearBits/linear-bits) loads its shared runner routines from this sibling repository (`../linear-browser-extension/extensions/job-companion`).
 
 ### Adaptive companion
 
@@ -139,7 +139,7 @@ Answers the user approved in Linear Jobs (`packet.approvedAnswers`) are typed ex
 
 ## Web app bridge
 
-`linearbits-bridge.js` relays `window.postMessage` commands (channel `linear-job-companion`) from first-party LinearBits pages to `bridge:*` handlers in `background.js`; the web side is `../linear-job-oss/web/apps/jobs/shell/hub/shared/useCompanionBridge.ts`. On production LinearBits the store build injects it only into the Jobs app (`https://linearbits.com/jobs*`, `https://www.linearbits.com/jobs*`), and both the bridge and the background refuse other paths; development and self-hosted builds keep their whole origin. A page that reaches `/jobs` by client-side navigation from another LinearBits path gets the bridge after its next full load.
+`linearbits-bridge.js` relays `window.postMessage` commands (channel `linear-job-companion`) from first-party LinearBits pages to `bridge:*` handlers in `background.js`; the web side is `../linear-job/web/apps/jobs/shell/hub/shared/useCompanionBridge.ts`. On production LinearBits the store build injects it only into the Jobs app (`https://linearbits.com/jobs*`, `https://www.linearbits.com/jobs*`), and both the bridge and the background refuse other paths; development and self-hosted builds keep their whole origin. A page that reaches `/jobs` by client-side navigation from another LinearBits path gets the bridge after its next full load.
 
 The `/jobs` path limit is defense in depth only, not isolation: other LinearBits apps share the origin, and any same-origin page can open a `/jobs` window or `pushState` its way to a `/jobs` URL. What actually protects a paired browser is the click requirement, the confirmation in the extension's own window, single-use pairing codes, token verification, and the account/server lock below.
 

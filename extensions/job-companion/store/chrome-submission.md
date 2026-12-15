@@ -120,7 +120,7 @@ Visibility **Public**, all regions. No paid features and no in-app purchases.
 3. Confirm the deployed bundle contains the listing URL, then check that the install link appears in the hub install ad, **Auto Apply → Extension**, and the landing-page footer.
 4. Keep this file current for the next version bump.
 
-The URL must be on `chromewebstore.google.com` or `chrome.google.com` and use HTTPS. `trustedStoreHref` in the sibling `../linear-job-oss/web/apps/jobs/shell/hub/shared/extensionStoreLinks.ts` silently drops anything else, which renders as a missing install link rather than an error.
+The URL must be on `chromewebstore.google.com` or `chrome.google.com` and use HTTPS. `trustedStoreHref` in the sibling `../linear-job/web/apps/jobs/shell/hub/shared/extensionStoreLinks.ts` silently drops anything else, which renders as a missing install link rather than an error.
 
 | Item | Value |
 |------|-------|

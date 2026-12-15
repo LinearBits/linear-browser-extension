@@ -69,10 +69,10 @@ export function resolveJobCompanionDir(env = process.env) {
       ? [join(resolve(env.LINEARBITS_BROWSER_EXTENSION_ROOT.trim()), 'extensions/job-companion')]
       : null;
   const candidates = explicit ?? [
-    join(here, '.release-deps/linear-browser-extension-oss/extensions/job-companion'),
+    join(here, '.release-deps/linear-browser-extension/extensions/job-companion'),
     join(here, '.release-deps/linear-browser-extension/extensions/job-companion'),
     resolve(here, '../../extensions/job-companion'),
-    '/linear-browser-extension-oss/extensions/job-companion',
+    '/linear-browser-extension/extensions/job-companion',
     '/linear-browser-extension/extensions/job-companion',
   ];
 
@@ -90,7 +90,7 @@ export function resolveJobCompanionDir(env = process.env) {
   }
   throw new Error(
     `Unable to locate Job Companion runner sources (checked: ${candidates.join(', ')}). ` +
-      'Run the worker from a LinearBits/linear-browser-extension-oss checkout or set LINEARBITS_BROWSER_EXTENSION_ROOT.',
+      'Run the worker from a LinearBits/linear-browser-extension checkout or set LINEARBITS_BROWSER_EXTENSION_ROOT.',
   );
 }
 
