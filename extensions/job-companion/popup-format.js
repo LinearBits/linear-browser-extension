@@ -217,6 +217,7 @@ const POPUP_ELEMENT_IDS = [
   'connectionToken',
   'connect',
   'clearToken',
+  'eraseLocalData',
   'retry',
   'overlayPillToggle',
   'tracking',
@@ -792,6 +793,12 @@ function aiApplyPacingCopy(hold) {
 function aiApplyStateLabel(ai) {
   if (!ai || ai.connected === false) {
     return { text: ai ? 'Connect the extension to use AI Apply.' : 'Off', tone: ai ? 'warn' : '' };
+  }
+  if (ai.pauseReason === 'scope') {
+    return {
+      text: "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+      tone: 'warn',
+    };
   }
   if (ai.status?.entitled === false || ai.pauseReason === 'pro') {
     return { text: 'AI Apply requires LinearBits Pro.', tone: 'warn' };

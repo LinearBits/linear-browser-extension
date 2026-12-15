@@ -1568,3 +1568,97 @@ test('popup renders Lead Organizer, Fast-Track Playbook, LinkedIn person lead cl
   assert.equal(nodes.get('dueFollowUpsList').children.length, 1);
   assert.equal(nodes.get('trackTabBadge').textContent, '1');
 });
+
+test('a connection without apply:run explains how to re-pair instead of turning AI Apply on', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const sent = [];
+  const runtime = popupRuntime(source);
+  const original = runtime.chrome.runtime.sendMessage;
+  runtime.chrome.runtime.sendMessage = async (message) => {
+    sent.push(message.action);
+    return original(message);
+  };
+  await new Promise((resolve) => setImmediate(resolve));
+  vm.runInContext(
+    'renderAiApply({enabled:false, connected:true, permission:true, pauseReason:"scope", status:null})',
+    runtime.context,
+  );
+  const scopeMessage =
+    "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.";
+  assert.equal(runtime.nodes.get('aiApplyState').textContent, scopeMessage);
+  assert.equal(runtime.nodes.get('aiApplyState').className, 'ai-apply-state warn');
+  sent.length = 0;
+  runtime.nodes.get('aiApplyToggle').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent, []);
+  assert.equal(runtime.nodes.get('status').textContent, scopeMessage);
+});
+
+test('inbox verification links open only over HTTPS and never for an unverified sender', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const runtime = popupRuntime(source);
+  const original = runtime.chrome.runtime.sendMessage;
+  runtime.chrome.runtime.sendMessage = async (message) =>
+    message.action === 'getInboxSummary'
+      ? {
+          ok: true,
+          address: 'sam@apply.example',
+          unreadCount: 3,
+          items: [
+            { subject: 'Verified', code: '111111', verificationLink: 'https://ats.example/verify', senderVerified: true },
+            { subject: 'Plain http', verificationLink: 'http://ats.example/verify' },
+            { subject: 'Lookalike', code: '222222', verificationLink: 'https://evil.example/verify', senderVerified: false },
+          ],
+        }
+      : original(message);
+  await new Promise((resolve) => setImmediate(resolve));
+  await vm.runInContext('loadInboxSummary()', runtime.context);
+  const rows = runtime.nodes.get('inboxItemsList').children;
+  const actions = (row) => row.children[1].children.map((child) => child.textContent);
+  assert.deepEqual(actions(rows[0]), ['111111', 'Copy OTP', 'Verify']);
+  assert.deepEqual(actions(rows[1]), []);
+  assert.deepEqual(actions(rows[2]), ['Unverified sender — check before using', '222222', 'Copy OTP']);
+});
+
+test('Disconnect and erase local data states what will be lost and erases only on a second click', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const sent = [];
+  let busy = true;
+  const runtime = popupRuntime(source);
+  const original = runtime.chrome.runtime.sendMessage;
+  runtime.chrome.runtime.sendMessage = async (message) => {
+    sent.push(message.action);
+    if (message.action === 'localDataSummary') {
+      return { ok: true, queued: 3, archivedAccounts: 1, aiApplyBusy: busy };
+    }
+    if (message.action === 'eraseLocalData') {
+      return {
+        ok: true,
+        queued: 3,
+        settings: { apiBase: 'https://linearbits.com', appBase: 'https://linearbits.com/jobs', connected: false },
+      };
+    }
+    return original(message);
+  };
+  await new Promise((resolve) => setImmediate(resolve));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+  const button = runtime.nodes.get('eraseLocalData');
+
+  button.click();
+  await settle();
+  assert.match(runtime.nodes.get('status').textContent, /Pause AI Apply/);
+  assert.equal(sent.includes('eraseLocalData'), false);
+
+  busy = false;
+  button.click();
+  await settle();
+  assert.match(runtime.nodes.get('status').textContent, /^3 queued updates not yet synced will be lost\./);
+  assert.equal(button.textContent, 'Click again to erase');
+  assert.equal(sent.includes('eraseLocalData'), false);
+
+  button.click();
+  await settle();
+  assert.equal(sent.filter((action) => action === 'eraseLocalData').length, 1);
+  assert.equal(button.textContent, 'Disconnect and erase local data');
+  assert.match(runtime.nodes.get('status').textContent, /erased local Linear Job data/);
+});

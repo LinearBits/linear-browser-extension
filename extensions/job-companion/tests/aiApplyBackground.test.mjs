@@ -126,6 +126,8 @@ test('background exposes AI Apply state and toggling only to extension pages, ga
   assert.match(mock.storage.linearJobAiApply.runnerId, /^[0-9a-f-]{36}$/);
 
   // The alarm drives the queue: status first, and nothing is claimed when the queue is empty.
+  // Let the tick that turning on started settle first.
+  await new Promise((resolve) => setTimeout(resolve, 50));
   requests.length = 0;
   mock.listeners.alarm({ name: 'linear-job-ai-apply' });
   for (let attempt = 0; attempt < 50 && !requests.length; attempt += 1) {
@@ -325,4 +327,167 @@ test('refuses to enable AI Apply runner when status reports entitled false', asy
   assert.match(res.error, /Pro/i);
   assert.equal(mock.storage.linearJobAiApply?.enabled, false);
   assert.equal(mock.storage.linearJobAiApply?.pauseReason, 'pro');
+});
+
+test('a connection whose bootstrap scopes lack apply:run reports pauseReason scope to the popup and the web', async (t) => {
+  const originalChrome = globalThis.chrome;
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.chrome = originalChrome;
+    globalThis.fetch = originalFetch;
+  });
+  const requests = [];
+  globalThis.fetch = async (url, init = {}) => {
+    requests.push(String(url));
+    if (String(url).endsWith('/bootstrap')) {
+      return new Response(
+        JSON.stringify({
+          profile: { profileId: 'p1', fullName: 'Sam' },
+          scopes: ['applications:read', 'applications:write', 'vault:read', 'mail:read'],
+          answers: [{ question: 'Why?', answer: 'Session only answer' }],
+        }),
+        { status: 200 },
+      );
+    }
+    if (String(url).includes('/inbox/summary')) {
+      return new Response(
+        JSON.stringify({
+          address: 'sam@apply.example',
+          verification: {
+            found: true,
+            code: '424242',
+            link: 'https://evil.example/verify',
+            from: 'noreply@evil.example',
+            subject: 'Verify',
+            receivedAt: '2026-12-14T10:00:00Z',
+            senderVerified: false,
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({ error: 'Missing scope.', code: 'insufficient_scope', scope: 'apply:run' }),
+      { status: 403 },
+    );
+  };
+  const mock = chromeMock({
+    permission: true,
+    storage: {
+      linearJobSettings: {
+        apiBase: 'https://linearbits.com',
+        appBase: 'https://linearbits.com/jobs',
+        connectionToken: 'ljx_no_ai',
+      },
+    },
+  });
+  const session = {};
+  mock.chrome.storage.session = {
+    async get(key) {
+      return { [key]: session[key] };
+    },
+    async set(values) {
+      Object.assign(session, values);
+    },
+    async remove(key) {
+      delete session[key];
+    },
+  };
+  globalThis.chrome = mock.chrome;
+  await import(`../background.js?ai-apply-scope=${Date.now()}`);
+
+  const boot = await mock.send({ action: 'getCompanionBootstrap', refresh: true });
+  assert.equal(boot.ok, true);
+  assert.deepEqual(mock.storage.linearJobBootstrapCache.scopes, [
+    'applications:read',
+    'applications:write',
+    'vault:read',
+    'mail:read',
+  ]);
+  assert.equal('answers' in mock.storage.linearJobBootstrapCache, false);
+  assert.equal(session.linearJobSavedAnswersV1[0].answer, 'Session only answer');
+
+  const state = await mock.send({ action: 'aiApply:getState' });
+  assert.equal(state.pauseReason, 'scope');
+  const enable = await mock.send({ action: 'aiApply:setEnabled', enabled: true });
+  assert.equal(enable.ok, false);
+  assert.equal(
+    enable.error,
+    "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+  );
+  assert.equal(requests.some((url) => url.includes('/ai-apply/')), false);
+
+  const bridgeSender = {
+    id: 'linear-job-extension',
+    frameId: 0,
+    url: 'https://linearbits.com/jobs/apply/ai',
+    tab: { id: 1, url: 'https://linearbits.com/jobs/apply/ai' },
+  };
+  const ping = await mock.send({ action: 'bridge:ping' }, bridgeSender);
+  assert.equal(ping.aiApplyPauseReason, 'scope');
+  assert.equal(ping.aiApply.pauseReason, 'scope');
+
+  // A scope 403 elsewhere is a rejected request, not a revoked connection.
+  const fit = await mock.send({ action: 'listResumes' });
+  assert.equal(fit.ok, false);
+  assert.equal(fit.code, 'insufficient_scope');
+  assert.equal(mock.storage.linearJobSettings.connectionToken, 'ljx_no_ai');
+
+  const inbox = await mock.send({ action: 'getInboxSummary' });
+  assert.deepEqual(
+    inbox.items.map(({ code, verificationLink, senderVerified }) => ({ code, verificationLink, senderVerified })),
+    [{ code: '424242', verificationLink: '', senderVerified: false }],
+  );
+});
+
+test('after Submit, a run that reaches the page limit is handed off as uncertain-submit', async () => {
+  const state = {};
+  const api = {
+    tabs: { update: async () => ({}), get: async (id) => ({ id }) },
+    windows: { update: async () => ({}) },
+    notifications: { create: async () => {} },
+  };
+  const posted = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    posted.push([String(url), init.body ? JSON.parse(init.body) : null]);
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+  try {
+    const transport = createAiApplyTransport({
+      api,
+      timing: {
+        heartbeatMs: 60_000,
+        finishRetryMs: 1,
+        requestTimeoutMs: 5_000,
+        requestRetries: 1,
+        retryLongMs: 1,
+      },
+      now: () => Date.now(),
+      sleep: async () => {},
+      getSettings: async () => ({ apiBase: 'https://api.example.com', connectionToken: 'ljx' }),
+      readState: async () => state,
+      writeState: async (patch) => Object.assign(state, patch),
+      runnerId: async () => 'runner-1',
+      onSubmitted() {},
+    });
+    const ctx = {
+      runId: 'run-8',
+      tabId: 44,
+      windowId: 7,
+      startedAt: Date.now(),
+      deadline: Date.now() + 60_000,
+      packet: { job: {} },
+      allowedOrigins: new Set(),
+      pages: 12,
+      maxPages: 12,
+      submitClicked: true,
+    };
+    await assert.rejects(transport.beginTransition(ctx), (error) => error.kind === 'handoff');
+    const finish = posted.find(([url]) => url.endsWith('/ai-apply/runs/run-8/finish'));
+    assert.equal(finish[1].outcome, 'needs_user');
+    assert.equal(finish[1].reason, 'uncertain-submit');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

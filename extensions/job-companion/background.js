@@ -76,8 +76,9 @@ const ACCOUNT_SCOPED_KEYS = [
   ACTIVITY_KEY,
   AI_APPLY_STATE_KEY,
 ];
+// The bootstrap cache (profile summary) is refetched after a switch, never archived.
 const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
-  (key) => key !== STATUS_KEY,
+  (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY,
 );
 const MAX_ARCHIVED_ACCOUNTS = 5;
 const RETRY_ALARM = 'linear-job-outbox';
@@ -161,6 +162,8 @@ const PRIVILEGED_ACTIONS = new Set([
   'extractPersonLead',
   'getNetworkOverview',
   'consumePendingHandoff',
+  'localDataSummary',
+  'eraseLocalData',
 ]);
 const DEFAULT_SETTINGS = {
   apiBase: defaultWorkspaceOrigin,
@@ -169,10 +172,11 @@ const DEFAULT_SETTINGS = {
 };
 
 class ApiError extends Error {
-  constructor(message, status = 0) {
+  constructor(message, status = 0, code = '') {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    if (code) this.code = code;
   }
 }
 
@@ -298,6 +302,119 @@ async function publicSettings() {
   };
 }
 
+function aiApplyBlocksAccountChange(runnerState) {
+  return Boolean(
+    runnerState?.enabled ||
+      runnerState?.active ||
+      runnerState?.pendingFinish ||
+      aiApplyRunner.isBusy(),
+  );
+}
+
+function stripArchivedBootstrap(archives) {
+  return Object.fromEntries(
+    Object.entries(archives).map(([key, archive]) => {
+      if (!isRecord(archive) || !(BOOTSTRAP_CACHE_KEY in archive)) return [key, archive];
+      const { [BOOTSTRAP_CACHE_KEY]: _dropped, ...rest } = archive;
+      return [key, rest];
+    }),
+  );
+}
+
+// Older versions archived each account's bootstrap (profile and saved answers).
+function archivesWithoutBootstrap(archives) {
+  if (!isRecord(archives)) return {};
+  const holdsBootstrap = Object.values(archives).some(
+    (archive) => isRecord(archive) && BOOTSTRAP_CACHE_KEY in archive,
+  );
+  return holdsBootstrap ? { [ACCOUNT_DATA_KEY]: stripArchivedBootstrap(archives) } : {};
+}
+
+function hasLegacyVaultCopies(stored) {
+  const boot = stored?.[BOOTSTRAP_CACHE_KEY];
+  return (
+    (isRecord(boot) && 'answers' in boot) ||
+    Object.keys(archivesWithoutBootstrap(stored?.[ACCOUNT_DATA_KEY])).length > 0
+  );
+}
+
+// Saved answers now live only in session storage; drop disk copies older versions wrote.
+async function scrubLegacyVaultCopies() {
+  const keys = [BOOTSTRAP_CACHE_KEY, ACCOUNT_DATA_KEY];
+  if (!hasLegacyVaultCopies(await extensionApi.storage.local.get(keys))) return;
+  await withOutboxLock(async () => {
+    const stored = await extensionApi.storage.local.get(keys);
+    const boot = stored[BOOTSTRAP_CACHE_KEY];
+    const patch = archivesWithoutBootstrap(stored[ACCOUNT_DATA_KEY]);
+    if (isRecord(boot) && 'answers' in boot) {
+      const { answers: _dropped, ...rest } = boot;
+      patch[BOOTSTRAP_CACHE_KEY] = rest;
+    }
+    if (Object.keys(patch).length) await extensionApi.storage.local.set(patch);
+  });
+}
+
+function countQueuedUpdates(stored) {
+  const count = (scope) =>
+    (Array.isArray(scope?.[OUTBOX_KEY]) ? scope[OUTBOX_KEY].length : 0) +
+    (Array.isArray(scope?.[DEAD_LETTER_KEY]) ? scope[DEAD_LETTER_KEY].length : 0);
+  const archives = isRecord(stored[ACCOUNT_DATA_KEY]) ? Object.values(stored[ACCOUNT_DATA_KEY]) : [];
+  return {
+    queued: count(stored) + archives.reduce((sum, archive) => sum + count(archive), 0),
+    archivedAccounts: archives.length,
+  };
+}
+
+async function localDataSummary() {
+  const stored = await extensionApi.storage.local.get([
+    OUTBOX_KEY,
+    DEAD_LETTER_KEY,
+    ACCOUNT_DATA_KEY,
+    AI_APPLY_STATE_KEY,
+  ]);
+  return {
+    ...countQueuedUpdates(stored),
+    aiApplyBusy: aiApplyBlocksAccountChange(stored[AI_APPLY_STATE_KEY]),
+  };
+}
+
+// "Disconnect and erase local data": every account-scoped key, every archive,
+// and the session copy of saved answers. The API and app URLs stay.
+async function eraseLocalData() {
+  const erased = await withOutboxLock(async () => {
+    const stored = await extensionApi.storage.local.get([
+      SETTINGS_KEY,
+      ACCOUNT_DATA_KEY,
+      ...ACCOUNT_SCOPED_KEYS,
+    ]);
+    if (aiApplyBlocksAccountChange(stored[AI_APPLY_STATE_KEY])) {
+      throw new Error('Pause AI Apply and let its current run finish before erasing local data.');
+    }
+    const counts = countQueuedUpdates(stored);
+    for (const key of Object.keys(stored[REMINDERS_KEY] || {})) {
+      await extensionApi.alarms?.clear?.(`${REMINDER_ALARM_PREFIX}${key}`);
+    }
+    const current = await getSettings();
+    await extensionApi.storage.local.remove([
+      ...ACCOUNT_SCOPED_KEYS,
+      ACCOUNT_DATA_KEY,
+      ACCOUNT_ID_KEY,
+      WEEKLY_GOAL_KEY,
+    ]);
+    await extensionApi.storage.local.set({
+      [SETTINGS_KEY]: {
+        apiBase: current.apiBase,
+        appBase: current.appBase,
+        connectionToken: '',
+        refreshTrackedJobs: false,
+      },
+    });
+    return counts;
+  });
+  await clearVaultSessionCache();
+  return { ...erased, settings: await publicSettings() };
+}
+
 async function saveSettings(input) {
   const current = await getSettings();
   const nextApiBase = cleanBase(input?.apiBase, current.apiBase);
@@ -356,16 +473,18 @@ async function saveSettings(input) {
     }
     if (!accountId) {
       if (current.connectionToken && !next.connectionToken) {
-        const stored = await extensionApi.storage.local.get(AI_APPLY_STATE_KEY);
-        const runnerState = stored[AI_APPLY_STATE_KEY];
-        if (
-          runnerState?.enabled ||
-          runnerState?.active ||
-          runnerState?.pendingFinish ||
-          aiApplyRunner.isBusy()
-        ) {
+        const stored = await extensionApi.storage.local.get([AI_APPLY_STATE_KEY, ACCOUNT_DATA_KEY]);
+        if (aiApplyBlocksAccountChange(stored[AI_APPLY_STATE_KEY])) {
           throw new Error('Pause AI Apply and let its current run finish before disconnecting.');
         }
+        // Queued work and notes stay for a re-pair of the same account; the
+        // profile copy does not.
+        await extensionApi.storage.local.set({
+          [SETTINGS_KEY]: next,
+          [BOOTSTRAP_CACHE_KEY]: null,
+          ...archivesWithoutBootstrap(stored[ACCOUNT_DATA_KEY]),
+        });
+        return;
       }
       await extensionApi.storage.local.set({ [SETTINGS_KEY]: next });
       return;
@@ -387,13 +506,7 @@ async function saveSettings(input) {
     const hasLocalData = ACCOUNT_SCOPED_KEYS.some((key) => stored[key] != null);
     const switching = (previousId && previousId !== accountId) || (!previousId && hasLocalData);
     if (switching) {
-      const runnerState = stored[AI_APPLY_STATE_KEY];
-      if (
-        runnerState?.enabled ||
-        runnerState?.active ||
-        runnerState?.pendingFinish ||
-        aiApplyRunner.isBusy()
-      ) {
+      if (aiApplyBlocksAccountChange(stored[AI_APPLY_STATE_KEY])) {
         throw new Error('Pause AI Apply and let its current run finish before changing accounts.');
       }
       if (
@@ -404,7 +517,9 @@ async function saveSettings(input) {
           'Pending updates belong to an unverified previous account. Reconnect it, or retry failed updates, export the queue, and clear pending updates before changing accounts.',
         );
       }
-      const archives = isRecord(stored[ACCOUNT_DATA_KEY]) ? { ...stored[ACCOUNT_DATA_KEY] } : {};
+      const archives = isRecord(stored[ACCOUNT_DATA_KEY])
+        ? stripArchivedBootstrap(stored[ACCOUNT_DATA_KEY])
+        : {};
       const prevArchiveKey = previousId || 'legacy:unidentified';
       delete archives[prevArchiveKey];
       archives[prevArchiveKey] = Object.fromEntries(
@@ -463,6 +578,9 @@ async function saveSettings(input) {
       await extensionApi.storage.local.set({ [SETTINGS_KEY]: next, [ACCOUNT_ID_KEY]: accountId });
     }
   });
+  if (next.connectionToken !== current.connectionToken || apiBaseChanged) {
+    await clearVaultSessionCache();
+  }
   const settings = await publicSettings();
   const reconnectRequested = Boolean(providedToken && next.connectionToken);
   if (
@@ -507,13 +625,18 @@ async function apiRequestWithSettings(settings, path, options = {}) {
     }
   }
   if (!response.ok) {
+    // Only 401 means a revoked or expired token; 403 insufficient_scope is a
+    // permission this token lacks.
+    const scopeDenied = response.status === 403 && body?.code === 'insufficient_scope';
     const message =
       body?.error ||
       body?.message ||
-      (response.status === 401 || response.status === 403
-        ? 'Connect the extension with a fresh token from Linear Job.'
-        : `Linear Job API returned HTTP ${response.status}.`);
-    throw new ApiError(message, response.status);
+      (scopeDenied
+        ? 'This browser’s Linear Job connection is not allowed to do that. Re-pair from Linear Job.'
+        : response.status === 401
+          ? 'Connect the extension with a fresh token from Linear Job.'
+          : `Linear Job API returned HTTP ${response.status}.`);
+    throw new ApiError(message, response.status, scopeDenied ? 'insufficient_scope' : '');
   }
   return body;
 }
@@ -1365,6 +1488,7 @@ const aiApplyRunner = createAiApplyRunner({
   extensionApi,
   getSettings,
   getCustomFieldRules: () => getCustomFieldRules(),
+  getGrantedScopes: async () => (await readBootstrapCache())?.scopes ?? null,
   onSubmitted: (run) =>
     recordActivity(
       { key: `ai-apply:${run.runId}`, title: run.title, company: run.company },
@@ -1390,6 +1514,7 @@ const {
   exportApplicationData,
   readBootstrapCache,
   cacheBootstrapSummary,
+  clearVaultSessionCache,
   getCompanionBootstrap,
   listResumes,
   recommendResumesForJob,
@@ -1517,6 +1642,7 @@ const { handleBridgeMessage, handleOverlayMessage, setupContextMenus, registerSu
 // Hydrate cached appBase on SW startup so bridge:openSidePanel / bridge:openJob can
 // verify sameWorkspaceOrigin without awaiting storage before sidePanel.open().
 void getSettings().catch(() => {});
+void scrubLegacyVaultCopies().catch(() => {});
 extensionApi.storage?.onChanged?.addListener?.((changes, area) => {
   if (area === 'local' && changes?.[SETTINGS_KEY]) {
     const next = changes[SETTINGS_KEY].newValue || {};
@@ -1645,6 +1771,10 @@ async function handleMessage(message, sender) {
       return await retryOutboxItem(message.id);
     case 'exportApplicationData':
       return { ok: true, ...(await exportApplicationData()) };
+    case 'localDataSummary':
+      return { ok: true, ...(await localDataSummary()) };
+    case 'eraseLocalData':
+      return { ok: true, ...(await eraseLocalData()) };
     case 'aiApply:getState':
       return { ok: true, ...(await aiApplyRunner.getState({ refresh: Boolean(message.refresh) })) };
     case 'aiApply:setEnabled':
@@ -1659,6 +1789,7 @@ async function handleMessage(message, sender) {
           tags: message.tags,
           resumeId: message.resumeId,
           resumeVariantId: message.resumeVariantId,
+          confirmNotSubmitted: message.confirmNotSubmitted === true,
         })),
       };
     case 'getCompanionBootstrap':

@@ -9,19 +9,25 @@
 import { fillFormFromVault } from './fill.js';
 import { aiApplyPageAction } from './ai-apply-page.js';
 import {
+  AI_APPLY_ALARM_NAME,
   AI_APPLY_DEFAULT_TIMING_VALUES,
   AI_APPLY_HOST_PERMISSION_ORIGIN,
   AI_APPLY_NOTIF_PREFIX,
   AI_APPLY_PROVIDER_LABELS,
   AI_APPLY_RUN_ID,
+  AI_APPLY_SCOPE_MESSAGE,
   AI_APPLY_STATE_STORAGE_KEY,
   AiApplyStop,
   aiApplyBase64,
   aiApplyClampInt,
   aiApplyHttpsUrl,
+  aiApplyIsJobBoardHost,
+  aiApplyIsJobBoardUrl,
   aiApplyIsLoopbackUrl,
   aiApplyIsRecognizedAtsHost,
   aiApplyIsRecord,
+  aiApplyIsScopeError,
+  aiApplyScopeAllows,
   aiApplySafeMessage,
   aiApplySameRegistrableDomain,
   aiApplyText,
@@ -29,7 +35,7 @@ import {
   createAiApplyTransport,
 } from './ai-apply-helpers.js';
 
-export const AI_APPLY_ALARM = 'linear-job-ai-apply';
+export const AI_APPLY_ALARM = AI_APPLY_ALARM_NAME;
 export const AI_APPLY_STATE_KEY = AI_APPLY_STATE_STORAGE_KEY;
 export const AI_APPLY_HOST_PERMISSION = AI_APPLY_HOST_PERMISSION_ORIGIN;
 export const AI_APPLY_NOTIFICATION_PREFIX = AI_APPLY_NOTIF_PREFIX;
@@ -40,6 +46,7 @@ export const AI_APPLY_DEFAULT_TIMING = AI_APPLY_DEFAULT_TIMING_VALUES;
  * @param {object} deps.extensionApi chrome.* (or a test double)
  * @param {() => Promise<{apiBase: string, appBase: string, connectionToken: string}>} deps.getSettings
  * @param {() => Promise<Array>} [deps.getCustomFieldRules]
+ * @param {() => Promise<string[]|null>} [deps.getGrantedScopes] the connection's token scopes, when known
  * @param {object} [deps.timing] overrides for AI_APPLY_DEFAULT_TIMING
  */
 export function createAiApplyRunner(deps = {}) {
@@ -57,6 +64,8 @@ export function createAiApplyRunner(deps = {}) {
   const getCustomFieldRules =
     typeof deps.getCustomFieldRules === 'function' ? deps.getCustomFieldRules : async () => [];
   const onSubmitted = typeof deps.onSubmitted === 'function' ? deps.onSubmitted : null;
+  const getGrantedScopes =
+    typeof deps.getGrantedScopes === 'function' ? deps.getGrantedScopes : async () => null;
   let current = null;
   let tickPromise = null;
   let writeChain = Promise.resolve();
@@ -117,7 +126,9 @@ export function createAiApplyRunner(deps = {}) {
     waitForTab,
     navigate,
     closeTab,
+    focusTab,
     focusTabTarget,
+    notifyNeedsUser,
     sendEvent,
     heartbeat,
     finish,
@@ -141,6 +152,22 @@ export function createAiApplyRunner(deps = {}) {
 
   function checkedHttpsUrl(raw, targetCtx) {
     return aiApplyHttpsUrl(raw, { allowLoopback: Boolean(targetCtx?.allowLoopback) });
+  }
+
+  // Job boards apply through the candidate's own board account: hand the tab over untouched.
+  async function handOffJobBoard(ctx, step, host) {
+    await handOff(
+      ctx,
+      'job-board',
+      step,
+      `${aiApplyText(host, 80) || 'This job board'} applies through your own account there; AI Apply leaves job boards to you`,
+    );
+  }
+
+  async function assertNotJobBoard(ctx) {
+    const tab = await currentTab(ctx);
+    if (!tab || !aiApplyIsJobBoardUrl(tab.url)) return;
+    await handOffJobBoard(ctx, 'open', new URL(tab.url).hostname);
   }
 
   // ------------------------------------------------------------ page calls
@@ -429,7 +456,7 @@ export function createAiApplyRunner(deps = {}) {
         if (aiApplyIsRecord(data?.account)) ctx.accountExists = data.account.status !== 'failed';
         return;
       } catch (error) {
-        if (error instanceof AiApplyStop) throw error;
+        if (error instanceof AiApplyStop || aiApplyIsScopeError(error)) throw error;
       }
     }
   }
@@ -782,7 +809,7 @@ export function createAiApplyRunner(deps = {}) {
       try {
         uploads.push(await photoFile(ctx));
       } catch (error) {
-        if (error instanceof AiApplyStop) throw error;
+        if (error instanceof AiApplyStop || aiApplyIsScopeError(error)) throw error;
         // A required photo left empty is reported by the form check as a field for the user.
       }
     }
@@ -790,7 +817,7 @@ export function createAiApplyRunner(deps = {}) {
       try {
         uploads.push(await resumeFile(ctx));
       } catch (error) {
-        if (error instanceof AiApplyStop) throw error;
+        if (error instanceof AiApplyStop || aiApplyIsScopeError(error)) throw error;
         if (resumeInput.required) {
           await handOff(
             ctx,
@@ -1087,6 +1114,9 @@ export function createAiApplyRunner(deps = {}) {
     ctx.applyClicks += 1;
     const result = await page(ctx, 'clickApply', {}, { navigation: true });
     const target = checkedHttpsUrl(result.navigateTo, ctx);
+    if (target && aiApplyIsJobBoardHost(target.hostname)) {
+      await handOffJobBoard(ctx, 'apply-button', target.hostname);
+    }
     if (target) {
       ctx.allowedOrigins.add(target.origin);
       await navigate(ctx, target.href);
@@ -1099,6 +1129,7 @@ export function createAiApplyRunner(deps = {}) {
       await handleUnknown(ctx, state);
       return;
     }
+    if (aiApplyIsJobBoardHost(target.hostname)) await handOffJobBoard(ctx, 'open', target.hostname);
     ctx.embedded.add(target.href);
     ctx.allowedOrigins.add(target.origin);
     await beginTransition(ctx);
@@ -1127,6 +1158,7 @@ export function createAiApplyRunner(deps = {}) {
     for (;;) {
       await checkpoint(ctx);
       await waitForTab(ctx);
+      await assertNotJobBoard(ctx);
       const state = await inspect(ctx);
       await settleProgress(ctx, state);
       if (state.kind !== 'unknown') ctx.unknownCount = 0;
@@ -1175,28 +1207,58 @@ export function createAiApplyRunner(deps = {}) {
         case 'job':
           await handleJob(ctx, state);
           break;
+        case 'third-party-apply': {
+          const label = aiApplyText(state.avoidedApply?.label, 60) || 'a third-party button';
+          if (state.avoidedApply?.board) {
+            await handOff(ctx, 'job-board', 'apply-button', `Only "${label}" applies here; AI Apply leaves job boards to you`);
+          }
+          await handOff(ctx, 'account', 'apply-button', `Only "${label}" applies here; it needs your own sign-in`);
+          break;
+        }
         default:
           await handleUnknown(ctx, state);
       }
     }
   }
 
+  // After Submit the tab may hold the only proof of a submission: it stays
+  // open and in front, and finish() reports needs_user / uncertain-submit.
+  async function releaseTab(ctx) {
+    if (!ctx.submitClicked) {
+      await closeTab(ctx);
+      return;
+    }
+    if (ctx.closedByUser || (await tabMissing(ctx))) return;
+    await focusTab(ctx);
+    await notifyNeedsUser(ctx);
+  }
+
+  // Endings the server cannot be told about: a cancel (409) or a token that
+  // lost apply:run (every run route answers 403).
+  async function concludeLocally(ctx, outcome, reason) {
+    await releaseTab(ctx);
+    await writeState({
+      last: {
+        runId: ctx.runId,
+        title: jobTitle(ctx),
+        company: jobCompany(ctx),
+        outcome: ctx.submitClicked ? 'needs_user' : outcome,
+        reason: ctx.submitClicked ? 'uncertain-submit' : reason,
+        at: new Date(now()).toISOString(),
+      },
+    });
+  }
+
   async function conclude(ctx, error) {
     const kind = error instanceof AiApplyStop ? error.kind : 'error';
     if (kind === 'handoff' || kind === 'finished') return;
     try {
+      if (aiApplyIsScopeError(error)) {
+        await concludeLocally(ctx, 'canceled', 'scope');
+        return;
+      }
       if (kind === 'canceled') {
-        await closeTab(ctx);
-        await writeState({
-          last: {
-            runId: ctx.runId,
-            title: jobTitle(ctx),
-            company: jobCompany(ctx),
-            outcome: 'canceled',
-            reason: '',
-            at: new Date(now()).toISOString(),
-          },
-        });
+        await concludeLocally(ctx, 'canceled', '');
         return;
       }
       if (kind === 'closed') {
@@ -1206,19 +1268,21 @@ export function createAiApplyRunner(deps = {}) {
       if (kind === 'stopped') {
         await sendEvent(ctx, 'error', 'AI Apply was turned off in the extension');
         await finish(ctx, 'needs_user', 'stopped', '');
+        if (ctx.submitClicked) await releaseTab(ctx);
         return;
       }
       if (kind === 'timeout') {
         await sendEvent(ctx, 'error', 'Stopped at the 8-minute limit');
         await finish(ctx, 'failed', 'timeout', '');
-        await closeTab(ctx);
+        await releaseTab(ctx);
         return;
       }
       await sendEvent(ctx, 'error', aiApplySafeMessage(error?.message) || 'Unexpected error');
       await finish(ctx, 'failed', 'error', '');
-      await closeTab(ctx);
+      await releaseTab(ctx);
     } catch (inner) {
-      if (inner instanceof AiApplyStop && inner.kind === 'canceled') await closeTab(ctx);
+      if (inner instanceof AiApplyStop && inner.kind === 'canceled') await releaseTab(ctx);
+      else if (aiApplyIsScopeError(inner)) await concludeLocally(ctx, 'canceled', 'scope');
     }
   }
 
@@ -1295,6 +1359,7 @@ export function createAiApplyRunner(deps = {}) {
       await persistActive(ctx);
       const ats = aiApplyText(run.atsProvider, 40);
       await sendEvent(ctx, 'open', `Opened the ${ats ? `${ats} ` : ''}apply page`);
+      if (aiApplyIsJobBoardHost(applyUrl.hostname)) await handOffJobBoard(ctx, 'open', applyUrl.hostname);
       await machine(ctx);
     } catch (error) {
       await conclude(ctx, error);
@@ -1314,7 +1379,11 @@ export function createAiApplyRunner(deps = {}) {
     if (state.pendingFinish?.runId && aiApplyIsRecord(state.pendingFinish.body)) {
       if (!(await postFinish(state.pendingFinish.runId, state.pendingFinish.body))) return false;
       if (state.active?.runId === state.pendingFinish.runId) {
-        if (state.active.tabId && state.pendingFinish.body.outcome !== 'needs_user') {
+        if (
+          state.active.tabId &&
+          state.pendingFinish.body.outcome !== 'needs_user' &&
+          state.active.submitClicked !== true
+        ) {
           await api.tabs.remove(state.active.tabId).catch(() => {});
         }
         await writeState({ active: null });
@@ -1344,6 +1413,7 @@ export function createAiApplyRunner(deps = {}) {
               },
             },
           }).catch(() => {});
+          await focusTabTarget({ tabId: active.tabId, windowId: active.windowId || 0 });
         }
         return postFinish(
           String(active.runId),
@@ -1465,9 +1535,14 @@ export function createAiApplyRunner(deps = {}) {
 
   function tick() {
     if (tickPromise) return tickPromise;
-    tickPromise = drain().finally(() => {
-      tickPromise = null;
-    });
+    tickPromise = drain()
+      .catch((error) => {
+        // The transport already paused the runner with pauseReason 'scope'.
+        if (!aiApplyIsScopeError(error)) throw error;
+      })
+      .finally(() => {
+        tickPromise = null;
+      });
     return tickPromise;
   }
 
@@ -1494,6 +1569,13 @@ export function createAiApplyRunner(deps = {}) {
       return getState();
     }
     const pausedUntil = Number(state.pausedUntil) > now() ? Number(state.pausedUntil) : 0;
+    // The bootstrap's scopes decide when known; otherwise the last 403 from the runner API does.
+    const scopeAllowed = settings?.connectionToken
+      ? aiApplyScopeAllows(await getGrantedScopes().catch(() => null))
+      : null;
+    const scopeBlocked =
+      scopeAllowed === false ||
+      (scopeAllowed === null && state.pauseReason === 'scope' && state.enabled !== true);
     return {
       enabled: state.enabled === true,
       permission,
@@ -1503,7 +1585,7 @@ export function createAiApplyRunner(deps = {}) {
       last: aiApplyIsRecord(state.last) ? state.last : null,
       recentEvents: Array.isArray(state.recentEvents) ? state.recentEvents : [],
       pausedUntil,
-      pauseReason: pausedUntil ? aiApplyText(state.pauseReason, 20) : '',
+      pauseReason: scopeBlocked ? 'scope' : pausedUntil ? aiApplyText(state.pauseReason, 20) : '',
       pauseHold: pausedUntil ? aiApplyText(state.pauseHold, 40) : '',
       appUrl: `${settings?.appBase || 'https://linearbits.com/jobs'}/apply/ai`,
       ...(error ? { error } : {}),
@@ -1529,13 +1611,22 @@ export function createAiApplyRunner(deps = {}) {
       const settings = await getSettings();
       if (!settings?.connectionToken)
         throw new Error('Connect the extension with a token from Linear Job first.');
-      const status = await fetchStatus().catch(() => null);
+      if (aiApplyScopeAllows(await getGrantedScopes().catch(() => null)) === false) {
+        throw new Error(AI_APPLY_SCOPE_MESSAGE);
+      }
+      let status = null;
+      try {
+        status = await fetchStatus();
+      } catch (error) {
+        if (aiApplyIsScopeError(error)) throw new Error(AI_APPLY_SCOPE_MESSAGE);
+      }
       if (status?.entitled === false) {
         await writeState({ enabled: false, pauseReason: 'pro' });
         throw new Error('AI Apply is a Pro feature. Upgrade to Pro in LinearBits to turn it on.');
       }
       await runnerId();
-      await writeState({ enabled: true });
+      const previous = await readState();
+      await writeState({ enabled: true, ...(previous.pauseReason === 'scope' ? { pauseReason: '' } : {}) });
       api.alarms?.create?.(AI_APPLY_ALARM, { periodInMinutes: 1 });
       if (runImmediately) tick().catch(() => {});
     } else {
@@ -1597,7 +1688,8 @@ export function createAiApplyRunner(deps = {}) {
     if (tab.windowId) current.windowId = tab.windowId;
     // Recovery after a worker restart closes the persisted tab: make it this one.
     void persistActive(current);
-    api.tabs.remove(previous).catch?.(() => {});
+    // After Submit the previous tab may show the submission: leave it for the user.
+    if (!current.submitClicked) api.tabs.remove(previous).catch?.(() => {});
   }
 
   async function focusRunTab(runId) {

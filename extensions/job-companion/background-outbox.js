@@ -164,10 +164,21 @@ export function createOutboxController(deps) {
     return Math.min(RETRY_MAX_MS, Math.max(5_000, Math.round(base * jitter)));
   }
 
+  // Only 401 means the token is revoked or expired. A 403 (insufficient_scope
+  // or otherwise) is a rejected request for review, not a connection to pause on.
+  function scopeDenied(error) {
+    return Number(error?.status || 0) === 403 && error?.code === 'insufficient_scope';
+  }
+
   function retryError(error) {
     const status = Number(error?.status || 0);
-    if (status === 401 || status === 403)
-      return { code: 'authentication', message: 'Reconnect Linear Job.' };
+    if (scopeDenied(error)) {
+      return {
+        code: 'insufficient_scope',
+        message: 'This connection is not allowed to sync this update; re-pair from Linear Job.',
+      };
+    }
+    if (status === 401) return { code: 'authentication', message: 'Reconnect Linear Job.' };
     if (status === 408) return { code: 'timeout', message: 'Request timed out; retry scheduled.' };
     if (status === 429) return { code: 'rate_limited', message: 'Service is busy; retry scheduled.' };
     if (status >= 500) return { code: 'server', message: 'Service unavailable; retry scheduled.' };
@@ -177,7 +188,7 @@ export function createOutboxController(deps) {
 
   function retryDisposition(error, attempts) {
     const status = Number(error?.status || 0);
-    if (status === 401 || status === 403) return 'authentication';
+    if (status === 401) return 'authentication';
     if (status >= 400 && status < 500 && status !== 408 && status !== 429) return 'terminal';
     if (attempts >= MAX_RETRY_ATTEMPTS) return 'terminal';
     return 'retry';

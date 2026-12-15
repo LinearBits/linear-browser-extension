@@ -248,6 +248,8 @@ type ServerOptions = {
   onAnswers?: () => void;
   /** Routes that fail once with a 502 before succeeding. */
   failOnce?: string[];
+  /** Routes the token is not scoped for (403 insufficient_scope). */
+  scopeDenied?: (route: string) => boolean;
 };
 
 function createServer(options: ServerOptions) {
@@ -276,6 +278,12 @@ function createServer(options: ServerOptions) {
     if (options.failOnce?.includes(route) && !failed.has(route)) {
       failed.add(route);
       return json({ error: 'Bad gateway' }, 502);
+    }
+    if (options.scopeDenied?.(route)) {
+      return json(
+        { error: 'This token cannot run AI Apply.', code: 'insufficient_scope', scope: 'apply:run' },
+        403,
+      );
     }
     switch (route) {
       case 'GET /ai-apply/status':
@@ -402,6 +410,7 @@ function harness(
     timing?: any;
     now?: () => number;
     onSubmitted?: (run: any) => unknown;
+    getGrantedScopes?: () => Promise<string[] | null>;
   } = {},
 ) {
   const browser = createBrowser(site, options);
@@ -409,6 +418,7 @@ function harness(
   const runner = createAiApplyRunner({
     now: options.now,
     onSubmitted: options.onSubmitted,
+    getGrantedScopes: options.getGrantedScopes,
     extensionApi: browser.chrome,
     getSettings: async () => ({
       apiBase: API,
@@ -775,6 +785,56 @@ function workdaySite(
       },
     };
   };
+}
+
+const CAREERS_APPLY = 'https://careers.acme.test/apply';
+
+/** A one-page employer form whose Submit lands on a page that never confirms. */
+function unconfirmedSubmitSite(counter: { submits: number }): Site {
+  return (url) => {
+    if (url.pathname === '/apply') {
+      return {
+        title: 'Platform Engineer application',
+        html: `<form aria-label="Job application">
+          <label for="first_name">First Name</label><input id="first_name" name="first_name" required>
+          <label for="last_name">Last Name</label><input id="last_name" name="last_name" required>
+          <label for="email">Email</label><input id="email" name="email" type="email" required>
+          <button type="submit">Submit application</button>
+        </form>`,
+        setup(doc, go) {
+          doc.querySelector('form').addEventListener('submit', (event: Event) => {
+            event.preventDefault();
+            counter.submits += 1;
+            go('/apply/processing');
+          });
+        },
+      };
+    }
+    if (url.pathname === '/apply/processing') {
+      return { title: 'Processing', html: '<main><h1>Processing</h1><p>Please wait.</p></main>' };
+    }
+    return null;
+  };
+}
+
+/** Runs `hook` once, right after the server accepts the pre-Submit event. */
+function afterSubmitEvent(server: ReturnType<typeof createServer>, hook: () => unknown) {
+  let fired = false;
+  (globalThis as any).fetch = async (input: string, init: any = {}) => {
+    const response = await server.fetch(input, init);
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
+    if (!fired && body?.step === 'submit' && response.ok) {
+      fired = true;
+      await hook();
+    }
+    return response;
+  };
+}
+
+function genericClaim(applyUrl = CAREERS_APPLY) {
+  const claim = claimFor({ applyUrl, ats: 'generic' });
+  claim.packet.resume.available = false;
+  return claim;
 }
 
 // ------------------------------------------------------------------ tests
@@ -2060,6 +2120,226 @@ describe('AI Apply runner', () => {
     expect(state.pauseHold).toBe('site_cooldown');
   });
 
+  it('after Submit, the 8-minute limit hands the open tab to the user as uncertain-submit', async () => {
+    let clock = Date.now();
+    const counter = { submits: 0 };
+    const server = createServer({ claim: genericClaim() });
+    const { browser, runner } = harness(unconfirmedSubmitSite(counter), server, {
+      now: () => clock,
+    });
+    afterSubmitEvent(server, () => {
+      clock += 9 * 60_000;
+    });
+
+    await runner.tick();
+
+    expect(server.find('/finish')).toHaveLength(1);
+    expect(server.find('/finish')[0].body).toEqual({
+      outcome: 'needs_user',
+      reason: 'uncertain-submit',
+      confirmation: '',
+      runnerId: 'runner-uuid-1',
+    });
+    expect(server.find('/events').map((call) => call.body.detail)).toContain(
+      'Stopped at the 8-minute limit',
+    );
+    expect(browser.log.removed).toEqual([]);
+    expect(browser.log.activated).toContain(41);
+    expect(browser.log.notifications).toHaveLength(1);
+    expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'uncertain-submit',
+    });
+  });
+
+  it('after Submit, a tab the user closes is still reported as needs_user/uncertain-submit', async () => {
+    const counter = { submits: 0 };
+    const server = createServer({ claim: genericClaim() });
+    const { browser, runner } = harness(unconfirmedSubmitSite(counter), server);
+    afterSubmitEvent(server, () => browser.chrome.tabs.remove(41));
+
+    await runner.tick();
+
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'uncertain-submit',
+    });
+    expect(browser.log.removed).toEqual([41]);
+  });
+
+  it('after Submit, turning AI Apply off keeps the tab open as uncertain-submit', async () => {
+    const counter = { submits: 0 };
+    const server = createServer({ claim: genericClaim() });
+    const { browser, runner } = harness(unconfirmedSubmitSite(counter), server);
+    afterSubmitEvent(server, () => runner.setEnabled(false));
+
+    await runner.tick();
+
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'uncertain-submit',
+    });
+    expect(browser.log.removed).toEqual([]);
+    expect(browser.log.activated).toContain(41);
+    expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
+  });
+
+  it('after Submit, an unexpected error keeps the tab open as uncertain-submit', async () => {
+    const counter = { submits: 0 };
+    const server = createServer({ claim: genericClaim() });
+    const { browser, runner } = harness(unconfirmedSubmitSite(counter), server);
+    let broken = false;
+    afterSubmitEvent(server, () => {
+      broken = true;
+    });
+    const execute = browser.chrome.scripting.executeScript.bind(browser.chrome.scripting);
+    browser.chrome.scripting.executeScript = async (request: any) => {
+      if (broken && request.args?.[0] === 'inspect') throw new TypeError('wedged page');
+      return execute(request);
+    };
+
+    await runner.tick();
+
+    expect(counter.submits).toBe(1);
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'uncertain-submit',
+    });
+    expect(browser.log.removed).toEqual([]);
+    expect(browser.log.activated).toContain(41);
+  });
+
+  it('never automates a job board: a claimed LinkedIn URL is handed to the user untouched', async () => {
+    const applyUrl = 'https://www.linkedin.com/jobs/view/4012345';
+    const server = createServer({ claim: claimFor({ applyUrl, ats: 'linkedin' }) });
+    const site: Site = () => ({
+      title: 'Platform Engineer | LinkedIn',
+      html: '<main><h1>Platform Engineer</h1><button>Easy Apply</button></main>',
+    });
+    const { browser, runner } = harness(site, server);
+
+    await runner.tick();
+
+    expect(server.sequence()).toEqual([
+      'status',
+      'claim',
+      'event:open',
+      'event:open',
+      'finish:needs_user',
+      'status',
+    ]);
+    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'job-board' });
+    expect(browser.log.scripts).toEqual([]);
+    expect(browser.log.removed).toEqual([]);
+    expect(browser.log.activated).toEqual([41]);
+  });
+
+  it('hands off instead of following an employer Apply link to a job board', async () => {
+    const applyUrl = 'https://careers.acme.test/jobs/9';
+    const site: Site = (url) =>
+      url.href === applyUrl
+        ? {
+            title: 'Platform Engineer',
+            html: '<main><h1>Platform Engineer</h1><a href="https://uk.indeed.com/viewjob?jk=9">Apply now</a></main>',
+          }
+        : { title: 'Indeed', html: '<main><h1>Apply on Indeed</h1></main>' };
+    const server = createServer({ claim: genericClaim(applyUrl) });
+    const { browser, runner } = harness(site, server);
+
+    await runner.tick();
+
+    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'job-board' });
+    expect(browser.log.scripts).not.toContain('advance');
+    expect(browser.tabs.get(41)?.win.location.href).toBe(applyUrl);
+    expect(browser.log.removed).toEqual([]);
+  });
+
+  it('never clicks "Apply with LinkedIn"-style buttons; when they are the only way in, the user takes over', async () => {
+    const applyUrl = 'https://careers.acme.test/jobs/10';
+    let clicked = 0;
+    const site: Site = () => ({
+      title: 'Platform Engineer',
+      html: '<main><h1>Platform Engineer</h1><button id="li">Apply with LinkedIn</button><button>Save job</button></main>',
+      setup(doc) {
+        doc.getElementById('li').addEventListener('click', () => {
+          clicked += 1;
+        });
+      },
+    });
+    const server = createServer({ claim: genericClaim(applyUrl) });
+    const { browser, runner } = harness(site, server);
+
+    await runner.tick();
+
+    expect(clicked).toBe(0);
+    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'job-board' });
+    expect(browser.log.removed).toEqual([]);
+  });
+
+  it('pauses with pauseReason scope when the connection lacks apply:run', async () => {
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      scopeDenied: (route) => route.includes('/ai-apply/'),
+    });
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    browser.log.alarms.length = 0;
+
+    await runner.tick();
+
+    expect(server.sequence()).toEqual(['status']);
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'scope' });
+    expect((await runner.getState()).pauseReason).toBe('scope');
+    await expect(runner.setEnabled(true)).rejects.toThrow(
+      "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+    );
+    expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
+    expect(browser.log.alarms).toEqual([]);
+  });
+
+  it('a scope 403 mid-run stops the runner and closes the unsubmitted tab without retrying', async () => {
+    let denied = false;
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      scopeDenied: (route) => {
+        if (route === 'POST /ai-apply/runs/:id/events') denied = true;
+        return denied;
+      },
+    });
+    const { browser, runner } = harness(greenhouseSite({}), server);
+
+    await runner.tick();
+
+    expect(server.find('/finish')).toEqual([]);
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: false,
+      pauseReason: 'scope',
+      active: null,
+      last: { outcome: 'canceled', reason: 'scope' },
+    });
+    expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
+    expect(browser.log.removed).toEqual([41]);
+  });
+
+  it('explains instead of turning on when the bootstrap scopes rule out AI Apply', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    let scopes: string[] = ['applications:read', 'applications:write', 'vault:read', 'mail:read'];
+    const { browser, runner } = harness(greenhouseSite({}), server, {
+      getGrantedScopes: async () => scopes,
+    });
+    browser.store[AI_APPLY_STATE_KEY] = {};
+
+    expect((await runner.getState()).pauseReason).toBe('scope');
+    await expect(runner.setEnabled(true)).rejects.toThrow(/doesn't allow AI Apply/);
+    expect(server.calls).toEqual([]);
+
+    // Tokens minted before scopes were enforced report the old default set: the server decides.
+    scopes = ['applications:read', 'applications:write', 'vault:read'];
+    expect((await runner.getState()).pauseReason).toBe('');
+    scopes = ['applications:read', 'apply:run'];
+    expect((await runner.setEnabled(true, { runImmediately: false })).enabled).toBe(true);
+    expect((await runner.getState()).pauseReason).toBe('');
+  });
+
   it('turns on with an alarm and reports state without secrets', async () => {
     const server = createServer({
       claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
@@ -2359,6 +2639,31 @@ describe('AI Apply page routine', () => {
       <button data-automation-id="applyManually">Apply Manually</button><button>Save job</button>`;
     const { result } = await run(WORKDAY_JOB, html, 'inspect');
     expect(result).toMatchObject({ kind: 'job', apply: { label: 'Apply Manually' } });
+  });
+
+  it('never offers a board or SSO apply button as the way in, but keeps the Workday résumé fallback', async () => {
+    const boardOnly = await run(
+      'https://careers.acme.test/jobs/1',
+      '<button>Apply with LinkedIn</button><button>Apply with Indeed</button><button>Save job</button>',
+      'inspect',
+    );
+    expect(boardOnly.result).toMatchObject({
+      kind: 'third-party-apply',
+      apply: null,
+      avoidedApply: { board: true },
+    });
+    const ssoOnly = await run(
+      'https://careers.acme.test/jobs/2',
+      '<button>Apply with Google</button>',
+      'inspect',
+    );
+    expect(ssoOnly.result).toMatchObject({ kind: 'third-party-apply', avoidedApply: { board: false } });
+    const workday = await run(
+      WORKDAY_JOB,
+      '<button data-automation-id="autofillWithResume">Apply with Resume</button>',
+      'inspect',
+    );
+    expect(workday.result).toMatchObject({ kind: 'job', apply: { label: 'Apply with Resume' } });
   });
 
   it('reports a native "I am human" box as a CAPTCHA instead of asking the server to answer it', async () => {

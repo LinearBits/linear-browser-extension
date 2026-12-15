@@ -15,6 +15,8 @@ const devOriginsEnabled =
   process.env.JOB_COMPANION_DEV_ORIGINS === 'true' || process.env.JOB_COMPANION_DEV_ORIGINS === '1';
 const PRODUCTION_HOMEPAGE_URL = 'https://linearbits.com/';
 const PRODUCTION_HOST_PERMISSIONS = ['https://linearbits.com/*', 'https://www.linearbits.com/*'];
+// The bridge's only consumer is the Jobs app (linear-job-oss/web/apps/jobs/jobsPaths.ts).
+const PRODUCTION_BRIDGE_MATCHES = ['https://linearbits.com/jobs*', 'https://www.linearbits.com/jobs*'];
 let workspace;
 if (configuredOrigin) {
   try {
@@ -75,7 +77,7 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     manifest.homepage_url = PRODUCTION_HOMEPAGE_URL;
     manifest.host_permissions = [...PRODUCTION_HOST_PERMISSIONS];
     manifest.content_scripts.find(({ js }) => js.includes('linearbits-bridge.js')).matches = [
-      ...PRODUCTION_HOST_PERMISSIONS,
+      ...PRODUCTION_BRIDGE_MATCHES,
     ];
   }
   manifest.icons = {

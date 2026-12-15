@@ -13,6 +13,15 @@ export const FIRST_PARTY_HOSTS = new Set([
   'learn-dev.linearbits.com',
 ]);
 
+// The store build injects the bridge only into the Jobs app, and the background
+// accepts bridge messages from production hosts only on these paths.
+export const JOBS_APP_PATH = '/jobs';
+
+export function isJobsAppPath(pathname) {
+  const path = String(pathname || '');
+  return path === JOBS_APP_PATH || path.startsWith(`${JOBS_APP_PATH}/`);
+}
+
 export function isLoopbackHost(host) {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 }
@@ -27,6 +36,7 @@ export function isConfiguredWorkspaceOrigin(origin, configuredOrigin) {
 export function isTrustedWorkspaceUrl(rawUrl, configuredOrigin) {
   try {
     const parsed = new URL(String(rawUrl || ''));
+    if (PRODUCTION_WORKSPACE_ORIGINS.has(parsed.origin) && !isJobsAppPath(parsed.pathname)) return false;
     if (configuredOrigin) return isConfiguredWorkspaceOrigin(parsed.origin, configuredOrigin);
     const host = parsed.hostname.toLowerCase();
     if (parsed.protocol === 'https:') return FIRST_PARTY_HOSTS.has(host);

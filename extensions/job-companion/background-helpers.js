@@ -560,6 +560,8 @@ export function bridgeAiApplyFields(aiApply, cachedBoot) {
     aiApplyQueued: Math.max(0, Number(status?.queued) || 0),
     aiApplyNeedsUser: Math.max(0, Number(status?.needsUser) || 0),
     aiApplyActiveStep: activeRun?.step ? boundedText(activeRun.step, 120) : null,
+    // 'scope' when this connection lacks apply:run (re-pair with AI Apply allowed).
+    aiApplyPauseReason: boundedText(aiApply?.pauseReason, 20),
     activeRunTitle: activeRun?.title ? String(activeRun.title) : null,
     applyInboxAddress: cachedBoot?.applyInboxAddress || null,
   };

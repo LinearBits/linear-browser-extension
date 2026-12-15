@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 export async function runReliabilityQueueTests(harness) {
   const {
     storage,
+    sessionStorage,
     listeners,
     badges,
     permissions,
@@ -42,7 +43,10 @@ export async function runReliabilityQueueTests(harness) {
   assert.equal(JSON.parse(requests.at(-1).options.body).question, longQuestion);
   setBootstrapAnswers([{ question: longQuestion, answer: 'My own project details.' }]);
   await send({ action: 'getCompanionBootstrap', refresh: true });
-  assert.equal(storage.linearJobBootstrapCache.answers[0].question, longQuestion);
+  // Saved answers stay in session storage, never in the on-disk bootstrap cache.
+  assert.equal(sessionStorage.linearJobSavedAnswersV1[0].question, longQuestion);
+  assert.equal('answers' in storage.linearJobBootstrapCache, false);
+  assert.equal(JSON.stringify(storage).includes('My own project details.'), false);
   setBootstrapAnswers([]);
   const noGroundedAnswer = await send({
     action: 'suggestAnswer',
@@ -64,6 +68,7 @@ export async function runReliabilityQueueTests(harness) {
   assert.equal(longCachedAnswer.answer, 'My own project details.');
   assert.equal(longCachedAnswer.source, 'vault-cache');
   storage.linearJobBootstrapCache = { answers: [] };
+  sessionStorage.linearJobSavedAnswersV1 = [];
 
   const inspection = await send({ action: 'inspect' });
   assert.equal(inspection.canDisableTracking, true);

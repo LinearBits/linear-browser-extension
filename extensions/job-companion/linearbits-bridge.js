@@ -1,7 +1,9 @@
 // Same-origin LinearBits Web <-> Extension Companion Bridge (F1).
-// Injected only on first-party LinearBits hosts declared in manifest.json.
+// Injected only on first-party LinearBits hosts declared in manifest.json (the
+// store build: only the Jobs app under /jobs).
 // Never exposes stored tokens to the web page; only forwards explicit user
-// pairing/presence/runner commands from the same window & origin.
+// pairing/presence/runner commands from the same window & origin, tagged with
+// whether the page currently has a user gesture.
 (() => {
   if (globalThis.__linearBitsCompanionBridge?.teardown) {
     try {
@@ -26,16 +28,16 @@
     'getRunSnapshot',
   ]);
 
+  const PRODUCTION_WORKSPACE_ORIGINS = new Set([
+    'https://linearbits.com',
+    'https://www.linearbits.com',
+  ]);
   const extApi =
     (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage ? chrome : null) ||
     (typeof browser !== 'undefined' && browser?.runtime?.sendMessage ? browser : null);
   const configuredWorkspaceUrl = extApi?.runtime?.getManifest?.()?.homepage_url;
   if (configuredWorkspaceUrl) {
     const configuredOrigin = new URL(configuredWorkspaceUrl).origin;
-    const PRODUCTION_WORKSPACE_ORIGINS = new Set([
-      'https://linearbits.com',
-      'https://www.linearbits.com',
-    ]);
     const sameOrigin =
       window.location.origin === configuredOrigin ||
       (PRODUCTION_WORKSPACE_ORIGINS.has(configuredOrigin) &&
@@ -84,9 +86,18 @@
     );
   }
 
+  // Production LinearBits serves many apps; only the Jobs app may drive the
+  // extension (checked per message because the site navigates client-side).
+  function onJobsApp() {
+    if (!PRODUCTION_WORKSPACE_ORIGINS.has(window.location?.origin)) return true;
+    const path = String(window.location?.pathname || '');
+    return path === '/jobs' || path.startsWith('/jobs/');
+  }
+
   function onWindowMessage(event) {
     if (event.source !== window) return;
     if (event.origin && window.location?.origin && event.origin !== window.location.origin) return;
+    if (!onJobsApp()) return;
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
     if (![CHANNEL, commandChannel].includes(msg.channel) || msg.source !== WEB_SOURCE) return;
@@ -98,9 +109,13 @@
     }
 
     const payload = msg.payload && typeof msg.payload === 'object' ? msg.payload : {};
+    // Read in this content script, never taken from the page: the background
+    // requires a real click for pairing and for turning the runner on.
+    const userActivation = globalThis.navigator?.userActivation?.isActive === true;
     Promise.resolve(
       extApi.runtime.sendMessage({
         ...payload,
+        userActivation,
         action: `bridge:${type}`,
       }),
     )

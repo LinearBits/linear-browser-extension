@@ -5,6 +5,7 @@
 export const AI_APPLY_STATE_STORAGE_KEY = 'linearJobAiApply';
 export const AI_APPLY_HOST_PERMISSION_ORIGIN = 'https://*/*';
 export const AI_APPLY_NOTIF_PREFIX = 'linear-job-ai-apply-';
+export const AI_APPLY_ALARM_NAME = 'linear-job-ai-apply';
 export const AI_APPLY_API_PREFIX = '/api/extension/v1';
 export const AI_APPLY_MAX_RESUME_BYTES = 10 * 1024 * 1024;
 export const AI_APPLY_MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -50,11 +51,37 @@ export const AI_APPLY_DEFAULT_TIMING_VALUES = Object.freeze({
 });
 
 export class AiApplyHttpError extends Error {
-  constructor(message, status = 0) {
+  constructor(message, status = 0, code = '') {
     super(message);
     this.name = 'AiApplyHttpError';
     this.status = status;
+    this.code = code;
   }
+}
+
+export const AI_APPLY_SCOPE = 'apply:run';
+export const AI_APPLY_SCOPE_MESSAGE =
+  "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.";
+// Tokens minted before scopes were enforced carry the column default and keep full access.
+const AI_APPLY_LEGACY_TOKEN_SCOPES = ['applications:read', 'applications:write', 'vault:read'];
+
+export function aiApplyIsScopeError(error) {
+  return Number(error?.status) === 403 && error?.code === 'insufficient_scope';
+}
+
+/**
+ * true when the bootstrap's scopes grant AI Apply, false when they rule it out,
+ * null when unknown. A token minted before scopes were enforced may report the
+ * old default set; the server's answer (403 insufficient_scope) decides those.
+ */
+export function aiApplyScopeAllows(scopes) {
+  if (!Array.isArray(scopes)) return null;
+  const granted = new Set(scopes.map((scope) => String(scope)));
+  if (granted.has(AI_APPLY_SCOPE)) return true;
+  const legacy =
+    granted.size === AI_APPLY_LEGACY_TOKEN_SCOPES.length &&
+    AI_APPLY_LEGACY_TOKEN_SCOPES.every((scope) => granted.has(scope));
+  return legacy ? null : false;
 }
 
 /** Control-flow signal: the run ended (or must end) for the given reason. */
@@ -250,6 +277,45 @@ export function aiApplyRegistrableDomain(hostname) {
   return lastTwo;
 }
 
+// Job boards apply inside the candidate's own signed-in board account (Easy
+// Apply and the like), so the runner never automates them.
+const AI_APPLY_JOB_BOARD_DOMAINS = [
+  'linkedin.com',
+  'ziprecruiter.com',
+  'seek.com.au',
+  'seek.co.nz',
+  'xing.com',
+];
+// Brands with a site per country (indeed.co.uk, glassdoor.com.au, ca.indeed.com, …).
+const AI_APPLY_JOB_BOARD_BRANDS = new Set(['indeed', 'glassdoor']);
+const AI_APPLY_SUFFIX_LABELS = new Set(['com', 'co', 'net', 'org', 'ac', 'gov', 'ne', 'or']);
+
+export function aiApplyIsJobBoardHost(hostname) {
+  const host = String(hostname || '').trim().toLowerCase().replace(/\.+$/, '');
+  if (!host) return false;
+  if (AI_APPLY_JOB_BOARD_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))) {
+    return true;
+  }
+  const labels = host.split('.');
+  return labels.some((label, index) => {
+    if (!AI_APPLY_JOB_BOARD_BRANDS.has(label)) return false;
+    const suffix = labels.slice(index + 1);
+    return (
+      suffix.length >= 1 &&
+      suffix.length <= 2 &&
+      suffix.every((part) => part.length === 2 || AI_APPLY_SUFFIX_LABELS.has(part))
+    );
+  });
+}
+
+export function aiApplyIsJobBoardUrl(raw) {
+  try {
+    return aiApplyIsJobBoardHost(new URL(String(raw || '')).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function aiApplyIsRecognizedAtsHost(hostname) {
   const host = String(hostname || '').trim().toLowerCase().replace(/\.+$/, '');
   return Boolean(host && AI_APPLY_RECOGNIZED_ATS_HOST.test(host));
@@ -348,6 +414,12 @@ export function createAiApplyTransport({
   const coverLetterOf = (ctx) =>
     typeof ctx.packet.coverLetter === 'string' ? ctx.packet.coverLetter.trim() : '';
 
+  // The connection lacks apply:run: stop until the user re-pairs.
+  async function pauseForScope() {
+    await writeState({ enabled: false, pauseReason: 'scope', pausedUntil: 0 }).catch(() => {});
+    await Promise.resolve(api.alarms?.clear?.(AI_APPLY_ALARM_NAME)).catch(() => {});
+  }
+
   async function request(
     path,
     { method = 'GET', body, allow = [], runnerId: scopedRunnerId } = {},
@@ -380,11 +452,17 @@ export function createAiApplyTransport({
     }
     const data = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok && !allow.includes(response.status)) {
-      throw new AiApplyHttpError(
+      const error = new AiApplyHttpError(
         aiApplyText(data?.error || data?.message, 200) ||
           `Linear Job API returned HTTP ${response.status}.`,
         response.status,
+        aiApplyText(data?.code, 40),
       );
+      if (aiApplyIsScopeError(error)) {
+        await pauseForScope();
+        error.message = AI_APPLY_SCOPE_MESSAGE;
+      }
+      throw error;
     }
     return { status: response.status, data };
   }
@@ -452,7 +530,8 @@ export function createAiApplyTransport({
         return true;
       } catch (error) {
         const status = Number(error?.status || 0);
-        if (status === 400 || status === 404) {
+        // A token without apply:run can never deliver this; the server lease expires instead.
+        if (status === 400 || status === 404 || aiApplyIsScopeError(error)) {
           const state = await readState();
           if (state.pendingFinish?.runId === runId) await writeState({ pendingFinish: null });
           return true;
@@ -727,9 +806,14 @@ export function createAiApplyTransport({
     await heartbeat(ctx);
   }
 
-  async function finish(ctx, outcome, reason = '', confirmation = '', meta = {}) {
+  async function finish(ctx, rawOutcome, rawReason = '', confirmation = '', meta = {}) {
     if (ctx.finished) return;
     ctx.finished = true;
+    // Once Submit was clicked, only a confirmed submission is certain: anything
+    // else may have gone through, so the user checks before anything is retried.
+    const uncertain = ctx.submitClicked === true && rawOutcome !== 'submitted';
+    const outcome = uncertain ? 'needs_user' : rawOutcome;
+    const reason = uncertain ? 'uncertain-submit' : rawReason;
     const confirmationUrl = aiApplyPageUrl(meta?.url || ctx.inspectedHref || '');
     const confirmationSnippet = aiApplyText(meta?.snippet || confirmation, 500);
     const body = {
@@ -759,6 +843,7 @@ export function createAiApplyTransport({
   }
 
   async function finishFailed(ctx, reason, detail) {
+    if (ctx.submitClicked) await handOff(ctx, 'uncertain-submit', 'error', detail);
     await sendEvent(ctx, 'error', detail);
     await finish(ctx, 'failed', reason, '');
     await closeTab(ctx);
@@ -807,6 +892,14 @@ export function createAiApplyTransport({
       throw new AiApplyStop('canceled');
     }
     if (!response.ok) {
+      const code =
+        response.status === 403
+          ? aiApplyText((await response.json?.().catch(() => null))?.code, 40)
+          : '';
+      if (code === 'insufficient_scope') {
+        await pauseForScope();
+        throw new AiApplyHttpError(AI_APPLY_SCOPE_MESSAGE, 403, code);
+      }
       throw new AiApplyHttpError(`${errorPrefix} download failed (HTTP ${response.status}).`, response.status);
     }
     const contentLengthHeader = response.headers?.get?.('content-length');
@@ -928,6 +1021,7 @@ export function createAiApplyTransport({
     closeTab,
     focusTab,
     focusTabTarget,
+    notifyNeedsUser,
     sendEvent,
     heartbeat,
     finish,

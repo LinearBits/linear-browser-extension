@@ -132,6 +132,33 @@ export async function runReliabilityRecoveryTests(harness, { job, operation, clo
   assert.equal(storage.linearJobDeadLetters.length, 0);
   assert.equal(storage.linearJobOutbox.length, 0);
 
+  // A token that may not write applications gets a rejected update, not a paused queue.
+  setFetchMode('scope');
+  const scopeJob = {
+    ...job,
+    url: 'https://jobs.example.com/job/scope-denied',
+    canonicalUrl: 'https://jobs.example.com/job/scope-denied',
+    fingerprint: 'scope-denied',
+  };
+  const scopeSave = await send({ action: 'save', job: scopeJob });
+  assert.equal(scopeSave.ok, false);
+  assert.equal(scopeSave.code, 'sync_terminal');
+  assert.equal(scopeSave.status, 403);
+  assert.equal(storage.linearJobOutbox.length, 0);
+  assert.equal(storage.linearJobDeadLetters.length, 1);
+  assert.equal(storage.linearJobDeadLetters[0].lastErrorCode, 'insufficient_scope');
+  assert.equal(storage.linearJobDeadLetters[0].terminalStatus, 403);
+  assert.equal(storage.linearJobDeadLetters[0].paused, false);
+  const scopeStatus = await send({ action: 'getStatus', job: scopeJob });
+  assert.notEqual(scopeStatus.error, 'Connect the extension with a fresh token from Linear Job.');
+  storage.linearJobDeadLetters = [];
+  // Only 401 means a revoked token; any other 403 is a rejected update too.
+  setFetchMode('forbidden');
+  await send({ action: 'save', job: { ...scopeJob, url: `${scopeJob.url}-403`, canonicalUrl: `${scopeJob.url}-403`, fingerprint: 'forbidden' } });
+  assert.equal(storage.linearJobOutbox.length, 0);
+  assert.equal(storage.linearJobDeadLetters[0].lastErrorCode, 'request');
+  storage.linearJobDeadLetters = [];
+
   const unreadableJob = {
     ...job,
     url: 'https://jobs.example.com/job/unreadable-response',

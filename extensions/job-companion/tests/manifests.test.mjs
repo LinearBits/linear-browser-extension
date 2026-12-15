@@ -98,7 +98,10 @@ test('F080: default production build scopes manifest strictly to production Line
     'https://linearbits.com/*',
     'https://www.linearbits.com/*',
   ]);
-  assert.deepEqual(prodManifest.content_scripts[0].matches, prodManifest.host_permissions);
+  assert.deepEqual(prodManifest.content_scripts[0].matches, [
+    'https://linearbits.com/jobs*',
+    'https://www.linearbits.com/jobs*',
+  ]);
 
   const devOut = path.join(dir, 'dev');
   execFileSync(process.execPath, [path.join(root, 'scripts/build.mjs'), '--out-dir', devOut], {
@@ -108,6 +111,17 @@ test('F080: default production build scopes manifest strictly to production Line
   const devManifest = JSON.parse(await readFile(path.join(devOut, 'chrome/manifest.json'), 'utf8'));
   assert.ok(devManifest.host_permissions.includes('http://localhost/*'));
   assert.ok(devManifest.host_permissions.includes('https://learn-dev.linearbits.com/*'));
+  assert.ok(devManifest.content_scripts[0].matches.includes('http://localhost/*'));
+
+  const workspaceOut = path.join(dir, 'workspace');
+  execFileSync(process.execPath, [path.join(root, 'scripts/build.mjs'), '--out-dir', workspaceOut], {
+    env: { ...cleanEnv, JOB_COMPANION_WORKSPACE_ORIGIN: 'https://learn.example.org' },
+    stdio: 'pipe',
+  });
+  const workspaceManifest = JSON.parse(
+    await readFile(path.join(workspaceOut, 'chrome/manifest.json'), 'utf8'),
+  );
+  assert.deepEqual(workspaceManifest.content_scripts[0].matches, ['https://learn.example.org/*']);
 });
 
 test('development and workspace archives cannot replace marketplace packages through an alias', async (t) => {

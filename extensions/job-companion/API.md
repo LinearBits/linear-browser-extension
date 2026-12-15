@@ -2,6 +2,28 @@
 
 All production requests use the configured HTTPS API origin plus `/api/extension/v1`. A connection token generated in Linear Job is sent as `Authorization: Bearer <token>`; HTTP service origins are accepted only on loopback hosts for local development.
 
+## Token scopes
+
+Each connection token carries scopes, and the server enforces them per route:
+
+| Scope | Routes |
+| --- | --- |
+| `apply:run` | every `/ai-apply/*` route: `status`, `import-and-queue`, `claim`, and `runs/{id}/resume`, `photo`, `answers`, `account`, `verification`, `events`, `finish` |
+| `mail:read` | `GET /inbox/summary` |
+| `vault:read` | `GET /resumes/{id}/file`, `POST /answers/suggest`, `POST /cover-letters/generate` |
+| `applications:write` | `PUT /applications/by-url`, `PATCH /applications/{id}`, `PUT /resumes/active`, `POST /answers`, `POST /contacts`, `POST /contacts/{id}/outreach`, `POST /follow-ups/act`, `PUT /goal` |
+| `applications:read` | everything else (`bootstrap`, status lookups, catalog match, résumé and application lists, ATS score, intel, contacts, network overview, follow-ups, daily plan, playbook, job fit) |
+
+Unknown routes are refused. Tokens minted before scopes were enforced (stored scopes exactly `applications:read`, `applications:write`, `vault:read`) keep all five. The web app mints a token with `apply:run` when `POST /tokens` carries `"aiApply": true`; the server also grants it on pairing when the profile is Pro-entitled and AI Apply is on.
+
+A route the token is not scoped for answers `403` (`Cache-Control: no-store`):
+
+```json
+{ "error": "This browser connection isn't allowed to …", "code": "insufficient_scope", "scope": "apply:run" }
+```
+
+Only `401` means the token is missing, expired, or revoked. The extension treats `403 insufficient_scope` as a rejected request, never as a revoked connection: a queued update is moved to Rejected updates (kept for retry, not paused for reconnection), and an AI Apply call turns the runner off with pause reason `scope` ("This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.").
+
 ## `GET /bootstrap`
 
 Returns the API version, connection state, stable `profile.profileId`, applicant vault used by explicit autofill, résumé catalog summary, active résumé ID, pipeline status counts, and Apply-Inbox summary. The extension verifies that profile ID when connecting, keeps local queues and caches per API origin and profile, and restores them when the same profile reconnects. Pending legacy updates with unverifiable ownership must be resolved before switching accounts. Disconnect waits until AI Apply is paused and its active or pending run has settled.
@@ -21,9 +43,12 @@ Returns the API version, connection state, stable `profile.profileId`, applicant
   "resumes": [{ "id": "res-1", "title": "Platform Resume", "isDefault": true }],
   "activeResumeId": "res-1",
   "pipelineCounts": { "saved": 4, "applied": 7, "interviewing": 2 },
-  "inboxSummary": { "address": "sam@careers.linearbits.com", "unreadCount": 1 }
+  "inboxSummary": { "address": "sam@careers.linearbits.com", "unreadCount": 1 },
+  "scopes": ["applications:read", "applications:write", "vault:read", "mail:read", "apply:run"]
 }
 ```
+
+`scopes` lists the token's effective scopes in canonical order. The extension keeps them with the cached profile summary: when they omit `apply:run`, the AI Apply toggle explains how to re-pair instead of turning on. Saved `answers` are kept only in the browser's session storage (cleared when the browser closes) and refetched when needed; they are never written to disk.
 
 ## Companion Workspace Endpoints (`v0.5.0`)
 
@@ -32,7 +57,7 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `GET /resumes` — lists the user's uploaded résumés, tailored variants, `activeResumeId`, and `activeResumeVariantId`.
 - `PUT /resumes/active` — `{ "resumeId": "…", "variantId": "…" }` persists the preferred active résumé (and optional tailored variant) in `ApplicantProfile.Extra` for scoring, downloads, and autofill.
 - `POST /resumes/recommend` — `{ "title", "company", "description", "skills" }` ranks all of the candidate's résumé versions (including Search Role affinity) against the current posting and returns `recommendedResumeId` plus per-résumé match scores.
-- `POST /ai-apply/import-and-queue` — Pro-only (`auto_apply`). Atomically imports the captured external job into the pipeline (attaching the chosen or best-matching résumé version), auto-enables AI Apply if paused, and queues an AI Apply run in one request.
+- `POST /ai-apply/import-and-queue` — Pro-only (`auto_apply`). Atomically imports the captured external job into the pipeline (attaching the chosen or best-matching résumé version), auto-enables AI Apply if paused, and queues an AI Apply run in one request. When the run is not queued, the response carries `skipped: { "id", "title", "reason" }`. `reason` `job-board` means the link is a job board's own page (the popup asks for the employer's apply page); `possible-previous-submit` means an earlier run may already have submitted it. The popup then offers "Not submitted — queue", which repeats the request with `"confirmNotSubmitted": true`.
 - `GET /resumes/{id}/file?format=pdf|docx&variantId=…` — downloads the active or selected résumé/variant binary (`id` may be `"latest"`) for 1-click upload attachment.
 - `POST /ats-score` — `{ "jobTitle", "company", "jobDescription", "resumeId", "variantId" }` returns server-backed ATS `match` (`score`, `verdict`, `matchedSkills`, `missingSkills`, `recommendations`).
 - `GET /cover-letters` — lists saved cover letters in the vault.
@@ -53,7 +78,7 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `PUT /goal` — `{ "weeklyGoal": 10 }` persists the synced weekly application target (`1..200`) shared between Linear Jobs web and Job Companion.
 - `POST /applications/batch-status` — `{ "urls": ["…"] }` batch-checks up to 50 canonical job URLs for feed duplicate badges.
 - `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Job catalog already lists the posting; see [below](#post-catalogmatch).
-- `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and latest extracted OTP verification codes and magic links.
+- `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and the latest extracted verification as `verification: { "found", "code", "link", "from", "subject", "receivedAt", "senderVerified" }`. When `senderVerified` is `false` the server omits `link`; the popup shows the code with an "Unverified sender — check before using" label and no Verify button. A verified `link` may be `""` (the server drops `http:` and off-domain links); the popup opens only `https:` links.
 
 ## `POST /applications/status`
 
@@ -193,7 +218,7 @@ The server should return the resulting status and application record. When the p
 
 ## AI Apply runner
 
-Used only while the user has turned the runner on in the popup or side panel. Every call is under the same API origin and `/api/extension/v1` prefix, with `Authorization: Bearer <ljx_ token>` and `credentials: 'omit'`. Every run-scoped `POST` body carries the claim's `"runnerId"`; run-scoped `GET` requests also send it in `X-AI-Apply-Runner-Id`. The server answers `400` without it and `409` when another runner now holds the run. Résumé and verification reads also return `409` when the lease expired or the run is no longer running. Run-scoped calls return `409` when the run was canceled in the web app or taken over; the runner then closes its tab and stops without calling `finish`. A run-scoped call that fails with a network error, `408`, `429`, or `5xx` is retried twice (1 s, then 2 s) before the run fails.
+Used only while the user has turned the runner on in the popup or side panel. Every route needs the `apply:run` scope; a `403 insufficient_scope` from any of them turns the runner off with pause reason `scope` (shown in the popup, side panel, and the web app's bridge ping as `aiApplyPauseReason`), drops any undeliverable `finish`, and closes an unsubmitted run's tab. Every call is under the same API origin and `/api/extension/v1` prefix, with `Authorization: Bearer <ljx_ token>` and `credentials: 'omit'`. Every run-scoped `POST` body carries the claim's `"runnerId"`; run-scoped `GET` requests also send it in `X-AI-Apply-Runner-Id`. The server answers `400` without it and `409` when another runner now holds the run. Résumé and verification reads also return `409` when the lease expired or the run is no longer running. Run-scoped calls return `409` when the run was canceled in the web app or taken over; the runner then closes its tab and stops without calling `finish`. A run-scoped call that fails with a network error, `408`, `429`, or `5xx` is retried twice (1 s, then 2 s) before the run fails.
 
 ### `GET /ai-apply/status`
 
@@ -283,7 +308,7 @@ Signature fields always wait for the candidate with reason `signature`, even whe
 Polled every 5 seconds for up to 3 minutes when a page asks for a code or says to check email. `since` is 30 seconds before the click that triggered the email (or 1 ms after the previous code's `receivedAt` on a retry). The server reaches 30 seconds further back for clock skew, so on a retry the runner ignores any result whose `receivedAt` is not after the code it already used.
 
 ```json
-{ "found": true, "code": "482913", "link": "https://…", "from": "…", "subject": "…", "receivedAt": "RFC3339" }
+{ "found": true, "code": "482913", "link": "https://…", "from": "…", "subject": "…", "receivedAt": "RFC3339", "senderVerified": true }
 ```
 
 A code is typed into the page's code input(s); when the page has no code input and `link` is HTTPS, the link is opened in the same tab. `{ "found": false }` until the timeout ends the run as `needs_user` / `verification`.
@@ -302,4 +327,4 @@ The body also carries `runnerId`. `step` is one of `open`, `apply-button`, `sign
 { "outcome": "submitted", "reason": "", "confirmation": "Thank you for applying.", "confirmationUrl": "https://…", "confirmationSnippet": "Thank you for applying.", "runnerId": "…" }
 ```
 
-`outcome` is `submitted`, `needs_user`, or `failed`; `outcome`, `reason`, `confirmation`, and `runnerId` are always present, and `submitted` outcomes may attach sanitized `confirmationUrl` (origin + path) and `confirmationSnippet` for persisted proof receipts. `reason` values: `captcha`, `consent`, `signature`, `attestation`, `verification`, `unknown-field:<label>`, `account`, `account-site`, `changed-page`, `stuck`, `uncertain-submit`, `no-submit-button`, `stopped` (needs_user); `timeout`, `closed`, `no-form`, `max-pages`, `invalid-url`, `invalid-packet`, `interrupted`, `rate-limited`, `blocked`, `error` (failed). `rate-limited` and `blocked` also rest that employer site, so later claims for it are held. `changed-page` means the tab moved away from the inspected HTTPS application page before a form action, or opened on an unrecognized origin. Explicit Apply links and embedded forms add their HTTPS origins before navigation. `confirmation` is the confirmation message, at most 500 characters. After `submitted` or `failed` the runner closes the tab; after `needs_user` it leaves the tab open and focused. A `finish` that cannot be delivered is retried on the next alarm.
+`outcome` is `submitted`, `needs_user`, or `failed`; `outcome`, `reason`, `confirmation`, and `runnerId` are always present, and `submitted` outcomes may attach sanitized `confirmationUrl` (origin + path) and `confirmationSnippet` for persisted proof receipts. `reason` values: `captcha`, `consent`, `signature`, `attestation`, `verification`, `unknown-field:<label>`, `account`, `account-site`, `changed-page`, `stuck`, `uncertain-submit`, `no-submit-button`, `stopped`, `job-board` (needs_user); `timeout`, `closed`, `no-form`, `max-pages`, `invalid-url`, `invalid-packet`, `interrupted`, `rate-limited`, `blocked`, `error` (failed). `rate-limited` and `blocked` also rest that employer site, so later claims for it are held. `changed-page` means the tab moved away from the inspected HTTPS application page before a form action, or opened on an unrecognized origin. Explicit Apply links and embedded forms add their HTTPS origins before navigation. `job-board` means the claimed apply URL, the tab, or the page's only way in is a job board (LinkedIn, Indeed and its country sites, Glassdoor, ZipRecruiter, SEEK, XING, matched by registrable domain): the runner never automates it and never clicks "Apply with LinkedIn"-style buttons. Once Submit has been clicked, every ending other than a confirmed submission is reported as `needs_user` / `uncertain-submit` — including the 8-minute limit, errors, the page limit, the user turning AI Apply off, the user closing the tab, and recovery after the service worker restarts — and the tab stays open and focused (the server stores a later `failed` after a possible submit the same way for older clients). `confirmation` is the confirmation message, at most 500 characters. After `submitted` or `failed` the runner closes the tab; after `needs_user` it leaves the tab open and focused. A `finish` that cannot be delivered is retried on the next alarm.

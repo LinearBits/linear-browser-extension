@@ -407,20 +407,24 @@ test('bridge:* actions allow only top-frame LinearBits/localhost origins and blo
   assert.equal(pingOk.version, '0.5.0');
   assert.equal('connectionToken' in pingOk, false);
 
-  const pairOk = await send(
-    {
-      action: 'bridge:pair',
-      apiBase: 'http://127.0.0.1:8080',
-      appBase: 'http://127.0.0.1:5173/jobs',
-      connectionToken: 'lj_ext_valid_123',
-    },
-    {
-      id: 'linear-job-extension',
-      frameId: 0,
-      tab: { id: 7, url: 'http://127.0.0.1:5173/jobs' },
-      url: 'http://127.0.0.1:5173/jobs',
-    },
-  );
+  const localPage = {
+    id: 'linear-job-extension',
+    frameId: 0,
+    tab: { id: 7, url: 'http://127.0.0.1:5173/jobs' },
+    url: 'http://127.0.0.1:5173/jobs',
+  };
+  const localPair = {
+    action: 'bridge:pair',
+    apiBase: 'http://127.0.0.1:8080',
+    appBase: 'http://127.0.0.1:5173/jobs',
+    connectionToken: 'lj_ext_valid_123',
+  };
+  const withoutGesture = await send(localPair, localPage);
+  assert.equal(withoutGesture.ok, false);
+  assert.equal(withoutGesture.error, 'Click the button again to confirm.');
+  assert.equal(storage.linearJobSettings.connectionToken, '');
+
+  const pairOk = await send({ ...localPair, userActivation: true }, localPage);
   assert.equal(pairOk.ok, true);
   assert.equal(pairOk.connected, true);
   assert.equal(storage.linearJobSettings.connectionToken, 'lj_ext_valid_123');
@@ -465,7 +469,7 @@ test('bridge:* actions allow only top-frame LinearBits/localhost origins and blo
   }
 
   const forkSender = workspaceSender(forkOrigin);
-  const pair = { action: 'bridge:pair', connectionToken: 'lj_ext_fork_fixture' };
+  const pair = { action: 'bridge:pair', connectionToken: 'lj_ext_fork_fixture', userActivation: true };
   const otherApi = await send({ ...pair, apiBase: 'https://linearbits.com' }, forkSender);
   assert.equal(otherApi.ok, false);
   const otherApp = await send({ ...pair, appBase: 'https://linearbits.com/jobs' }, forkSender);
@@ -487,7 +491,7 @@ test('linearbits-bridge preserves bridge:* action over spoofed payload.action', 
   const sent = [];
   const posted = [];
   const win = {
-    location: { origin: 'https://linearbits.com' },
+    location: { origin: 'https://linearbits.com', pathname: '/jobs/apply/ai' },
     addEventListener(type, fn) {
       if (type === 'message') messageListener = fn;
     },
@@ -530,6 +534,59 @@ test('linearbits-bridge preserves bridge:* action over spoofed payload.action', 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].action, 'bridge:ping');
   assert.equal(sent[0].extra, 1);
+  assert.equal(sent[0].userActivation, false);
+});
+
+test('linearbits-bridge stamps user activation itself and serves only the Jobs app on production', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const source = readFileSync(new URL('../linearbits-bridge.js', import.meta.url), 'utf8');
+  let messageListener;
+  const sent = [];
+  const activation = { isActive: false };
+  const win = {
+    location: { origin: 'https://linearbits.com', pathname: '/jobs' },
+    addEventListener(type, fn) {
+      if (type === 'message') messageListener = fn;
+    },
+    dispatchEvent() {},
+    postMessage() {},
+  };
+  win.window = win;
+  runInNewContext(source, {
+    window: win,
+    navigator: { userActivation: activation },
+    CustomEvent: class CustomEvent {},
+    chrome: {
+      runtime: {
+        async sendMessage(msg) {
+          sent.push(msg);
+          return { ok: true };
+        },
+      },
+    },
+  });
+  const post = (payload) =>
+    messageListener({
+      source: win,
+      origin: 'https://linearbits.com',
+      data: { channel: 'linear-job-companion', source: 'linearbits-web', type: 'pair', requestId: 'r', payload },
+    });
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+
+  post({ token: 'ljx_page', userActivation: true });
+  await settle();
+  assert.equal(sent.at(-1).userActivation, false, 'a page cannot claim a gesture');
+
+  activation.isActive = true;
+  post({ token: 'ljx_page', userActivation: false });
+  await settle();
+  assert.equal(sent.at(-1).userActivation, true);
+
+  win.location.pathname = '/learn';
+  post({ token: 'ljx_page' });
+  await settle();
+  assert.equal(sent.length, 2, 'other LinearBits apps cannot reach the extension');
 });
 
 test('bridge 0.7: ping reports capabilities, week counts, and stores the app theme; openJob and pairing are guarded', async (t) => {
@@ -696,7 +753,12 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
   assert.equal(badLink.ok, false);
 
   const hijack = await send(
-    { action: 'bridge:pair', apiBase: 'https://evil.example', connectionToken: 'ljx_attacker' },
+    {
+      action: 'bridge:pair',
+      apiBase: 'https://evil.example',
+      connectionToken: 'ljx_attacker',
+      userActivation: true,
+    },
     page,
   );
   assert.equal(hijack.ok, false);
@@ -796,6 +858,7 @@ test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, a
       apiBase: 'https://linearbits.com',
       appBase: 'https://evil.example/jobs',
       connectionToken: 'ljx_user_a',
+      userActivation: true,
     },
     prodSender,
   );
@@ -816,13 +879,16 @@ test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, a
   assert.match(crossOpenPanel.error, /another workspace/);
   assert.equal(openedPanels.length, 0);
 
-  // 3. Silent re-pair to a different apiBase is rejected without confirmSwitch.
+  // 3. A page cannot re-pair the extension with a different server, even when it asks to.
   const diffServer = await send(
     {
       action: 'bridge:pair',
       apiBase: 'http://localhost:8080',
       appBase: 'http://localhost:5173/jobs',
       connectionToken: 'ljx_local',
+      userActivation: true,
+      confirmSwitch: true,
+      force: true,
     },
     devSender,
   );
@@ -830,33 +896,129 @@ test('F080: rejects untrusted appBase, silent cross-workspace/account re-pair, a
   assert.match(diffServer.error, /already connected to another workspace/i);
   assert.equal(storage.linearJobSettings.apiBase, 'https://linearbits.com');
 
-  // 4. Silent re-pair to a different account on the same server is rejected without confirmSwitch.
-  const diffAccount = await send(
-    {
-      action: 'bridge:pair',
-      apiBase: 'https://linearbits.com',
-      appBase: 'https://linearbits.com/jobs',
-      connectionToken: 'ljx_user_b',
-    },
-    prodSender,
-  );
+  // 4. Nor with a different account on the same server.
+  const switchB = {
+    action: 'bridge:pair',
+    apiBase: 'https://linearbits.com',
+    appBase: 'https://linearbits.com/jobs',
+    connectionToken: 'ljx_user_b',
+    userActivation: true,
+  };
+  const diffAccount = await send(switchB, prodSender);
   assert.equal(diffAccount.ok, false);
   assert.match(diffAccount.error, /already connected to a different account/i);
   assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a');
 
-  // 5. Explicit confirmSwitch succeeds.
-  const confirmed = await send(
-    {
-      action: 'bridge:pair',
-      apiBase: 'https://linearbits.com',
-      appBase: 'https://linearbits.com/jobs',
-      connectionToken: 'ljx_user_b',
-      confirmSwitch: true,
-    },
+  // 5. Page-supplied confirmSwitch / force are ignored.
+  for (const flags of [{ confirmSwitch: true }, { force: true }, { confirmSwitch: true, force: true }]) {
+    const forced = await send({ ...switchB, ...flags }, prodSender);
+    assert.equal(forced.ok, false);
+    assert.match(forced.error, /Disconnect in the extension first/);
+    assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a');
+    assert.equal(storage.linearJobAccountIdV1, 'https://linearbits.com|profile-a');
+  }
+
+  // 6. Re-pairing the same account (a fresh token) still works.
+  const refreshed = await send(
+    { ...switchB, connectionToken: 'ljx_user_a_rotated' },
     prodSender,
   );
-  assert.equal(confirmed.ok, true);
+  assert.equal(refreshed.ok, true);
+  assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_a_rotated');
+
+  // 7. After Disconnect in the extension, the page may pair another account.
+  const popup = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
+  const disconnected = await send({ action: 'setSettings', settings: { clearToken: true } }, popup);
+  assert.equal(disconnected.ok, true);
+  const paired = await send(switchB, prodSender);
+  assert.equal(paired.ok, true);
   assert.equal(storage.linearJobSettings.connectionToken, 'ljx_user_b');
+});
+
+test('bridge runner commands that can start AI Apply need a user gesture; stopping never does', async (t) => {
+  let onMessage;
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'https://linearbits.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'ljx_token',
+    },
+    linearJobAiApply: { enabled: false },
+  };
+  const event = (capture) => ({ addListener(listener) { if (capture) onMessage = listener; } });
+  globalThis.chrome = {
+    runtime: {
+      id: 'linear-job-extension',
+      getURL: (p = '') => `chrome-extension://linear-job-extension/${p}`,
+      getManifest: () => ({ version: '0.8.4' }),
+      onMessage: event(true),
+      onInstalled: event(false),
+      onStartup: event(false),
+    },
+    alarms: { create() {}, async clear() { return true; }, onAlarm: event(false) },
+    tabs: { async query() { return []; }, onRemoved: event(false) },
+    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
+    permissions: { async contains() { return true; } },
+    scripting: {
+      async executeScript() { return []; },
+      async getRegisteredContentScripts() { return []; },
+    },
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: storage[key] };
+          return { ...storage };
+        },
+        async set(values) { Object.assign(storage, values); },
+        async remove(key) { delete storage[key]; },
+      },
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ enabled: true, entitled: true, mode: 'auto', queued: 0, needsUser: 0 }), {
+      status: 200,
+    });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    delete globalThis.chrome;
+  });
+  await import(`../background.js?runner-gesture=${Date.now()}`);
+  const send = (message) =>
+    new Promise((resolve) =>
+      onMessage(message, {
+        id: 'linear-job-extension',
+        frameId: 0,
+        tab: { id: 3, windowId: 1, url: 'https://linearbits.com/jobs/apply/ai' },
+        url: 'https://linearbits.com/jobs/apply/ai',
+      }, resolve),
+    );
+
+  const enableNoGesture = await send({ action: 'bridge:setAiApplyRunner', enabled: true });
+  assert.deepEqual(enableNoGesture, { ok: false, error: 'Click the button again to confirm.' });
+  const runNoGesture = await send({ action: 'bridge:runAiApplyNow' });
+  assert.deepEqual(runNoGesture, { ok: false, error: 'Click the button again to confirm.' });
+  assert.equal(storage.linearJobAiApply.enabled, false);
+
+  const enabled = await send({ action: 'bridge:setAiApplyRunner', enabled: true, userActivation: true });
+  assert.equal(enabled.ok, true);
+  assert.equal(enabled.aiApplyEnabled, true);
+  const runWhileOn = await send({ action: 'bridge:runAiApplyNow' });
+  assert.equal(runWhileOn.ok, true, 'an already-running runner can be nudged without a gesture');
+
+  const disabled = await send({ action: 'bridge:setAiApplyRunner', enabled: false });
+  assert.equal(disabled.ok, true);
+  assert.equal(storage.linearJobAiApply.enabled, false);
+
+  const otherApp = await new Promise((resolve) =>
+    onMessage({ action: 'bridge:ping' }, {
+      id: 'linear-job-extension',
+      frameId: 0,
+      tab: { id: 4, url: 'https://linearbits.com/learn' },
+      url: 'https://linearbits.com/learn',
+    }, resolve),
+  );
+  assert.deepEqual(otherApp, { ok: false, error: 'Unauthorized sender.' });
 });
 
 test('F086: commands.onCommand, openSidePanel(windowId), and bridge:openSidePanel invoke sidePanel.open synchronously without prior await', async (t) => {

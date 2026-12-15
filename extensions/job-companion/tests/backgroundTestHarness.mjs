@@ -20,6 +20,7 @@ export async function setupReliabilityHarness(t) {
       '9:0': { submittedAt: now - 31 * 60 * 1000, job: { title: 'Expired' } },
     },
   };
+  const sessionStorage = {};
   const listeners = {};
   const badges = { text: [], color: [], title: [] };
   let watcherTeardowns = 0;
@@ -145,7 +146,18 @@ export async function setupReliabilityHarness(t) {
           Object.assign(storage, values);
         },
         async remove(key) {
-          delete storage[key];
+          for (const item of Array.isArray(key) ? key : [key]) delete storage[item];
+        },
+      },
+      session: {
+        async get(key) {
+          return { [key]: structuredClone(sessionStorage[key]) };
+        },
+        async set(values) {
+          Object.assign(sessionStorage, structuredClone(values));
+        },
+        async remove(key) {
+          for (const item of Array.isArray(key) ? key : [key]) delete sessionStorage[item];
         },
       },
     },
@@ -187,8 +199,24 @@ export async function setupReliabilityHarness(t) {
         },
       };
     }
+    if (fetchMode === 'scope') {
+      return {
+        ok: false,
+        status: 403,
+        async json() {
+          return { error: 'Missing scope.', code: 'insufficient_scope', scope: 'applications:write' };
+        },
+      };
+    }
     if (fetchMode !== 'success' && fetchMode !== 'unfinished') {
-      const status = fetchMode === 'permanent' ? 400 : fetchMode === 'authentication' ? 401 : 503;
+      const status =
+        fetchMode === 'permanent'
+          ? 400
+          : fetchMode === 'authentication'
+            ? 401
+            : fetchMode === 'forbidden'
+              ? 403
+              : 503;
       return {
         ok: false,
         status,
@@ -239,6 +267,7 @@ export async function setupReliabilityHarness(t) {
 
   return {
     storage,
+    sessionStorage,
     listeners,
     badges,
     permissions,

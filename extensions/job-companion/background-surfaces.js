@@ -9,6 +9,8 @@ import {
   sameWorkspaceOrigin,
 } from './background-helpers.js';
 
+const USER_ACTIVATION_REQUIRED = 'Click the button again to confirm.';
+
 const BRIDGE_CAPABILITIES = Object.freeze([
   'openJob',
   'companionStats',
@@ -77,6 +79,8 @@ export function createSurfaceHandlers(deps) {
 
   async function handleBridgeMessage(message, sender) {
     const version = boundedText(extensionApi.runtime?.getManifest?.()?.version || '0.5.0', 32);
+    // Set by linearbits-bridge.js from navigator.userActivation, never by the page.
+    const userActivated = message.userActivation === true;
     const aiApplyRunner = getAiApplyRunner();
     const runnerActions = new Set([
       'bridge:setAiApplyRunner',
@@ -184,6 +188,7 @@ export function createSurfaceHandlers(deps) {
         return { ok: true, opened: true, sidePanel };
       }
       case 'bridge:pair': {
+        if (!userActivated) return { ok: false, error: USER_ACTIVATION_REQUIRED };
         const originUrl = sender?.url || sender?.tab?.url || '';
         let defaultOrigin = defaultWorkspaceOrigin;
         try {
@@ -218,15 +223,16 @@ export function createSurfaceHandlers(deps) {
               ? message.token.trim()
               : '';
         if (!token) throw new Error('Connection token is missing from pairing request.');
+        // A page can never switch the account or server: that takes Disconnect
+        // in the extension first.
         const current = await getSettings();
-        const allowSwitch = message.confirmSwitch === true || message.force === true;
-        if (current.connectionToken && current.apiBase !== apiBase && !allowSwitch) {
+        if (current.connectionToken && current.apiBase !== apiBase) {
           throw new Error(
             'Companion is already connected to another workspace. Disconnect in the extension first before pairing with a different server.',
           );
         }
         const verified = await testConnectionSettings({ apiBase, appBase, connectionToken: token });
-        if (current.connectionToken && !allowSwitch) {
+        if (current.connectionToken) {
           const nextAccountId = `${apiBase}|${verified.profileId}`;
           const storedAccount = (await extensionApi.storage.local.get(ACCOUNT_ID_KEY))?.[
             ACCOUNT_ID_KEY
@@ -249,6 +255,7 @@ export function createSurfaceHandlers(deps) {
         const saved = await saveSettings({ apiBase, appBase, connectionToken: token });
         const boot = await getCompanionBootstrap({ refresh: true }).catch(() => null);
         let aiApply = await aiApplyRunner.getState({ refresh: true });
+        // Reached only by a user-activated pair: the web's "Pair Chrome, then run now".
         if (!aiApply?.enabled && aiApply?.permission && aiApply?.status?.enabled) {
           aiApply = await aiApplyRunner.setEnabled(true).catch(() => aiApply);
         }
@@ -319,6 +326,9 @@ export function createSurfaceHandlers(deps) {
         return { ok: false, error: 'Chrome Side Panel API is unavailable in this window.' };
       }
       case 'bridge:setAiApplyRunner': {
+        if (message.enabled === true && !userActivated) {
+          return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        }
         const [aiApply, cachedBoot] = await Promise.all([
           aiApplyRunner.setEnabled(message.enabled === true),
           readBootstrapCache(),
@@ -326,6 +336,10 @@ export function createSurfaceHandlers(deps) {
         return { ok: true, ...bridgeAiApplyFields(aiApply, cachedBoot) };
       }
       case 'bridge:runAiApplyNow': {
+        // runNow() turns a disabled runner on, which needs the same gesture.
+        if (!userActivated && (await aiApplyRunner.getState())?.enabled !== true) {
+          return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        }
         const [aiApply, cachedBoot] = await Promise.all([
           aiApplyRunner.runNow(),
           readBootstrapCache(),

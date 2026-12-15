@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
   FIRST_PARTY_HOSTS,
+  JOBS_APP_PATH,
   PRODUCTION_WORKSPACE_ORIGINS,
+  isJobsAppPath,
   isLoopbackHost,
   isTrustedWorkspaceUrl,
 } from '../workspace-origins.js';
@@ -33,10 +35,30 @@ test('the manifests and the production build grant the bridge only first-party h
   const build = read('scripts/build.mjs');
   const production = /PRODUCTION_HOST_PERMISSIONS = \[([^\]]*)\]/.exec(build);
   assert.deepEqual(new Set(origins(production[1])), PRODUCTION_WORKSPACE_ORIGINS);
+  const bridgeMatches = /PRODUCTION_BRIDGE_MATCHES = \[([^\]]*)\]/.exec(build);
+  const patterns = [...bridgeMatches[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(
+    new Set(patterns),
+    new Set([...PRODUCTION_WORKSPACE_ORIGINS].map((origin) => `${origin}${JOBS_APP_PATH}*`)),
+  );
+});
+
+test('production LinearBits is trusted only inside the Jobs app, in the background and the bridge', () => {
+  for (const url of ['https://linearbits.com/jobs', 'https://www.linearbits.com/jobs/apply/ai?view=setup']) {
+    assert.ok(isTrustedWorkspaceUrl(url, ''), url);
+    assert.ok(isTrustedWorkspaceUrl(url, 'https://linearbits.com'), url);
+  }
+  for (const url of ['https://linearbits.com/', 'https://linearbits.com/learn', 'https://www.linearbits.com/jobsite']) {
+    assert.ok(!isTrustedWorkspaceUrl(url, ''), url);
+    assert.ok(!isTrustedWorkspaceUrl(url, 'https://linearbits.com'), url);
+  }
+  for (const path of ['/jobs', '/jobs/', '/jobs/pipeline']) assert.ok(isJobsAppPath(path), path);
+  for (const path of ['/', '/jobsite', '/learn/jobs']) assert.ok(!isJobsAppPath(path), path);
+  assert.match(read('linearbits-bridge.js'), /path === '\/jobs' \|\| path\.startsWith\('\/jobs\/'\)/);
 });
 
 test('only first-party HTTPS and loopback HTTP workspaces are trusted without a pinned origin', () => {
-  for (const url of ['https://linearbits.com/jobs', 'https://www.linearbits.com/', 'https://learn-dev.linearbits.com/x', 'http://localhost:5173/', 'http://127.0.0.1:3000/']) {
+  for (const url of ['https://linearbits.com/jobs', 'https://www.linearbits.com/jobs/', 'https://learn-dev.linearbits.com/x', 'http://localhost:5173/', 'http://127.0.0.1:3000/']) {
     assert.ok(isTrustedWorkspaceUrl(url, ''), url);
   }
   for (const url of ['https://evil.linearbits.com/', 'http://linearbits.com/', 'https://linearbits.com.evil.test/', 'https://localhost/', 'file:///tmp/x', 'not a url']) {
@@ -47,6 +69,6 @@ test('only first-party HTTPS and loopback HTTP workspaces are trusted without a 
 test('a pinned workspace trusts itself, and production trusts both of its spellings', () => {
   assert.ok(isTrustedWorkspaceUrl('http://localhost:5173/jobs', 'http://localhost:5173'));
   assert.ok(!isTrustedWorkspaceUrl('https://linearbits.com/', 'http://localhost:5173'));
-  assert.ok(isTrustedWorkspaceUrl('https://www.linearbits.com/', 'https://linearbits.com'));
+  assert.ok(isTrustedWorkspaceUrl('https://www.linearbits.com/jobs', 'https://linearbits.com'));
   assert.ok(!isTrustedWorkspaceUrl('https://learn-dev.linearbits.com/', 'https://linearbits.com'));
 });

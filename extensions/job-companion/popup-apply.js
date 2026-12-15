@@ -168,6 +168,15 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         left.textContent = cleanText(item.subject || item.fromAddress || 'Verification message', 72);
         const actions = document.createElement('div');
         actions.className = 'btn-row';
+        // The server could not tie this email to the employer: show the code
+        // with a warning, and never a one-click link.
+        const unverifiedSender = item.senderVerified === false;
+        if (unverifiedSender && item.code) {
+          const warning = document.createElement('span');
+          warning.className = 'pill warn';
+          warning.textContent = 'Unverified sender — check before using';
+          actions.append(warning);
+        }
         if (item.code) {
           const codeChip = document.createElement('span');
           codeChip.className = 'code-chip';
@@ -182,15 +191,13 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           });
           actions.append(codeChip, copyBtn);
         }
-        if (item.verificationLink) {
+        if (item.verificationLink && !unverifiedSender) {
           let safeVerificationUrl = '';
           try {
             const parsedLink = new URL(String(item.verificationLink));
-            if (parsedLink.protocol === 'https:' || parsedLink.protocol === 'http:') {
-              safeVerificationUrl = parsedLink.href;
-            }
+            if (parsedLink.protocol === 'https:') safeVerificationUrl = parsedLink.href;
           } catch {
-            // Reject malformed or non-HTTP(S) schemes.
+            // Reject malformed or non-HTTPS links.
           }
           if (safeVerificationUrl) {
             const openBtn = document.createElement('button');
@@ -724,6 +731,10 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         return;
       }
       const turningOn = !state.aiApply?.enabled;
+      if (turningOn && state.aiApply?.pauseReason === 'scope') {
+        setStatus(aiApplyStateLabel(state.aiApply).text, 'warn');
+        return;
+      }
       aiApplyBusy = true;
       elements.aiApplyToggle.disabled = true;
       try {

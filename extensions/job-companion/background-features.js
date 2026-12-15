@@ -572,10 +572,55 @@ export function createBackgroundFeatures(deps) {
     };
   }
 
+  // Saved answers from /bootstrap never touch disk: session storage (cleared
+  // when the browser closes) or, without it, this worker's memory.
+  const SAVED_ANSWERS_SESSION_KEY = 'linearJobSavedAnswersV1';
+  let savedAnswersMemory = null;
+
+  function sessionStorageArea() {
+    return extensionApi.storage?.session?.get ? extensionApi.storage.session : null;
+  }
+
+  async function writeSavedAnswers(answers) {
+    const session = sessionStorageArea();
+    if (session) await session.set({ [SAVED_ANSWERS_SESSION_KEY]: answers });
+    else savedAnswersMemory = answers;
+  }
+
+  async function readSavedAnswers() {
+    const session = sessionStorageArea();
+    if (!session) return savedAnswersMemory;
+    const stored = await session.get(SAVED_ANSWERS_SESSION_KEY).catch(() => null);
+    return Array.isArray(stored?.[SAVED_ANSWERS_SESSION_KEY])
+      ? stored[SAVED_ANSWERS_SESSION_KEY]
+      : null;
+  }
+
+  async function clearVaultSessionCache() {
+    savedAnswersMemory = null;
+    const session = sessionStorageArea();
+    if (session?.remove) await session.remove(SAVED_ANSWERS_SESSION_KEY).catch(() => {});
+  }
+
   async function readBootstrapCache() {
     if (!(await getSettings()).connectionToken) return null;
     const stored = await extensionApi.storage.local.get(BOOTSTRAP_CACHE_KEY);
-    return isRecord(stored?.[BOOTSTRAP_CACHE_KEY]) ? stored[BOOTSTRAP_CACHE_KEY] : null;
+    if (!isRecord(stored?.[BOOTSTRAP_CACHE_KEY])) return null;
+    const { answers: _legacyDiskCopy, ...summary } = stored[BOOTSTRAP_CACHE_KEY];
+    return { ...summary, answers: (await readSavedAnswers()) || [] };
+  }
+
+  // Answers are refetched when this session has none (a new browser session,
+  // or a worker without session storage that restarted).
+  async function savedAnswersForLookup() {
+    const answers = await readSavedAnswers();
+    if (answers) return answers;
+    try {
+      await getCompanionBootstrap({ refresh: true });
+    } catch {
+      return [];
+    }
+    return (await readSavedAnswers()) || [];
   }
 
   async function cacheBootstrapSummary(body) {
@@ -649,20 +694,22 @@ export function createBackgroundFeatures(deps) {
         requiresSponsorship: resolvedRequiresSponsorship,
         skills,
       },
-      answers: Array.isArray(body.answers)
-        ? body.answers.slice(0, 80).map((item) => ({
-            id: boundedText(item?.id, 80),
-            question: boundedText(item?.question, 2000),
-            answer: boundedText(item?.answer, 2500),
-            category: boundedText(item?.category, 60),
-          }))
-        : [],
+      ...(Array.isArray(body.scopes) ? { scopes: boundedStringList(body.scopes, 20, 60) } : {}),
     };
+    const answers = Array.isArray(body.answers)
+      ? body.answers.slice(0, 80).map((item) => ({
+          id: boundedText(item?.id, 80),
+          question: boundedText(item?.question, 2000),
+          answer: boundedText(item?.answer, 2500),
+          category: boundedText(item?.category, 60),
+        }))
+      : [];
     await extensionApi.storage.local.set({
       [BOOTSTRAP_CACHE_KEY]: summary,
       ...(summary.weeklyGoal ? { [WEEKLY_GOAL_KEY]: summary.weeklyGoal } : {}),
     });
-    return summary;
+    await writeSavedAnswers(answers);
+    return { ...summary, answers };
   }
 
   async function getCompanionBootstrap({ refresh = false } = {}) {
@@ -747,7 +794,7 @@ export function createBackgroundFeatures(deps) {
       {
         method: 'POST',
         headers: { 'Idempotency-Key': clientEventId },
-        body: payload,
+        body: options.confirmNotSubmitted === true ? { ...payload, confirmNotSubmitted: true } : payload,
       },
       settings,
     );
@@ -827,9 +874,10 @@ export function createBackgroundFeatures(deps) {
       invalidateJobFitCache();
       const cached = await readBootstrapCache();
       if (cached) {
+        const { answers: _sessionOnly, ...summary } = cached;
         await extensionApi.storage.local.set({
           [BOOTSTRAP_CACHE_KEY]: {
-            ...cached,
+            ...summary,
             activeResumeId: id,
             activeResumeVariantId: vId,
             updatedAt: new Date().toISOString(),
@@ -1054,14 +1102,14 @@ export function createBackgroundFeatures(deps) {
     if (!(await connectionIsCurrent(settings))) {
       return { answer: '', source: 'none', matchedQuestion: '' };
     }
-    const cached = await readBootstrapCache();
+    const savedAnswers = await savedAnswersForLookup();
     const normalizeQuestion = (value) =>
       String(value || '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
     const normalizedQuestion = normalizeQuestion(question);
-    const saved = (cached?.answers || []).find(
+    const saved = savedAnswers.find(
       (a) => a.question && normalizeQuestion(a.question) === normalizedQuestion,
     );
     if (saved?.answer && !unfinishedTemplateField.test(saved.answer)) {
@@ -1852,16 +1900,22 @@ export function createBackgroundFeatures(deps) {
       return { connected: false, address: '', unreadCount: 0, items: [] };
     }
     const res = await apiRequest('/inbox/summary', { method: 'GET' }, settings);
-    let items = Array.isArray(res?.items) ? res.items : [];
+    let items = (Array.isArray(res?.items) ? res.items : []).filter(isRecord).map((item) => ({
+      ...item,
+      ...(item.senderVerified === false ? { verificationLink: '', link: '' } : {}),
+    }));
     if (!items.length && isRecord(res?.verification) && res.verification.found) {
       const v = res.verification;
+      // An unverified sender's code may still be shown, flagged; its link never is.
+      const senderVerified = v.senderVerified !== false;
       items = [
         {
           subject: boundedText(v.subject || 'Employer verification code', 200),
           fromAddress: boundedText(v.from || '', 180),
           code: boundedText(v.code || '', 32),
-          verificationLink: boundedText(v.link || '', 500),
+          verificationLink: senderVerified ? boundedText(v.link || '', 500) : '',
           receivedAt: v.receivedAt || null,
+          senderVerified,
         },
       ];
     }
@@ -1929,6 +1983,7 @@ export function createBackgroundFeatures(deps) {
     exportApplicationData,
     readBootstrapCache,
     cacheBootstrapSummary,
+    clearVaultSessionCache,
     getCompanionBootstrap,
     listResumes,
     recommendResumesForJob,

@@ -35,6 +35,12 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   assert.deepEqual(storage.linearJobSnapshotsV1, []);
   assert.equal(storage.linearJobBootstrapCache, null);
   assert.equal(storage.linearJobAccountDataV1['https://api.example.com|profile-a'].linearJobOutbox.length, 1);
+  assert.equal(
+    'linearJobBootstrapCache' in storage.linearJobAccountDataV1['https://api.example.com|profile-a'],
+    false,
+    'archives never keep a profile or saved-answer copy',
+  );
+  assert.equal(JSON.stringify(storage).includes('Account A answer'), false);
   const accountBBootstrap = await send({ action: 'getCompanionBootstrap' });
   assert.equal(accountBBootstrap.profileSummary.fullName, 'Person B');
   const accountBAnswer = await send({ action: 'suggestAnswer', question: 'What is your citizenship?' });
@@ -48,7 +54,8 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   const switchBackToA = await send({ action: 'setSettings', settings: { connectionToken: 'replacement-token' } });
   assert.equal(switchBackToA.ok, true);
   assert.equal(storage.linearJobOutbox[0].id, 'account-a-queued');
-  assert.equal(storage.linearJobBootstrapCache.profileSummary.fullName, 'Person A');
+  assert.equal(storage.linearJobBootstrapCache, null, 'the profile is refetched, not restored');
+  assert.equal((await send({ action: 'getCompanionBootstrap' })).profileSummary.fullName, 'Person A');
   assert.equal(storage.linearJobNotesTags['account-a'].notes, 'Private account A notes');
   assert.equal(storage.linearJobRecentJobsV1[0].title, 'Account A role');
   assert.equal(storage.linearJobSnapshotsV1[0].id, 'account-a');
@@ -63,7 +70,20 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   assert.equal(pendingDisconnect.ok, false);
   assert.equal(storage.linearJobSettings.connectionToken, 'replacement-token');
   delete storage.linearJobAiApply.pendingFinish;
+  storage.linearJobAccountDataV1 = {
+    ...storage.linearJobAccountDataV1,
+    'https://api.example.com|legacy': {
+      linearJobOutbox: [],
+      linearJobBootstrapCache: { answers: [{ question: 'Q', answer: 'Archived legacy answer' }] },
+    },
+  };
+  harness.sessionStorage.linearJobSavedAnswersV1 = [{ question: 'Q', answer: 'Session answer' }];
   await send({ action: 'setSettings', settings: { clearToken: true } });
+  assert.equal(storage.linearJobBootstrapCache, null);
+  assert.equal(JSON.stringify(storage).includes('Archived legacy answer'), false);
+  assert.equal(harness.sessionStorage.linearJobSavedAnswersV1, undefined);
+  assert.equal(storage.linearJobOutbox[0].id, 'account-a-queued', 'queued work survives Disconnect');
+  assert.equal(storage.linearJobNotesTags['account-a'].notes, 'Private account A notes');
   assert.deepEqual(await send({ action: 'getCompanionBootstrap' }), { ok: true, connected: false });
   const disconnectedAnswer = await send({ action: 'suggestAnswer', question: 'What is your citizenship?' });
   assert.equal(disconnectedAnswer.answer, '');
@@ -86,7 +106,7 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   await send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
   releaseBootstrap();
   assert.equal((await oldBootstrap).ok, false);
-  assert.equal(storage.linearJobBootstrapCache.profileSummary.fullName, 'Person B');
+  assert.equal(storage.linearJobBootstrapCache, null, 'account A’s late profile never lands in account B');
   globalThis.fetch = ordinaryFetch;
   await send({ action: 'setSettings', settings: { connectionToken: 'replacement-token' } });
 
@@ -204,6 +224,60 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   assert.equal(forcedResult.ok, true);
   assert.deepEqual(storage.linearJobOutbox, [], 'an explicit retry ignores backoff even behind an in-flight flush');
   globalThis.fetch = baseFetch;
+
+  // Disconnect and erase local data: every account-scoped key and archive goes,
+  // the server addresses stay, and it waits for AI Apply like Disconnect does.
+  storage.linearJobOutbox = [clone(dueOperation)];
+  storage.linearJobDeadLetters = [clone(backedOffOperation)];
+  storage.linearJobAccountDataV1 = {
+    'https://api.example.com|profile-b': {
+      linearJobOutbox: [clone(dueOperation), clone(backedOffOperation)],
+      linearJobNotesTags: { 'account-b': { notes: 'Archived account B notes' } },
+    },
+  };
+  storage.linearJobNotesTags = { 'account-a': { notes: 'Private account A notes' } };
+  storage.linearJobSnippetsV1 = [{ label: 'Portfolio', value: 'https://example.com' }];
+  storage.linearJobWeeklyGoal = { target: 5 };
+  harness.sessionStorage.linearJobSavedAnswersV1 = [{ question: 'Q', answer: 'Session answer' }];
+  storage.linearJobAiApply = { enabled: true };
+  const summary = await send({ action: 'localDataSummary' });
+  assert.deepEqual(
+    { queued: summary.queued, archivedAccounts: summary.archivedAccounts, aiApplyBusy: summary.aiApplyBusy },
+    { queued: 4, archivedAccounts: 1, aiApplyBusy: true },
+  );
+  const refused = await send({ action: 'eraseLocalData' });
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /Pause AI Apply/);
+  assert.equal(storage.linearJobOutbox.length, 1);
+  storage.linearJobAiApply = { enabled: false };
+  const fromPage = await send(
+    { action: 'eraseLocalData' },
+    { id: 'linear-job-extension', tab: { id: 3 }, url: 'https://linearbits.com/jobs' },
+  );
+  assert.deepEqual(fromPage, { ok: false, error: 'Unauthorized sender.' });
+
+  const erased = await send({ action: 'eraseLocalData' });
+  assert.equal(erased.ok, true);
+  assert.equal(erased.queued, 4);
+  assert.equal(erased.settings.connected, false);
+  for (const key of [
+    'linearJobOutbox',
+    'linearJobDeadLetters',
+    'linearJobAccountDataV1',
+    'linearJobAccountIdV1',
+    'linearJobNotesTags',
+    'linearJobSnippetsV1',
+    'linearJobWeeklyGoal',
+    'linearJobBootstrapCache',
+    'linearJobStatusCache',
+    'linearJobRecentJobsV1',
+  ]) {
+    assert.equal(storage[key], undefined, key);
+  }
+  assert.equal(harness.sessionStorage.linearJobSavedAnswersV1, undefined);
+  assert.equal(storage.linearJobSettings.connectionToken, '');
+  assert.equal(storage.linearJobSettings.apiBase, 'https://api.example.com');
+  assert.equal(JSON.stringify(storage).includes('notes'), false);
 
   assert.equal(typeof listeners.installed, 'function');
   assert.equal(typeof listeners.startup, 'function');

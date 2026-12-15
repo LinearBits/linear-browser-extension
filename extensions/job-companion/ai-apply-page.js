@@ -1011,10 +1011,17 @@ export async function aiApplyPageAction(command, input) {
     /^(apply|apply now|apply online|apply here|apply today|apply for (this )?(job|position|role)|apply to (this )?(job|position|role)|apply for job|start (my |your |an )?application|begin (my |your )?application|i m interested|i am interested)$/;
   const APPLY_AVOID =
     /linkedin|indeed|seek|glassdoor|google|facebook|apple|microsoft|xing|with (my )?resume|autofill|use my last application|quick apply|easy apply|apply with|profile/;
+  // Applying through a job board's own account (Easy Apply and the like).
+  const BOARD_APPLY = /linkedin|indeed|seek|glassdoor|ziprecruiter|xing|quick apply|easy apply/;
+  // Workday's own prefill choices stay a last resort.
+  const WORKDAY_APPLY_FALLBACK = /autofillWithResume|useMyLastApplication/i;
   const NOT_APPLY =
     /save|share|refer|alert|similar|sign ?in|log ?in|withdraw|applied|email (this|me)|back to/;
-  const findApply = () => {
+  // Third-party apply buttons are never clicked; `avoided` names the first one
+  // so the runner can hand the page to the candidate.
+  const scanApply = () => {
     let best = null;
+    let avoided = null;
     for (const el of clickables()) {
       const label = norm(controlText(el));
       const automation = el.getAttribute('data-automation-id') || '';
@@ -1024,15 +1031,21 @@ export async function aiApplyPageAction(command, input) {
       else if (APPLY_PRIMARY.test(label)) score = 80;
       else if (/\bapply\b/.test(label) && label.length <= 40 && !NOT_APPLY.test(label)) score = 50;
       if (!score) continue;
-      if (
-        APPLY_AVOID.test(label) ||
-        /autofillWithResume|useMyLastApplication|applyWith/i.test(automation)
-      )
-        score = 5;
+      if (APPLY_AVOID.test(label) || /applyWith/i.test(automation) || WORKDAY_APPLY_FALLBACK.test(automation)) {
+        const board = BOARD_APPLY.test(label) || /applyWith/i.test(automation);
+        if (WORKDAY_APPLY_FALLBACK.test(automation) && !board) score = 5;
+        else {
+          if (!avoided || (board && !avoided.board)) {
+            avoided = { label: clip(controlText(el), 60), board };
+          }
+          continue;
+        }
+      }
       if (!best || score > best.score) best = { el, label: clip(controlText(el), 60), score };
     }
-    return best;
+    return { best, avoided };
   };
+  const findApply = () => scanApply().best;
 
   const SSO =
     /google|linkedin|apple|facebook|microsoft|github|sso|single sign|with (your )?\w+ account/;
@@ -1505,7 +1518,7 @@ export async function aiApplyPageAction(command, input) {
       const scope = auth ? null : findScope();
       const verifyEmail = VERIFY_EMAIL.test(norm(bodyText().slice(0, 5000)));
       const embeddedUrl = scope ? '' : detectEmbedded();
-      const apply = findApply();
+      const { best: apply, avoided: avoidedApply } = scanApply();
       const advanceScope = scope?.el || markedScope() || document.body;
       const advance = findAdvance(advanceScope)[0] || null;
       const authSwitch = {
@@ -1526,6 +1539,7 @@ export async function aiApplyPageAction(command, input) {
       else if (embeddedUrl) kind = 'embedded';
       else if (options.inApplication && advance) kind = 'form';
       else if (apply) kind = 'job';
+      else if (avoidedApply) kind = 'third-party-apply';
       else if (authSwitch.signup || authSwitch.signin) kind = 'auth-choice';
       else if (advance && applicationRoute) kind = 'form';
       else if (verifyEmail) kind = 'verify-email';
@@ -1552,6 +1566,7 @@ export async function aiApplyPageAction(command, input) {
         code: Boolean(code),
         embeddedUrl,
         apply: apply ? { label: apply.label, score: apply.score } : null,
+        avoidedApply,
         advance: advance
           ? { kind: advance.kind, label: advance.label, disabled: advance.disabled }
           : null,
