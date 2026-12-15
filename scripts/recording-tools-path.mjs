@@ -30,6 +30,7 @@ export function resolveRecordingToolsDir(environment = process.env) {
 
 export function recordingToolsViteAliases(environment = process.env) {
   const dir = resolveRecordingToolsDir(environment);
+  const media = join(dir, 'src/browserMedia.ts');
   return [
     {
       find: /^@linearbits\/recording-tools\/recordingTools\.css(\?.*)?$/,
@@ -42,6 +43,10 @@ export function recordingToolsViteAliases(environment = process.env) {
     {
       find: /^@linearbits\/recording-tools$/,
       replacement: join(dir, 'src/index.ts'),
+    },
+    {
+      find: /^@linearbits\/recording-tools\/browser-media$/,
+      replacement: existsSync(media) ? media : join(repoRoot, 'extensions/creators/vendor/browser-media.js'),
     },
   ];
 }

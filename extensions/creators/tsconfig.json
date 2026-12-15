@@ -13,6 +13,11 @@
         "../../../linear-bits/packages/recording-tools/src/index.ts",
         "../../.sources/linear-bits/packages/recording-tools/src/index.ts"
       ],
+      "@linearbits/recording-tools/browser-media": [
+        "../../../linear-bits/packages/recording-tools/src/browserMedia.ts",
+        "../../.sources/linear-bits/packages/recording-tools/src/browserMedia.ts",
+        "./vendor/browser-media.d.ts"
+      ],
       "@linearbits/recording-tools/remote": [
         "../../../linear-bits/packages/recording-tools/src/useRecordingToolsRemote.ts",
         "../../.sources/linear-bits/packages/recording-tools/src/useRecordingToolsRemote.ts"
