@@ -3,6 +3,7 @@
 
   function mountRoomOverlay(shadowRoot) {
     let isDrawerOpen = false;
+    let activeRoomUrl = null;
 
     function setOpen(open, restoreFocus = false) {
       isDrawerOpen = open;
@@ -27,7 +28,7 @@
       }
       if (event.key !== 'Tab') return;
       const drawer = shadowRoot.getElementById('lb-drawer');
-      const controls = drawer.querySelectorAll('button:not([disabled]), a[href]');
+      const controls = drawer.querySelectorAll('button:not([disabled]), summary, a[href]');
       if (controls.length === 0) return;
       const first = controls[0];
       const last = controls[controls.length - 1];
@@ -101,8 +102,7 @@
             top: 0;
             right: 0;
             bottom: 0;
-            width: 400px;
-            max-width: 90vw;
+            width: min(400px, 100vw);
             background: var(--lb-paper);
             border-left: 1px solid var(--lb-line);
             border-start-start-radius: var(--lb-radius-panel);
@@ -170,21 +170,22 @@
             background: var(--lb-hover);
           }
           .lb-drawer-body {
-            padding: 20px;
+            padding: 18px;
+            min-height: 0;
             overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-gutter: stable;
             flex: 1;
             display: flex;
             flex-direction: column;
-            gap: 20px;
+            gap: 14px;
             overflow-wrap: anywhere;
           }
           .lb-section-title {
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: var(--lb-accent);
-            margin-bottom: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--lb-muted);
+            margin: 0 0 6px;
           }
           .lb-room-title {
             font-size: 20px;
@@ -194,16 +195,60 @@
             line-height: 1.2;
           }
           .lb-meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+            gap: 8px;
+            margin: 14px 0 0;
+          }
+          .lb-meta div {
+            border: 1px solid var(--lb-line);
+            border-radius: var(--lb-radius-control);
+            padding: 10px;
+            background: var(--lb-surface);
+          }
+          .lb-meta dt {
             font-size: 12px;
             color: var(--lb-muted);
           }
+          .lb-meta dd {
+            margin: 5px 0 0;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.4;
+          }
           .lb-card {
-            background: var(--lb-surface);
+            background: var(--lb-paper);
             border: 1px solid var(--lb-line);
             border-radius: var(--lb-radius-card);
             padding: 14px;
           }
+          .lb-invariant-panel summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: -8px;
+            padding: 8px;
+            list-style: none;
+            cursor: pointer;
+          }
+          .lb-invariant-panel summary::-webkit-details-marker {
+            display: none;
+          }
+          .lb-invariant-panel summary span {
+            font-weight: 500;
+            color: var(--lb-accent);
+          }
+          .lb-invariant-panel summary span::after {
+            content: 'Reveal';
+          }
+          .lb-invariant-panel[open] summary span::after {
+            content: 'Hide';
+          }
           .lb-invariant-code {
+            display: block;
+            margin-top: 12px;
+            white-space: pre-wrap;
+            line-height: 1.55;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 12px;
             background: #000;
@@ -214,9 +259,18 @@
             word-break: break-word;
           }
           .lb-cue {
+            margin: 0;
             font-size: 13px;
             line-height: 1.5;
             color: var(--lb-text);
+          }
+          .lb-drawer-actions {
+            background: var(--lb-surface);
+            border-top: 1px solid var(--lb-line);
+            display: grid;
+            gap: 10px;
+            padding: 14px 18px;
+            overflow-wrap: anywhere;
           }
           .lb-cta-btn {
             display: flex;
@@ -239,9 +293,24 @@
           .lb-cta-btn:hover {
             background: light-dark(#116643, #1a7853);
           }
-          :is(.lb-trigger, .lb-close, .lb-cta-btn):focus-visible {
+          :is(.lb-trigger, .lb-close, .lb-cta-btn, summary):focus-visible {
             outline: 2px solid var(--lb-accent);
             outline-offset: 2px;
+          }
+          @media (max-height: 460px) {
+            .lb-drawer {
+              overflow-y: auto;
+              overscroll-behavior: contain;
+            }
+            .lb-drawer-header {
+              position: sticky;
+              top: 0;
+              z-index: 1;
+            }
+            .lb-drawer-body {
+              flex: none;
+              overflow: visible;
+            }
           }
           @media (prefers-reduced-motion: reduce) {
             :is(.lb-trigger, .lb-drawer, .lb-drawer-backdrop, .lb-cta-btn) {
@@ -265,7 +334,7 @@
 
         <div class="lb-drawer-backdrop" id="lb-backdrop"></div>
 
-        <div class="lb-drawer" id="lb-drawer" role="dialog" aria-modal="true" aria-label="LinearBits Spatial Memory Room" inert>
+        <div class="lb-drawer" id="lb-drawer" role="dialog" aria-modal="true" aria-label="LinearBits Spatial Memory Room" aria-describedby="lb-room-title" inert>
           <div class="lb-drawer-header">
             <div class="lb-brand">
               <span>LinearBits</span>
@@ -276,11 +345,14 @@
             </button>
           </div>
 
-          <div class="lb-drawer-body">
+          <div class="lb-drawer-body" id="lb-drawer-body">
             <div>
               <div class="lb-section-title">Spatial Pattern</div>
-              <h2 class="lb-room-title" id="lb-room-title"></h2>
-              <div class="lb-meta" id="lb-room-guide"></div>
+              <h2 class="lb-room-title" id="lb-room-title" aria-live="polite"></h2>
+              <dl class="lb-meta">
+                <div><dt>Guide</dt><dd id="lb-room-guide"></dd></div>
+                <div><dt>District</dt><dd id="lb-room-district"></dd></div>
+              </dl>
             </div>
 
             <div class="lb-card">
@@ -288,11 +360,12 @@
               <p class="lb-cue" id="lb-room-cue"></p>
             </div>
 
-            <div class="lb-card">
-              <div class="lb-section-title">Core Invariant Rule</div>
-              <div class="lb-invariant-code" id="lb-room-invariant"></div>
-            </div>
-
+            <details class="lb-card lb-invariant-panel" id="lb-invariant-panel" open>
+              <summary class="lb-section-title">Core Invariant Rule<span aria-hidden="true"></span></summary>
+              <code class="lb-invariant-code" id="lb-room-invariant"></code>
+            </details>
+          </div>
+          <div class="lb-drawer-actions">
             <a id="lb-room-link" target="_blank" rel="noopener noreferrer" class="lb-cta-btn">
               Walk this Room in 3D (3 min) →
             </a>
@@ -312,7 +385,14 @@
     function updateRoom(room) {
       const { roomTitle, character, district, spatialCue, invariant, roomUrl } = room;
       shadowRoot.getElementById('lb-room-title').textContent = roomTitle;
-      shadowRoot.getElementById('lb-room-guide').textContent = `Guide: ${character} · ${district}`;
+      shadowRoot.getElementById('lb-room-guide').textContent = character;
+      shadowRoot.getElementById('lb-room-district').textContent = district;
+      if (activeRoomUrl !== roomUrl) {
+        activeRoomUrl = roomUrl;
+        shadowRoot.getElementById('lb-invariant-panel').open = true;
+        shadowRoot.getElementById('lb-drawer').scrollTop = 0;
+        shadowRoot.getElementById('lb-drawer-body').scrollTop = 0;
+      }
       shadowRoot.getElementById('lb-room-cue').textContent = spatialCue;
       shadowRoot.getElementById('lb-room-invariant').textContent = invariant;
       shadowRoot.getElementById('lb-room-link').href = roomUrl;
