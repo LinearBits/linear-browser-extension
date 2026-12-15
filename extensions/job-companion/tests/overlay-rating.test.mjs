@@ -11,10 +11,11 @@ const answer = (label) => ({
   postingRating: { score: 50, label, level: 'unverified' },
 });
 
-function setup(t) {
+function setup(t, storage) {
   const window = new Window({ url: 'https://www.linkedin.com/jobs/view/1' });
   const pending = [];
   window.chrome = {
+    storage,
     runtime: {
       sendMessage: () => new Promise((resolve) => pending.push(resolve)),
       onMessage: { addListener() {}, removeListener() {} },
@@ -27,6 +28,31 @@ function setup(t) {
   });
   return { window, pending, controller, shadow };
 }
+
+test('the overlay follows explicit, app and system themes without using the job site storage', async (t) => {
+  let onChanged;
+  const prefs = { linearJobTheme: 'light', linearJobAppTheme: 'dark' };
+  const { shadow, controller } = setup(t, {
+    local: { async get() { return prefs; } },
+    onChanged: {
+      addListener(fn) { onChanged = fn; },
+      removeListener(fn) { if (onChanged === fn) onChanged = null; },
+    },
+  });
+  await new Promise(setImmediate);
+  const pill = shadow.querySelector('.lj-pill');
+  assert.equal(pill.style.colorScheme, 'light');
+  prefs.linearJobTheme = 'system';
+  onChanged({ linearJobTheme: {} }, 'local');
+  await new Promise(setImmediate);
+  assert.equal(pill.style.colorScheme, 'dark');
+  delete prefs.linearJobAppTheme;
+  onChanged({ linearJobAppTheme: {} }, 'local');
+  await new Promise(setImmediate);
+  assert.equal(pill.style.colorScheme, 'light dark');
+  controller.teardown();
+  assert.equal(onChanged, null);
+});
 
 test('on-page rating discards late responses and hides old evidence during refresh', async (t) => {
   const { controller, pending, shadow } = setup(t);

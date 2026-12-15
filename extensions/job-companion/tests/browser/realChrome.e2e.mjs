@@ -1065,12 +1065,21 @@ async function runE2E(testDir) {
     assert.equal(uiMetrics.policyBadge, 'Mismatch Alert', 'F10 detects sponsorship dealbreaker');
     console.log('   -> Job extraction, 2-col Side Panel, F6 Ghost-Job Health & F10 Policy Radar verified!');
 
-    for (const width of [320, 400]) {
+    for (const width of [320, 380, 400, 480]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',
         { width, height: 860, deviceScaleFactor: 1, mobile: false }, popupSession);
       const size = await cdp.evalInSession(popupSession,
         `({ content: document.documentElement.scrollWidth, viewport: innerWidth })`);
       assert.ok(size.content <= size.viewport, `Companion fits ${width}px without horizontal overflow`);
+      const visibleIcons = await cdp.evalInSession(popupSession, `(() => {
+        const icons = document.querySelectorAll('.brand-mark svg, #workspaceTablist .tab svg');
+        return [...icons].filter(icon => {
+          const rect = icon.getBoundingClientRect();
+          const parent = icon.parentElement.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && rect.left >= parent.left && rect.right <= parent.right;
+        }).length;
+      })()`);
+      assert.equal(visibleIcons, 5, `Brand and four workspace icons fit at ${width}px`);
       await waitFor(() => cdp.evalInSession(popupSession, `(() => {
         const header = document.getElementById('appbar');
         const tabs = document.querySelector('.tabs');

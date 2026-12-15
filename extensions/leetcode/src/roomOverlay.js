@@ -52,13 +52,13 @@
             --lb-close-size: 32px;
             --lb-paper: light-dark(#fcfcfc, #171717);
             --lb-surface: light-dark(#fff, #1f1f1f);
-            --lb-hover: light-dark(#f5f5f5, #2b2b2b);
-            --lb-text: light-dark(#171717, #ededed);
-            --lb-muted: light-dark(#666666, #a1a1a1);
-            --lb-accent: light-dark(#067647, #3ecf8e);
-            --lb-accent-ink: light-dark(#fff, #171717);
+            --lb-hover: light-dark(#f3f3f3, #262626);
+            --lb-text: light-dark(#171717, #f2f2f2);
+            --lb-muted: light-dark(#525252, #b4b4b4);
+            --lb-accent: light-dark(#06734d, #3ecf8e);
+            --lb-accent-ink: light-dark(#ffffff, #09271a);
             --lb-line: light-dark(#e6e6e6, #2e2e2e);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color-scheme: light dark;
           }
           .lb-trigger {

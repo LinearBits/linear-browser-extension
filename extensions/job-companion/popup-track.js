@@ -565,6 +565,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         if (themeChoice === 'system') localStorage.removeItem('linearJobTheme');
         else localStorage.setItem('linearJobTheme', themeChoice);
         if (appTheme) localStorage.setItem(APP_THEME_KEY, appTheme);
+        else localStorage.removeItem(APP_THEME_KEY);
       }
     } catch {
       // Ignore restricted localStorage.

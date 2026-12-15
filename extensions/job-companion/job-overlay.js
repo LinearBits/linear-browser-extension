@@ -76,27 +76,38 @@
   styleEl.textContent = `
     :host {
       all: initial;
-      --lj-surface: #1f1f1f;
-      --lj-raised: #252525;
-      --lj-line: #444444;
-      --lj-ink: #ededed;
-      --lj-accent: #3ecf8e;
+      color-scheme: light dark;
+      --lj-surface: light-dark(#ffffff, #1f1f1f);
+      --lj-raised: light-dark(#f3f3f3, #262626);
+      --lj-hover: light-dark(#eaeaea, #303030);
+      --lj-line: light-dark(#d4d4d4, #444444);
+      --lj-ink: light-dark(#171717, #f2f2f2);
+      --lj-muted: light-dark(#525252, #b4b4b4);
+      --lj-accent: light-dark(#06734d, #3ecf8e);
+      --lj-accent-hover: light-dark(#066746, #61dca5);
+      --lj-accent-ink: light-dark(#ffffff, #09271a);
+      --lj-control-size: 32px;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: var(--lj-ink);
     }
+    [hidden] { display: none !important; }
+    .lj-pill, .lj-toast {
+      box-sizing: border-box;
+      max-width: calc(100vw - 32px);
+      overflow-wrap: anywhere;
+    }
     .lj-pill {
-      --lj-control-size: 32px;
+      anchor-name: --lj-pill;
       position: fixed;
       right: 16px;
       bottom: 16px;
       z-index: 2147483640;
       display: inline-flex;
       flex-wrap: wrap;
-      max-width: calc(100vw - 48px);
       align-items: center;
       gap: 6px;
       padding: 5px 8px 5px 10px;
-      border-radius: 999px;
+      border-radius: 22px;
       background: var(--lj-surface);
       border: 1px solid var(--lj-line);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
@@ -106,16 +117,13 @@
       color: var(--lj-ink);
       transition: transform 140ms ease, opacity 140ms ease;
     }
-    .lj-pill[hidden] {
-      display: none !important;
-    }
     .lj-brand {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       font-weight: 600;
       letter-spacing: -0.01em;
-      color: #ffffff;
+      color: var(--lj-ink);
       padding-right: 4px;
     }
     .lj-dot {
@@ -141,9 +149,9 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
-      background: rgba(255, 255, 255, 0.08);
-      color: #f4f5f8;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: var(--lj-raised);
+      color: var(--lj-ink);
+      border: 1px solid var(--lj-line);
     }
     .lj-badge::before {
       content: '';
@@ -161,9 +169,9 @@
     }
     .lj-btn {
       appearance: none;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #f4f5f8;
+      border: 1px solid var(--lj-line);
+      background: var(--lj-raised);
+      color: var(--lj-ink);
       border-radius: 999px;
       min-height: var(--lj-control-size);
       padding: 4px 8px;
@@ -174,28 +182,28 @@
       transition: background 120ms ease, border-color 120ms ease;
     }
     .lj-btn:hover {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: rgba(255, 255, 255, 0.28);
+      background: var(--lj-hover);
+      border-color: var(--lj-muted);
     }
     .lj-btn-primary {
       background: var(--lj-accent);
       border-color: var(--lj-accent);
-      color: #171717;
+      color: var(--lj-accent-ink);
     }
     .lj-btn-primary:hover {
-      background: #61dca5;
-      border-color: #61dca5;
+      background: var(--lj-accent-hover);
+      border-color: var(--lj-accent-hover);
     }
     .lj-btn-active {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: rgba(52, 211, 153, 0.55);
-      color: #f8fafc;
+      background: var(--lj-hover);
+      border-color: var(--lj-accent);
+      color: var(--lj-ink);
     }
     .lj-close {
       appearance: none;
       border: 0;
       background: transparent;
-      color: rgba(244, 245, 248, 0.62);
+      color: var(--lj-muted);
       width: var(--lj-control-size);
       height: var(--lj-control-size);
       border-radius: 999px;
@@ -206,16 +214,17 @@
       font-size: 16px;
     }
     .lj-close:hover {
-      background: rgba(255, 255, 255, 0.1);
-      color: #ffffff;
+      background: var(--lj-hover);
+      color: var(--lj-ink);
     }
     @media (pointer: coarse) {
-      .lj-pill { --lj-control-size: 44px; }
+      :host { --lj-control-size: 44px; }
     }
     .lj-toast {
       position: fixed;
       right: 16px;
-      bottom: 58px;
+      bottom: 68px;
+      bottom: calc(anchor(--lj-pill top, 8px) + 8px);
       z-index: 2147483641;
       padding: 7px 11px;
       border-radius: 8px;
@@ -224,9 +233,6 @@
       color: var(--lj-ink);
       font-size: 11.5px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-    }
-    .lj-toast[hidden] {
-      display: none !important;
     }
     .lj-chip {
       position: fixed;
@@ -245,11 +251,8 @@
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
     }
     .lj-chip:hover {
-      background: #2b2b2b;
-      border-color: rgba(255, 255, 255, 0.34);
-    }
-    .lj-chip[hidden] {
-      display: none !important;
+      background: var(--lj-hover);
+      border-color: var(--lj-muted);
     }
     :is(.lj-btn, .lj-close, .lj-chip):focus-visible {
       outline: 2px solid var(--lj-accent);
@@ -302,6 +305,25 @@
 
   shadow.append(styleEl, pillEl, toastEl, answerChipEl);
   (document.body || document.documentElement).appendChild(hostEl);
+
+  let themeRequest = 0;
+  async function syncTheme() {
+    const request = ++themeRequest;
+    try {
+      const prefs = await extApi.storage?.local?.get?.(['linearJobTheme', 'linearJobAppTheme']);
+      if (request !== themeRequest || state.destroyed) return;
+      const scheme = [prefs?.linearJobTheme, prefs?.linearJobAppTheme]
+        .find((value) => value === 'light' || value === 'dark');
+      for (const el of [pillEl, toastEl, answerChipEl]) el.style.colorScheme = scheme || 'light dark';
+    } catch {
+      // Restricted content scripts keep the system color scheme.
+    }
+  }
+  function onThemeChange(changes, area) {
+    if (area === 'local' && (changes.linearJobTheme || changes.linearJobAppTheme)) syncTheme();
+  }
+  extApi.storage?.onChanged?.addListener?.(onThemeChange);
+  syncTheme();
 
   let toastTimer = null;
   let pendingUndo = null;
@@ -526,7 +548,7 @@
       @media (prefers-color-scheme: dark) {
         [data-lj-feed-badge] {
           background: #1f1f1f;
-          color: #ededed;
+          color: #f2f2f2;
           border-color: #444444;
         }
       }
@@ -1000,6 +1022,7 @@
       window.removeEventListener('popstate', onSpaNavigation);
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
+      extApi.storage?.onChanged?.removeListener?.(onThemeChange);
       extApi.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
       for (const badge of document.querySelectorAll('[data-lj-feed-badge]')) {
         badge.remove();
