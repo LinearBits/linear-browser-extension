@@ -10,6 +10,10 @@
     /application complete/i,
     /successfully (applied|submitted)/i,
   ];
+  // LinkedIn Easy Apply: "Application sent" / "Your application was sent to Acme".
+  // Job boards are never automated by the AI Apply runner, so its list omits these.
+  const easyApplySuccessText = [/\bapplication (was )?sent\b/i, /\bapplication was submitted\b/i];
+  const successPatterns = [...successText, ...easyApplySuccessText];
   const SCAN_MAX_WAIT_MS = 750;
   const semanticSuccessSelector = [
     'h1',
@@ -17,8 +21,18 @@
     '[role="status"]',
     '[role="alert"]',
     '[aria-live]',
+    '[role="dialog"]',
+    '[role="alertdialog"]',
     '[data-testid*="confirm" i]',
     '[data-automation-id*="confirm" i]',
+  ].join(',');
+  // Application flows that render their controls without a <form>.
+  const applicationScopeSelector = [
+    '[role="form"]',
+    '[data-automation-id="applyFlowPage"]',
+    '[data-automation-id="applyFlowContainer"]',
+    '.jobs-easy-apply-modal',
+    '[data-test-modal-id="easy-apply-modal"]',
   ].join(',');
   let submittedAt = 0;
   let submissionTextBaseline = new Set();
@@ -97,7 +111,7 @@
 
   const matchedSuccessText = (text) => {
     const matches = new Set();
-    for (const pattern of successText) {
+    for (const pattern of successPatterns) {
       const match = pattern.exec(text);
       if (match) matches.add(match[0].toLowerCase().replace(/\s+/g, ' ').trim());
     }
@@ -133,7 +147,7 @@
     }
     for (const region of regions) {
       const text = String(region.textContent ?? region.innerText ?? '').slice(0, 2000);
-      if (!successText.some((pattern) => pattern.test(text))) continue;
+      if (!successPatterns.some((pattern) => pattern.test(text))) continue;
       if (!visible(region)) continue;
       return true;
     }
@@ -153,8 +167,16 @@
       location.hostname,
     );
 
+  const applicationScope = (element) => {
+    try {
+      return element instanceof HTMLFormElement || Boolean(element?.matches?.(applicationScopeSelector));
+    } catch {
+      return false;
+    }
+  };
+
   const likelyApplicationForm = (form) => {
-    if (!(form instanceof HTMLFormElement)) return false;
+    if (!applicationScope(form)) return false;
     const controls = [...form.querySelectorAll('input, textarea, select, button')].slice(0, 120);
     const fields = controls
       .map((field) =>
@@ -226,6 +248,8 @@
     try {
       const forms = [...document.querySelectorAll('form')].slice(0, 20);
       if (forms.some((form) => likelyApplicationForm(form))) return true;
+      const scopes = [...document.querySelectorAll(applicationScopeSelector)].slice(0, 20);
+      if (scopes.some((scope) => likelyApplicationForm(scope))) return true;
       const scripts = [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 20);
       if (scripts.some((script) => /["']@type["']\s*:\s*["']JobPosting["']/i.test(String(script.textContent || '')))) {
         return true;
@@ -252,7 +276,12 @@
 
   const validForm = (form) => {
     try {
-      return typeof form.checkValidity !== 'function' || form.checkValidity();
+      if (form instanceof HTMLFormElement) {
+        return typeof form.checkValidity !== 'function' || form.checkValidity();
+      }
+      return [...form.querySelectorAll('input, select, textarea')].every(
+        (field) => typeof field.checkValidity !== 'function' || field.checkValidity(),
+      );
     } catch {
       return false;
     }
@@ -291,13 +320,16 @@
       scanTimer = 0;
       if (!active) return;
       const pageUrl = safePageUrl();
-      if (!validatedApplicationContext()) {
+      // A confirmation outside an application context (a full-page redirect to a
+      // generic thank-you page) is still reported: the background accepts it only
+      // while this tab has a pending submission from the same site.
+      const candidate = successCandidate();
+      if (!candidate && !validatedApplicationContext()) {
         lastReportedUrl = pageUrl;
         lastReportedCandidate = false;
         lastSuccessSignature = '';
         return;
       }
-      const candidate = successCandidate();
       const signature = `${pageUrl}|${candidate}`;
       const changed = pageUrl !== lastReportedUrl || candidate !== lastReportedCandidate;
       if (!candidate) lastSuccessSignature = '';
@@ -333,8 +365,15 @@
       /\b(application|candidacy)\s+(submit|send|complete)\b/i.test(label);
     if (!explicitApplication && !/^(apply( now)?|submit|send|complete)$/i.test(label)) return;
     if (!visible(control)) return;
-    const form = control.form || control.closest?.('form');
-    if (form) reportSubmission(form, 'application-control-click');
+    let scope = control.form || control.closest?.('form');
+    if (!scope) {
+      try {
+        scope = control.closest?.(applicationScopeSelector) || null;
+      } catch {
+        scope = null;
+      }
+    }
+    if (scope) reportSubmission(scope, 'application-control-click');
   };
 
   const onNavigation = () => scan();
@@ -380,7 +419,7 @@
   lastReportedUrl = safePageUrl();
   lastReportedCandidate = successCandidate();
   if (lastReportedCandidate) lastSuccessSignature = `${lastReportedUrl}|true`;
-  if (validatedApplicationContext()) {
+  if (lastReportedCandidate || validatedApplicationContext()) {
     send({ action: 'watcher:ready', url: lastReportedUrl, successCandidate: lastReportedCandidate });
   }
   scan();

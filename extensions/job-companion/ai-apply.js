@@ -1433,11 +1433,25 @@ export function createAiApplyRunner(deps = {}) {
         );
       }
       if (active.tabId) await api.tabs.remove(active.tabId).catch(() => {});
-      return postFinish(String(active.runId), {
+      const answer = await postFinish(String(active.runId), {
         outcome: 'failed',
         reason: 'interrupted',
         confirmation: '',
       });
+      // Nothing was submitted, so the server puts the run back in the queue.
+      if (answer?.run?.status === 'queued') {
+        await writeState({
+          last: {
+            runId: String(active.runId),
+            title: active.title || 'this job',
+            company: active.company || 'the employer',
+            outcome: 'requeued',
+            reason: 'interrupted',
+            at: new Date(now()).toISOString(),
+          },
+        });
+      }
+      return answer;
     }
     return true;
   }
@@ -1592,9 +1606,14 @@ export function createAiApplyRunner(deps = {}) {
     };
   }
 
-  async function runNow() {
+  /**
+   * Starts a pass now. Only a call backed by the user's click (mayEnable) may
+   * turn an off runner on; any other call returns null and changes nothing.
+   */
+  async function runNow({ mayEnable = true } = {}) {
     const state = await readState();
     if (!state.enabled) {
+      if (!mayEnable) return null;
       await setEnabled(true);
     } else if (Number(state.pausedUntil) > 0) {
       await writeState({ pausedUntil: 0 });

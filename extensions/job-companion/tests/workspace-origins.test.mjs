@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   FIRST_PARTY_HOSTS,
   JOBS_APP_PATH,
+  PRODUCTION_BRIDGE_MATCHES,
   PRODUCTION_WORKSPACE_ORIGINS,
   isJobsAppPath,
   isLoopbackHost,
@@ -35,10 +36,9 @@ test('the manifests and the production build grant the bridge only first-party h
   const build = read('scripts/build.mjs');
   const production = /PRODUCTION_HOST_PERMISSIONS = \[([^\]]*)\]/.exec(build);
   assert.deepEqual(new Set(origins(production[1])), PRODUCTION_WORKSPACE_ORIGINS);
-  const bridgeMatches = /PRODUCTION_BRIDGE_MATCHES = \[([^\]]*)\]/.exec(build);
-  const patterns = [...bridgeMatches[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  assert.match(build, /import \{ PRODUCTION_BRIDGE_MATCHES \} from '\.\.\/workspace-origins\.js'/);
   assert.deepEqual(
-    new Set(patterns),
+    new Set(PRODUCTION_BRIDGE_MATCHES),
     new Set([...PRODUCTION_WORKSPACE_ORIGINS].map((origin) => `${origin}${JOBS_APP_PATH}*`)),
   );
 });

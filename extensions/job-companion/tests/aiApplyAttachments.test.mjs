@@ -148,7 +148,7 @@ test('F093 & F094: heartbeat returns immediately on stop/deadline, and postFinis
     nextStatus = terminalCode;
     state = { pendingFinish: { runId: 'run-1', body: { outcome: 'failed', runnerId: 'runner-1' } } };
     const delivered = await client.postFinish('run-1', { outcome: 'failed', runnerId: 'runner-1' });
-    assert.equal(delivered, true);
+    assert.deepEqual(delivered, { status: terminalCode, run: null }, 'settled: never retried');
     assert.equal(state.pendingFinish, null, `terminal ${terminalCode} clears pendingFinish`);
   }
 

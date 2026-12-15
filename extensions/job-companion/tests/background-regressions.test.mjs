@@ -396,27 +396,32 @@ test('F084: flushOutbox and saveNotesTags release OUTBOX_LOCK_KEY across slow ne
   await firstFetchStarted;
   assert.equal(lockSeenDuringOutboxFetch, null, 'OUTBOX_LOCK_KEY must NOT be held during slow outbox fetch');
 
-  // While op-1 fetch is paused, another saveNotesTags call can acquire storage & start its PATCH immediately.
-  const notesPromise = send({
+  // While op-1 fetch is paused, saveNotesTags still saves at once: its PATCH is
+  // queued for the running flush instead of waiting behind it.
+  const notesRes = await send({
     action: 'saveNotesTags',
     key: 'fp-1',
     notes: 'Great team',
     tags: ['priority'],
     applicationId: 'app-notes',
   });
-  await notesPatchStarted;
-  assert.equal(lockSeenDuringNotesPatch, null, 'OUTBOX_LOCK_KEY must NOT be held during saveNotesTags PATCH');
+  assert.equal(notesRes.ok, true);
+  assert.equal(notesRes.queued, true);
 
   // Finish op-1 and verify op-1 is removed incrementally while op-2 is still in flight.
   releaseFirst();
   await secondFetchStarted;
-  assert.deepEqual(storage.linearJobOutbox.map((item) => item.id), ['op-2']);
+  assert.deepEqual(
+    storage.linearJobOutbox.map((item) => item.kind === 'application-patch' ? 'notes-patch' : item.id),
+    ['op-2', 'notes-patch'],
+  );
 
   releaseSecond();
+  await notesPatchStarted;
+  assert.equal(lockSeenDuringNotesPatch, null, 'OUTBOX_LOCK_KEY must NOT be held during the notes PATCH');
   releaseNotesPatch();
-  const [flushRes, notesRes] = await Promise.all([flushPromise, notesPromise]);
+  const flushRes = await flushPromise;
   assert.equal(flushRes.ok, true);
-  assert.equal(notesRes.ok, true);
   assert.equal(storage.linearJobOutbox.length, 0);
 });
 

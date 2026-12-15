@@ -33,7 +33,8 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   assert.deepEqual(storage.linearJobStatusCache, {});
   assert.deepEqual(storage.linearJobRecentJobsV1, []);
   assert.deepEqual(storage.linearJobSnapshotsV1, []);
-  assert.equal(storage.linearJobBootstrapCache, null);
+  // Only account B's own verified /bootstrap is cached; nothing of A carries over.
+  assert.equal(storage.linearJobBootstrapCache.profileSummary.fullName, 'Person B');
   assert.equal(storage.linearJobAccountDataV1['https://api.example.com|profile-a'].linearJobOutbox.length, 1);
   assert.equal(
     'linearJobBootstrapCache' in storage.linearJobAccountDataV1['https://api.example.com|profile-a'],
@@ -54,7 +55,11 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   const switchBackToA = await send({ action: 'setSettings', settings: { connectionToken: 'replacement-token' } });
   assert.equal(switchBackToA.ok, true);
   assert.equal(storage.linearJobOutbox[0].id, 'account-a-queued');
-  assert.equal(storage.linearJobBootstrapCache, null, 'the profile is refetched, not restored');
+  assert.equal(
+    storage.linearJobBootstrapCache.profileSummary.fullName,
+    'Person A',
+    'the profile comes from the verified /bootstrap, never from the archive',
+  );
   assert.equal((await send({ action: 'getCompanionBootstrap' })).profileSummary.fullName, 'Person A');
   assert.equal(storage.linearJobNotesTags['account-a'].notes, 'Private account A notes');
   assert.equal(storage.linearJobRecentJobsV1[0].title, 'Account A role');
@@ -106,7 +111,11 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
   await send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
   releaseBootstrap();
   assert.equal((await oldBootstrap).ok, false);
-  assert.equal(storage.linearJobBootstrapCache, null, 'account A’s late profile never lands in account B');
+  assert.equal(
+    storage.linearJobBootstrapCache.profileSummary.fullName,
+    'Person B',
+    'account A’s late profile never lands in account B',
+  );
   globalThis.fetch = ordinaryFetch;
   await send({ action: 'setSettings', settings: { connectionToken: 'replacement-token' } });
 

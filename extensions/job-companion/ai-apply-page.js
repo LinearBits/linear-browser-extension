@@ -1010,9 +1010,15 @@ export async function aiApplyPageAction(command, input) {
   const APPLY_PRIMARY =
     /^(apply|apply now|apply online|apply here|apply today|apply for (this )?(job|position|role)|apply to (this )?(job|position|role)|apply for job|start (my |your |an )?application|begin (my |your )?application|i m interested|i am interested)$/;
   const APPLY_AVOID =
-    /linkedin|indeed|seek|glassdoor|google|facebook|apple|microsoft|xing|with (my )?resume|autofill|use my last application|quick apply|easy apply|apply with|profile/;
+    /linkedin|indeed|seek|glassdoor|ziprecruiter|google|facebook|apple|microsoft|xing|with (my )?resume|autofill|use my last application|apply with|profile/;
   // Applying through a job board's own account (Easy Apply and the like).
-  const BOARD_APPLY = /linkedin|indeed|seek|glassdoor|ziprecruiter|xing|quick apply|easy apply/;
+  const BOARD_APPLY = /linkedin|indeed|seek|glassdoor|ziprecruiter|xing/;
+  // One-step apply buttons belong to the board only on a board's own pages;
+  // on an employer site they stay a last resort.
+  const QUICK_APPLY = /quick apply|easy apply|(1|one) click apply/;
+  const ON_BOARD_HOST = /(^|\.)(linkedin|indeed|glassdoor|ziprecruiter|seek|xing)\.[a-z.]+$/.test(
+    String(location.hostname || '').toLowerCase(),
+  );
   // Workday's own prefill choices stay a last resort.
   const WORKDAY_APPLY_FALLBACK = /autofillWithResume|useMyLastApplication/i;
   const NOT_APPLY =
@@ -1031,9 +1037,10 @@ export async function aiApplyPageAction(command, input) {
       else if (APPLY_PRIMARY.test(label)) score = 80;
       else if (/\bapply\b/.test(label) && label.length <= 40 && !NOT_APPLY.test(label)) score = 50;
       if (!score) continue;
-      if (APPLY_AVOID.test(label) || /applyWith/i.test(automation) || WORKDAY_APPLY_FALLBACK.test(automation)) {
-        const board = BOARD_APPLY.test(label) || /applyWith/i.test(automation);
-        if (WORKDAY_APPLY_FALLBACK.test(automation) && !board) score = 5;
+      const quick = QUICK_APPLY.test(label);
+      if (APPLY_AVOID.test(label) || quick || /applyWith/i.test(automation) || WORKDAY_APPLY_FALLBACK.test(automation)) {
+        const board = BOARD_APPLY.test(label) || /applyWith/i.test(automation) || (quick && ON_BOARD_HOST);
+        if ((WORKDAY_APPLY_FALLBACK.test(automation) || (quick && !APPLY_AVOID.test(label))) && !board) score = 5;
         else {
           if (!avoided || (board && !avoided.board)) {
             avoided = { label: clip(controlText(el), 60), board };

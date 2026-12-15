@@ -50,13 +50,25 @@ found company contact. A credible employer can still be impersonated.
 
 ### Notes, leads, follow-ups, and pipeline
 
-The side panel keeps pending note/tag edits scoped to each job while switching tabs and syncs notes, tags, priority (`P1`–`P3`), job type, contract subtype (`W2`, `C2C`, `1099`, `Contract-to-Hire`, `Freelance`, `Fractional`), lead source, next action, and follow-up dates directly to the Linear Job server when tracked (with offline local cache and outbox fallback). The **Role** tab also includes a collapsible **Land this fast** playbook (speed score, zero-scraping 1-click LinkedIn decision-maker search links, warm CRM contacts at the employer, and deterministic role/type outreach scripts with optional AI polish) and an explicit active-tab **LinkedIn lead clipper** (`linkedin.com/in/...` profiles and hiring posts) that saves recruiters, staffing agencies, hiring managers, and founders straight into Network CRM. The **Track** tab renders the server-synced **Follow-Ups Due** queue (Done, Snooze 3d, Copy & LinkedIn, Polish with AI), the Daily Battle Plan top sprint move, a server-synced weekly goal, and job-type filtering (`All`, `Full-time`, `Contract`, `Part-time`) across the pipeline. Pipeline search keeps the newest response, shows load errors with a Refresh recovery path, and locks stage selectors while their update is in flight.
+The side panel keeps pending note/tag edits scoped to each job while switching tabs, loads the server's notes and tags with the job's status, and syncs notes, tags, priority (`P1`–`P3`), job type, contract subtype (`W2`, `C2C`, `1099`, `Contract-to-Hire`, `Freelance`, `Fractional`), lead source, next action, and follow-up dates directly to the Linear Job server when tracked (with offline local cache and outbox fallback). Edits made offline queue as one update per application and the Notes panel says "Saved locally · will sync" until they land. If the role changed in Linear Job meanwhile, fields only one side changed merge on their own; when both changed the same field, the panel shows both versions with **Keep mine**, **Use Linear Job's**, and **Combine**, and nothing is overwritten until the user picks. Save and Applied send the notes with the capture, and re-check that the active tab still shows the same job before writing; if it moved on, nothing is written and the panel re-scans. The side panel also re-scans when a tab's URL changes without a reload (LinkedIn, single-page job boards). Settings → Offline queue lists Failed updates with Delete, Export, and Clear all; failed writes retry for a week (honoring `Retry-After`), not while the browser is offline, and come back when it reconnects. See [API.md](API.md#sync-conflicts-and-retries). The **Role** tab also includes a collapsible **Land this fast** playbook (speed score, zero-scraping 1-click LinkedIn decision-maker search links, warm CRM contacts at the employer, and deterministic role/type outreach scripts with optional AI polish) and an explicit active-tab **LinkedIn lead clipper** (`linkedin.com/in/...` profiles and hiring posts) that saves recruiters, staffing agencies, hiring managers, and founders straight into Network CRM. The **Track** tab renders the server-synced **Follow-Ups Due** queue (Done, Snooze 3d, Copy & LinkedIn, Polish with AI), the Daily Battle Plan top sprint move, a server-synced weekly goal, and job-type filtering (`All`, `Full-time`, `Contract`, `Part-time`) across the pipeline. Pipeline search keeps the newest response, shows load errors with a Refresh recovery path, and locks stage selectors while their update is in flight.
 
 ### Autofill stays explicit
 
 Autofill runs only when the user presses it, fills empty fields from the applicant vault, and leaves review and submission to the user. Submit detection only observes a submission the user made.
 Confirming a preview uses only the tab and form documents it inspected. If you switch tabs or the
 form navigates, open a new preview before filling those fields.
+
+Autofill uses the page's application `<form>`s. When there is none, it finds the application the
+same way the runner does: a Workday step container, or controls placed directly in the page when
+at least two of them ask for an email, phone, first or last name (or one is a file input) and no
+password field is visible. In that case it never fills a form it judged not to be an application,
+or a search box. A Workday City field gets the vault's city, or the first part of a
+"City, Region, Country" location, and stays empty rather than receive the whole location.
+
+Submit detection also covers a Submit click with no `<form>` inside a Workday step or LinkedIn's
+Easy Apply dialog, LinkedIn's "Application sent" confirmation, and a full-page redirect to a
+thank-you or confirmation page. A confirmation counts only while that tab has a submission
+pending from the same site.
 
 LinkedIn's radio controls can repeat the question in `aria-label` while rendering each option
 beside an empty associated label. Both explicit autofill and the runner read the visible option
@@ -78,7 +90,7 @@ The server keeps a per-user queue of jobs to apply to (`/ai-apply/*` in [API.md]
 - creates or signs into the employer-site account with the server-issued credentials (username is the user's apply-inbox address), then reports it with `POST …/account`;
 - types emailed verification codes, or opens emailed verification links, that the server reads from the apply inbox (`GET …/verification`, polled every 5 s for up to 3 minutes);
 - fills with `fill.js`, attaches the résumé (and a cover letter file or text), asks `POST …/answers` only for required fields that are still empty, then clicks Next / Continue / Save and Continue / Review and finally Submit;
-- detects the confirmation (the same success phrases as `watcher.js`), reports `submitted`, and closes the tab.
+- detects the confirmation (the ATS success phrases it shares with `watcher.js`), reports `submitted`, and closes the tab.
 
 It hands off with `needs_user`, makes the tab active, focuses its window, and shows "AI Apply needs you to finish <title> at <company>" when:
 
@@ -98,7 +110,11 @@ EEO and demographic fields are filled only from the vault's own values, and a se
 
 `linearbits-bridge.js` relays `window.postMessage` commands (channel `linear-job-companion`) from first-party LinearBits pages to `bridge:*` handlers in `background.js`; the web side is `../linear-job-oss/web/apps/jobs/shell/hub/shared/useCompanionBridge.ts`. On production LinearBits the store build injects it only into the Jobs app (`https://linearbits.com/jobs*`, `https://www.linearbits.com/jobs*`), and both the bridge and the background refuse other paths; development and self-hosted builds keep their whole origin. A page that reaches `/jobs` by client-side navigation from another LinearBits path gets the bridge after its next full load.
 
-The bridge stamps every message with `userActivation` (`navigator.userActivation.isActive` in the page's frame), replacing any value the page sent. `pair`, `setAiApplyRunner` with `enabled: true`, and `runAiApplyNow` while the runner is off are refused with "Click the button again to confirm." unless the message arrived within the click's activation window (about 5 seconds), so the web app must send them straight from the button's click handler. Turning the runner off and nudging a running runner need no gesture. A page can never switch the extension to another account or API base: `pair` refuses while connected elsewhere ("Disconnect in the extension first"), and `confirmSwitch` / `force` are ignored.
+The `/jobs` path limit is defense in depth only, not isolation: other LinearBits apps share the origin, and any same-origin page can open a `/jobs` window or `pushState` its way to a `/jobs` URL. What actually protects a paired browser is the click requirement, token verification, and the account/server lock below. Real isolation arrives with single-use pairing codes (Phase 2.9).
+
+The bridge stamps every message with `userActivation` (`navigator.userActivation.isActive` in the page's frame), replacing any value the page sent. `pair`, `setAiApplyRunner` with `enabled: true`, and `runAiApplyNow` while the runner is off are refused with "Click the button again to confirm." unless the message arrived within the click's activation window (about 5 seconds), so the web app must send them straight from the button's click handler. Turning the runner off and nudging a running runner need no gesture; `setAiApplyRunner` with `enabled: true` and no gesture is a no-op success only while the runner is already on, and `runAiApplyNow` decides inside the runner, so a gesture-less nudge can never turn back on a runner the user just stopped. A page can never switch the extension to another account or API base: `pair` refuses while connected elsewhere ("Disconnect in the extension first"), and `confirmSwitch` / `force` are ignored. On an install from before account IDs were stored, `pair` with a different token re-pairs another account only when the old token answers `401`; a network error, timeout, `429`, or `5xx` refuses ("Could not confirm which account…"). A same-account token change waits until any AI Apply run settles, and drops the cached bootstrap (and its scopes) so the new token's own scopes apply.
+
+`pair` verifies the token once with `GET /bootstrap`, saves it, caches that bootstrap, and replies right away; the AI Apply status refresh (and the "Pair Chrome, then run now" auto-enable) follows in the background.
 
 | Command | Payload | Reply |
 |---------|---------|-------|
@@ -159,7 +175,7 @@ npm run package
 ## Files
 
 - `background.js` — service-worker composition, API client, connection state, status cache, sender authorization, message dispatch, and AI Apply lifecycle wiring. Feature controllers receive their browser/storage/API dependencies explicitly.
-- `background-outbox.js` — serialized offline queue, retries, locks, and dead letters; `background-tracking.js` — origin-scoped tracking and explicit autofill/preview/undo; `background-features.js` — activity log, notes, reminders, résumés, ATS fit, and pipeline APIs; `background-surfaces.js` — pairing, overlays, menus, side-panel broadcasts, and notifications; `background-helpers.js` — pure normalization and validation.
+- `background-outbox.js` — serialized offline queue, retries, locks, and dead letters; `background-outbox-ops.js` — pure queue-entry merging and retry classification; `background-sync-model.js` — pure byte budgets, `Retry-After` parsing, and three-way merge of queued edits; `background-sync.js` — per-application PATCH queue, conflict prompts, and the Failed updates list; `background-tracking.js` — origin-scoped tracking and explicit autofill/preview/undo; `background-features.js` — activity log, notes, reminders, résumés, ATS fit, and pipeline APIs; `background-surfaces.js` — pairing, overlays, menus, side-panel broadcasts, and notifications; `background-helpers.js` — pure normalization and validation.
 - `ai-apply.js` — AI Apply runner: queue polling, `runNow` immediate dispatch, claim, per-run state machine, step telemetry ring buffer, résumé download, account/verification/answers/events/finish calls, hand-off, badge, and notifications.
 - `ai-apply-helpers.js` — runner validation, timing defaults, retryable HTTP transport, state reporting, notifications, and shared binary-attachment downloads.
 - `ai-apply-page.js` — self-contained page routine the runner injects into its own tab: page classification (confirmation, CAPTCHA, verification, sign-in/sign-up, form, job page), apply/next/submit clicks, account and code entry, file attachment, EEO and consent handling, question collection, answer application, and validation-error capture.
@@ -187,6 +203,7 @@ npm run package
 - Disconnect removes the token and the cached profile, and keeps queued updates, rejected updates, and notes (also inside archived accounts) so re-pairing the same account restores them. Settings → "Disconnect and erase local data" removes every account-scoped key and every archived account after a second confirming click that states how many queued updates would be lost; like Disconnect, it waits until AI Apply is paused and idle.
 - Web pages can pair, turn on, or start AI Apply only from a real click on the Jobs app, and can never move the extension to another account or API base.
 - AI Apply never automates job boards, never clicks job-board or SSO apply buttons, and after Submit never closes the tab or reports anything but a confirmed submission or `uncertain-submit`.
-- Inbox verification links open only over HTTPS and only for a verified sender; an unverified sender's code is shown with a warning.
+- Inbox verification links open only over HTTPS and only when the server marked the sender verified (`senderVerified === true`); any other sender's code is shown with a warning and no link.
+- A disconnected install keeps no cached bootstrap: it is deleted on startup when there is no connection token.
 
 See [API.md](API.md) for the server contract and [store/privacy-policy.md](store/privacy-policy.md) for the user-facing policy.

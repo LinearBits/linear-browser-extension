@@ -1,4 +1,4 @@
-import { canonicalizeJobUrl, detectAts, fingerprintJob } from './extract.js';
+import { canonicalizeJobUrl, deriveAtsIdentity } from './extract.js';
 import {
   batchLookupUrls,
   boundedStringList,
@@ -62,10 +62,13 @@ export function createBackgroundFeatures(deps) {
     extractFromTab,
     getAiApplyRunner,
     invalidateJobFitCache,
+    withStorageKeyLock: sharedStorageKeyLock = null,
+    applicationSync = null,
   } = deps;
 
   const storageLocks = new Map();
   function withStorageKeyLock(storageKey, task) {
+    if (sharedStorageKeyLock) return sharedStorageKeyLock(storageKey, task);
     const run = (storageLocks.get(storageKey) ?? Promise.resolve()).then(task, task);
     const tail = run.then(
       () => undefined,
@@ -94,10 +97,36 @@ export function createBackgroundFeatures(deps) {
   const PENDING_HANDOFF_KEY = 'linearJobPendingHandoffV1';
   const PENDING_HANDOFF_TTL_MS = 2 * 60_000;
 
+  function noteTarget(key, applicationId = '') {
+    const isUrl = /^https?:\/\//i.test(String(key));
+    return {
+      applicationId: boundedText(applicationId, 80),
+      canonicalUrl: isUrl ? canonicalizeJobUrl(key) : '',
+      fingerprint: isUrl ? '' : boundedText(key, 256),
+    };
+  }
+
+  // Edits sync only for roles Linear Job has (or is about to have, from a
+  // queued capture); notes on an untracked role stay local.
+  async function syncTarget(job, explicitAppId = '') {
+    const applicationId = await resolveTrackedAppId(job, explicitAppId);
+    const canonicalUrl = canonicalizeJobUrl(job?.canonicalUrl || job?.url || '') || '';
+    if (applicationId) return { ...job, canonicalUrl, applicationId };
+    const cache = await readStatusCache();
+    const record = [job?.fingerprint, canonicalUrl].map((key) => key && cache[key]).find(isRecord);
+    const tracked = record && record.status && record.status !== 'untracked' && !record.failed;
+    const captureQueued =
+      canonicalUrl &&
+      (await readOutbox()).some(
+        (op) => op?.kind !== 'application-patch' && !op?.terminal && op?.payload?.canonicalUrl === canonicalUrl,
+      );
+    return tracked || captureQueued ? { ...job, canonicalUrl: canonicalUrl || record?.canonicalUrl || '' } : null;
+  }
+
   async function saveJobNotesTags(key, notes, tags, options = {}) {
     if (!key) return { ok: false };
     const settings = await getSettings();
-    const { result, appId } = await withOutboxLock(async () => {
+    const { result, operation } = await withOutboxLock(async () => {
       if (!(await connectionIsCurrent(settings))) {
         throw new Error('The connection changed while saving notes. Refresh and try again.');
       }
@@ -111,33 +140,16 @@ export function createBackgroundFeatures(deps) {
         await extensionApi.storage.local.set({ [NOTES_TAGS_KEY]: all });
         return { ok: true, notes: all[key].notes, tags: all[key].tags };
       });
-      let resolvedAppId = boundedText(options?.applicationId, 80);
-      if (!resolvedAppId && settings.connectionToken) {
-        const cache = await readStatusCache();
-        const entry = cache[key] || cache[canonicalizeJobUrl(key)];
-        if (isRecord(entry) && entry.applicationId) {
-          resolvedAppId = boundedText(entry.applicationId, 80);
-        }
-      }
-      return { result: saved, appId: resolvedAppId };
+      const target = applicationSync ? await syncTarget(noteTarget(key), options?.applicationId) : null;
+      if (!target) return { result: saved, operation: null };
+      const queued = await applicationSync.enqueuePatchLocked(target, {
+        notes: saved.notes,
+        tags: saved.tags,
+      });
+      return { result: saved, operation: queued };
     });
-    // Best-effort sync to Linear Job server OUTSIDE withOutboxLock.
-    try {
-      if (settings.connectionToken && appId) {
-        await apiRequest(
-          `/applications/${encodeURIComponent(appId)}`,
-          {
-            method: 'PATCH',
-            body: { notes: result.notes, tags: result.tags },
-          },
-          settings,
-        );
-        result.synced = true;
-      }
-    } catch {
-      // Keep local save instant and resilient offline.
-    }
-    return result;
+    if (!operation) return result;
+    return { ...result, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
   async function getCustomFieldRules() {
@@ -260,7 +272,7 @@ export function createBackgroundFeatures(deps) {
     const key = job.fingerprint || shortHash(job.canonicalUrl || job.url);
     const isoTarget = new Date(targetMs).toISOString();
     const settings = await getSettings();
-    const { saved, appId } = await withOutboxLock(async () => {
+    const { saved, operation } = await withOutboxLock(async () => {
       if (!(await connectionIsCurrent(settings))) {
         throw new Error('The connection changed while saving reminder. Refresh and try again.');
       }
@@ -281,35 +293,25 @@ export function createBackgroundFeatures(deps) {
         }
         return { ok: true, reminder: reminders[key] };
       });
-      const resolvedAppId = settings.connectionToken
-        ? await resolveTrackedAppId(job, options?.applicationId)
-        : '';
-      return { saved: reminderResult, appId: resolvedAppId };
-    });
-    // Sync nextFollowUpAt to Linear Job server when tracked (outside lock).
-    try {
-      if (settings.connectionToken && appId) {
-        const patch = { nextFollowUpAt: isoTarget };
-        if (typeof options?.nextAction === 'string' && options.nextAction.trim()) {
-          patch.nextAction = boundedText(options.nextAction, 240);
-        }
-        await apiRequest(
-          `/applications/${encodeURIComponent(appId)}`,
-          { method: 'PATCH', body: patch },
-          settings,
-        );
-        saved.synced = true;
+      const target = applicationSync ? await syncTarget(job, options?.applicationId) : null;
+      if (!target) return { saved: reminderResult, operation: null };
+      const patch = { nextFollowUpAt: isoTarget };
+      if (typeof options?.nextAction === 'string' && options.nextAction.trim()) {
+        patch.nextAction = boundedText(options.nextAction, 240);
       }
-    } catch {
-      // Local alarm remains active offline.
-    }
-    return saved;
+      return {
+        saved: reminderResult,
+        operation: await applicationSync.enqueuePatchLocked(target, patch),
+      };
+    });
+    if (!operation) return saved;
+    return { ...saved, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
   async function clearFollowUpReminder(job, options = {}) {
     const key = job.fingerprint || shortHash(job.canonicalUrl || job.url);
     const settings = await getSettings();
-    const { cleared, appId } = await withOutboxLock(async () => {
+    const { cleared, operation } = await withOutboxLock(async () => {
       if (!(await connectionIsCurrent(settings))) {
         throw new Error('The connection changed while clearing reminder. Refresh and try again.');
       }
@@ -323,24 +325,15 @@ export function createBackgroundFeatures(deps) {
         }
         return { ok: true };
       });
-      const resolvedAppId = settings.connectionToken
-        ? await resolveTrackedAppId(job, options?.applicationId)
-        : '';
-      return { cleared: clearResult, appId: resolvedAppId };
+      const target = applicationSync ? await syncTarget(job, options?.applicationId) : null;
+      if (!target) return { cleared: clearResult, operation: null };
+      return {
+        cleared: clearResult,
+        operation: await applicationSync.enqueuePatchLocked(target, { nextFollowUpAt: null }),
+      };
     });
-    try {
-      if (settings.connectionToken && appId) {
-        await apiRequest(
-          `/applications/${encodeURIComponent(appId)}`,
-          { method: 'PATCH', body: { nextFollowUpAt: null } },
-          settings,
-        );
-        cleared.synced = true;
-      }
-    } catch {
-      // Offline clear still succeeded locally.
-    }
-    return cleared;
+    if (!operation) return cleared;
+    return { ...cleared, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
   async function checkDuplicateJob(candidate) {
@@ -400,7 +393,8 @@ export function createBackgroundFeatures(deps) {
       url: op.payload?.canonicalUrl || op.payload?.url,
       title: op.payload?.title,
       company: op.payload?.company,
-      status: op.payload?.status,
+      status: op.payload?.status || op.payload?.patch?.status,
+      ...(op.kind === 'application-patch' ? { fields: Object.keys(op.payload?.patch || {}) } : {}),
       attempts: op.attempts || 0,
       nextAttemptAt: op.nextAttemptAt ? new Date(op.nextAttemptAt).toISOString() : null,
       lastError: op.lastError || null,
@@ -510,9 +504,9 @@ export function createBackgroundFeatures(deps) {
         title: payload.title || existing.title || '',
         company: payload.company || existing.company || '',
         location: payload.location || existing.location || '',
-        status: payload.status || existing.status || 'saved',
+        status: payload.status || payload.patch?.status || existing.status || 'saved',
         url,
-        fingerprint: payload.detection?.fingerprint || existing.fingerprint || '',
+        fingerprint: payload.detection?.fingerprint || payload.fingerprint || existing.fingerprint || '',
         updatedAt:
           normalizeExportTimestamp(op.updatedAt ?? op.createdAt) ||
           existing.updatedAt ||
@@ -833,8 +827,7 @@ export function createBackgroundFeatures(deps) {
     const runnerState = await runner.getState({ refresh: true }).catch(() => null);
     let runnerStarted = false;
     if (data?.queued && runnerState?.enabled) {
-      await runner.runNow().catch(() => {});
-      runnerStarted = true;
+      runnerStarted = Boolean(await runner.runNow({ mayEnable: false }).catch(() => null));
     }
     return {
       ...data,
@@ -1323,7 +1316,10 @@ export function createBackgroundFeatures(deps) {
             method: 'POST',
             body: {
               urls: cleanUrls,
-              items: cleanUrls.map((u) => ({ key: u, url: u, ats: detectAts(u) || 'generic' })),
+              items: cleanUrls.map((u) => {
+                const { ats, externalId } = deriveAtsIdentity(u);
+                return { key: u, url: u, ats, externalJobId: externalId };
+              }),
             },
           },
           settings,
@@ -1562,58 +1558,39 @@ export function createBackgroundFeatures(deps) {
     if (typeof payload.notes === 'string') {
       body.notes = boundedText(payload.notes, 5000);
     }
-    const res = await apiRequest(
-      `/applications/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body,
-      },
+    const expectedUpdatedAt =
+      typeof payload.expectedUpdatedAt === 'string' ? payload.expectedUpdatedAt.slice(0, 64) : '';
+    const baseStatus = validLifecycleStatus(payload.baseStatus);
+    const operation = await applicationSync.enqueuePatch(
+      { applicationId: id, canonicalUrl: boundedText(payload.canonicalUrl, 2048) },
+      body,
       settings,
+      expectedUpdatedAt
+        ? { expectedUpdatedAt, base: body.status && baseStatus ? { status: baseStatus } : {} }
+        : {},
     );
-    const app = res?.application || res;
-    const rawAppUrl = app?.canonicalUrl || app?.sourceUrl || app?.jobUrl || app?.job?.applyUrl || '';
-    await withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) {
-        throw new Error(
-          'The connection changed while updating the application. Refresh and try again.',
-        );
-      }
-      if (rawAppUrl) {
-        const canon = canonicalizeJobUrl(rawAppUrl);
-        if (canon && body.status) {
-          const title = app.jobTitle || app.title || app.job?.title || '';
-          const company =
-            app.jobCompany || app.companyName || app.company || app.job?.companyName || '';
-          await cacheStatus(
-            {
-              canonicalUrl: canon,
-              fingerprint:
-                app.fingerprint ||
-                fingerprintJob({ canonicalUrl: canon, url: rawAppUrl, company, title }),
-              title,
-              company,
-            },
-            body.status,
-            { applicationId: id },
-          );
-        }
-        if (canon && (typeof body.notes === 'string' || Array.isArray(body.tags))) {
-          await withStorageKeyLock(NOTES_TAGS_KEY, async () => {
-            const all = await readNotesTags();
-            const rawExisting = isRecord(all[canon]) ? all[canon] : {};
-            const existingNotes = boundedText(rawExisting.notes, 5000);
-            const existingTags = boundedStringList(rawExisting.tags, 16, 40);
-            all[canon] = {
-              notes: typeof body.notes === 'string' ? body.notes : existingNotes,
-              tags: Array.isArray(body.tags) ? body.tags : existingTags,
-              updatedAt: new Date().toISOString(),
-            };
-            await extensionApi.storage.local.set({ [NOTES_TAGS_KEY]: all });
-          });
-        }
-      }
-    });
-    return { application: app };
+    const outcome = await applicationSync.settleAfterEnqueue(operation);
+    if (outcome.conflict) {
+      throw new ExtensionStateError(
+        'Linear Job has newer changes to this application. Review them in the Track tab.',
+        'conflict',
+        409,
+      );
+    }
+    if (outcome.rejected) {
+      throw new ExtensionStateError(
+        outcome.error || 'Linear Job rejected this update.',
+        'sync_terminal',
+        400,
+      );
+    }
+    const application = applicationSync.deliveredApplication(id);
+    return {
+      ...(outcome.synced && application ? { application } : {}),
+      queued: outcome.queued,
+      synced: outcome.synced,
+      outboxCount: outcome.outboxCount,
+    };
   }
 
   async function getFollowUpQueue() {
@@ -1900,14 +1877,16 @@ export function createBackgroundFeatures(deps) {
       return { connected: false, address: '', unreadCount: 0, items: [] };
     }
     const res = await apiRequest('/inbox/summary', { method: 'GET' }, settings);
+    // Only a sender the server verified gets a link; anything else (false, missing,
+    // malformed) is unverified and shows its code alone.
     let items = (Array.isArray(res?.items) ? res.items : []).filter(isRecord).map((item) => ({
       ...item,
-      ...(item.senderVerified === false ? { verificationLink: '', link: '' } : {}),
+      senderVerified: item.senderVerified === true,
+      ...(item.senderVerified === true ? {} : { verificationLink: '', link: '' }),
     }));
     if (!items.length && isRecord(res?.verification) && res.verification.found) {
       const v = res.verification;
-      // An unverified sender's code may still be shown, flagged; its link never is.
-      const senderVerified = v.senderVerified !== false;
+      const senderVerified = v.senderVerified === true;
       items = [
         {
           subject: boundedText(v.subject || 'Employer verification code', 200),

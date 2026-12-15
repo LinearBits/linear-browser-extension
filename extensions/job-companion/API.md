@@ -22,7 +22,7 @@ A route the token is not scoped for answers `403` (`Cache-Control: no-store`):
 { "error": "This browser connection isn't allowed to …", "code": "insufficient_scope", "scope": "apply:run" }
 ```
 
-Only `401` means the token is missing, expired, or revoked. The extension treats `403 insufficient_scope` as a rejected request, never as a revoked connection: a queued update is moved to Rejected updates (kept for retry, not paused for reconnection), and an AI Apply call turns the runner off with pause reason `scope` ("This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.").
+Only `401` means the token is missing, expired, or revoked. The extension treats `403 insufficient_scope` as a rejected request, never as a revoked connection: a queued update is moved to Failed updates (kept for retry, not paused for reconnection), and an AI Apply call turns the runner off with pause reason `scope` ("This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup."). Any other `403` is also a rejected update.
 
 ## `GET /bootstrap`
 
@@ -70,15 +70,15 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `GET /network/overview` — returns CRM contact counts by relationship/lead status and due contact follow-ups.
 - `POST /contacts/{id}/outreach` — logs an outreach touch and advances the contact's `leadStatus` / `nextFollowUpAt`.
 - `GET /applications?status=…&q=…&limit=…` — returns server-synced pipeline applications (including priority, job/contract type, rate, lead source, tags, and follow-up schedule) for the Track tab and `lj` omnibox search.
-- `PATCH /applications/{id}` — updates `status`, `notes`, `tags`, `priority`, `leadSource`, `employmentType`, `contractType`, `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `nextFollowUpAt`/`followUpAt`, `nextAction`, and `snoozedUntil`.
+- `PATCH /applications/{id}` — updates `status` (any stage), `notes`, `tags`, `priority`, `leadSource`, `employmentType`, `contractType`, `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `nextFollowUpAt`/`followUpAt`, `nextAction`, and `snoozedUntil`. Takes the optional `expectedUpdatedAt`; see [Sync, conflicts, and retries](#sync-conflicts-and-retries).
 - `GET /follow-ups` — returns the unified server-synced Follow-Ups Due queue across applications (explicit dates + smart cadences) and Network CRM contacts.
 - `POST /follow-ups/act` — executes `done`, `snooze`, `log_outreach`, `send_email` (via Apply Inbox), or `polish_ai` on a follow-up item or outreach draft.
 - `GET /daily-plan?tz=<IANA zone>` — returns the Daily Battle Plan (`weeklyGoal`, `appliedThisWeek`, `appliedToday`, `followUpsDueCount`, `sprintTasks`, `playbooks`). `tz` sets where "today" and "this week" start; it falls back to UTC when missing or unknown.
 - `POST /fast-track/playbook` — returns the per-role "Land This Fast" playbook (speed score, zero-scraping LinkedIn people/post search links, warm CRM contacts at the employer, and tailored outreach scripts with optional `polishWithAi`).
 - `PUT /goal` — `{ "weeklyGoal": 10 }` persists the synced weekly application target (`1..200`) shared between Linear Jobs web and Job Companion.
-- `POST /applications/batch-status` — `{ "urls": ["…"] }` batch-checks up to 50 canonical job URLs for feed duplicate badges.
+- `POST /applications/batch-status` — `{ "urls": ["…"] }` batch-checks up to 50 canonical job URLs for feed duplicate badges. Each match carries only `tracked`, `status`, `applicationId`, and `updatedAt` (no notes or tags), so the extension never loads notes from it.
 - `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Job catalog already lists the posting; see [below](#post-catalogmatch).
-- `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and the latest extracted verification as `verification: { "found", "code", "link", "from", "subject", "receivedAt", "senderVerified" }`. When `senderVerified` is `false` the server omits `link`; the popup shows the code with an "Unverified sender — check before using" label and no Verify button. A verified `link` may be `""` (the server drops `http:` and off-domain links); the popup opens only `https:` links.
+- `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and the latest extracted verification as `verification: { "found", "code", "link", "from", "subject", "receivedAt", "senderVerified" }`. When `senderVerified` is `false` the server omits `link`. The extension keeps a link only when `senderVerified` is exactly `true`; anything else (`false`, missing, or another value) is an unverified sender, and the popup shows the code with an "Unverified sender — check before using" label and no Verify button. A verified `link` may be `""` (the server drops `http:` and off-domain links); the popup opens only `https:` links.
 
 ## `POST /applications/status`
 
@@ -95,9 +95,19 @@ Accepts the sanitized canonical identity in JSON so sensitive URLs never enter a
 ```json
 {
   "status": "applied",
-  "application": { "id": "application-id", "status": "applied" }
+  "application": {
+    "id": "application-id",
+    "status": "applied",
+    "notes": "Recruiter call on Friday",
+    "tags": ["remote"],
+    "nextFollowUpAt": "2026-12-18T09:00:00Z",
+    "nextAction": "Send portfolio",
+    "updatedAt": "2026-12-14T08:00:00.123456Z"
+  }
 }
 ```
+
+The extension loads `notes` and `tags` into the Notes panel (unless this browser has an edit for that field that has not synced yet, or a conflict waiting for the user) and keeps `updatedAt`, byte for byte, as the version its next edit builds on.
 
 `status` is one of `tentative`, `saved`, `applied`, `interviewing`, `offer`, `accepted`, `rejected`, `withdrawn`, or `no_response` for tracked jobs, or `untracked` when no application matches.
 
@@ -216,9 +226,31 @@ Optional enrichment fields:
 
 The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
 
+`status` here is `saved` or `applied` only; every other stage goes through `PATCH /applications/{id}`. `appliedAt` must be a plausible past date, otherwise the server answers `400` and the update lands in Failed updates.
+
+- `observedUpdatedAt` — the application's `updatedAt` as the extension last saw it (from a status lookup or an earlier write), passed back unparsed. When the row is newer, or the `clientEventId` was already applied, the server keeps its own notes, tags, and lead fields and lists them next to `application`: `"conflicts": ["notes", "tags"]`. The extension then keeps the local notes and tags and asks the user in the Track tab which version to keep.
+
+## Sync, conflicts, and retries
+
+**Stages.** Save and Applied use `PUT /applications/by-url`. Any other stage (interviewing, offer, rejected, withdrawn, …), and any stage change for a role Linear Job already has, is a `PATCH /applications/{id}`. For a role Linear Job does not have yet, the extension first queues a `saved` capture, then the PATCH; the PATCH waits in the queue until that capture lands and builds on the version it returns.
+
+**Queued edits.** Notes, tags, follow-up date, next action, and stage edits are queued as one `application-patch` entry per application (keyed by canonical URL, or application ID), merged field by field, and sent as one PATCH. While an edit waits, the popup says "Saved locally · will sync". Reminders set only in this browser stay in Follow-ups due next to the server's list.
+
+**Conflicts.** Every notes, tags, follow-up, next-action, and stage PATCH carries `expectedUpdatedAt`: the exact `updatedAt` string the server last returned, never reparsed or reformatted. When the row changed since then (compared at millisecond precision) the server answers:
+
+```json
+{ "error": "This application changed elsewhere.", "code": "conflict", "application": { "id": "…", "notes": "…", "tags": [], "status": "…", "updatedAt": "…" } }
+```
+
+The extension merges per field against the version its edit started from: a field only it changed keeps its value, a field only the server changed takes the server's, tags merge as a set, and identical values are dropped. It retries the merged PATCH on the new `updatedAt` up to twice. When both sides changed the same field, the edit waits under Failed updates (reason "Needs review in Track"), and the Notes panel shows both versions with **Keep mine**, **Use Linear Job's**, and **Combine** (notes joined, tags merged). "Retry failed updates" never retries a conflict.
+
+**Size.** Bodies are measured in UTF-8 bytes (`TextEncoder`), not characters. The description is cut to at most 56 KiB on a code-point boundary; if the whole body is still over 240 KiB, the page snapshot is dropped first and then the description shrinks further. The server caps bodies at 256 KiB and answers `413 {"code":"payload_too_large"}` above that; the extension then retries once, with the same `Idempotency-Key`, without the snapshot or feed post and with the description at most 16 KiB and the body at most 60 KiB.
+
+**Retries.** Only a real `4xx` answer other than `408` and `429` is permanent. `401` pauses the queue until the user reconnects; every other permanent answer (including any `403`) becomes a Failed update. Network errors, timeouts, `408`, `429`, and `5xx` retry with exponential backoff up to one hour apart, for at least 12 attempts and 7 days from the first failure before the update is parked as "Gave up after a week offline". A flush while the browser is offline sends nothing and counts no attempt, and going back online requeues updates that ran out of time. `Retry-After` (seconds or an HTTP date, at most 24 hours) delays that update and holds the whole queue until it passes; a forced flush from the popup still tries. Failed updates can be retried, deleted one by one, exported as JSON, or cleared (after a second click) from Settings → Offline queue.
+
 ## AI Apply runner
 
-Used only while the user has turned the runner on in the popup or side panel. Every route needs the `apply:run` scope; a `403 insufficient_scope` from any of them turns the runner off with pause reason `scope` (shown in the popup, side panel, and the web app's bridge ping as `aiApplyPauseReason`), drops any undeliverable `finish`, and closes an unsubmitted run's tab. Every call is under the same API origin and `/api/extension/v1` prefix, with `Authorization: Bearer <ljx_ token>` and `credentials: 'omit'`. Every run-scoped `POST` body carries the claim's `"runnerId"`; run-scoped `GET` requests also send it in `X-AI-Apply-Runner-Id`. The server answers `400` without it and `409` when another runner now holds the run. Résumé and verification reads also return `409` when the lease expired or the run is no longer running. Run-scoped calls return `409` when the run was canceled in the web app or taken over; the runner then closes its tab and stops without calling `finish`. A run-scoped call that fails with a network error, `408`, `429`, or `5xx` is retried twice (1 s, then 2 s) before the run fails.
+Used only while the user has turned the runner on in the popup or side panel. Every route needs the `apply:run` scope; a `403 insufficient_scope` from any of them (a progress event or heartbeat mid-run included, which stops the run at its next step) turns the runner off with pause reason `scope` (shown in the popup, side panel, and the web app's bridge ping as `aiApplyPauseReason`), drops any undeliverable `finish`, and closes an unsubmitted run's tab. Every call is under the same API origin and `/api/extension/v1` prefix, with `Authorization: Bearer <ljx_ token>` and `credentials: 'omit'`. Every run-scoped `POST` body carries the claim's `"runnerId"`; run-scoped `GET` requests also send it in `X-AI-Apply-Runner-Id`. The server answers `400` without it and `409` when another runner now holds the run. Résumé and verification reads also return `409` when the lease expired or the run is no longer running. Run-scoped calls return `409` when the run was canceled in the web app or taken over; the runner then closes its tab and stops without calling `finish`. A run-scoped call that fails with a network error, `408`, `429`, or `5xx` is retried twice (1 s, then 2 s) before the run fails.
 
 ### `GET /ai-apply/status`
 
@@ -234,7 +266,7 @@ Polled by a one-minute alarm before every claim. `entitled: false` indicates the
 { "runnerId": "6c1f3f1e-8d2a-4b1c-9a7e-2f0d5b9c4e11" }
 ```
 
-`runnerId` is a UUID generated once and kept in extension-local storage; it is required. `204` means nothing is queued, or every remaining credit is held by runs other runners are working (each running run reserves one credit). `402` means the user is out of application credits; the runner stops claiming for one hour. `503` means the server cannot run AI Apply right now: secret storage is not configured, or the apply inbox is not ready or not delivering; the runner retries on its next alarm.
+`runnerId` is a UUID generated once and kept in extension-local storage; it is required. The server cancels some queued runs at claim time instead of handing them out ("already applied to this role", "another AI Apply run is already applying to this role") and expires runs left waiting for the user ("expired after waiting 14 days for you"); the runner never sees those runs, only the updated queue counts. `204` means nothing is queued, or every remaining credit is held by runs other runners are working (each running run reserves one credit). `402` means the user is out of application credits; the runner stops claiming for one hour. `503` means the server cannot run AI Apply right now: secret storage is not configured, or the apply inbox is not ready or not delivering; the runner retries on its next alarm.
 
 A run that is queued but held by pacing (the candidate's daily or hourly limits, the gap between starts, or an employer site resting) answers `200` with no run and a `Retry-After` header:
 
@@ -327,4 +359,8 @@ The body also carries `runnerId`. `step` is one of `open`, `apply-button`, `sign
 { "outcome": "submitted", "reason": "", "confirmation": "Thank you for applying.", "confirmationUrl": "https://…", "confirmationSnippet": "Thank you for applying.", "runnerId": "…" }
 ```
 
-`outcome` is `submitted`, `needs_user`, or `failed`; `outcome`, `reason`, `confirmation`, and `runnerId` are always present, and `submitted` outcomes may attach sanitized `confirmationUrl` (origin + path) and `confirmationSnippet` for persisted proof receipts. `reason` values: `captcha`, `consent`, `signature`, `attestation`, `verification`, `unknown-field:<label>`, `account`, `account-site`, `changed-page`, `stuck`, `uncertain-submit`, `no-submit-button`, `stopped`, `job-board` (needs_user); `timeout`, `closed`, `no-form`, `max-pages`, `invalid-url`, `invalid-packet`, `interrupted`, `rate-limited`, `blocked`, `error` (failed). `rate-limited` and `blocked` also rest that employer site, so later claims for it are held. `changed-page` means the tab moved away from the inspected HTTPS application page before a form action, or opened on an unrecognized origin. Explicit Apply links and embedded forms add their HTTPS origins before navigation. `job-board` means the claimed apply URL, the tab, or the page's only way in is a job board (LinkedIn, Indeed and its country sites, Glassdoor, ZipRecruiter, SEEK, XING, matched by registrable domain): the runner never automates it and never clicks "Apply with LinkedIn"-style buttons. Once Submit has been clicked, every ending other than a confirmed submission is reported as `needs_user` / `uncertain-submit` — including the 8-minute limit, errors, the page limit, the user turning AI Apply off, the user closing the tab, and recovery after the service worker restarts — and the tab stays open and focused (the server stores a later `failed` after a possible submit the same way for older clients). `confirmation` is the confirmation message, at most 500 characters. After `submitted` or `failed` the runner closes the tab; after `needs_user` it leaves the tab open and focused. A `finish` that cannot be delivered is retried on the next alarm.
+`outcome` is `submitted`, `needs_user`, or `failed`; `outcome`, `reason`, `confirmation`, and `runnerId` are always present, and `submitted` outcomes may attach sanitized `confirmationUrl` (origin + path) and `confirmationSnippet` for persisted proof receipts. `reason` values: `captcha`, `consent`, `signature`, `attestation`, `verification`, `unknown-field:<label>`, `account`, `account-site`, `changed-page`, `stuck`, `uncertain-submit`, `no-submit-button`, `stopped`, `job-board` (needs_user); `timeout`, `closed`, `no-form`, `max-pages`, `invalid-url`, `invalid-packet`, `interrupted`, `rate-limited`, `blocked`, `error` (failed). `rate-limited` and `blocked` also rest that employer site, so later claims for it are held. `changed-page` means the tab moved away from the inspected HTTPS application page before a form action, or opened on an unrecognized origin. Explicit Apply links and embedded forms add their HTTPS origins before navigation. `job-board` means the claimed apply URL, the tab, or the page's only way in is a job board (LinkedIn, Indeed and its country sites, Glassdoor, ZipRecruiter, SEEK, XING, matched by registrable domain): the runner never automates it and never clicks "Apply with LinkedIn"-style buttons. Once Submit has been clicked, every ending other than a confirmed submission is reported as `needs_user` / `uncertain-submit` — including the 8-minute limit, errors, the page limit, the user turning AI Apply off, the user closing the tab, and recovery after the service worker restarts — and the tab stays open and focused (the server stores a later `failed` after a possible submit the same way for older clients). `confirmation` is the confirmation message, at most 500 characters. After `submitted` or `failed` the runner closes the tab; after `needs_user` it leaves the tab open and focused. A `finish` that cannot be delivered (network error, `408`, `429`, `5xx`) is retried on the next alarm. Any other `4xx`, `401` and every `403` included, is final: the runner drops the report and the server's lease expiry settles the run, so Disconnect is never blocked by a report that can never land.
+
+When the run's lease lapsed before the confirmation page (the `confirm` event answers `409`), the runner still posts `finish` with `submitted` and the same `runnerId`: the server accepts a late `submitted` from the runner that held the run (requeued, `needs_user`, or failed by timeout) and charges it once. Only when that `finish` is refused too (`409`) does the runner treat the run as canceled, keeping the tab with the user as `needs_user` / `uncertain-submit`. A `409` on the pre-Submit `submit` event still stops the run before Submit is clicked.
+
+`failed` / `interrupted` (sent after a service-worker restart, before any Submit) answers `200 {"run":{"status":"queued",…}}`: the server puts the run back in the queue. The popup then shows the run as "back in the queue", not failed.

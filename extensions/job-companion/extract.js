@@ -35,6 +35,7 @@ const LINKEDIN_TRACKING = new Set([
   'pagenum',
   'savedsearchid',
   'eblasttrackingid',
+  'ebp',
 ]);
 const INDEED_TRACKING = new Set(['from', 'tk', 'advn', 'vjs', 'xkcb', 'xpse', 'xfps', 'sjdu']);
 const GLASSDOOR_TRACKING = new Set(['vt', 'pos', 'guid', 'cs', 'cb', 'joblistingid', 'src', 'ao']);
@@ -87,6 +88,53 @@ function stableHash(value) {
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(36);
+}
+
+const APPLY_STEP_SEGMENT =
+  /^(?:apply|application|applymanually|autofillwithresume|usemylastapplication)$/i;
+const JOB_BOARDS = new Set([
+  'linkedin',
+  'indeed',
+  'glassdoor',
+  'ziprecruiter',
+  'dice',
+  'wellfound',
+  'handshake',
+]);
+
+function withoutApplySteps(parts) {
+  const kept = [...parts];
+  while (kept.length > 1 && APPLY_STEP_SEGMENT.test(kept.at(-1))) kept.pop();
+  return kept;
+}
+
+function trailingLinkedInId(value) {
+  return [...String(value || '').matchAll(/\d{4,}/g)].at(-1)?.[0] || '';
+}
+
+// Mirrors the server's extensionATSTenant: job-board ids are global, while an
+// ATS id is unique only within its tenant (`bamboohr:42` exists at many companies).
+function identityTenant(rawUrl, ats) {
+  if (!ats || ats === 'generic' || JOB_BOARDS.has(ats)) return '';
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return '';
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (!host || ats === 'workday') return host;
+  const board = ats === 'greenhouse' ? String(url.searchParams.get('for') || '').trim() : '';
+  if (board) return `${host}/${board.toLowerCase()}`;
+  const first = url.pathname.split('/').filter(Boolean)[0];
+  if (!first) return host;
+  let segment = first;
+  try {
+    segment = decodeURIComponent(first);
+  } catch {
+    segment = first;
+  }
+  return `${host}/${segment.toLowerCase()}`;
 }
 
 export function canonicalizeJobUrl(rawUrl) {
@@ -166,11 +214,11 @@ export function deriveAtsIdentity(rawUrl) {
       parts.at(-1)?.match(/[a-z0-9-]+/i)?.[0] ||
       '';
   }
-  if (ats === 'lever' || ats === 'ashby') externalId = parts.at(-1) || '';
+  if (ats === 'lever' || ats === 'ashby') externalId = withoutApplySteps(parts).at(-1) || '';
   if (ats === 'smartrecruiters')
     externalId = parts.findLast?.((part) => /\d/.test(part)) || parts.at(-1) || '';
   if (ats === 'workday') {
-    const slug = parts.at(-1) || '';
+    const slug = withoutApplySteps(parts).at(-1) || '';
     externalId =
       url.searchParams.get('jobId') ||
       url.searchParams.get('requisitionId') ||
@@ -234,7 +282,7 @@ export function deriveAtsIdentity(rawUrl) {
       const viewIndex = parts.indexOf('view');
       externalId = (viewIndex >= 0 ? parts[viewIndex + 1] : parts.at(-1)) || '';
     }
-    externalId = externalId.match(/(\d{4,})/)?.[1] || externalId;
+    externalId = trailingLinkedInId(externalId);
   }
   if (ats === 'indeed') {
     externalId = url.searchParams.get('jk') || url.searchParams.get('vjk') || '';
@@ -266,7 +314,11 @@ export function deriveAtsIdentity(rawUrl) {
 export function fingerprintJob(job) {
   const canonicalUrl = canonicalizeJobUrl(job?.canonicalUrl || job?.url || '');
   const { ats, externalId } = deriveAtsIdentity(canonicalUrl);
-  if (ats !== 'generic' && externalId) return `${ats}:${externalId.toLowerCase()}`;
+  if (ats !== 'generic' && externalId) {
+    return [ats, identityTenant(canonicalUrl, ats), externalId.toLowerCase()]
+      .filter(Boolean)
+      .join(':');
+  }
   const identity = [canonicalUrl, cleanText(job?.company, 200), cleanText(job?.title, 200)]
     .join('|')
     .toLowerCase();
@@ -328,6 +380,7 @@ export function extractJobPage(href, suppliedDocument) {
     'pagenum',
     'savedsearchid',
     'eblasttrackingid',
+    'ebp',
   ]);
   const indeedTracking = new Set(['from', 'tk', 'advn', 'vjs', 'xkcb', 'xpse', 'xfps', 'sjdu']);
   const glassdoorTracking = new Set(['vt', 'pos', 'guid', 'cs', 'cb', 'joblistingid', 'src', 'ao']);
@@ -427,19 +480,28 @@ export function extractJobPage(href, suppliedDocument) {
     const parts = identityUrl.pathname.split('/').filter(Boolean);
     const slug = parts.at(-1) || '';
     const query = identityUrl.searchParams;
+    const jobParts = [...parts];
+    while (
+      jobParts.length > 1 &&
+      /^(?:apply|application|applymanually|autofillwithresume|usemylastapplication)$/i.test(
+        jobParts.at(-1),
+      )
+    )
+      jobParts.pop();
+    const jobSlug = jobParts.at(-1) || '';
     let id = '';
     if (provider === 'greenhouse') {
       id = query.get('gh_jid') || query.get('token') || slug.match(/[a-z0-9-]+/i)?.[0] || '';
     } else if (provider === 'lever' || provider === 'ashby') {
-      id = slug;
+      id = jobSlug;
     } else if (provider === 'smartrecruiters') {
       id = parts.findLast?.((part) => /\d/.test(part)) || slug;
     } else if (provider === 'workday') {
       id =
         query.get('jobId') ||
         query.get('requisitionId') ||
-        slug.match(/(?:^|[_-])([a-z]{1,6}-?\d{3,})$/i)?.[1] ||
-        slug;
+        jobSlug.match(/(?:^|[_-])([a-z]{1,6}-?\d{3,})$/i)?.[1] ||
+        jobSlug;
     } else if (provider === 'icims') {
       const jobsIdx = parts.indexOf('jobs');
       id =
@@ -485,7 +547,7 @@ export function extractJobPage(href, suppliedDocument) {
         const viewIndex = parts.indexOf('view');
         id = (viewIndex >= 0 ? parts[viewIndex + 1] : slug) || '';
       }
-      id = id.match(/(\d{4,})/)?.[1] || id;
+      id = [...id.matchAll(/\d{4,}/g)].at(-1)?.[0] || id;
     } else if (provider === 'indeed') {
       id = query.get('jk') || query.get('vjk') || '';
     } else if (provider === 'glassdoor') {
@@ -501,6 +563,38 @@ export function extractJobPage(href, suppliedDocument) {
       id = (jobsIdx >= 0 ? parts[jobsIdx + 1] : slug) || '';
     }
     return { ats: provider, externalId: id };
+  };
+  const jobBoards = [
+    'linkedin',
+    'indeed',
+    'glassdoor',
+    'ziprecruiter',
+    'dice',
+    'wellfound',
+    'handshake',
+  ];
+  const identityTenant = (raw, provider) => {
+    if (!provider || provider === 'generic' || jobBoards.includes(provider)) return '';
+    let url;
+    try {
+      url = new URL(raw);
+    } catch {
+      return '';
+    }
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (!host || provider === 'workday') return host;
+    const board =
+      provider === 'greenhouse' ? String(url.searchParams.get('for') || '').trim() : '';
+    if (board) return `${host}/${board.toLowerCase()}`;
+    const first = url.pathname.split('/').filter(Boolean)[0];
+    if (!first) return host;
+    let segment = first;
+    try {
+      segment = decodeURIComponent(first);
+    } catch {
+      segment = first;
+    }
+    return `${host}/${segment.toLowerCase()}`;
   };
   const queryText = (selectors) => {
     for (const selector of selectors) {
@@ -784,27 +878,56 @@ export function extractJobPage(href, suppliedDocument) {
     inspect(value);
     return result;
   };
-  const findJobPosting = (value) => {
-    if (!value) return null;
+  const collectJobPostings = (value, found) => {
+    if (!value || found.length >= 20) return;
     if (Array.isArray(value)) {
-      for (const item of value) {
-        const match = findJobPosting(item);
-        if (match) return match;
-      }
-      return null;
+      for (const item of value) collectJobPostings(item, found);
+      return;
     }
-    if (typeof value !== 'object') return null;
+    if (typeof value !== 'object') return;
     const types = Array.isArray(value['@type']) ? value['@type'] : [value['@type']];
-    if (types.some((type) => String(type).toLowerCase() === 'jobposting')) return value;
-    return findJobPosting(value['@graph']);
+    if (types.some((type) => String(type).toLowerCase() === 'jobposting')) found.push(value);
+    else collectJobPostings(value['@graph'], found);
   };
-  let posting = null;
+  const jobPostings = [];
   for (const script of doc.querySelectorAll?.('script[type="application/ld+json"]') || []) {
     try {
-      posting = findJobPosting(JSON.parse(script.textContent || 'null'));
-      if (posting) break;
+      collectJobPostings(JSON.parse(script.textContent || 'null'), jobPostings);
     } catch {
       // Invalid third-party JSON-LD must not block DOM extraction.
+    }
+  }
+  // Listing and "similar jobs" pages carry several postings: the one whose URL is
+  // this page wins; one whose URL is another page of this site ranks last.
+  const pageCanonical = canonical(pageUrl);
+  const pageIdentity = atsIdentity(pageCanonical);
+  const hostOf = (raw) => {
+    try {
+      return new URL(raw).hostname;
+    } catch {
+      return '';
+    }
+  };
+  const postingFit = (candidate) => {
+    const candidateUrl = canonical(candidate?.url);
+    if (!candidateUrl) return 1;
+    if (candidateUrl === pageCanonical) return 3;
+    const identity = atsIdentity(candidateUrl);
+    const sameJob =
+      identity.ats !== 'generic' &&
+      identity.ats === pageIdentity.ats &&
+      Boolean(identity.externalId) &&
+      identity.externalId.toLowerCase() === pageIdentity.externalId.toLowerCase();
+    if (sameJob) return 2;
+    return hostOf(candidateUrl) === hostOf(pageCanonical) ? 0 : 1;
+  };
+  let posting = null;
+  let postingScore = -1;
+  for (const candidate of jobPostings) {
+    const score = postingFit(candidate);
+    if (score > postingScore) {
+      posting = candidate;
+      postingScore = score;
     }
   }
   // LinkedIn job-page hardening and hiring-post mode. LinkedIn's DOM churns, so
@@ -1296,7 +1419,7 @@ export function extractJobPage(href, suppliedDocument) {
           if (/^https?:\/\//i.test(target)) realUrl = target;
         } else {
           const jobId =
-            path.match(/\/jobs\/view\/(?:[^/]*?-)?(\d{6,})/i)?.[1] ||
+            path.match(/\/jobs\/view\/(?:[^/]*-)?(\d{6,})(?:\/|$)/i)?.[1] ||
             (/^\/jobs\//i.test(path) ? resolved.searchParams.get('currentJobId') || '' : '');
           if (jobId) {
             if (!jobCards.some((card) => card.id === jobId) && jobCards.length < 5)
@@ -1744,6 +1867,7 @@ export function extractJobPage(href, suppliedDocument) {
     }
   }
   let aggregatorPreferred = false;
+  let tenantUrl = canonicalUrl;
   if (
     advertisedIdentities.length === 1 &&
     (ats === 'linkedin' || ats === 'indeed' || ats === 'generic')
@@ -1752,6 +1876,7 @@ export function extractJobPage(href, suppliedDocument) {
     ats = preferred.ats;
     externalId = preferred.externalId;
     applyUrl = preferred.url;
+    tenantUrl = preferred.url;
     aggregatorPreferred = true;
   } else if (advertisedIdentities.length >= 1) {
     applyUrl = advertisedIdentities[0].url;
@@ -2151,7 +2276,7 @@ export function extractJobPage(href, suppliedDocument) {
   // post saved from /feed/ or from its permalink (or re-inferred) stays one record.
   const fingerprint =
     ats !== 'generic' && externalId
-      ? `${ats}:${externalId.toLowerCase()}`
+      ? [ats, identityTenant(tenantUrl, ats), externalId.toLowerCase()].filter(Boolean).join(':')
       : linkedinPost
         ? `url:${hash((postPermalink && linkedinPost.urn ? postPermalink : `${canonicalUrl}|${linkedinPost.text.slice(0, 500)}`).toLowerCase())}`
         : `url:${hash([canonicalUrl, company, title].join('|').toLowerCase())}`;
@@ -2788,6 +2913,7 @@ export function extractFeedJobCards(href, suppliedDocument) {
       u.username = '';
       u.password = '';
       u.hostname = u.hostname.toLowerCase().replace(/^www\./, '');
+      const linkedIn = /(^|\.)linkedin\.com$/.test(u.hostname);
       for (const k of [...u.searchParams.keys()]) {
         const lk = k.toLowerCase();
         if (
@@ -2812,7 +2938,17 @@ export function extractFeedJobCards(href, suppliedDocument) {
             'lever-source',
             'fbclid',
             'gclid',
-          ].includes(lk)
+          ].includes(lk) ||
+          (linkedIn &&
+            [
+              'ebp',
+              'origin',
+              'originaltrackingid',
+              'position',
+              'pagenum',
+              'savedsearchid',
+              'eblasttrackingid',
+            ].includes(lk))
         ) {
           u.searchParams.delete(k);
         }
@@ -2831,7 +2967,9 @@ export function extractFeedJobCards(href, suppliedDocument) {
       const host = u.hostname.toLowerCase();
       const path = u.pathname.toLowerCase();
       if (/(^|\.)linkedin\.com$/.test(host)) {
-        return /\/jobs\/view\/\d+/.test(path) || u.searchParams.has('currentJobId');
+        return (
+          /\/jobs\/view\/(?:[^/]*-)?\d+(?:\/|$)/.test(path) || u.searchParams.has('currentJobId')
+        );
       }
       if (/(^|\.)indeed\.com$/.test(host)) {
         return /\/(?:viewjob|rc\/clk)/.test(path) || u.searchParams.has('jk');
@@ -2913,12 +3051,21 @@ export function extractFeedJobCards(href, suppliedDocument) {
     let externalId = '';
     try {
       const parsed = new URL(canonicalUrl);
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      while (
+        parts.length > 1 &&
+        /^(?:apply|application|applymanually|autofillwithresume|usemylastapplication)$/i.test(
+          parts.at(-1),
+        )
+      )
+        parts.pop();
       externalId =
         parsed.searchParams.get('currentJobId') ||
         parsed.searchParams.get('jk') ||
         parsed.searchParams.get('gh_jid') ||
-        parsed.pathname.split('/').filter(Boolean).at(-1) ||
+        parts.at(-1) ||
         '';
+      if (ats === 'linkedin') externalId = [...externalId.matchAll(/\d{4,}/g)].at(-1)?.[0] || '';
     } catch {
       externalId = '';
     }

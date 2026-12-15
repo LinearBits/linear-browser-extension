@@ -1,106 +1,20 @@
+import { boundedText, isRecord, matchFields, normalizeStatus, uniqueId } from './background-helpers.js';
+import { PATCH_KIND, resolvePatchConflict } from './background-sync-model.js';
 import {
-  STATUS_RANK,
-  boundedText,
-  fitDetectionBudget,
-  isRecord,
-  matchFields,
-  normalizeStatus,
-  uniqueId,
-  validLifecycleStatus,
-} from './background-helpers.js';
-
-export function operationKey(operation) {
-  return boundedText(operation?.payload?.canonicalUrl || operation?.payload?.url, 2048);
-}
-
-export function coalesceOperation(existing, incoming) {
-  const existingPayload = isRecord(existing.payload) ? existing.payload : {};
-  const incomingPayload = isRecord(incoming.payload) ? incoming.payload : {};
-  const existingDetection = isRecord(existingPayload.detection) ? existingPayload.detection : {};
-  const incomingDetection = isRecord(incomingPayload.detection) ? incomingPayload.detection : {};
-  const existingStatus = validLifecycleStatus(existingPayload.status) || 'saved';
-  const incomingStatus = validLifecycleStatus(incomingPayload.status) || 'saved';
-  const status =
-    incomingDetection.evidence === 'status-override'
-      ? incomingStatus
-      : (STATUS_RANK[incomingStatus] ?? 0) >= (STATUS_RANK[existingStatus] ?? 0)
-        ? incomingStatus
-        : existingStatus;
-  const existingInsights = isRecord(existingDetection.insights) ? existingDetection.insights : {};
-  const incomingInsights = isRecord(incomingDetection.insights) ? incomingDetection.insights : {};
-  const payload = {
-    ...existingPayload,
-    ...incomingPayload,
-    clientEventId: existing.id,
-    status,
-    detection: {
-      ...existingDetection,
-      ...incomingDetection,
-      ...((Object.keys(existingInsights).length || Object.keys(incomingInsights).length) && {
-        insights: { ...existingInsights, ...incomingInsights },
-      }),
-    },
-  };
-  if (existingPayload.refreshOnly !== true || incomingPayload.refreshOnly !== true) {
-    delete payload.refreshOnly;
-  }
-  for (const key of ['title', 'company', 'location', 'description']) {
-    if (!incomingPayload[key] && existingPayload[key]) payload[key] = existingPayload[key];
-  }
-  if (status === 'applied') {
-    payload.appliedAt =
-      existingPayload.appliedAt || incomingPayload.appliedAt || new Date().toISOString();
-  } else if (status === 'saved') {
-    delete payload.appliedAt;
-  } else if (incomingPayload.appliedAt || existingPayload.appliedAt) {
-    payload.appliedAt = incomingPayload.appliedAt || existingPayload.appliedAt;
-  }
-  fitDetectionBudget(payload.detection);
-  // A write may have landed even if its acknowledgment was lost. Reusing its
-  // ID for changed data would return the prior result without applying the edit.
-  if (JSON.stringify(payload) !== JSON.stringify(existingPayload)) {
-    payload.clientEventId = uniqueId();
-  }
-  const authenticationPaused = existing?.paused && existing.pauseReason === 'authentication';
-  const terminal = Boolean(existing?.terminal);
-  return {
-    ...existing,
-    id: payload.clientEventId,
-    payload,
-    terminal,
-    paused: authenticationPaused,
-    pauseReason: authenticationPaused ? 'authentication' : '',
-    nextAttemptAt: authenticationPaused || terminal ? null : 0,
-    lastBackoffMs: authenticationPaused || terminal ? existing.lastBackoffMs : 0,
-    lastError: authenticationPaused || terminal ? existing.lastError : '',
-    lastErrorCode: authenticationPaused || terminal ? existing.lastErrorCode : '',
-    coalescedCount: Math.max(0, Number(existing.coalescedCount || 0)) + 1,
-    updatedAt: new Date().toISOString(),
-  };
-}
-
-export function operationForRetry(operation) {
-  const {
-    deadLetterOverflow: _deadLetterOverflow,
-    pauseReason: _pauseReason,
-    terminalAt: _terminalAt,
-    terminalReason: _terminalReason,
-    terminalStatus: _terminalStatus,
-    ...rest
-  } = operation;
-  return {
-    ...rest,
-    attempts: 0,
-    terminal: false,
-    paused: false,
-    pauseReason: '',
-    nextAttemptAt: 0,
-    lastBackoffMs: 0,
-    lastError: '',
-    lastErrorCode: '',
-    updatedAt: new Date().toISOString(),
-  };
-}
+  awaitingCapture,
+  browserOffline,
+  coalesceOperation,
+  operationForRetry,
+  operationJob,
+  operationKey,
+  operationStatus,
+  queuedStage,
+  raiseQueuedStage,
+  retryDelay,
+  retryDisposition,
+  retryError,
+  scopeDenied,
+} from './background-outbox-ops.js';
 
 export function createOutboxController(deps) {
   const {
@@ -114,6 +28,8 @@ export function createOutboxController(deps) {
     RETRY_BASE_MS,
     RETRY_MAX_MS,
     MAX_RETRY_ATTEMPTS,
+    RETRY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000,
+    RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000,
     OUTBOX_LOCK_TTL_MS,
     OUTBOX_LOCK_WAIT_MS,
     ExtensionStateError,
@@ -123,8 +39,16 @@ export function createOutboxController(deps) {
     applicationPayload,
     deliver,
     cacheStatus,
+    patchDelivered = async () => {},
+    upsertDelivered = async () => ({}),
   } = deps;
 
+  const retryTiming = {
+    baseMs: RETRY_BASE_MS,
+    maxMs: RETRY_MAX_MS,
+    maxAttempts: MAX_RETRY_ATTEMPTS,
+    windowMs: RETRY_WINDOW_MS,
+  };
   let flushPromise = null;
   let flushForced = false;
   /** In-memory serialization for a single service-worker lifetime; paired with a storage lock across SW restarts. */
@@ -149,49 +73,16 @@ export function createOutboxController(deps) {
         lastBackoffMs: 0,
         lastError: operation.lastError || existing.lastError,
         lastErrorCode: operation.lastErrorCode || existing.lastErrorCode,
+        ...(operation.conflict ? { conflict: operation.conflict } : {}),
       };
+      if (!operation.conflict && deadLetters[index].terminalReason !== 'conflict') {
+        delete deadLetters[index].conflict;
+      }
       return true;
     }
     if (deadLetters.length >= MAX_DEAD_LETTER_ITEMS) return false;
     deadLetters.push(operation);
     return true;
-  }
-
-  function retryDelay(attempts) {
-    const exponent = Math.min(8, Math.max(0, Number(attempts || 1) - 1));
-    const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** exponent);
-    const jitter = 0.75 + Math.random() * 0.5;
-    return Math.min(RETRY_MAX_MS, Math.max(5_000, Math.round(base * jitter)));
-  }
-
-  // Only 401 means the token is revoked or expired. A 403 (insufficient_scope
-  // or otherwise) is a rejected request for review, not a connection to pause on.
-  function scopeDenied(error) {
-    return Number(error?.status || 0) === 403 && error?.code === 'insufficient_scope';
-  }
-
-  function retryError(error) {
-    const status = Number(error?.status || 0);
-    if (scopeDenied(error)) {
-      return {
-        code: 'insufficient_scope',
-        message: 'This connection is not allowed to sync this update; re-pair from Linear Job.',
-      };
-    }
-    if (status === 401) return { code: 'authentication', message: 'Reconnect Linear Job.' };
-    if (status === 408) return { code: 'timeout', message: 'Request timed out; retry scheduled.' };
-    if (status === 429) return { code: 'rate_limited', message: 'Service is busy; retry scheduled.' };
-    if (status >= 500) return { code: 'server', message: 'Service unavailable; retry scheduled.' };
-    if (status >= 400) return { code: 'request', message: 'Request rejected; review required.' };
-    return { code: 'network', message: 'Network unavailable; retry scheduled.' };
-  }
-
-  function retryDisposition(error, attempts) {
-    const status = Number(error?.status || 0);
-    if (status === 401) return 'authentication';
-    if (status >= 400 && status < 500 && status !== 408 && status !== 429) return 'terminal';
-    if (attempts >= MAX_RETRY_ATTEMPTS) return 'terminal';
-    return 'retry';
   }
 
   async function acquireStorageOutboxLock() {
@@ -301,7 +192,14 @@ export function createOutboxController(deps) {
     const key = boundedText(job?.canonicalUrl, 2048);
     if (!key) return false;
     const outbox = await readOutbox();
-    return outbox.some((operation) => !operation?.terminal && operationKey(operation) === key);
+    return outbox.some(
+      (operation) =>
+        !operation?.terminal &&
+        (operationKey(operation) === key ||
+          (operation.kind === PATCH_KIND &&
+            operation.payload?.canonicalUrl === key &&
+            Boolean(operation.payload?.patch?.status))),
+    );
   }
 
   async function enqueue(job, status, evidence, connection, options = {}) {
@@ -341,6 +239,7 @@ export function createOutboxController(deps) {
         existingIndex >= 0 ? coalesceOperation(outbox[existingIndex], operation) : operation;
       if (existingIndex >= 0) outbox[existingIndex] = queuedOperation;
       else outbox.push(queuedOperation);
+      if (!payload.refreshOnly) raiseQueuedStage(outbox, payload.canonicalUrl, payload.status);
       await writeOutbox(outbox);
       await cacheStatus(
         {
@@ -350,7 +249,7 @@ export function createOutboxController(deps) {
           company: queuedOperation.payload.company,
           location: queuedOperation.payload.location,
         },
-        queuedOperation.payload.status,
+        queuedStage(outbox, payload.canonicalUrl) || queuedOperation.payload.status,
         { queued: true },
       );
       return queuedOperation;
@@ -389,18 +288,25 @@ export function createOutboxController(deps) {
     return value;
   }
 
-  async function retryDeadLetters() {
+  // A conflict waits for the user's choice in the Track tab; retrying it as is
+  // would only conflict again.
+  async function retryDeadLetters({ only = null } = {}) {
+    const eligible = (item) => item?.terminalReason !== 'conflict' && (!only || only(item));
     return withOutboxLock(async () => {
       const outbox = await readOutbox();
       const deadLetters = await readDeadLetters();
       let restored = 0;
       const active = outbox.map((operation) => {
-        if (!operation?.terminal) return operation;
+        if (!operation?.terminal || !eligible(operation)) return operation;
         restored += 1;
         return operationForRetry(operation);
       });
       const remainingDeadLetters = [];
       for (const deadLetter of deadLetters) {
+        if (!eligible(deadLetter)) {
+          remainingDeadLetters.push(deadLetter);
+          continue;
+        }
         const key = operationKey(deadLetter);
         const existingIndex = key
           ? active.findIndex((operation) => operationKey(operation) === key)
@@ -455,7 +361,11 @@ export function createOutboxController(deps) {
       let deadLettered = 0;
       let deadLetterOverflow = 0;
       let unavailable = false;
+      let offline = false;
       let runSettings = null;
+      const stored = await extensionApi.storage.local.get(SYNC_KEY);
+      // A Retry-After from the server holds every queued write, not just the one that got it.
+      if (!force && Number(stored?.[SYNC_KEY]?.holdUntil || 0) > startedNow) unavailable = true;
 
       for (;;) {
         const claim = await withOutboxLock(async () => {
@@ -488,12 +398,17 @@ export function createOutboxController(deps) {
           }
           runSettings = settings;
           const now = Date.now();
+          if (browserOffline()) {
+            offline = true;
+            unavailable = true;
+          }
           let nextOp = null;
           if (!unavailable) {
             for (const operation of outbox) {
               if (!operation || triedIds.has(operation.id)) continue;
               if (operation.terminal || operation.paused) continue;
               if (!force && Number(operation.nextAttemptAt || 0) > now) continue;
+              if (operation.kind === PATCH_KIND && awaitingCapture(operation, outbox)) continue;
               nextOp = operation;
               break;
             }
@@ -509,15 +424,18 @@ export function createOutboxController(deps) {
                   ? 'authentication'
                   : outbox.length === 0
                     ? 'ok'
-                    : failed
-                      ? delivered
-                        ? 'partial'
-                        : 'retrying'
-                      : 'deferred';
+                    : offline
+                      ? 'offline'
+                      : failed
+                        ? delivered
+                          ? 'partial'
+                          : 'retrying'
+                        : 'deferred';
             await updateLastSync({
               state,
               attemptedAt,
               ...(delivered > 0 ? { succeededAt: new Date().toISOString() } : {}),
+              ...(delivered > 0 && !unavailable ? { holdUntil: 0 } : {}),
               delivered,
               remaining: unresolved,
               deadLettered: deadLetters.length + deadLetterOverflow,
@@ -532,6 +450,7 @@ export function createOutboxController(deps) {
                 paused,
                 deadLettered: deadLetters.length + deadLetterOverflow,
                 deadLetterOverflow,
+                ...(offline ? { offline: true } : {}),
               },
             };
           }
@@ -575,6 +494,12 @@ export function createOutboxController(deps) {
 
           if (!deliveryError) {
             delivered += 1;
+            if (operation.kind === PATCH_KIND) {
+              if (idx >= 0) outbox.splice(idx, 1);
+              await patchDelivered(operation, body, outbox);
+              await writeOutbox(outbox);
+              return { aborted: false };
+            }
             if (idx >= 0) {
               outbox.splice(idx, 1);
               await writeOutbox(outbox);
@@ -590,18 +515,18 @@ export function createOutboxController(deps) {
                   await writeDeadLetters(deadLetters);
                 }
               }
-              const status = normalizeStatus(body);
-              await cacheStatus(
-                {
-                  canonicalUrl: operation.payload.canonicalUrl,
-                  fingerprint: operation.payload.detection.fingerprint,
-                  title: operation.payload.title,
-                  company: operation.payload.company,
-                  location: operation.payload.location,
-                },
-                status,
-                { queued: false, offline: false, ...matchFields(body) },
-              );
+              const stage = queuedStage(outbox, operation.payload.canonicalUrl);
+              const status = stage || normalizeStatus(body);
+              const { conflicts, rebased, ...serverState } =
+                (await upsertDelivered(operation, body, outbox)) || {};
+              if (rebased) await writeOutbox(outbox);
+              await cacheStatus(operationJob(operation), status, {
+                queued: Boolean(stage),
+                offline: false,
+                ...matchFields(body),
+                ...serverState,
+                ...(conflicts?.length ? { conflicts } : {}),
+              });
             }
             return { aborted: false };
           }
@@ -609,18 +534,63 @@ export function createOutboxController(deps) {
           if (deliveryError?.code === 'connection_changed') {
             return { aborted: true };
           }
-          failed += 1;
           if (idx < 0) {
+            failed += 1;
             // Operation was already removed or coalesced into a newer edit while in flight.
             return { aborted: false };
           }
           const currentOp = outbox[idx];
+          const conflictApplication = deliveryError?.body?.application;
+          let conflictOperation = null;
+          if (
+            currentOp.kind === PATCH_KIND &&
+            Number(deliveryError?.status || 0) === 409 &&
+            isRecord(conflictApplication)
+          ) {
+            const outcome = resolvePatchConflict(currentOp, conflictApplication);
+            if (outcome.resolved) {
+              delivered += 1;
+              outbox.splice(idx, 1);
+              await patchDelivered(currentOp, { application: conflictApplication }, outbox);
+              await writeOutbox(outbox);
+              return { aborted: false };
+            }
+            if (outcome.retry) {
+              outbox[idx] = outcome.retry;
+              await writeOutbox(outbox);
+              return { aborted: false };
+            }
+            conflictOperation = outcome.conflict;
+          }
+          failed += 1;
+          const status = Number(deliveryError?.status || 0);
+          if (status === 0 && browserOffline()) {
+            // Offline is not a failed attempt: the 'online' event flushes again.
+            outbox[idx] = {
+              ...currentOp,
+              updatedAt: attemptedAt,
+              lastAttemptAt: attemptedAt,
+              nextAttemptAt: 0,
+              lastError: 'Offline; will sync when the browser is back online.',
+              lastErrorCode: 'offline',
+            };
+            await writeOutbox(outbox);
+            offline = true;
+            unavailable = true;
+            return { aborted: false };
+          }
           const attempts = Math.max(0, Number(currentOp.attempts || 0)) + 1;
-          const retry = retryError(deliveryError);
-          const disposition = retryDisposition(deliveryError, attempts);
+          const firstFailedAt = currentOp.firstFailedAt || attemptedAt;
+          const retry = conflictOperation
+            ? { code: 'conflict', message: 'Linear Job has newer changes. Review them in the Track tab.' }
+            : retryError(deliveryError);
+          const disposition = conflictOperation
+            ? 'terminal'
+            : retryDisposition(deliveryError, attempts, firstFailedAt, retryTiming);
           const failedOperation = {
-            ...currentOp,
+            ...(conflictOperation || currentOp),
             attempts,
+            firstFailedAt,
             updatedAt: attemptedAt,
             lastAttemptAt: attemptedAt,
             lastError: retry.message,
@@ -642,9 +612,10 @@ export function createOutboxController(deps) {
               ...failedOperation,
               terminal: true,
               terminalAt: attemptedAt,
-              terminalStatus: Number(deliveryError?.status || 0),
-              terminalReason:
-                Number(deliveryError?.status || 0) >= 400 && Number(deliveryError?.status || 0) < 500
+              terminalStatus: status,
+              terminalReason: conflictOperation
+                ? 'conflict'
+                : status >= 400 && status < 500
                   ? 'permanent-response'
                   : 'retry-exhausted',
               nextAttemptAt: null,
@@ -659,26 +630,25 @@ export function createOutboxController(deps) {
             }
             await writeDeadLetters(deadLetters);
             await writeOutbox(outbox);
-            await cacheStatus(
-              {
-                canonicalUrl: operation.payload.canonicalUrl,
-                fingerprint: operation.payload.detection.fingerprint,
-                title: operation.payload.title,
-                company: operation.payload.company,
-                location: operation.payload.location,
-              },
-              operation.payload.status,
-              { queued: false, failed: true },
-            );
+            const failedStatus = operationStatus(operation);
+            const failedJob = operationJob(operation);
+            if (failedStatus && (failedJob.canonicalUrl || failedJob.fingerprint)) {
+              await cacheStatus(failedJob, failedStatus, { queued: false, failed: true });
+            }
             return { aborted: false };
           }
-          const backoff = retryDelay(attempts);
+          const retryAfterMs = Math.min(
+            RETRY_AFTER_MAX_MS,
+            Math.max(0, Number(deliveryError?.retryAfterMs || 0)),
+          );
+          const backoff = Math.max(retryDelay(attempts, retryTiming), retryAfterMs);
           outbox[idx] = {
             ...failedOperation,
             nextAttemptAt: Date.now() + backoff,
             lastBackoffMs: backoff,
           };
           await writeOutbox(outbox);
+          if (retryAfterMs) await updateLastSync({ holdUntil: Date.now() + retryAfterMs });
           unavailable = true;
           return { aborted: false };
         });
@@ -705,7 +675,12 @@ export function createOutboxController(deps) {
     return flushPromise;
   }
 
+  function isFlushing() {
+    return Boolean(flushPromise);
+  }
+
   return {
+    isFlushing,
     withOutboxLock,
     withPendingSubmissionLock,
     readOutbox,

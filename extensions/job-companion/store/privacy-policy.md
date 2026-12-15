@@ -1,6 +1,6 @@
 # Job Companion privacy policy
 
-**Last updated: December 14, 2026**
+**Last updated: December 15, 2026**
 
 Job Companion helps a user save job postings, track applications, explicitly autofill application forms, and, only if the user turns on AI Apply, submit queued applications on the user's behalf through the user's Linear Job account.
 
@@ -47,6 +47,7 @@ The extension requests access to the active page for extraction and explicit act
 ## Security
 
 Production API requests use HTTPS and a bearer connection token. Tokens are stored in extension-local storage, excluded from logs and job payloads, and sent only to the API origin configured by the user.
+On linearbits.com the pairing bridge runs only on Jobs app pages (`/jobs`). That path limit is defense in depth, not isolation: other LinearBits apps share the same origin, and any page on it can open a `/jobs` window or change its own address to a `/jobs` path without reloading. What protects the connection is that pairing needs a click on the page, verifies the token with Linear Job, and never moves the extension to another account or server without Disconnect in the extension first. Single-use pairing codes, planned for a later release, will provide real isolation.
 Job URLs are canonicalized before transmission: fragments, known marketing parameters, and credential-like query parameters are removed. Status lookups send that identity in a JSON request body rather than an access-log query string.
 
 ## Contact

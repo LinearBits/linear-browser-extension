@@ -192,7 +192,7 @@ export function fillFormFromVault(vault, href, report) {
         { selector: '[data-automation-id="phone-number"]', role: 'phone', strategy: 'text' },
         {
           selector: '[data-automation-id="addressSection_city"]',
-          role: 'location',
+          role: 'city',
           strategy: 'text',
         },
         {
@@ -801,9 +801,18 @@ export function fillFormFromVault(vault, href, report) {
     veteranStatus: 'veteranStatus',
     disabilityStatus: 'disabilityStatus',
   };
+  // A field mapped as City takes "Austin" from "Austin, TX, USA" when the vault has
+  // no separate city; the whole location string is never a city.
+  const locationParts = String(vault.location || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const cityFromLocation =
+    locationParts.length >= 2 && !/\bremote\b/i.test(locationParts[0]) ? locationParts[0] : '';
   const roleValue = (role) => {
     if (role in roleToValue) {
       if (aiApplyCoreOnly && roleToValue[role] === 'salaryExpectation') return '';
+      if (role === 'city') return values.city || cityFromLocation;
       return values[roleToValue[role]] || '';
     }
     if (role in roleToChoice) return aiApplyCoreOnly ? '' : choices[roleToChoice[role]] || '';
@@ -1248,9 +1257,149 @@ export function fillFormFromVault(vault, href, report) {
       forcedScopes = [];
     }
   }
-  const applicationScopes = forcedScopes.length
+  // With no application <form>, scopes are found the way the AI Apply runner's
+  // findScope does (ai-apply-page.js): Workday renders each step in a container
+  // without a <form>, and some flows put bare controls straight in the body.
+  const FORM_SCOPE = 'form, [role="form"]';
+  const TEXT_INPUT_TYPES = new Set([
+    '',
+    'text',
+    'email',
+    'tel',
+    'url',
+    'number',
+    'date',
+    'month',
+    'week',
+    'time',
+    'datetime-local',
+  ]);
+  const fieldKind = (el) => {
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return 'textarea';
+    if (tag === 'SELECT') return 'select';
+    if (tag === 'INPUT') {
+      const type = String(el.type || el.getAttribute?.('type') || 'text').toLowerCase();
+      if (['radio', 'checkbox', 'file', 'password', 'search'].includes(type)) return type;
+      if (el.getAttribute?.('role') === 'combobox') return 'listbox';
+      return TEXT_INPUT_TYPES.has(type) ? 'text' : '';
+    }
+    if (el.getAttribute?.('aria-haspopup') === 'listbox' || el.getAttribute?.('role') === 'combobox')
+      return 'listbox';
+    if (el.isContentEditable || el.getAttribute?.('contenteditable') === 'true') return 'textarea';
+    return '';
+  };
+  const searchish = (el) =>
+    fieldKind(el) === 'search' ||
+    el.getAttribute?.('role') === 'searchbox' ||
+    Boolean(el.closest?.('[role="search"]')) ||
+    /\bsearch\b|\bkeywords?\b/.test(
+      norm(
+        `${el.name || ''} ${el.id || ''} ${el.getAttribute?.('aria-label') || ''} ${el.getAttribute?.('placeholder') || ''}`,
+      ),
+    );
+  const scopeFields = (roots) =>
+    queryAcrossRoots(
+      roots,
+      'input, textarea, select, [contenteditable="true"], [role="combobox"], button[aria-haspopup="listbox"]',
+    ).filter((el) => {
+      const kind = fieldKind(el);
+      if (!kind || kind === 'password' || kind === 'search') return false;
+      if (el.closest?.('[role="listbox"]')) return false;
+      if (kind === 'checkbox' || kind === 'radio' || kind === 'file')
+        return !el.disabled && (!el.parentElement || visible(el.parentElement));
+      if (!visible(el) || el.disabled || el.readOnly) return false;
+      return !searchish(el);
+    });
+  const fieldSignature = (el) =>
+    norm(
+      [
+        el.name,
+        el.id,
+        el.getAttribute?.('aria-label'),
+        el.getAttribute?.('placeholder'),
+        el.getAttribute?.('autocomplete'),
+        el.getAttribute?.('data-automation-id'),
+        labelFor(el),
+      ].join(' '),
+    );
+  const identityKindsOf = (fields, patterns) => {
+    const signatures = fields.map(fieldSignature).join(' ');
+    return patterns.filter((pattern) => pattern.test(signatures)).length;
+  };
+  const IDENTITY_PATTERNS = [
+    /e ?mail/,
+    /phone|mobile/,
+    /first ?name|given/,
+    /last ?name|surname|family/,
+  ];
+  const NEWSLETTER =
+    /subscribe|newsletter|job alert|talent (community|network)|get notified|stay (connected|in touch)/;
+  const passwordShown = (roots) =>
+    queryAcrossRoots(roots, 'input[type="password"]').some((el) => visible(el));
+  const flowScope = (scope) => {
+    if (!scope || !visible(scope)) return false;
+    const roots = new Set();
+    collectRoots(scope, roots);
+    if (passwordShown(roots)) return false;
+    const fields = scopeFields(roots);
+    if (!fields.length) return false;
+    const files = fields.filter((el) => fieldKind(el) === 'file').length;
+    const text = norm(
+      `${scope.getAttribute?.('aria-label') || ''} ${String(scope.textContent || '').slice(0, 3000)}`,
+    );
+    if (NEWSLETTER.test(text) && fields.length <= 2 && !files) return false;
+    return (
+      files > 0 ||
+      identityKindsOf(fields, [...IDENTITY_PATTERNS, /full ?name|\bname\b/]) >= 2 ||
+      /resume|curriculum|cover letter|application|apply|candidate|experience|work authori/.test(text) ||
+      knownAts
+    );
+  };
+  // Controls inside a <form> that failed likelyApplicationScope stay excluded here,
+  // including ones in a shadow root hosted by such a form.
+  const insideForm = (el) => {
+    for (let node = el; node; node = node.getRootNode?.()?.host) {
+      if (node.closest?.(FORM_SCOPE)) return true;
+    }
+    return false;
+  };
+  const looseBodyScope = () => {
+    const body = typeof document === 'undefined' ? null : document.body;
+    if (!body || !visible(body)) return null;
+    const roots = new Set();
+    collectRoots(body, roots);
+    if (passwordShown(roots)) return null;
+    const loose = scopeFields(roots).filter((el) => !insideForm(el));
+    if (loose.length < 2) return null;
+    const files = loose.some((el) => fieldKind(el) === 'file');
+    return files || identityKindsOf(loose, IDENTITY_PATTERNS) >= 2 ? body : null;
+  };
+  let bareScope = '';
+  let applicationScopes = forcedScopes.length
     ? forcedScopes
     : scopeCandidates.filter(likelyApplicationScope);
+  if (!applicationScopes.length) {
+    let containers = [];
+    try {
+      containers = [
+        ...document.querySelectorAll(
+          '[data-automation-id="applyFlowPage"], [data-automation-id="applyFlowContainer"]',
+        ),
+      ].slice(0, 10);
+    } catch {
+      containers = [];
+    }
+    applicationScopes = containers.filter(flowScope);
+    if (applicationScopes.length) bareScope = 'flow';
+  }
+  if (!applicationScopes.length) {
+    const body = looseBodyScope();
+    if (body) {
+      applicationScopes = [body];
+      bareScope = 'body';
+    }
+  }
   if (probeOnly) return applicationScopes.length > 0;
   if (!applicationScopes.length) return 0;
 
@@ -1259,7 +1408,15 @@ export function fillFormFromVault(vault, href, report) {
   for (const scope of applicationScopes) {
     collectRoots(scope, scopeRoots);
   }
-  const scopedQuery = (selector) => queryAcrossRoots(scopeRoots, selector);
+  // A container or body scope can hold a site search box or a form already
+  // judged not to be an application; neither is ever filled.
+  const scopedQuery = (selector) => {
+    const found = queryAcrossRoots(scopeRoots, selector);
+    if (!bareScope) return found;
+    return found.filter(
+      (el) => !searchish(el) && !(bareScope === 'body' && insideForm(el)),
+    );
+  };
 
   // Honeypots without a display rule: out of the tab order and zero-size or off the page.
   const offscreenTrap = (el) => {
@@ -1817,6 +1974,9 @@ export function fillFormFromVault(vault, href, report) {
     }
   })();
   const ats = atsHost ? atsMaps.find((m) => m.test.test(atsHost)) : undefined;
+  // A text field the map identified but the vault can't answer is left empty: the
+  // generic pass would otherwise guess another role for it (a City gets the location).
+  const mapClaimed = new Set();
   if (ats) {
     for (const field of ats.fields) {
       const role = field.role;
@@ -1879,6 +2039,7 @@ export function fillFormFromVault(vault, href, report) {
 
       const value = roleValue(role);
       if (!value) {
+        if (strategy === 'text') for (const el of candidates) mapClaimed.add(el);
         note(base, 'no-value');
         continue;
       }
@@ -1951,7 +2112,7 @@ export function fillFormFromVault(vault, href, report) {
 
   // Pass 2 — generic signature match over whatever is still empty.
   for (const el of scopedQuery('input, textarea')) {
-    if (!fillable(el) || !isEmpty(el)) continue;
+    if (!fillable(el) || !isEmpty(el) || mapClaimed.has(el)) continue;
     const sig = signature(el);
     // Consent guard: never let the generic pass write an EEO / attestation field.
     if (consentRe.test(sig)) {

@@ -172,7 +172,7 @@ test('aggregator page advertising an ATS apply link fingerprints to the ATS iden
   };
   const job = extractJobPage('https://www.linkedin.com/jobs/view/3812345678/?refId=x', documentStub);
   assert.equal(job.ats, 'greenhouse');
-  assert.equal(job.fingerprint, 'greenhouse:7654321');
+  assert.equal(job.fingerprint, 'greenhouse:boards.greenhouse.io/globex:7654321');
   assert.equal(job.fingerprint, fingerprintJob({ url: 'https://boards.greenhouse.io/globex/jobs/7654321' }));
   assert.equal(job.applyUrl, 'https://boards.greenhouse.io/globex/jobs/7654321');
   assert.ok(job.insights.signals.includes('Employer greenhouse apply link detected'));

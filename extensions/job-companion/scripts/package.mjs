@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import { PRODUCTION_WORKSPACE_ORIGINS } from '../workspace-origins.js';
+import { PRODUCTION_BRIDGE_MATCHES, PRODUCTION_WORKSPACE_ORIGINS } from '../workspace-origins.js';
 import { packageTarget } from './package-target.mjs';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
@@ -106,7 +106,7 @@ try {
     if (
       manifest.homepage_url !== 'https://linearbits.com/' ||
       !isDeepStrictEqual(manifest.host_permissions, expected) ||
-      !isDeepStrictEqual(bridge?.matches, expected)
+      !isDeepStrictEqual(bridge?.matches, PRODUCTION_BRIDGE_MATCHES)
     ) {
       throw new Error(`${target} marketplace manifest must use only production LinearBits origins.`);
     }

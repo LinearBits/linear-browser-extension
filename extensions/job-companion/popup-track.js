@@ -88,6 +88,86 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     }
   }
 
+  const NOTES_OUTCOMES = {
+    saved: ['Saved', 'saved-indicator saved'],
+    queued: ['Saved locally · will sync', 'saved-indicator'],
+    conflict: ['Needs review', 'saved-indicator unsaved'],
+    rejected: ['Saved locally · not synced', 'saved-indicator unsaved'],
+    unsaved: ['Unsaved', 'saved-indicator unsaved'],
+  };
+  const CONFLICT_FIELD_LABELS = {
+    notes: 'notes',
+    tags: 'tags',
+    status: 'stage',
+    nextFollowUpAt: 'follow-up date',
+    nextAction: 'next action',
+  };
+  let activeConflict = null;
+
+  function notesSyncOutcome(res) {
+    if (res?.conflict) return 'conflict';
+    if (res?.rejected) return 'rejected';
+    return res?.queued ? 'queued' : 'saved';
+  }
+
+  function showNotesOutcome(outcome) {
+    const [text, className] = NOTES_OUTCOMES[outcome] || NOTES_OUTCOMES.unsaved;
+    elements.notesSavedIndicator.textContent = text;
+    elements.notesSavedIndicator.className = className;
+  }
+
+  function renderNotesConflict(conflict) {
+    activeConflict = conflict?.id ? conflict : null;
+    if (!elements.notesConflict) return;
+    elements.notesConflict.hidden = !activeConflict;
+    if (!activeConflict) return;
+    const fields = (activeConflict.fields || []).map((field) => CONFLICT_FIELD_LABELS[field] || field);
+    elements.notesConflictText.textContent = `Linear Job has newer ${
+      fields.join(', ') || 'changes'
+    } for this role. Your edit is kept here until you choose.`;
+    const theirs = activeConflict.theirs || {};
+    elements.notesConflictTheirs.textContent = [
+      theirs.notes ? `Linear Job's notes: ${cleanText(theirs.notes, 160)}` : '',
+      Array.isArray(theirs.tags) && theirs.tags.length
+        ? `Tags: ${theirs.tags.map((tag) => `#${cleanText(tag, 30)}`).join(' ')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  function resolveNotesConflict(choice) {
+    const conflict = activeConflict;
+    if (!conflict) return Promise.resolve(null);
+    const key = displayedNotesKey;
+    return withBusy('Settling the conflict…', async () => {
+      const res = await send('resolveConflict', { id: conflict.id, choice });
+      renderNotesConflict(null);
+      if (key && key === (state.job?.canonicalUrl || state.job?.url)) {
+        notesDrafts.delete(key);
+        elements.candidateNotes.value = res.notes || '';
+        setCurrentTags(Array.isArray(res.tags) ? res.tags : []);
+        renderTags();
+        showNotesOutcome(notesSyncOutcome(res));
+      }
+      if (res.conflict) loadNotesConflict(key).catch(() => {});
+      return {
+        message:
+          choice === 'theirs'
+            ? 'Using the version from Linear Job.'
+            : res.queued
+              ? 'Saved locally · will sync.'
+              : 'Synced to Linear Job.',
+        kind: res.conflict ? 'warn' : 'ok',
+      };
+    });
+  }
+
+  async function loadNotesConflict(key) {
+    const res = await send('getNotesTags', { key, applicationId: state.application?.id || '' });
+    if (key === (state.job?.canonicalUrl || state.job?.url)) renderNotesConflict(res.conflict || null);
+  }
+
   async function loadJobNotesTags(job) {
     if (!job) return;
     const key = job.canonicalUrl || job.url;
@@ -95,6 +175,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     const editRevision = getNotesEditRevision();
     if (key !== displayedNotesKey) {
       displayedNotesKey = key;
+      renderNotesConflict(null);
       const draft = notesDrafts.get(key);
       elements.candidateNotes.value = draft?.notes || '';
       setCurrentTags(draft?.tags ? [...draft.tags] : []);
@@ -103,7 +184,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     }
     if (notesDrafts.has(key)) return;
     try {
-      const res = await send('getNotesTags', { key });
+      const res = await send('getNotesTags', { key, applicationId: state.application?.id || '' });
       if (
         revision !== notesLoadRevision ||
         editRevision !== getNotesEditRevision() ||
@@ -113,6 +194,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       elements.candidateNotes.value = res.notes || '';
       setCurrentTags(Array.isArray(res.tags) ? res.tags : []);
       renderTags();
+      renderNotesConflict(res.conflict || null);
     } catch {
       // Ignore initial error.
     }
@@ -133,25 +215,23 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     notesDrafts.set(key, draft);
     const save = async () => {
       pendingNotesSaves.delete(key);
-      let saved = false;
+      let outcome = 'unsaved';
       try {
-        await send('saveNotesTags', {
+        const res = await send('saveNotesTags', {
           key,
           notes,
           tags,
           applicationId: state.application?.id || '',
         });
-        saved = true;
+        outcome = notesSyncOutcome(res);
         if (notesDrafts.get(key) === draft) notesDrafts.delete(key);
       } catch {
         // Keep the draft in the current panel for another edit or save.
       }
       if (revision !== getNotesEditRevision() || key !== (state.job?.canonicalUrl || state.job?.url))
         return;
-      elements.notesSavedIndicator.textContent = saved ? 'Saved' : 'Unsaved';
-      elements.notesSavedIndicator.className = saved
-        ? 'saved-indicator saved'
-        : 'saved-indicator unsaved';
+      showNotesOutcome(outcome);
+      if (outcome === 'conflict') loadNotesConflict(key).catch(() => {});
     };
     pendingNotesSaves.set(key, { timer: setTimeout(save, 600), save });
   }
@@ -349,6 +429,58 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       const res = await send('getOutboxDetails');
       const items = Array.isArray(res.items) ? res.items : [];
       renderOutboxDetails(items);
+    } catch {}
+    await loadDeadLetters();
+  }
+
+  const DEAD_LETTER_REASONS = {
+    'permanent-response': 'Rejected by Linear Job',
+    'retry-exhausted': 'Gave up after a week offline',
+    conflict: 'Needs review in Track',
+  };
+
+  function renderDeadLetters(items) {
+    if (!elements.deadLettersList) return;
+    elements.deadLettersList.replaceChildren();
+    if (elements.deadLettersSummary) {
+      elements.deadLettersSummary.textContent = items.length ? `(${items.length})` : '';
+    }
+    if (elements.clearDeadLetters) elements.clearDeadLetters.disabled = !items.length;
+    if (elements.exportDeadLetters) elements.exportDeadLetters.disabled = !items.length;
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'note';
+      empty.textContent = 'No failed updates.';
+      elements.deadLettersList.append(empty);
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'outbox-item-row';
+      const text = document.createElement('span');
+      const what = item.fields?.length ? item.fields.join(', ') : item.status || 'update';
+      text.textContent = `${cleanText(item.title || item.url || 'Job update', 60)} · ${what} · ${
+        DEAD_LETTER_REASONS[item.reason] || 'Failed'
+      }${item.lastError ? ` (${cleanText(item.lastError, 80)})` : ''}`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn btn-sm';
+      del.textContent = 'Delete';
+      del.setAttribute('aria-label', `Delete failed update for ${cleanText(item.title || 'this job', 60)}`);
+      del.addEventListener('click', async () => {
+        await send('deleteDeadLetter', { id: item.id }).catch(() => {});
+        await loadDeadLetters();
+        setStatus('Failed update deleted.', 'ok');
+      });
+      row.append(text, del);
+      elements.deadLettersList.append(row);
+    }
+  }
+
+  async function loadDeadLetters() {
+    try {
+      const res = await send('getDeadLetters');
+      renderDeadLetters(Array.isArray(res.items) ? res.items : []);
     } catch {}
   }
 
@@ -600,11 +732,20 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
             const next = sel.value;
             sel.disabled = true;
             try {
-              await send('patchApplication', { id: app.id, status: next });
+              const res = await send('patchApplication', {
+                id: app.id,
+                status: next,
+                ...(typeof app.updatedAt === 'string' && app.updatedAt
+                  ? { expectedUpdatedAt: app.updatedAt, baseStatus: previous }
+                  : {}),
+              });
               app.status = next;
+              if (typeof res?.application?.updatedAt === 'string') app.updatedAt = res.application.updatedAt;
               setStatus(
-                `Updated ${cleanText(companyLabel || roleTitle, 40)} to ${STATUS_LABELS[sel.value]}.`,
-                'ok',
+                `Updated ${cleanText(companyLabel || roleTitle, 40)} to ${STATUS_LABELS[sel.value]}.${
+                  res?.queued ? ' Saved locally · will sync.' : ''
+                }`,
+                res?.queued ? 'warn' : 'ok',
               );
             } catch (error) {
               sel.value = previous;
@@ -810,7 +951,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     if (!state.job) return;
     const targetDate = new Date(Date.now() + days * 86_400_000).toISOString();
     await withBusy(`Setting reminder for +${days} days…`, async () => {
-      await send('setFollowUpReminder', {
+      const res = await send('setFollowUpReminder', {
         job: state.job,
         targetDate,
         applicationId: state.application?.id || '',
@@ -821,6 +962,9 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       );
       elements.reminderDateText.textContent = formatted;
       renderToday().catch(() => {});
+      if (res?.queued || res?.conflict || res?.rejected) {
+        return { message: `Reminder set for ${formatted}. Saved locally · will sync.`, kind: 'warn' };
+      }
       return { message: `Reminder set for ${formatted}.`, kind: 'ok' };
     });
   }
@@ -929,6 +1073,16 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     }
   }
 
+  function followUpUrlKey(value) {
+    try {
+      const url = new URL(String(value || ''));
+      url.hash = '';
+      return url.href.replace(/\/+$/, '');
+    } catch {
+      return '';
+    }
+  }
+
   async function renderToday(now = new Date()) {
     if (!elements.todayCard) return;
     const weeklyGoal = getWeeklyGoal();
@@ -979,8 +1133,17 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         company: item.company,
         dueAt: item.targetDate,
       }));
-    const serverDue = Array.isArray(followUpRes?.items) && followUpRes.items.length ? followUpRes.items : null;
-    const due = serverDue || localDue;
+    // Reminders set in this browser that Linear Job does not list yet stay visible.
+    const serverDue = Array.isArray(followUpRes?.items)
+      ? followUpRes.items.filter((item) => item && item.targetType !== 'local_reminder')
+      : [];
+    const listed = new Set(
+      serverDue.map((item) => followUpUrlKey(item.applyUrl || item.canonicalUrl)).filter(Boolean),
+    );
+    const due = [
+      ...serverDue,
+      ...localDue.filter((item) => !listed.has(followUpUrlKey(item.canonicalUrl))),
+    ];
 
     elements.dueFollowUps.hidden = due.length === 0;
     elements.dueFollowUpsList.replaceChildren();
@@ -1479,6 +1642,43 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       setStatus(`Exported ${activity.length} entr${activity.length === 1 ? 'y' : 'ies'}.`, 'ok');
     });
 
+    elements.conflictKeepMine?.addEventListener('click', () => resolveNotesConflict('mine'));
+    elements.conflictUseTheirs?.addEventListener('click', () => resolveNotesConflict('theirs'));
+    elements.conflictCombine?.addEventListener('click', () => resolveNotesConflict('merge'));
+
+    elements.exportDeadLetters?.addEventListener('click', async () => {
+      try {
+        const res = await send('exportDeadLetters');
+        const stamp = new Date().toISOString().slice(0, 10);
+        downloadFile(`linear-job-failed-updates-${stamp}.json`, res.json || '[]', 'application/json');
+        setStatus(`Exported ${res.count || 0} failed update${res.count === 1 ? '' : 's'}.`, 'ok');
+      } catch (error) {
+        setStatus(error?.message || 'Could not export failed updates.', 'err');
+      }
+    });
+
+    let clearDeadLettersArmed = false;
+    elements.clearDeadLetters?.addEventListener('click', async () => {
+      if (!clearDeadLettersArmed) {
+        clearDeadLettersArmed = true;
+        elements.clearDeadLetters.textContent = 'Click again to clear';
+        setTimeout(() => {
+          clearDeadLettersArmed = false;
+          elements.clearDeadLetters.textContent = 'Clear all';
+        }, 5000);
+        return;
+      }
+      clearDeadLettersArmed = false;
+      elements.clearDeadLetters.textContent = 'Clear all';
+      try {
+        const res = await send('clearDeadLetters');
+        await loadDeadLetters();
+        setStatus(`Cleared ${res.removed || 0} failed update${res.removed === 1 ? '' : 's'}.`, 'ok');
+      } catch (error) {
+        setStatus(error?.message || 'Could not clear failed updates.', 'err');
+      }
+    });
+
     elements.dismissWhatsNew?.addEventListener('click', () => {
       elements.whatsNewCard.hidden = true;
       const current = extensionApi?.runtime?.getManifest?.()?.version || kit.WHATS_NEW.version;
@@ -1497,6 +1697,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     recordRecentJob,
     loadCustomRules,
     loadOutboxDetails,
+    loadDeadLetters,
     initTheme,
     applyTheme,
     applyAccent,

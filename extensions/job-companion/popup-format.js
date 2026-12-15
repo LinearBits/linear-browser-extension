@@ -231,6 +231,16 @@ const POPUP_ELEMENT_IDS = [
   'customRulesList',
   'outboxInspectorPanel',
   'outboxItemsList',
+  'deadLettersSummary',
+  'deadLettersList',
+  'exportDeadLetters',
+  'clearDeadLetters',
+  'notesConflict',
+  'notesConflictText',
+  'notesConflictTheirs',
+  'conflictKeepMine',
+  'conflictUseTheirs',
+  'conflictCombine',
   'commandPalette',
   'closeCommandPaletteBtn',
   'commandPaletteInput',
@@ -362,6 +372,7 @@ const AI_APPLY_OUTCOMES = {
   needs_user: 'needs you',
   failed: 'failed',
   canceled: 'canceled',
+  requeued: 'back in the queue',
 };
 
 function cleanText(value, maxLength = MAX_TEXT_LENGTH) {

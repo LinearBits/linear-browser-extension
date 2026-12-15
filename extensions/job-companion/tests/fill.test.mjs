@@ -509,12 +509,14 @@ const PROVIDER_FIXTURES = {
   Workday: {
     href: 'https://acme.wd1.myworkdayjobs.com/careers/job/x',
     support: 'core',
+    vault: { ...VAULT, location: 'Austin, TX, USA' },
+    expected: { city: 'Austin' },
     text: {
       firstName: () => el('input', { dataAutomationId: 'legalNameSection_firstName' }),
       lastName: () => el('input', { dataAutomationId: 'legalNameSection_lastName' }),
       email: () => el('input', { dataAutomationId: 'email', type: 'email' }),
       phone: () => el('input', { dataAutomationId: 'phone-number', type: 'tel' }),
-      location: () => el('input', { dataAutomationId: 'addressSection_city' }),
+      city: () => el('input', { dataAutomationId: 'addressSection_city' }),
     },
     file: () => el('input', { type: 'file', dataAutomationId: 'file-upload-input-ref' }),
   },
@@ -552,7 +554,7 @@ function mountProvider(spec, t, { omit = [] } = {}) {
   const scope = buildForm(controls);
   installDom([scope], t);
   const report = {};
-  const count = fillFormFromVault(VAULT, spec.href, report);
+  const count = fillFormFromVault(spec.vault || VAULT, spec.href, report);
   return { count, report, byRole, fileEl, controls };
 }
 
@@ -566,9 +568,10 @@ for (const [name, spec] of Object.entries(PROVIDER_FIXTURES)) {
 
     // Every mapped text role committed its value via the native prototype setter,
     // and dispatched input + change (the React/Vue-safe path).
+    const expected = { ...EXPECTED, ...spec.expected };
     for (const role of Object.keys(spec.text)) {
       const control = byRole[role];
-      assert.equal(control.value, EXPECTED[role], `${name} ${role} value`);
+      assert.equal(control.value, expected[role], `${name} ${role} value`);
       assert.deepEqual(control.events, ['input', 'change'], `${name} ${role} events`);
       const entry = report.fields.find((f) => f.via === 'map' && f.role === role);
       assert.ok(entry, `${name} report has ${role}`);
@@ -605,7 +608,7 @@ test('autofill: a removed mapped selector degrades to not-found, never a wrong f
   for (const control of Object.values(byRole)) {
     assert.notEqual(control.value, VAULT.email, 'email value did not leak into another field');
   }
-  assert.equal(count, 4); // firstName, lastName, phone, location
+  assert.equal(count, 4); // firstName, lastName, phone, city
 });
 
 test('autofill: a generic EEO select is guarded even without a provider map', (t) => {

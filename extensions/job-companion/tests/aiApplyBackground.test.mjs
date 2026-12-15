@@ -337,6 +337,7 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
     globalThis.fetch = originalFetch;
   });
   const requests = [];
+  let inboxItems = null;
   globalThis.fetch = async (url, init = {}) => {
     requests.push(String(url));
     if (String(url).endsWith('/bootstrap')) {
@@ -348,6 +349,9 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
         }),
         { status: 200 },
       );
+    }
+    if (String(url).includes('/inbox/summary') && inboxItems) {
+      return new Response(JSON.stringify({ address: 'sam@apply.example', items: inboxItems }), { status: 200 });
     }
     if (String(url).includes('/inbox/summary')) {
       return new Response(
@@ -438,6 +442,23 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
     inbox.items.map(({ code, verificationLink, senderVerified }) => ({ code, verificationLink, senderVerified })),
     [{ code: '424242', verificationLink: '', senderVerified: false }],
   );
+
+  // Only an explicit senderVerified: true keeps a link; a missing or odd value never does.
+  inboxItems = [
+    { subject: 'Verified', code: '111111', verificationLink: 'https://ats.example/v', senderVerified: true },
+    { subject: 'Missing', code: '222222', verificationLink: 'https://evil.example/v', link: 'https://evil.example/v' },
+    { subject: 'Truthy', code: '333333', verificationLink: 'https://evil.example/v', senderVerified: 'yes' },
+  ];
+  const listed = await mock.send({ action: 'getInboxSummary' });
+  assert.deepEqual(
+    listed.items.map(({ code, verificationLink, link, senderVerified }) => ({ code, verificationLink, link, senderVerified })),
+    [
+      { code: '111111', verificationLink: 'https://ats.example/v', link: undefined, senderVerified: true },
+      { code: '222222', verificationLink: '', link: '', senderVerified: false },
+      { code: '333333', verificationLink: '', link: '', senderVerified: false },
+    ],
+  );
+  inboxItems = null;
 });
 
 test('after Submit, a run that reaches the page limit is handed off as uncertain-submit', async () => {

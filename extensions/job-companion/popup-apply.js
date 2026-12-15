@@ -170,7 +170,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         actions.className = 'btn-row';
         // The server could not tie this email to the employer: show the code
         // with a warning, and never a one-click link.
-        const unverifiedSender = item.senderVerified === false;
+        const unverifiedSender = item.senderVerified !== true;
         if (unverifiedSender && item.code) {
           const warning = document.createElement('span');
           warning.className = 'pill warn';

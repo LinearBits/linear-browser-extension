@@ -281,13 +281,12 @@ export function aiApplyRegistrableDomain(hostname) {
 // Apply and the like), so the runner never automates them.
 const AI_APPLY_JOB_BOARD_DOMAINS = [
   'linkedin.com',
-  'ziprecruiter.com',
   'seek.com.au',
   'seek.co.nz',
   'xing.com',
 ];
 // Brands with a site per country (indeed.co.uk, glassdoor.com.au, ca.indeed.com, …).
-const AI_APPLY_JOB_BOARD_BRANDS = new Set(['indeed', 'glassdoor']);
+const AI_APPLY_JOB_BOARD_BRANDS = new Set(['indeed', 'glassdoor', 'ziprecruiter']);
 const AI_APPLY_SUFFIX_LABELS = new Set(['com', 'co', 'net', 'org', 'ac', 'gov', 'ne', 'or']);
 
 export function aiApplyIsJobBoardHost(hostname) {
@@ -515,28 +514,36 @@ export function createAiApplyTransport({
     return status;
   }
 
+  /**
+   * Resolves to a settled answer (`{ status, run }`, truthy) once the server
+   * answered, or `false` while the report is still pending for the next tick.
+   * `status` 409 means the server refused it (canceled or taken over).
+   */
   async function postFinish(runId, finishBody, last) {
     const body = { ...finishBody, runnerId: finishBody.runnerId || (await runnerId()) };
     await writeState({ pendingFinish: { runId, body }, ...(last ? { last } : {}) });
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        await request(`/ai-apply/runs/${encodeURIComponent(runId)}/finish`, {
+        const { status, data } = await request(`/ai-apply/runs/${encodeURIComponent(runId)}/finish`, {
           method: 'POST',
           body,
           allow: [409],
         });
         const state = await readState();
         if (state.pendingFinish?.runId === runId) await writeState({ pendingFinish: null });
-        return true;
+        const run = aiApplyIsRecord(data?.run) ? data.run : null;
+        // The server requeues an interrupted run that never reached Submit.
+        if (last && run?.status === 'queued') await writeState({ last: { ...last, outcome: 'requeued' } });
+        return { status, run };
       } catch (error) {
         const status = Number(error?.status || 0);
-        // A token without apply:run can never deliver this; the server lease expires instead.
-        if (status === 400 || status === 404 || aiApplyIsScopeError(error)) {
+        // No 4xx answer (a revoked token's 401, any 403, a gone run) can ever be
+        // delivered: the server lease expires instead, and Disconnect stays possible.
+        if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
           const state = await readState();
           if (state.pendingFinish?.runId === runId) await writeState({ pendingFinish: null });
-          return true;
+          return { status, run: null };
         }
-        if (status >= 400 && status < 500 && status !== 408 && status !== 429) return false;
         if (attempt < 2) await sleep(timing.finishRetryMs * (attempt + 1));
       }
     }
@@ -608,6 +615,7 @@ export function createAiApplyTransport({
   }
 
   function assertLive(ctx) {
+    if (ctx.scopeDenied) throw ctx.scopeDenied;
     if (ctx.canceled) throw new AiApplyStop('canceled');
     if (ctx.closedByUser) throw new AiApplyStop('closed');
     if (ctx.stopRequested) throw new AiApplyStop('stopped');
@@ -758,7 +766,10 @@ export function createAiApplyTransport({
         ctx.lastStep = step;
         if (typeof data?.leaseExpiresAt === 'string') ctx.leaseExpiresAt = data.leaseExpiresAt;
       } catch (error) {
-        if (error instanceof AiApplyStop || required) throw error;
+        // A token without apply:run must stop the run at once, even from the
+        // background heartbeat whose own error nobody awaits.
+        if (aiApplyIsScopeError(error)) ctx.scopeDenied = error;
+        if (error instanceof AiApplyStop || required || ctx.scopeDenied) throw error;
         // A missed event costs one heartbeat; the next event or heartbeat catches up.
       }
       await recordRecentEvent(ctx, step, detail, cleanUrl);
@@ -823,7 +834,7 @@ export function createAiApplyTransport({
       ...(outcome === 'submitted' && confirmationUrl ? { confirmationUrl } : {}),
       ...(outcome === 'submitted' && confirmationSnippet ? { confirmationSnippet } : {}),
     };
-    await postFinish(ctx.runId, body, {
+    const answer = await postFinish(ctx.runId, body, {
       runId: ctx.runId,
       title: jobTitle(ctx),
       company: jobCompany(ctx),
@@ -832,6 +843,7 @@ export function createAiApplyTransport({
       at: new Date(now()).toISOString(),
     });
     await recordRecentEvent(ctx, outcome, body.reason || `Run finished: ${outcome}`);
+    return answer;
   }
 
   async function handOff(ctx, reason, step, detail) {
@@ -851,8 +863,22 @@ export function createAiApplyTransport({
   }
 
   async function finishSubmitted(ctx, confirmation, meta = {}) {
-    await sendEvent(ctx, 'confirm', 'Application submitted');
-    await finish(ctx, 'submitted', '', confirmation || 'Application submitted', meta);
+    // A lapsed lease (409 on the confirm event) must not lose a confirmed
+    // submission: the server still accepts a late `submitted` finish from this
+    // runner and charges it once. Only a refused finish means canceled.
+    let lateConfirm = false;
+    try {
+      await sendEvent(ctx, 'confirm', 'Application submitted');
+    } catch (error) {
+      if (!(error instanceof AiApplyStop && error.kind === 'canceled')) throw error;
+      lateConfirm = true;
+      ctx.canceled = false;
+    }
+    const answer = await finish(ctx, 'submitted', '', confirmation || 'Application submitted', meta);
+    if (lateConfirm && answer?.status === 409) {
+      ctx.canceled = true;
+      throw new AiApplyStop('canceled');
+    }
     if (onSubmitted) {
       await Promise.resolve(
         onSubmitted({ runId: ctx.runId, title: jobTitle(ctx), company: jobCompany(ctx) }),

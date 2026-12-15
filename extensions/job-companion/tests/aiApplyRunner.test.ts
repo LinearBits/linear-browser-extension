@@ -1920,6 +1920,85 @@ describe('AI Apply runner', () => {
     expect(browser.store[AI_APPLY_STATE_KEY].last.outcome).toBe('canceled');
   });
 
+  const greenhouseAnswers = (questions: any[]) =>
+    questions.map((question) =>
+      question.label.includes('authorized to work')
+        ? { key: question.key, answer: 'Yes', source: 'profile' }
+        : question.label.startsWith('Why')
+          ? { key: question.key, answer: 'Acme runs the platform I want to build on.', source: 'template' }
+          : { key: question.key, answer: 'linkedin', source: 'library' },
+    );
+
+  it('still reports a confirmed submission after its lease lapsed (409 on the confirm event)', async () => {
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      answer: greenhouseAnswers,
+      cancelEvents: (body) => body.step === 'confirm',
+    });
+    const submittedRuns: any[] = [];
+    const { browser, runner } = harness(greenhouseSite({}), server, {
+      onSubmitted: (run) => submittedRuns.push(run),
+    });
+
+    await runner.tick();
+
+    expect(server.find('/finish').map((call) => call.body)).toEqual([
+      expect.objectContaining({ outcome: 'submitted', runnerId: 'runner-uuid-1' }),
+    ]);
+    expect(submittedRuns).toHaveLength(1);
+    expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject({ outcome: 'submitted' });
+    expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
+    expect(browser.log.removed).toEqual([41]);
+  });
+
+  it('treats a lapsed confirm as canceled only when the late submitted finish is refused too', async () => {
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      answer: greenhouseAnswers,
+      cancelEvents: (body) => body.step === 'confirm',
+    });
+    const originalFetch = server.fetch;
+    server.fetch = async (input, init) =>
+      input.endsWith('/finish') ? json({ error: 'Run taken over.' }, 409) : originalFetch(input, init);
+    const submittedRuns: any[] = [];
+    const { browser, runner } = harness(greenhouseSite({}), server, {
+      onSubmitted: (run) => submittedRuns.push(run),
+    });
+
+    await runner.tick();
+
+    expect(submittedRuns).toEqual([]);
+    // Submit was clicked, so the tab stays with the user as uncertain-submit.
+    expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'uncertain-submit',
+    });
+    expect(browser.log.removed).toEqual([]);
+  });
+
+  it.each([
+    ['queued', { outcome: 'requeued', reason: 'interrupted', title: 'Platform Engineer' }],
+    ['failed', undefined],
+  ])('an interrupted run the server answers as %s is shown accordingly, never as failed', async (runStatus, last) => {
+    const server = createServer({ queued: 0, claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const originalFetch = server.fetch;
+    server.fetch = async (input, init) =>
+      input.endsWith('/finish') ? json({ run: { id: RUN_ID, status: runStatus } }) : originalFetch(input, init);
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    browser.store[AI_APPLY_STATE_KEY].active = {
+      runId: RUN_ID,
+      stepKind: 'fill',
+      title: 'Platform Engineer',
+      company: 'Acme',
+    };
+
+    await runner.tick();
+
+    expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
+    if (last) expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject(last);
+    else expect(browser.store[AI_APPLY_STATE_KEY].last).toBeUndefined();
+  });
+
   it('does not click Submit when the server cannot confirm the pre-submit event', async () => {
     const submitted: { values?: any } = {};
     const server = createServer({
@@ -2297,18 +2376,19 @@ describe('AI Apply runner', () => {
   });
 
   it('a scope 403 mid-run stops the runner and closes the unsubmitted tab without retrying', async () => {
-    let denied = false;
+    // Only the event route is denied: the run must stop on that 403 alone, not
+    // on a later résumé download or answer call that happens to fail as well.
     const server = createServer({
       claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
-      scopeDenied: (route) => {
-        if (route === 'POST /ai-apply/runs/:id/events') denied = true;
-        return denied;
-      },
+      scopeDenied: (route) => route === 'POST /ai-apply/runs/:id/events',
     });
     const { browser, runner } = harness(greenhouseSite({}), server);
 
     await runner.tick();
 
+    expect(server.find('/events')).toHaveLength(1);
+    expect(server.find('/resume')).toEqual([]);
+    expect(server.find('/answers')).toEqual([]);
     expect(server.find('/finish')).toEqual([]);
     expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
       enabled: false,
@@ -2318,6 +2398,60 @@ describe('AI Apply runner', () => {
     });
     expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
     expect(browser.log.removed).toEqual([41]);
+  });
+
+  it('a scope 403 on a later progress event or heartbeat stops the run at its next step', async () => {
+    let clock = Date.parse('2026-11-11T12:00:00Z');
+    let events = 0;
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      // The first event succeeds; the next one (best-effort, never awaited for success) is denied.
+      scopeDenied: (route) => route === 'POST /ai-apply/runs/:id/events' && ++events > 1,
+    });
+    const { browser, runner } = harness(greenhouseSite({}), server, { now: () => (clock += 60_000) });
+
+    await runner.tick();
+
+    expect(server.find('/finish')).toEqual([]);
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'scope' });
+    expect(browser.log.removed).toEqual([41]);
+  });
+
+  it.each([401, 403])('a %i on finish is final: the pending report is dropped so Disconnect is never blocked', async (status) => {
+    const server = createServer({ queued: 0, claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const originalFetch = server.fetch;
+    server.fetch = async (input, init) =>
+      input.endsWith('/finish')
+        ? new Response(JSON.stringify({ error: 'Denied.', code: status === 403 ? 'forbidden' : 'unauthorized' }), {
+            status,
+          })
+        : originalFetch(input, init);
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    (globalThis as any).fetch = server.fetch;
+    browser.store[AI_APPLY_STATE_KEY].pendingFinish = {
+      runId: RUN_ID,
+      body: { outcome: 'submitted', confirmation: 'Thank you for applying', runnerId: 'runner-uuid-1' },
+    };
+
+    await runner.tick();
+
+    expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
+    expect((await runner.getState()).pendingFinish ?? null).toBeNull();
+  });
+
+  it('runNow without a fresh click never turns a stopped runner back on', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    browser.store[AI_APPLY_STATE_KEY].enabled = false;
+
+    expect(await runner.runNow({ mayEnable: false })).toBeNull();
+    expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
+    expect(server.find('/claim')).toEqual([]);
+
+    // Stopping while a gesture-less nudge is in flight wins.
+    browser.store[AI_APPLY_STATE_KEY].enabled = true;
+    await Promise.all([runner.setEnabled(false), runner.runNow({ mayEnable: false })]);
+    expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
   });
 
   it('explains instead of turning on when the bootstrap scopes rule out AI Apply', async () => {
@@ -2664,6 +2798,21 @@ describe('AI Apply page routine', () => {
       'inspect',
     );
     expect(workday.result).toMatchObject({ kind: 'job', apply: { label: 'Apply with Resume' } });
+  });
+
+  it('treats one-step apply buttons as a board button only on board hosts', async () => {
+    const zip = await run(
+      'https://www.ziprecruiter.co.uk/jobs/123',
+      '<button>1-Click Apply</button><button>Save job</button>',
+      'inspect',
+    );
+    expect(zip.result).toMatchObject({ kind: 'third-party-apply', apply: null, avoidedApply: { board: true } });
+    const employer = await run(
+      'https://careers.acme.test/jobs/3',
+      '<button>Quick Apply</button><button>Save job</button>',
+      'inspect',
+    );
+    expect(employer.result).toMatchObject({ kind: 'job', apply: { label: 'Quick Apply' } });
   });
 
   it('reports a native "I am human" box as a CAPTCHA instead of asking the server to answer it', async () => {

@@ -34,7 +34,7 @@ export function createSurfaceHandlers(deps) {
     saveSettings,
     cleanBase,
     testConnectionSettings,
-    getCompanionBootstrap,
+    verifyConnectionSettings = testConnectionSettings,
     readBootstrapCache,
     rememberAppTheme,
     readCompanionSummary,
@@ -231,7 +231,7 @@ export function createSurfaceHandlers(deps) {
             'Companion is already connected to another workspace. Disconnect in the extension first before pairing with a different server.',
           );
         }
-        const verified = await testConnectionSettings({ apiBase, appBase, connectionToken: token });
+        const verified = await verifyConnectionSettings({ apiBase, appBase, connectionToken: token });
         if (current.connectionToken) {
           const nextAccountId = `${apiBase}|${verified.profileId}`;
           const storedAccount = (await extensionApi.storage.local.get(ACCOUNT_ID_KEY))?.[
@@ -242,8 +242,14 @@ export function createSurfaceHandlers(deps) {
             try {
               const prev = await testConnectionSettings(current);
               if (prev?.profileId) existingAccountId = `${current.apiBase}|${prev.profileId}`;
-            } catch {
-              // Revoked token on the same apiBase can be re-paired cleanly.
+            } catch (error) {
+              // Only a revoked token (401) proves nothing is left to protect; a
+              // network error or outage says nothing about which account owns it.
+              if (Number(error?.status || 0) !== 401) {
+                throw new Error(
+                  'Could not confirm which account this browser is connected to. Try again, or Disconnect in the extension first.',
+                );
+              }
             }
           }
           if (existingAccountId && existingAccountId !== nextAccountId) {
@@ -252,13 +258,20 @@ export function createSurfaceHandlers(deps) {
             );
           }
         }
-        const saved = await saveSettings({ apiBase, appBase, connectionToken: token });
-        const boot = await getCompanionBootstrap({ refresh: true }).catch(() => null);
-        let aiApply = await aiApplyRunner.getState({ refresh: true });
-        // Reached only by a user-activated pair: the web's "Pair Chrome, then run now".
-        if (!aiApply?.enabled && aiApply?.permission && aiApply?.status?.enabled) {
-          aiApply = await aiApplyRunner.setEnabled(true).catch(() => aiApply);
-        }
+        // saveSettings reuses this verification and caches its /bootstrap, so the
+        // reply goes out now; the AI Apply status refresh follows in the background.
+        const saved = await saveSettings({ apiBase, appBase, connectionToken: token }, { verified });
+        const [aiApply, boot] = await Promise.all([
+          aiApplyRunner.getState(),
+          readBootstrapCache().catch(() => null),
+        ]);
+        void (async () => {
+          const refreshed = await aiApplyRunner.getState({ refresh: true });
+          // Reached only by a user-activated pair: the web's "Pair Chrome, then run now".
+          if (!refreshed?.enabled && refreshed?.permission && refreshed?.status?.enabled) {
+            await aiApplyRunner.setEnabled(true);
+          }
+        })().catch(() => {});
         return {
           ok: true,
           paired: true,
@@ -327,7 +340,13 @@ export function createSurfaceHandlers(deps) {
       }
       case 'bridge:setAiApplyRunner': {
         if (message.enabled === true && !userActivated) {
-          return { ok: false, error: USER_ACTIVATION_REQUIRED };
+          // Without a fresh click, turning on is only ever a no-op on a runner already on.
+          const [state, cachedBoot] = await Promise.all([
+            aiApplyRunner.getState(),
+            readBootstrapCache(),
+          ]);
+          if (state?.enabled !== true) return { ok: false, error: USER_ACTIVATION_REQUIRED };
+          return { ok: true, ...bridgeAiApplyFields(state, cachedBoot) };
         }
         const [aiApply, cachedBoot] = await Promise.all([
           aiApplyRunner.setEnabled(message.enabled === true),
@@ -336,15 +355,11 @@ export function createSurfaceHandlers(deps) {
         return { ok: true, ...bridgeAiApplyFields(aiApply, cachedBoot) };
       }
       case 'bridge:runAiApplyNow': {
-        // runNow() turns a disabled runner on, which needs the same gesture.
-        if (!userActivated && (await aiApplyRunner.getState())?.enabled !== true) {
-          return { ok: false, error: USER_ACTIVATION_REQUIRED };
-        }
-        const [aiApply, cachedBoot] = await Promise.all([
-          aiApplyRunner.runNow(),
-          readBootstrapCache(),
-        ]);
-        return { ok: true, ...bridgeAiApplyFields(aiApply, cachedBoot) };
+        // runNow() may turn a disabled runner on only with the click's gesture; the
+        // check happens inside runNow so a concurrent "off" cannot be undone.
+        const aiApply = await aiApplyRunner.runNow({ mayEnable: userActivated });
+        if (!aiApply) return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        return { ok: true, ...bridgeAiApplyFields(aiApply, await readBootstrapCache()) };
       }
       case 'bridge:focusRunTab': {
         const focused = await aiApplyRunner.focusRunTab(message.runId);

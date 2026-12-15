@@ -427,19 +427,31 @@ test('background preserves lifecycle statuses across coalescing/dead-letters and
   await send({ action: 'save', job });
   assert.equal(storage.linearJobOutbox[0].payload.status, 'saved');
 
-  // Explicit status override to 'offer' while offline must not collapse back to 'saved'
+  // A later stage goes through PATCH: queued offline after the capture, never folded into it.
   const offerRes = await send({ action: 'setStatus', job, status: 'offer' });
   assert.equal(offerRes.ok, true);
   assert.equal(offerRes.status, 'offer');
-  assert.equal(storage.linearJobOutbox.length, 1);
-  assert.equal(storage.linearJobOutbox[0].payload.status, 'offer');
+  assert.deepEqual(
+    storage.linearJobOutbox.map((item) => [item.kind, item.payload.status || item.payload.patch?.status]),
+    [
+      ['application-upsert', 'saved'],
+      ['application-patch', 'offer'],
+    ],
+  );
 
-  // Subsequent note/tag save or auto-detected 'applied' without status-override must preserve 'offer'
+  // A later capture or auto-detected 'applied' must not hide the queued 'offer'.
   await send({ action: 'save', job, notes: 'Comp discussion Friday', tags: ['priority', 'remote'] });
-  assert.equal(storage.linearJobOutbox[0].payload.status, 'offer');
+  assert.equal(storage.linearJobOutbox[1].payload.patch.status, 'offer');
   await send({ action: 'markApplied', job });
-  assert.equal(storage.linearJobOutbox[0].payload.status, 'offer');
+  assert.equal(storage.linearJobOutbox[1].payload.patch.status, 'offer');
+  assert.equal(storage.linearJobStatusCache[job.canonicalUrl].status, 'offer');
   await send({ action: 'saveNotesTags', key: job.canonicalUrl, notes: 'Comp discussion Friday', tags: ['priority', 'remote'] });
+  assert.equal(storage.linearJobOutbox.length, 2);
+  assert.deepEqual(storage.linearJobOutbox[1].payload.patch, {
+    status: 'offer',
+    notes: 'Comp discussion Friday',
+    tags: ['priority', 'remote'],
+  });
   const notesFor = ['https://jobs.example.com/job/a', 'https://jobs.example.com/job/b'];
   await Promise.all(notesFor.map((key) => send({ action: 'saveNotesTags', key, notes: key })));
   for (const key of notesFor) {

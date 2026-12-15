@@ -936,6 +936,15 @@
                 <button type="button" class="suggest" data-tag="high-priority">#high-priority</button>
                 <button type="button" class="suggest" data-tag="dream-team">#dream-team</button>
               </div>
+              <div id="notesConflict" class="banner banner-info" role="alert" hidden>
+                <p id="notesConflictText"></p>
+                <p id="notesConflictTheirs" class="note"></p>
+                <div class="btn-row">
+                  <button id="conflictKeepMine" type="button" class="btn btn-xs">Keep mine</button>
+                  <button id="conflictUseTheirs" type="button" class="btn btn-xs">Use Linear Job's</button>
+                  <button id="conflictCombine" type="button" class="btn btn-xs">Combine both</button>
+                </div>
+              </div>
               <div class="divider"></div>
               <div id="activeReminder" class="row-between reminder" hidden>
                 <span><svg class="i"><use href="#i-calendar"/></svg> Follow up <strong id="reminderDateText"></strong></span>
@@ -1204,6 +1213,15 @@
             </summary>
             <div class="sec-body">
               <div id="outboxItemsList" class="rows"></div>
+              <div class="divider"></div>
+              <div class="row-between">
+                <span class="eyebrow">Failed updates <span id="deadLettersSummary"></span></span>
+                <div class="btn-row">
+                  <button id="exportDeadLetters" type="button" class="btn btn-xs btn-ghost">Export</button>
+                  <button id="clearDeadLetters" type="button" class="btn btn-xs">Clear all</button>
+                </div>
+              </div>
+              <div id="deadLettersList" class="rows"></div>
             </div>
           </details>
 

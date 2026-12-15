@@ -81,8 +81,18 @@ export async function runReliabilityRecoveryTests(harness, { job, operation, clo
   exhausted.nextAttemptAt = 0;
   exhausted.terminal = false;
   exhausted.paused = false;
+  // Twelve failures inside a week keep retrying, at most an hour apart.
+  exhausted.firstFailedAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   storage.linearJobOutbox = [exhausted];
   setFetchMode('failure');
+  const stillRetrying = await send({ action: 'flushOutbox' });
+  assert.equal(stillRetrying.deadLettered, 1);
+  assert.equal(storage.linearJobOutbox.length, 1);
+  assert.equal(storage.linearJobOutbox[0].attempts, 12);
+  assert.equal(storage.linearJobOutbox[0].firstFailedAt, exhausted.firstFailedAt);
+  assert.ok(storage.linearJobOutbox[0].lastBackoffMs <= 60 * 60 * 1000);
+  exhausted.firstFailedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  storage.linearJobOutbox = [exhausted];
   const exhaustedFlush = await send({ action: 'flushOutbox' });
   assert.equal(exhaustedFlush.ok, true);
   assert.equal(exhaustedFlush.deadLettered, 2);

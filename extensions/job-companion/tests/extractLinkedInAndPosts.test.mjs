@@ -105,7 +105,7 @@ test('LinkedIn post permalink recovers the Greenhouse link from lnkd.in anchor t
   assert.equal(job.source, 'LinkedIn post');
   assert.equal(job.ats, 'greenhouse');
   assert.equal(job.externalId, '4567890');
-  assert.equal(job.fingerprint, 'greenhouse:4567890');
+  assert.equal(job.fingerprint, 'greenhouse:boards.greenhouse.io/acme:4567890');
   assert.equal(job.applyUrl, 'https://boards.greenhouse.io/acme/jobs/4567890');
   assert.equal(job.canonicalUrl, 'https://linkedin.com/feed/update/urn:li:activity:7234567890123456789');
   assert.equal(job.title, 'Senior Backend Engineer');

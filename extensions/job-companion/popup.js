@@ -111,6 +111,7 @@ let resumeRecommendSeq = 0;
 let resumeRecommendKey = '';
 let inspectSequence = 0;
 let tabRefreshPending = false;
+let staleJobNotice = '';
 let popupWindowId = null;
 
 const SNIPPETS_KEY = 'linearJobSnippetsV1';
@@ -523,9 +524,28 @@ function render(result = {}) {
 
 async function send(action, payload = {}) {
   const response = await extensionApi.runtime.sendMessage({ action, ...payload });
-  if (!response?.ok)
-    throw new Error(response?.error || 'The extension could not complete that action.');
+  if (!response?.ok) {
+    const error = new Error(response?.error || 'The extension could not complete that action.');
+    if (response?.code) error.code = response.code;
+    throw error;
+  }
   return response;
+}
+
+// Save and Applied refuse when the tab moved on to another job; the panel then
+// re-scans so the next click acts on what the tab shows.
+function rescanIfStale(error) {
+  if (error?.code === 'stale_job') {
+    tabRefreshPending = true;
+    staleJobNotice = error.message;
+  }
+  throw error;
+}
+
+function captureConflictNote(result) {
+  const fields = Array.isArray(result?.conflicts) ? result.conflicts : [];
+  if (!fields.length) return '';
+  return ` Linear Job kept its newer ${fields.join(', ')}; review them under Notes.`;
 }
 
 function originPattern(rawUrl) {
@@ -1174,29 +1194,27 @@ elements.save.addEventListener('click', () =>
     const previous = state.currentStatus;
     await requestOrigins([state.settings.apiBase]);
     const refreshing = isTrackedStatus(previous);
+    const notes = elements.candidateNotes?.value?.trim() || '';
     const result = await send('save', {
       job: state.job,
+      verifyActiveTab: true,
       refreshOnly: refreshing,
       ...selectedResumeSelection(),
       ...(refreshing ? {} : collectLeadOrganizerFields()),
-    });
-    if (!refreshing && (elements.candidateNotes?.value?.trim() || currentTags.length)) {
-      const key = state.job.canonicalUrl || state.job.url;
-      await send('saveNotesTags', {
-        key,
-        notes: elements.candidateNotes.value.trim(),
-        tags: currentTags,
-      }).catch(() => {});
-    }
+      ...(!refreshing && (notes || currentTags.length) ? { notes, tags: currentTags } : {}),
+    }).catch(rescanIfStale);
     render({ ...result, job: state.job, settings: state.settings });
     await recordRecentJob(state.job);
+    const conflictNote = captureConflictNote(result);
     return {
-      message: result.queued
-        ? 'Saved locally. It will sync automatically.'
-        : refreshing
-          ? 'Job details updated; application stage preserved.'
-          : 'Saved to your pipeline.',
-      kind: result.queued ? 'warn' : 'ok',
+      message: `${
+        result.queued
+          ? 'Saved locally · will sync.'
+          : refreshing
+            ? 'Job details updated; application stage preserved.'
+            : 'Saved to your pipeline.'
+      }${conflictNote}`,
+      kind: result.queued || conflictNote ? 'warn' : 'ok',
       action: refreshing ? undefined : undoStageAction(previous, 'saved', result.activityAt),
     };
   }),
@@ -1206,23 +1224,23 @@ elements.applied.addEventListener('click', () =>
   withBusy('Recording this application…', async () => {
     const previous = state.currentStatus;
     await requestOrigins([state.settings.apiBase]);
-    const result = await send('markApplied', { job: state.job, ...selectedResumeSelection(), ...collectLeadOrganizerFields() });
-    if (elements.candidateNotes?.value?.trim() || currentTags.length) {
-      const key = state.job.canonicalUrl || state.job.url;
-      await send('saveNotesTags', {
-        key,
-        notes: elements.candidateNotes.value.trim(),
-        tags: currentTags,
-      }).catch(() => {});
-    }
+    const notes = elements.candidateNotes?.value?.trim() || '';
+    const details = {
+      verifyActiveTab: true,
+      ...selectedResumeSelection(),
+      ...collectLeadOrganizerFields(),
+      ...(notes || currentTags.length ? { notes, tags: currentTags } : {}),
+    };
+    const result = await send('markApplied', { job: state.job, ...details }).catch(rescanIfStale);
     render({ ...result, job: state.job, settings: state.settings });
     await recordRecentJob(state.job);
     renderToday().catch(() => {});
+    const conflictNote = captureConflictNote(result);
     return {
-      message: result.queued
-        ? 'Marked applied locally. It will sync automatically.'
-        : 'Application recorded.',
-      kind: result.queued ? 'warn' : 'ok',
+      message: `${
+        result.queued ? 'Marked applied locally · will sync.' : 'Application recorded.'
+      }${conflictNote}`,
+      kind: result.queued || conflictNote ? 'warn' : 'ok',
       action: undoStageAction(previous, 'applied', result.activityAt),
     };
   }),
@@ -1250,12 +1268,19 @@ elements.statusSelect.addEventListener('change', () => {
     await recordRecentJob(state.job);
     renderToday().catch(() => {});
     if (newStatus === 'offer') celebrate();
+    if (result.conflict) {
+      return {
+        message: 'Linear Job has newer changes to this role. Review them under Notes.',
+        kind: 'warn',
+      };
+    }
     return {
-      message:
+      message: `${
         newStatus === 'offer'
           ? 'Offer recorded. Congratulations!'
-          : `Status updated to ${statusLabel(newStatus, false)}.`,
-      kind: 'ok',
+          : `Status updated to ${statusLabel(newStatus, false)}.`
+      }${result.queued ? ' Saved locally · will sync.' : ''}`,
+      kind: result.queued ? 'warn' : 'ok',
       action: undoStageAction(previous, newStatus, result.activityAt),
     };
   });
@@ -1760,6 +1785,8 @@ function refreshForActiveTab() {
       const nextKey = res?.job?.canonicalUrl || res?.job?.url || res?.job?.title || '';
       if (state.editorOpen && state.editorJobKey !== nextKey) setEditorOpen(false);
       render(res);
+      if (staleJobNotice) setStatus(staleJobNotice, 'warn');
+      staleJobNotice = '';
       detectActivePersonLead().catch(() => {});
       applyPendingHandoff().catch(() => {});
       if (state.activeTab === 'job' && intelSectionOpen()) loadIntelAndPrep().catch(() => {});

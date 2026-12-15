@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { extensionNotices } from '../../../scripts/extension-notices.mjs';
+import { PRODUCTION_BRIDGE_MATCHES } from '../workspace-origins.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: { 'out-dir': output } } = parseArgs({ options: { 'out-dir': { type: 'string' } } });
@@ -16,7 +17,6 @@ const devOriginsEnabled =
 const PRODUCTION_HOMEPAGE_URL = 'https://linearbits.com/';
 const PRODUCTION_HOST_PERMISSIONS = ['https://linearbits.com/*', 'https://www.linearbits.com/*'];
 // The bridge's only consumer is the Jobs app (linear-job-oss/web/apps/jobs/jobsPaths.ts).
-const PRODUCTION_BRIDGE_MATCHES = ['https://linearbits.com/jobs*', 'https://www.linearbits.com/jobs*'];
 let workspace;
 if (configuredOrigin) {
   try {
@@ -48,6 +48,9 @@ const workerSources = [
   'ai-apply.js',
   'learn-prep.js',
   'background-helpers.js',
+  'background-sync-model.js',
+  'background-sync.js',
+  'background-outbox-ops.js',
   'background-outbox.js',
   'background-tracking.js',
   'background-features.js',

@@ -17,6 +17,8 @@ export const FIRST_PARTY_HOSTS = new Set([
 // accepts bridge messages from production hosts only on these paths.
 export const JOBS_APP_PATH = '/jobs';
 
+export const PRODUCTION_BRIDGE_MATCHES = [...PRODUCTION_WORKSPACE_ORIGINS].map((origin) => `${origin}${JOBS_APP_PATH}*`);
+
 export function isJobsAppPath(pathname) {
   const path = String(pathname || '');
   return path === JOBS_APP_PATH || path.startsWith(`${JOBS_APP_PATH}/`);

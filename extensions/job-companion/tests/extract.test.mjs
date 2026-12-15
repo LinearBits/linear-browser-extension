@@ -36,7 +36,7 @@ test('canonical URL preserves Greenhouse public job tokens', () => {
   const url = 'https://boards.greenhouse.io/embed/job_app?for=acme&token=12345&utm_source=mail';
   assert.equal(canonicalizeJobUrl(url), 'https://boards.greenhouse.io/embed/job_app?for=acme&token=12345');
   assert.deepEqual(deriveAtsIdentity(url), { ats: 'greenhouse', externalId: '12345' });
-  assert.equal(fingerprintJob({ url }), 'greenhouse:12345');
+  assert.equal(fingerprintJob({ url }), 'greenhouse:boards.greenhouse.io/acme:12345');
 });
 
 test('unsupported URL schemes never become job identities', () => {
@@ -64,7 +64,10 @@ test('ATS identities produce stable fingerprints', () => {
     ats: 'lever',
     externalId: 'ABC-123',
   });
-  assert.equal(fingerprintJob({ url: 'https://jobs.lever.co/acme/ABC-123?utm_campaign=x' }), 'lever:abc-123');
+  assert.equal(
+    fingerprintJob({ url: 'https://jobs.lever.co/acme/ABC-123?utm_campaign=x' }),
+    'lever:jobs.lever.co/acme:abc-123',
+  );
 });
 
 test('ATS detection is host-bound and ignores vendor words in job paths', () => {
@@ -105,7 +108,7 @@ test('JSON-LD JobPosting wins over generic DOM fallbacks', () => {
   assert.equal(job.company, 'Acme Labs');
   assert.equal(job.location, 'Chicago, IL, US');
   assert.equal(job.canonicalUrl, 'https://boards.greenhouse.io/acme/jobs/42');
-  assert.equal(job.fingerprint, 'greenhouse:job-42');
+  assert.equal(job.fingerprint, 'greenhouse:boards.greenhouse.io/acme:job-42');
   assert.equal(job.detection.method, 'json-ld');
 });
 
