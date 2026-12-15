@@ -1,4 +1,8 @@
+<img align="right" src=".github/icon.svg" width="84" height="84" alt="A browser window with a bright pencil stroke and pointer">
+
 # LinearBits Browser Extensions (`linear-browser-extension-oss`)
+
+[Discussions](https://github.com/LinearBits/linear-browser-extension-oss/discussions) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
 
 > **License:** [GNU AGPL-3.0-or-later](LICENSE) with [Section 7 attribution terms](NOTICE) — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md)
 

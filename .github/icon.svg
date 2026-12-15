@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">A browser window with a bright pencil stroke and pointer</title>
+  <defs>
+    <linearGradient id="sky" x2=".74" y2="1">
+      <stop stop-color="#16455e"/><stop offset="1" stop-color="#081b33"/>
+    </linearGradient>
+    <linearGradient id="a" x1=".2" y1="0" x2=".65" y2="1">
+      <stop stop-color="#77fff0"/><stop offset="1" stop-color="#18bbb8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="31" fill="url(#sky)" stroke="#77fff0" stroke-width="2" stroke-opacity=".5"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M13 42V33Q13 13 34 13H55M73 115H94Q115 115 115 94V85" fill="none" stroke="#77fff0" stroke-width="2" opacity=".25"/>
+    <rect x="19" y="26" width="87" height="70" rx="12" fill="url(#a)"/><rect x="25" y="44" width="75" height="46" rx="6" fill="#081b33"/><circle cx="31" cy="35" r="3" fill="#081b33"/><circle cx="40" cy="35" r="3" fill="#081b33"/><circle cx="49" cy="35" r="3" fill="#081b33"/><path d="M35 76Q44 43 48 63T70 58" fill="none" stroke="#f7fcff" stroke-width="5"/><path d="M69 66L107 81L93 86L102 100L93 105L84 91L76 102Z" fill="#ffc55f" stroke="#081b33" stroke-width="4"/><g transform="translate(87 57) scale(0.8)"><path d="M0-10Q1-1 10 0Q1 1 0 10Q-1 1-10 0Q-1-1 0-10Z" fill="#77fff0"/></g>
+  </g>
+</svg>

@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Ask the community
+    url: https://github.com/LinearBits/linear-browser-extension-oss/discussions
+    about: Get setup help, compare approaches and discuss early ideas.
+  - name: Report a vulnerability privately
+    url: https://github.com/LinearBits/linear-browser-extension-oss/security/advisories/new
+    about: Send sensitive details directly to the maintainers.
