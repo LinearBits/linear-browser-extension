@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { Clapperboard } from 'lucide-react';
 import {
   PasteScript,
   PrompterTeleprompter,
@@ -26,9 +27,7 @@ function Prompter() {
   return (
     <main className="capture-prompter-popup yt-studio-shell">
       <header className="capture-prompter-popup-header">
-        <span className="capture-prompter-popup-mark" aria-hidden="true">
-          ◉
-        </span>
+        <Clapperboard className="capture-prompter-popup-mark" size={15} aria-hidden="true" />
         <select
           aria-label="Prompter script"
           value={selected.id}

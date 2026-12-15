@@ -135,6 +135,14 @@ const STATUS_LABELS = {
   no_response: 'No response',
 };
 const TAB_KEYS = ['job', 'apply', 'track', 'settings'];
+const SETTINGS_SECTION_IDS = new Set([
+  'settingsPanel',
+  'appearancePanel',
+  'onPagePanel',
+  'goalPanel',
+  'customRulesPanel',
+  'outboxInspectorPanel',
+]);
 const INTEL_SECTION_IDS = ['payPanel', 'companyDossierCard', 'contactsPanel', 'learnPrepCard'];
 
 function normalizeInsights(job) {
@@ -252,6 +260,7 @@ function getCandidateSkills() {
 
 function activateTab(tabKey, { focusTab = false } = {}) {
   const next = TAB_KEYS.includes(tabKey) ? tabKey : 'job';
+  if (next !== 'settings' && currentSettingsSection()) replaceSettingsSection('');
   state.activeTab = next;
   for (const key of TAB_KEYS) {
     const tabBtn = elements[`tab-${key}`];
@@ -260,8 +269,6 @@ function activateTab(tabKey, { focusTab = false } = {}) {
     if (tabBtn) {
       tabBtn.setAttribute('aria-selected', String(selected));
       tabBtn.setAttribute('tabindex', selected ? '0' : '-1');
-      if (selected) tabBtn.setAttribute('focusgroupstart', '');
-      else if (tabBtn.removeAttribute) tabBtn.removeAttribute('focusgroupstart');
       if (selected && focusTab) tabBtn.focus();
     }
     if (panel) {
@@ -298,11 +305,9 @@ for (const key of TAB_KEYS) {
   elements[`panel-${key}`]?.addEventListener('beforematch', () => activateTab(key));
 }
 
-if (
-  elements.workspaceTablist &&
-  !(typeof HTMLElement !== 'undefined' && 'focusgroup' in HTMLElement.prototype)
-) {
+if (elements.workspaceTablist) {
   elements.workspaceTablist.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const idx = TAB_KEYS.indexOf(state.activeTab);
     if (idx < 0) return;
     let nextIdx = -1;
@@ -750,16 +755,22 @@ function setEditorOpen(open) {
   elements.editTitle.focus();
 }
 
-function toggleShortcutHelp(force) {
-  const open = typeof force === 'boolean' ? force : !elements.shortcutHelp.open;
+function syncShortcutHelp() {
+  const open = elements.shortcutHelp.open;
+  const summaryHadFocus = document.activeElement === elements.shortcutHelpSummary;
   elements.shortcutHelp.hidden = !open;
-  elements.shortcutHelp.open = open;
   elements.helpToggle.setAttribute('aria-expanded', String(open));
   elements.helpToggle.setAttribute(
     'aria-label',
     open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
   );
-  if (open) elements.shortcutHelpSummary.focus();
+  if (!open && summaryHadFocus) elements.helpToggle.focus();
+}
+
+function toggleShortcutHelp(force) {
+  elements.shortcutHelp.open = typeof force === 'boolean' ? force : !elements.shortcutHelp.open;
+  syncShortcutHelp();
+  if (elements.shortcutHelp.open) elements.shortcutHelpSummary.focus();
 }
 
 function generatePitches(job) {
@@ -914,9 +925,11 @@ function intelSectionOpen() {
 function restoreSectionState() {
   if (typeof document.querySelectorAll !== 'function') return;
   const saved = readViewPref('sections') || {};
+  const settingsSection = currentSettingsSection();
   for (const section of document.querySelectorAll('details[data-sec]')) {
     const key = section.dataset.sec;
-    if (typeof saved[key] === 'boolean') section.open = saved[key];
+    if (settingsSection && section.id === settingsSection) section.open = true;
+    else if (typeof saved[key] === 'boolean') section.open = saved[key];
     section.addEventListener('toggle', () => {
       const sections = readViewPref('sections') || {};
       sections[key] = section.open;
@@ -931,6 +944,38 @@ function restoreSectionState() {
     });
   }
 }
+
+function currentSettingsSection() {
+  const id = typeof location === 'undefined' ? '' : new URL(location.href).hash.slice(1);
+  return SETTINGS_SECTION_IDS.has(id) ? id : '';
+}
+
+function replaceSettingsSection(id) {
+  if (typeof history === 'undefined' || typeof location === 'undefined') return;
+  const url = new URL(location.href);
+  url.hash = id;
+  history.replaceState(history.state, '', url.href);
+}
+
+function openSettingsSection(id, { focus = false } = {}) {
+  if (!SETTINGS_SECTION_IDS.has(id)) return false;
+  const section = document.getElementById(id);
+  if (!section) return false;
+  if (state.activeTab !== 'settings') activateTab('settings');
+  section.open = true;
+  const summary = section.querySelector?.('summary');
+  summary?.scrollIntoView?.({ block: 'start' });
+  if (focus) summary?.focus({ preventScroll: true });
+  return true;
+}
+
+document.getElementById('settingsSectionNav')?.addEventListener('click', (event) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  const id = event.target.closest('a[href^="#"]')?.hash.slice(1);
+  if (!openSettingsSection(id, { focus: true })) return;
+  event.preventDefault();
+  replaceSettingsSection(id);
+});
 
 function openSection(tab, sectionId) {
   activateTab(tab);
@@ -1558,9 +1603,11 @@ elements.rescan.addEventListener('click', () =>
 
 elements.nextAction.addEventListener('click', () => {
   if (state.nextAction === 'settings') {
-    activateTab('settings');
-    elements.settingsPanel.open = true;
-    elements.connectionToken.focus();
+    if (openSettingsSection('settingsPanel')) {
+      const control = state.settings.needsReconnect ? elements.reconnectBtn : elements.pairFromWebBtn;
+      control?.focus();
+      replaceSettingsSection('settingsPanel');
+    }
   } else if (state.nextAction === 'save') clickIfEnabled(elements.save);
   else if (state.nextAction === 'applied') clickIfEnabled(elements.applied);
   else if (state.nextAction === 'openApp') clickIfEnabled(elements.openApp);
@@ -1707,13 +1754,7 @@ elements.retry.addEventListener('click', () =>
 );
 
 elements.helpToggle.addEventListener('click', () => toggleShortcutHelp());
-elements.shortcutHelp.addEventListener('toggle', () => {
-  elements.helpToggle.setAttribute('aria-expanded', String(elements.shortcutHelp.open));
-  elements.helpToggle.setAttribute(
-    'aria-label',
-    elements.shortcutHelp.open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
-  );
-});
+elements.shortcutHelp.addEventListener('toggle', syncShortcutHelp);
 
 elements.outbox?.addEventListener('click', () => openSection('settings', 'outboxInspectorPanel'));
 elements.aiApplyChip?.addEventListener('click', () => activateTab('apply'));
@@ -1748,6 +1789,11 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   const key = String(event.key || '').toLowerCase();
+  if (key === 'escape' && elements.shortcutHelp.open) {
+    event.preventDefault();
+    toggleShortcutHelp(false);
+    return;
+  }
   if (key === '/') {
     event.preventDefault();
     openCommandPaletteModal();
@@ -1866,6 +1912,7 @@ extensionApi.runtime?.onMessage?.addListener?.((message) => {
 });
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('hashchange', () => openSettingsSection(currentSettingsSection()));
   window.addEventListener('pagehide', stopAiApplyPoll);
   window.addEventListener('pagehide', flushPendingNotesSaves);
 }
@@ -1915,6 +1962,7 @@ async function initialize() {
     detectActivePersonLead().catch(() => {});
     const handoffApplied = await applyPendingHandoff().catch(() => false);
     const savedTab = readViewPref('tab');
+    if (openSettingsSection(currentSettingsSection())) return;
     if (aiApplySetupPage) {
       activateTab('apply');
       setStatus('Turn on AI Apply to allow HTTPS access and start your queued applications.', 'ok');
@@ -1934,5 +1982,5 @@ async function initialize() {
   }
 }
 
-if (aiApplySetupPage) activateTab('apply');
+if (!openSettingsSection(currentSettingsSection()) && aiApplySetupPage) activateTab('apply');
 initialize();

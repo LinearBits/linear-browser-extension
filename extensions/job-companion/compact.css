@@ -23,13 +23,12 @@
 }
 .appbar-actions {
   gap: 3px;
-  flex-wrap: wrap;
   justify-content: flex-end;
   max-width: 100%;
 }
-.appbar-actions > .icon-btn {
-  min-width: 44px;
-  min-height: 44px;
+.appbar-actions > .icon-btn .i {
+  width: 16px;
+  height: 16px;
 }
 .icon-btn:focus-visible {
   outline: 2px solid var(--a);
@@ -181,14 +180,27 @@
 body {
   min-width: 0;
 }
-.appbar {
-  flex-wrap: wrap;
-  height: auto;
-  min-height: 46px;
-  padding-block: 7px;
-}
 .appbar-actions {
   margin-left: auto;
+}
+
+@media (max-width: 380px), (pointer: coarse) {
+  .appbar .kbd-hint {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --appbar-h: 48px;
+    --nav-control: 44px;
+    --nav-row: 44px;
+    --nav-child-row: 44px;
+  }
+
+  .appbar-actions {
+    gap: 0;
+  }
 }
 .hero {
   margin: 10px;
@@ -212,9 +224,6 @@ body {
 .sec {
   box-shadow: none;
 }
-.sec > summary {
-  min-height: 40px;
-}
 input,
 select,
 textarea {
@@ -229,7 +238,25 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .brand {
-    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .brand-mark {
+    display: none;
+  }
+  .brand .conn {
+    position: relative;
+    justify-content: center;
+    width: 16px;
+    padding: 0;
+    background: transparent;
+  }
+  .brand #connectionBadgeText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .tab {
     min-width: 0;
@@ -262,7 +289,6 @@ body,
 .tab {
   border-radius: 0;
   min-width: 0;
-  min-height: 34px;
   padding-inline: 4px;
 }
 .tab[aria-selected='true'] {

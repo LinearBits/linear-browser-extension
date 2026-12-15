@@ -326,6 +326,7 @@ export function useTeleprompterKeyboardAndRecording({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const editable = isEditableTarget(e.target);
       if (!editable && !e.altKey && (e.metaKey || e.ctrlKey) && tools?.open) {
         const key = e.key.toLowerCase();
@@ -376,6 +377,9 @@ export function useTeleprompterKeyboardAndRecording({
       if (editable || e.metaKey || e.ctrlKey || e.altKey) return;
       switch (e.key) {
         case ' ':
+          if ((e.target as Element | null)?.closest?.('button, a[href], summary, [role="button"]')) {
+            return;
+          }
           togglePlayback();
           break;
         case 'ArrowDown':

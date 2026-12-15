@@ -12,8 +12,8 @@
       body {
         margin: 0;
         padding: 20px;
-        background: light-dark(#fff, #171717);
-        color: light-dark(#191d1b, #ededed);
+        background: light-dark(#fcfcfc, #171717);
+        color: light-dark(#171717, #ededed);
       }
       h1 {
         margin: 0 0 8px;
@@ -22,7 +22,7 @@
       }
       p {
         margin: 0 0 12px;
-        color: light-dark(#616964, #a8aea9);
+        color: light-dark(#666666, #a1a1a1);
       }
       .row {
         display: flex;
@@ -33,20 +33,24 @@
         font: inherit;
         padding: 6px 14px;
         border-radius: 6px;
-        border: 1px solid light-dark(#d5d9d7, #444);
+        border: 1px solid light-dark(#d4d4d4, #444);
         cursor: pointer;
       }
       #connect {
-        background: light-dark(#167951, #146043);
+        background: light-dark(#067647, #3ecf8e);
         border-color: transparent;
-        color: #fff;
+        color: light-dark(#fff, #171717);
+      }
+      button:focus-visible {
+        outline: 2px solid light-dark(#067647, #3ecf8e);
+        outline-offset: 2px;
       }
       button:disabled {
         opacity: 0.6;
         cursor: default;
       }
       #status[data-tone='bad'] {
-        color: #dc2626;
+        color: light-dark(#b91c1c, #ff7a8a);
       }
     </style>
   </head>

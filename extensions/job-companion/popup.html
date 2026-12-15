@@ -109,6 +109,7 @@
             class="icon-btn"
             aria-keyshortcuts="?"
             aria-expanded="false"
+            aria-controls="shortcutHelp"
             aria-label="Show keyboard shortcuts"
             title="Keyboard shortcuts (?)"
           >
@@ -319,9 +320,8 @@
         class="tabs"
         role="tablist"
         aria-label="Companion workspace"
-        focusgroup="tablist nomemory"
       >
-        <button id="tab-job" type="button" class="tab" role="tab" aria-selected="true" aria-controls="panel-job" focusgroupstart tabindex="0">
+        <button id="tab-job" type="button" class="tab" role="tab" aria-selected="true" aria-controls="panel-job" tabindex="0">
           <svg class="i"><use href="#i-target"/></svg><span>Role</span>
         </button>
         <button id="tab-apply" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-apply" tabindex="-1">
@@ -1085,6 +1085,14 @@
 
       <!-- ============================ SETTINGS ============================ -->
       <section id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden="until-found">
+        <nav id="settingsSectionNav" class="settings-jumps" aria-label="Settings sections">
+          <a class="btn btn-xs" href="#settingsPanel">Connection</a>
+          <a class="btn btn-xs" href="#appearancePanel">Appearance</a>
+          <a class="btn btn-xs" href="#onPagePanel">On-page helpers</a>
+          <a class="btn btn-xs" href="#goalPanel">Weekly goal</a>
+          <a class="btn btn-xs" href="#customRulesPanel">Autofill rules</a>
+          <a class="btn btn-xs" href="#outboxInspectorPanel">Offline queue</a>
+        </nav>
         <div class="panel-grid">
           <details id="settingsPanel" class="sec span-full" data-sec="connection" data-hue="indigo" open>
             <summary>

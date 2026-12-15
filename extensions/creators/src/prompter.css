@@ -6,26 +6,26 @@
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  background: #171717;
-  color: #edf4f8;
-}
-
-.yt-studio-shell {
   --yt-bg: #171717;
-  --yt-surface-1: #1b1b1b;
-  --yt-surface-2: #222222;
+  --yt-surface-1: #1f1f1f;
+  --yt-surface-2: #252525;
   --yt-surface-3: #2b2b2b;
-  --yt-border: rgba(148, 163, 184, 0.16);
-  --yt-border-strong: rgba(148, 163, 184, 0.28);
-  --yt-text: #f1f5f9;
-  --yt-text-2: #c4c9c6;
-  --yt-text-3: #a8aea9;
+  --yt-border: #2e2e2e;
+  --yt-border-strong: #737373;
+  --yt-text: #ededed;
+  --yt-text-2: #d4d4d4;
+  --yt-text-3: #a1a1a1;
   --yt-accent: #10b981;
-  --yt-accent-bright: #34d399;
-  --yt-accent-ink: #032217;
+  --yt-accent-bright: #3ecf8e;
+  --yt-accent-ink: #171717;
   --yt-amber: #f59e0b;
   --yt-amber-soft: rgba(245, 158, 11, 0.16);
   --yt-rose: #fb7185;
+  background: var(--yt-bg);
+  color: var(--yt-text);
+}
+
+.yt-studio-shell {
   --bg: var(--yt-bg);
   --panel: var(--yt-surface-2);
   --text: var(--yt-text);
@@ -59,13 +59,13 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #6ee7b7;
+  outline: 2px solid var(--yt-accent-bright);
   outline-offset: 2px;
 }
 
 .capture-loading {
   padding: 40px;
-  color: #aebbc9;
+  color: var(--yt-text-3);
 }
 
 .capture-prompter-popup {
@@ -74,7 +74,7 @@ textarea:focus-visible {
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  background: #171717;
+  background: var(--yt-bg);
 }
 
 .capture-empty-prompter {
@@ -87,54 +87,54 @@ textarea:focus-visible {
 
 .capture-empty-prompter h1 {
   margin: 0;
-  color: #f0f7f5;
+  color: var(--yt-text);
 }
 
 .capture-empty-prompter p {
   max-width: 460px;
   margin: 0;
-  color: #9eb1b9;
+  color: var(--yt-text-3);
   line-height: 1.5;
 }
 
 .capture-prompter-popup-header {
+  --prompter-control-size: 32px;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 6px 11px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
-  background: #1b1b1b;
-  backdrop-filter: blur(14px);
+  min-height: 44px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--yt-border);
+  background: var(--yt-surface-1);
 }
 
 .capture-prompter-popup-mark {
-  color: #34d399;
+  color: var(--yt-accent-bright);
   font-size: 16px;
 }
 
 .capture-prompter-popup-header select {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: var(--prompter-control-size);
   padding: 0 9px;
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border: 1px solid var(--yt-border-strong);
   border-radius: 8px;
-  background: #222222;
-  color: #e5f1ee;
-  font-size: 11.5px;
+  background: var(--yt-surface-2);
+  color: var(--yt-text);
+  font-size: 13px;
   font-weight: 600;
 }
 
 .capture-prompter-popup-header button {
   flex: 0 0 auto;
-  height: 28px;
+  height: var(--prompter-control-size);
   padding: 0 10px;
   border: 1px solid rgba(52, 211, 153, 0.35);
   border-radius: 8px;
   background: rgba(16, 185, 129, 0.14);
   color: #a7f3d0;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   transition: all 0.14s ease;
 }
@@ -145,8 +145,9 @@ textarea:focus-visible {
 }
 
 @media (pointer: coarse) {
-  .capture-prompter-popup-header :is(select, button) {
-    min-height: 44px;
+  .capture-prompter-popup-header {
+    --prompter-control-size: 44px;
+    padding-block: 0;
   }
 }
 
@@ -169,9 +170,9 @@ textarea:focus-visible {
 }
 
 .capture-primary {
-  border: 1px solid #86f0c4;
-  background: #34d399;
-  color: #042215;
+  border: 1px solid var(--yt-accent-bright);
+  background: var(--yt-accent-bright);
+  color: var(--yt-accent-ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
@@ -182,9 +183,9 @@ textarea:focus-visible {
 }
 
 .capture-secondary {
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: #232323;
-  color: #dce9f0;
+  border: 1px solid var(--yt-border-strong);
+  background: var(--yt-surface-2);
+  color: var(--yt-text);
 }
 
 .capture-error {
@@ -202,10 +203,10 @@ textarea:focus-visible {
 .capture-paste textarea {
   min-height: 120px;
   padding: 10px 12px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  border: 1px solid var(--yt-border-strong);
   border-radius: 8px;
-  background: #1b1b1b;
-  color: #edf4f8;
+  background: var(--yt-surface-1);
+  color: var(--yt-text);
   font-size: 13px;
   line-height: 1.5;
   resize: vertical;

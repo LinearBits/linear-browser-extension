@@ -36,6 +36,7 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
   for (const id of ['jobEditor', 'insightsPanel', 'recentPanel', 'shortcutHelp']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
+  assert.match(html, /id="helpToggle"[^>]*aria-controls="shortcutHelp"/);
   assert.match(html, /Shortcuts are paused while you type in a field\./);
   const buttons = html.match(/<button\b[^>]*>/g) || [];
   assert.ok(buttons.length >= 15);
@@ -44,6 +45,83 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
     html,
     /<script(?![^>]*src="(?:theme-init|companion-kit|popup(?:-format|-insights|-apply|-finish|-track)?)\.js")/,
   );
+});
+
+test('header shortcut help closes from its summary and restores focus', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes } = popupRuntime(source);
+  const help = nodes.get('shortcutHelp');
+  const summary = nodes.get('shortcutHelpSummary');
+  const trigger = nodes.get('helpToggle');
+  trigger.click();
+  assert.equal(help.hidden, false);
+  assert.equal(vm.runInContext('document.activeElement.id', context), summary.id);
+  help.open = false;
+  help.dispatch('toggle');
+  assert.equal(help.hidden, true);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(vm.runInContext('document.activeElement.id', context), trigger.id);
+});
+
+test('settings navigation opens a collapsed section and focuses its disclosure', async () => {
+  const [html, source] = await Promise.all([
+    readFile(popupHtmlUrl, 'utf8'),
+    readFile(popupScriptUrl, 'utf8'),
+  ]);
+  const settingsNavigation = html.match(/<nav id="settingsSectionNav"[^>]*>(.*?)<\/nav>/s)?.[1];
+  assert.ok(settingsNavigation);
+  const targets = [...settingsNavigation.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(targets.length, 6);
+  for (const id of targets) assert.match(html, new RegExp(`<details id="${id}"`));
+
+  const { context, nodes } = popupRuntime(source, {}, 'chrome-extension://test/popup.html?mode=side');
+  context.history = {
+    replaceState(_state, _title, href) { context.location.href = href; },
+  };
+  const panel = vm.runInContext('document.getElementById("customRulesPanel")', context);
+  const summary = vm.runInContext('document.getElementById("rulesSummary")', context);
+  panel.querySelector = (selector) => (selector === 'summary' ? summary : null);
+  let prevented = false;
+  nodes.get('settingsSectionNav').dispatch('click', {
+    button: 0,
+    target: { closest: () => ({ hash: '#customRulesPanel' }) },
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.equal(panel.open, true);
+  assert.equal(vm.runInContext('document.activeElement.id', context), summary.id);
+  assert.equal(context.location.href, 'chrome-extension://test/popup.html?mode=side#customRulesPanel');
+  nodes.get('tab-job').click();
+  assert.equal(context.location.href, 'chrome-extension://test/popup.html?mode=side');
+});
+
+test('a direct Settings link opens its disclosure even when page inspection fails', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes } = popupRuntime(source, {
+    runtime: {
+      async sendMessage(message) {
+        if (message.action === 'getSettings') return { ok: true, settings: { connected: false } };
+        if (message.action === 'inspect') throw new Error('Page unavailable');
+        return { ok: true };
+      },
+    },
+  }, 'chrome-extension://test/popup.html#customRulesPanel');
+  await new Promise(setImmediate);
+  assert.equal(vm.runInContext('state.activeTab', context), 'settings');
+  assert.equal(nodes.get('panel-settings').hidden, false);
+  assert.equal(nodes.get('customRulesPanel').open, true);
+});
+
+test('the connection prompt focuses the available pairing control', async () => {
+  const source = await readFile(popupScriptUrl, 'utf8');
+  const { context, nodes } = popupRuntime(source);
+  vm.runInContext("state.nextAction = 'settings'; state.settings.needsReconnect = false;", context);
+  nodes.get('nextAction').click();
+  assert.equal(nodes.get('settingsPanel').open, true);
+  assert.equal(vm.runInContext('document.activeElement.id', context), 'pairFromWebBtn');
+  vm.runInContext('state.settings.needsReconnect = true;', context);
+  nodes.get('nextAction').click();
+  assert.equal(vm.runInContext('document.activeElement.id', context), 'reconnectBtn');
 });
 
 test('popup script covers the additive insight, editing, history, copy, and rescan contracts', async () => {

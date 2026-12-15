@@ -1,4 +1,4 @@
-import { type CSSProperties } from 'react';
+import { useId, useRef, type CSSProperties } from 'react';
 import {
   Bookmark,
   Contrast,
@@ -153,6 +153,12 @@ export function TeleprompterHeaderBar({
   onRequestClose,
   onJumpTo,
 }: TeleprompterHeaderBarProps) {
+  const compactId = useId();
+  const toolsId = useId();
+  const compactButton = useRef<HTMLButtonElement>(null);
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const compactHidden = compactControls && !showCompactActions;
+
   return (
     <>
       <header className="yt-tp-bar" hidden={cleanView}>
@@ -303,11 +309,13 @@ export function TeleprompterHeaderBar({
               </button>
             )}
             <button
+              ref={toolsButton}
               type="button"
               className={`yt-tp-icon-btn ${showRemoteToolsDeck ? 'is-active' : ''}`}
               onClick={onToggleRemoteToolsDeck}
               aria-label="Toggle remote studio tools"
               aria-expanded={showRemoteToolsDeck}
+              aria-controls={showRemoteToolsDeck ? toolsId : undefined}
               title="50+ Studio Tools remote deck (Boards, Shapes, Redact, Timers)"
             >
               <Layers size={13} />
@@ -315,7 +323,16 @@ export function TeleprompterHeaderBar({
           </div>
         ) : null}
 
-        <div className="yt-tp-bar-group is-actions">
+        <div
+          className="yt-tp-bar-group is-actions"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !compactControls || !showCompactActions) return;
+            event.preventDefault();
+            event.stopPropagation();
+            onToggleCompactActions();
+            compactButton.current?.focus();
+          }}
+        >
           <div className="yt-tp-stepper" role="group" aria-label="Reading speed">
             <button
               type="button"
@@ -340,17 +357,24 @@ export function TeleprompterHeaderBar({
           </div>
           {compactControls ? (
             <button
+              ref={compactButton}
               type="button"
               className={`yt-tp-icon-btn ${showCompactActions ? 'is-active' : ''}`}
               onClick={onToggleCompactActions}
               aria-label="More teleprompter controls"
               aria-expanded={showCompactActions}
+              aria-controls={compactId}
               data-testid="tp-more-controls-btn"
             >
               <MoreHorizontal size={14} />
             </button>
           ) : null}
-          <div className={`yt-tp-overflow-actions ${showCompactActions ? 'is-open' : ''}`}>
+          <div
+            id={compactId}
+            className={`yt-tp-overflow-actions ${showCompactActions ? 'is-open' : ''}`}
+            inert={compactHidden}
+            aria-hidden={compactHidden || undefined}
+          >
             <button
               type="button"
               className={`yt-tp-icon-btn ${voiceActive ? 'is-active' : ''}`}
@@ -512,10 +536,18 @@ export function TeleprompterHeaderBar({
       {/* Remote Studio Tools Popover Deck inside Teleprompter */}
       {tools && showRemoteToolsDeck && !cleanView ? (
         <div
+          id={toolsId}
           className="yt-tp-remote-deck"
           role="region"
           aria-label="Remote studio tools deck"
           data-testid="tp-remote-tools-deck"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            onToggleRemoteToolsDeck();
+            toolsButton.current?.focus();
+          }}
         >
           <div className="yt-tp-drawer-row">
             <div className="yt-tp-seg">

@@ -32,10 +32,10 @@
   --accent-grad: linear-gradient(135deg, var(--fill), var(--fill-2));
   --primary-bg: var(--fill);
   --primary-bg-hover: color-mix(in oklch, var(--a) 86%, black);
-  --good: light-dark(#0f8a5f, #3ddc97);
-  --good-soft: light-dark(rgba(15, 138, 95, 0.1), rgba(61, 220, 151, 0.13));
-  --warn: light-dark(#b45309, #f5b84b);
-  --warn-soft: light-dark(rgba(180, 83, 9, 0.1), rgba(245, 184, 75, 0.13));
+  --good: light-dark(#067647, #3ddc97);
+  --good-soft: color-mix(in srgb, var(--good) 10%, transparent);
+  --warn: light-dark(#9a4608, #f5b84b);
+  --warn-soft: color-mix(in srgb, var(--warn) 10%, transparent);
   --bad: light-dark(#c8263b, #ff7a8a);
   --bad-soft: light-dark(rgba(200, 38, 59, 0.09), rgba(255, 122, 138, 0.13));
   --info: light-dark(#2563eb, #7aa7ff);
@@ -45,7 +45,10 @@
   --r-sm: 6px;
   --r-md: 9px;
   --r-lg: 12px;
-  --appbar-h: 42px;
+  --appbar-h: 44px;
+  --nav-control: 32px;
+  --nav-row: 30px;
+  --nav-child-row: 28px;
   --pad: 12px;
   font-family:
     Inter,
@@ -153,8 +156,8 @@ main#popupMain {
   gap: 8px;
   height: var(--appbar-h);
   padding: 0 8px 0 var(--pad);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
 }
 
 .brand {
@@ -172,8 +175,8 @@ main#popupMain {
   width: 22px;
   height: 22px;
   border-radius: 7px;
-  background: linear-gradient(135deg, #6a58ff, #3a28c4);
-  color: #fff;
+  background: var(--accent-grad);
+  color: var(--accent-ink);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
@@ -184,6 +187,7 @@ main#popupMain {
 }
 
 .brand-title {
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -293,8 +297,8 @@ main#popupMain {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 28px;
-  min-width: 28px;
+  height: var(--nav-control);
+  min-width: var(--nav-control);
   padding: 0 6px;
   border: 0;
   border-radius: var(--r-sm);
@@ -963,20 +967,20 @@ kbd,
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 28px;
+  height: var(--nav-row);
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   cursor: pointer;
 }
 
 .tab .i {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .tab:hover {
@@ -998,7 +1002,7 @@ kbd,
   height: 15px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--primary-bg);
   color: var(--accent-ink);
   font-size: 9.5px;
   font-weight: 800;
@@ -1009,6 +1013,21 @@ kbd,
 /* ----------------------------------------------------------------- Panels */
 .panel {
   padding: 10px var(--pad) 0;
+}
+
+.settings-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.settings-jumps a {
+  text-decoration: none;
+}
+
+#panel-settings .sec > summary {
+  scroll-margin-top: calc(var(--appbar-h) + var(--nav-row) + 14px);
 }
 
 .panel-grid {
@@ -1055,7 +1074,7 @@ kbd,
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: var(--nav-row);
   padding: 0 10px 0 12px;
   cursor: pointer;
   list-style: none;
@@ -1123,6 +1142,8 @@ kbd,
 }
 
 .subsec > summary {
+  min-height: var(--nav-child-row);
+  align-content: center;
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 600;
@@ -2102,7 +2123,7 @@ textarea {
   min-width: 0;
   height: 30px;
   padding: 0 9px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-md);
   background: var(--surface);
   color: var(--ink);
@@ -2133,18 +2154,16 @@ textarea {
   resize: vertical;
 }
 
-input:focus,
-select:focus,
-textarea:focus {
-  outline: none;
+:is(input, select, textarea):focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
-  opacity: 0.8;
+  opacity: 1;
 }
 
 summary:focus-visible {
@@ -2231,8 +2250,8 @@ dialog.modal::backdrop {
   font-size: 13px;
 }
 
-.palette-search input:focus {
-  box-shadow: none;
+.palette-search:focus-within {
+  border-bottom-color: var(--accent);
 }
 
 .cmd-list {
@@ -2416,22 +2435,10 @@ body {
   background-repeat: no-repeat;
 }
 
-.appbar {
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-}
-
 .brand-mark {
-  background: var(--accent-grad);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22),
     0 4px 12px -4px color-mix(in oklch, var(--a) 70%, transparent);
-}
-
-.brand-title {
-  background: linear-gradient(90deg, var(--ink), color-mix(in oklch, var(--a) 70%, var(--ink)));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 /* Job card: accent ribbon + gentle lift. */
@@ -2467,7 +2474,7 @@ body {
 .act.is-next:not(:disabled),
 .btn-primary {
   border-color: transparent;
-  background: var(--accent-grad);
+  background: var(--primary-bg);
   color: var(--accent-ink);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.2) inset,
@@ -2476,8 +2483,7 @@ body {
 
 .act.is-next:hover:not(:disabled),
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-grad);
-  filter: brightness(1.06) saturate(1.05);
+  background: var(--primary-bg-hover);
 }
 
 .toolstrip {
@@ -2490,7 +2496,7 @@ body {
 }
 
 .tab[aria-selected='true'] {
-  background: var(--accent-grad);
+  background: var(--primary-bg);
   color: #fff;
   box-shadow: 0 4px 12px -6px color-mix(in oklch, var(--a) 85%, transparent);
 }
@@ -2500,8 +2506,8 @@ body {
 }
 
 .tab[aria-selected='true'] .tab-badge {
-  background: #fff;
-  color: var(--a);
+  background: var(--surface);
+  color: var(--accent);
 }
 
 /* Section headers: a colored icon chip per section. */
@@ -2510,10 +2516,12 @@ body {
   height: 24px;
   padding: 5px;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--h), var(--h-2));
-  color: #fff;
+  background: color-mix(in oklab, var(--h) 12%, var(--surface));
+  color: light-dark(
+    color-mix(in oklab, var(--h) 76%, black),
+    color-mix(in oklab, var(--h) 84%, white)
+  );
   stroke-width: 2.1;
-  box-shadow: 0 3px 8px -4px color-mix(in oklch, var(--h) 80%, transparent);
 }
 
 .sec[data-hue][open] {
@@ -2825,33 +2833,28 @@ button.skill.missing:hover {
   visibility: hidden;
 }
 
-/* ======================================================== Calm layer 0.8 */
-/* LinearBits brand is the default accent (logo green → aqua → sky, as in the
-   Jobs app); Indigo is now an explicit choice. Mixes use oklab: oklch mixes
-   with near-neutral colors drift toward pink. */
 :root {
-  --a: light-dark(#087852, #51d7a0);
-  --a-2: light-dark(#1c8fb8, #56b8ee);
-  --a-3: light-dark(#0f9488, #4fd3c4);
-  --bg: light-dark(#f8f9f9, #171717);
-  --bg-top: var(--bg);
-  --surface: light-dark(#ffffff, #1b1b1b);
-  --surface-2: light-dark(#f3f4f4, #222222);
-  --surface-3: light-dark(#eceeed, #2b2b2b);
+  --a: light-dark(#067647, #3ecf8e);
+  --a-2: light-dark(#097553, #7bd9ab);
+  --bg: light-dark(#fcfcfc, #171717);
+  --surface: light-dark(#ffffff, #1f1f1f);
+  --surface-2: light-dark(#f5f5f5, #252525);
+  --surface-3: light-dark(#ededed, #2b2b2b);
   --glass: var(--surface);
-  --ink: light-dark(#191d1b, #ededed);
-  --ink-2: light-dark(#363d39, #d0d4d1);
-  --muted: light-dark(#616964, #a8aea9);
-  --line: light-dark(#e1e4e3, #333333);
-  --line-strong: light-dark(#d5d9d7, #444444);
+  --ink: light-dark(#171717, #ededed);
+  --ink-2: light-dark(#404040, #d4d4d4);
+  --muted: light-dark(#666666, #a1a1a1);
+  --line: light-dark(#e6e6e6, #2e2e2e);
+  --line-strong: light-dark(#d4d4d4, #444444);
+  --control-border: light-dark(#898989, #737373);
   --accent-strong: color-mix(in oklab, var(--a) 82%, light-dark(black, white));
   --accent-soft: light-dark(
     color-mix(in oklab, var(--a) 10%, transparent),
     color-mix(in oklab, var(--a) 18%, transparent)
   );
   --accent-line: color-mix(in oklab, var(--a) 34%, transparent);
-  --fill: light-dark(#167951, #146043);
-  --fill-2: light-dark(#14779c, #1f7fae);
+  --fill: light-dark(#067647, #146043);
+  --fill-2: light-dark(#097553, #176b4a);
   --accent-grad: linear-gradient(
     120deg,
     var(--fill),
@@ -2868,60 +2871,26 @@ button.skill.missing:hover {
 :root[data-accent='indigo'] {
   --a: light-dark(oklch(0.55 0.2 275), oklch(0.72 0.16 275));
   --a-2: light-dark(oklch(0.66 0.18 305), oklch(0.78 0.14 305));
-  --a-3: var(--a-2);
 }
 
 :root[data-accent]:not([data-accent='brand']) {
-  --a-3: var(--a-2);
+  --accent: light-dark(
+    color-mix(in oklab, var(--a), black 18%),
+    color-mix(in oklab, var(--a), white 12%)
+  );
   --fill: light-dark(
-    color-mix(in oklab, var(--a), black 12%),
-    color-mix(in oklab, var(--a), black 34%)
+    color-mix(in oklab, var(--a), black 23%),
+    color-mix(in oklab, var(--a), black 41%)
   );
   --fill-2: light-dark(
-    color-mix(in oklab, var(--a-2), black 26%),
-    color-mix(in oklab, var(--a-2), black 42%)
+    color-mix(in oklab, var(--a-2), black 29%),
+    color-mix(in oklab, var(--a-2), black 44%)
   );
   --accent-grad: linear-gradient(135deg, var(--fill), var(--fill-2));
 }
 
-/* Background: a soft aurora under the app bar that settles into a calm tint.
-   Fixed so it stays put while the workspace scrolls. */
 html {
   background: var(--bg);
-}
-
-body {
-  background:
-    radial-gradient(
-      110% 340px at 0% -60px,
-      color-mix(in oklab, var(--a) 24%, transparent),
-      transparent 72%
-    ),
-    radial-gradient(
-      90% 300px at 105% -40px,
-      color-mix(in oklab, var(--a-2) 22%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      70% 220px at 55% 0%,
-      color-mix(in oklab, var(--a-3) 14%, transparent),
-      transparent 75%
-    ),
-    linear-gradient(180deg, var(--bg-top) 0, var(--bg) 420px);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
-}
-
-.appbar {
-  background: color-mix(in oklab, var(--bg-top) 62%, transparent);
-  backdrop-filter: saturate(1.5) blur(16px);
-  border-bottom: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
-}
-
-.brand-title {
-  background: linear-gradient(90deg, var(--ink) 35%, var(--a) 80%, var(--a-2));
-  -webkit-background-clip: text;
-  background-clip: text;
 }
 
 .hero,
@@ -2940,9 +2909,8 @@ body {
 }
 
 .hero::before {
-  height: 3px;
-  background: linear-gradient(90deg, var(--a), var(--a-3), var(--a-2));
-  opacity: 0.9;
+  height: 2px;
+  background: var(--a);
 }
 
 .sec {
@@ -3006,11 +2974,11 @@ body {
 }
 
 .tab[aria-selected='true'] {
-  box-shadow: 0 4px 14px -6px color-mix(in oklab, var(--a) 80%, transparent);
+  box-shadow: inset 0 -2px var(--accent);
 }
 
 .swatch[data-accent-choice='brand'] {
-  background: conic-gradient(from 200deg, #3ad07f, #4fd3c4, #56b8ee, #3ad07f);
+  background: linear-gradient(135deg, #067647, #3ecf8e);
 }
 
 /* LinkedIn post attribution. */

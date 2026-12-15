@@ -12,6 +12,7 @@
       const drawer = shadowRoot.getElementById('lb-drawer');
       const backdrop = shadowRoot.getElementById('lb-backdrop');
       trigger.setAttribute('aria-expanded', String(open));
+      trigger.toggleAttribute('inert', open);
       drawer.classList.toggle('is-open', open);
       backdrop.classList.toggle('is-open', open);
       drawer.toggleAttribute('inert', !open);
@@ -48,13 +49,15 @@
             --lb-radius-panel: 8px;
             --lb-radius-card: 8px;
             --lb-radius-control: 6px;
-            --lb-paper: light-dark(#fff, #171717);
-            --lb-surface: light-dark(#f8f9f9, #1b1b1b);
-            --lb-hover: light-dark(#eceeed, #2b2b2b);
-            --lb-text: light-dark(#191d1b, #ededed);
-            --lb-muted: light-dark(#616964, #a8aea9);
-            --lb-accent: light-dark(#087852, #51d7a0);
-            --lb-line: light-dark(#e1e4e3, #333);
+            --lb-close-size: 32px;
+            --lb-paper: light-dark(#fcfcfc, #171717);
+            --lb-surface: light-dark(#fff, #1f1f1f);
+            --lb-hover: light-dark(#f5f5f5, #2b2b2b);
+            --lb-text: light-dark(#171717, #ededed);
+            --lb-muted: light-dark(#666666, #a1a1a1);
+            --lb-accent: light-dark(#067647, #3ecf8e);
+            --lb-accent-ink: light-dark(#fff, #171717);
+            --lb-line: light-dark(#e6e6e6, #2e2e2e);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color-scheme: light dark;
           }
@@ -69,17 +72,16 @@
             min-height: 44px;
             padding: 10px 18px;
             border-radius: var(--lb-radius-control);
-            background: var(--lb-paper);
+            background: var(--lb-surface);
             border: 1px solid var(--lb-accent);
             color: var(--lb-text);
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
             box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
-            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
           }
           .lb-trigger:hover {
-            background: var(--lb-surface);
+            background: var(--lb-hover);
             border-color: var(--lb-accent);
             box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
           }
@@ -111,7 +113,9 @@
             z-index: 2147483647;
             transform: translateX(100%);
             visibility: hidden;
-            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            transition:
+              transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              visibility 0s linear 0.3s;
             display: flex;
             flex-direction: column;
             box-sizing: border-box;
@@ -120,9 +124,12 @@
           .lb-drawer.is-open {
             transform: translateX(0);
             visibility: visible;
+            transition-delay: 0s;
           }
           .lb-drawer-header {
-            padding: 10px 20px;
+            min-height: 44px;
+            box-sizing: border-box;
+            padding: 4px 12px;
             border-bottom: 1px solid var(--lb-line);
             display: flex;
             align-items: center;
@@ -136,7 +143,7 @@
             flex-wrap: wrap;
             gap: 8px;
             font-weight: 700;
-            font-size: 14px;
+            font-size: 13px;
             color: var(--lb-text);
             letter-spacing: -0.01em;
           }
@@ -153,13 +160,13 @@
           .lb-close {
             display: grid;
             flex: none;
-            width: 44px;
-            height: 44px;
+            width: var(--lb-close-size);
+            height: var(--lb-close-size);
             place-items: center;
             background: none;
             border: none;
             color: var(--lb-muted);
-            font-size: 20px;
+            font-size: 16px;
             cursor: pointer;
             padding: 4px 8px;
             border-radius: var(--lb-radius-control);
@@ -168,6 +175,9 @@
           .lb-close:hover {
             color: var(--lb-text);
             background: var(--lb-hover);
+          }
+          @media (max-width: 600px), (pointer: coarse) {
+            :host { --lb-close-size: 44px; }
           }
           .lb-drawer-body {
             padding: 18px;
@@ -217,7 +227,7 @@
             line-height: 1.4;
           }
           .lb-card {
-            background: var(--lb-paper);
+            background: var(--lb-surface);
             border: 1px solid var(--lb-line);
             border-radius: var(--lb-radius-card);
             padding: 14px;
@@ -251,11 +261,11 @@
             line-height: 1.55;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 12px;
-            background: #000;
+            background: var(--lb-paper);
             border: 1px solid var(--lb-line);
             border-radius: var(--lb-radius-control);
             padding: 10px;
-            color: #34d399;
+            color: var(--lb-accent);
             word-break: break-word;
           }
           .lb-cue {
@@ -281,17 +291,16 @@
             box-sizing: border-box;
             padding: 12px 16px;
             border-radius: var(--lb-radius-control);
-            background: light-dark(#167951, #146043);
-            color: white;
+            background: var(--lb-accent);
+            color: var(--lb-accent-ink);
             font-size: 13px;
             font-weight: 700;
             text-decoration: none;
             text-align: center;
-            transition: all 0.2s ease;
             box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
           }
           .lb-cta-btn:hover {
-            background: light-dark(#116643, #1a7853);
+            background: light-dark(#075e3b, #61dca5);
           }
           :is(.lb-trigger, .lb-close, .lb-cta-btn, summary):focus-visible {
             outline: 2px solid var(--lb-accent);
@@ -313,7 +322,7 @@
             }
           }
           @media (prefers-reduced-motion: reduce) {
-            :is(.lb-trigger, .lb-drawer, .lb-drawer-backdrop, .lb-cta-btn) {
+            :is(.lb-drawer, .lb-drawer-backdrop) {
               transition: none;
             }
           }
@@ -332,7 +341,7 @@
           <span>LinearBits Room</span>
         </button>
 
-        <div class="lb-drawer-backdrop" id="lb-backdrop"></div>
+        <div class="lb-drawer-backdrop" id="lb-backdrop" aria-hidden="true"></div>
 
         <div class="lb-drawer" id="lb-drawer" role="dialog" aria-modal="true" aria-label="LinearBits Spatial Memory Room" aria-describedby="lb-room-title" inert>
           <div class="lb-drawer-header">

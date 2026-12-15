@@ -36,6 +36,23 @@ afterEach(() => {
 });
 
 describe('teleprompter', () => {
+  it('dismisses compact header controls without closing or starting the teleprompter', () => {
+    const onClose = vi.fn();
+    render(<TeleprompterModal script={script} activeVersion={first} {...callbacks} compactControls onClose={onClose} />);
+    const trigger = screen.getByRole('button', { name: 'More teleprompter controls' });
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+    expect(panel.hasAttribute('inert')).toBe(true);
+    expect(fireEvent.keyDown(trigger, { key: ' ' })).toBe(true);
+    fireEvent.click(trigger);
+    expect(panel.hasAttribute('inert')).toBe(false);
+    const voice = screen.getByRole('button', { name: 'Follow voice' });
+    voice.focus();
+    fireEvent.keyDown(voice, { key: 'Escape' });
+    expect(panel.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('offers the saved position for the current version when switching scripts', () => {
     window.localStorage.setItem('yt-tp-progress:training-script:first', JSON.stringify({ line: 1 }));
     window.localStorage.setItem('yt-tp-progress:training-script:second', JSON.stringify({ line: 2 }));
