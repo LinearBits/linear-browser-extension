@@ -29,4 +29,7 @@ test('the packed customizer can verify and rewrite its own ZIP outside the works
   assert.equal(JSON.parse(zip.readAsText('manifest.json')).homepage_url,
     'https://studio.example.test/capture-extension.html');
   assert.ok(zip.readAsText('NOTICE').includes('LinearBits'));
+  for (const name of ['recording-tools/LICENSE', 'recording-tools/NOTICE']) {
+    assert.deepEqual(zip.readFile(name), await readFile(join(temp, 'package', 'dist', 'notices', name)));
+  }
 });

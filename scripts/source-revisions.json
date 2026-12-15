@@ -5,13 +5,19 @@
     "path": ".sources/linear-bits",
     "remote": "https://github.com/LinearBits/linear-bits-oss.git",
     "remoteEnv": "LINEARBITS_SOURCE_REMOTE",
-    "revision": "main",
+    "revision": "27985cbad0b6ac1ec1425728f25088300014e3b7",
+    "archive": {
+      "url": "https://github.com/LinearBits/linear-browser-extension-oss/releases/download/release%2F2026-12-15-oss/linearbits-recording-tools-7a1a48818ff4.tar.gz",
+      "sha256": "bfc96e0c88bde5c5560580bed47e1247388bde22426a07574dece01324899920"
+    },
     "sparse": [
       "extensions/tsconfig.base.json",
       "packages/recording-tools"
     ],
     "required": [
       "extensions/tsconfig.base.json",
+      "packages/recording-tools/LICENSE",
+      "packages/recording-tools/NOTICE",
       "packages/recording-tools/package.json",
       "packages/recording-tools/src/index.ts",
       "packages/recording-tools/src/recordingTools.css",
@@ -19,7 +25,7 @@
     ],
     "objects": {
       "extensions/tsconfig.base.json": "f142c31830fac4abb43fcd87507eed9e3b85c87c",
-      "packages/recording-tools": "c4304b976b416c612d51bb8bbb7fdf6fff2a47b4"
+      "packages/recording-tools": "7a1a48818ff47e0b9f49b78e0adc3e7a532fcce9"
     }
   }
 ]

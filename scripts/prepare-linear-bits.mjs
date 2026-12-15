@@ -1,7 +1,26 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Recreate Git's blob and tree IDs without a checkout or index in a release archive.
+function sourceObject(path) {
+  const stat = lstatSync(path);
+  if (!stat.isFile() && !stat.isDirectory()) throw new Error(`Unexpected source entry: ${path}`);
+  const kind = stat.isDirectory() ? 'tree' : 'blob';
+  const bytes = stat.isFile() ? readFileSync(path) : Buffer.concat(
+    readdirSync(path, { withFileTypes: true })
+      .map((entry) => ({ entry, key: Buffer.from(entry.name + (entry.isDirectory() ? '/' : '')) }))
+      .sort((a, b) => a.key.compare(b.key))
+      .flatMap(({ entry }) => {
+        const child = join(path, entry.name);
+        const mode = entry.isDirectory() ? '40000' : (lstatSync(child).mode & 0o100) ? '100755' : '100644';
+        return [Buffer.from(`${mode} ${entry.name}\0`), sourceObject(child)];
+      }),
+  );
+  return createHash('sha1').update(`${kind} ${bytes.length}\0`).update(bytes).digest();
+}
 
 function verifySourceObjects(directory, source) {
   if (!source.objects) {
@@ -9,17 +28,29 @@ function verifySourceObjects(directory, source) {
     throw new Error('A branch source requires pinned Git objects.');
   }
   for (const path of source.sparse) {
-    const actual = execFileSync('git', ['rev-parse', '--verify', `HEAD:${path}`], {
-      cwd: directory,
-      encoding: 'utf8',
-    }).trim();
+    const actual = sourceObject(join(directory, path)).toString('hex');
     if (actual !== source.objects[path]) {
       throw new Error(`Source mismatch for ${path} in ${directory}. Use a matching sibling checkout or refresh the source pins.`);
     }
   }
 }
 
-export function prepareSource(source, root, environment = process.env) {
+async function unpackSource(archive, stage, file) {
+  let bytes;
+  if (file) {
+    bytes = readFileSync(file);
+  } else {
+    const response = await fetch(archive.url, { signal: AbortSignal.timeout(60000) });
+    if (!response.ok) throw new Error(`Recording tools download failed (HTTP ${response.status}).`);
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== archive.sha256) {
+    throw new Error('Recording tools archive SHA-256 mismatch.');
+  }
+  execFileSync('tar', ['-xzf', '-', '-C', stage], { input: bytes });
+}
+
+export async function prepareSource(source, root, environment = process.env) {
   const ready = (directory) => source.required.every((entry) => existsSync(join(directory, entry)));
 
   if (environment.LINEARBITS_RECORDING_TOOLS_DIR?.trim()) {
@@ -65,13 +96,17 @@ export function prepareSource(source, root, environment = process.env) {
   };
 
   try {
-    git('init', '--quiet');
-    git('remote', 'add', 'origin', remote);
-    git('config', 'remote.origin.promisor', 'true');
-    git('config', 'remote.origin.partialclonefilter', 'blob:none');
-    git('sparse-checkout', 'set', ...source.sparse);
-    git('fetch', '--quiet', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', source.revision);
-    git('checkout', '--quiet', '--detach', 'FETCH_HEAD');
+    if (source.archive && !environment[source.remoteEnv] && !token) {
+      await unpackSource(source.archive, stage, environment.LINEARBITS_SOURCE_ARCHIVE);
+    } else {
+      git('init', '--quiet');
+      git('remote', 'add', 'origin', remote);
+      git('config', 'remote.origin.promisor', 'true');
+      git('config', 'remote.origin.partialclonefilter', 'blob:none');
+      git('sparse-checkout', 'set', ...source.sparse);
+      git('fetch', '--quiet', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', source.revision);
+      git('checkout', '--quiet', '--detach', 'FETCH_HEAD');
+    }
     verifySourceObjects(stage, source);
     if (!ready(stage)) {
       throw new Error(`The pinned ${source.name} revision is missing required recording-tools sources.`);
@@ -90,5 +125,5 @@ export function prepareSource(source, root, environment = process.env) {
 if (import.meta.main) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const sources = JSON.parse(readFileSync(new URL('./source-revisions.json', import.meta.url), 'utf8'));
-  for (const source of sources) prepareSource(source, root);
+  for (const source of sources) await prepareSource(source, root);
 }

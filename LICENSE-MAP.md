@@ -9,6 +9,7 @@ The [AGPL-3.0-or-later license](LICENSE) covers the first-party software in Crea
 | Files | License |
 | --- | --- |
 | First-party extension and worker software, build tools and documentation | [`AGPL-3.0-or-later`](LICENSE), with the attribution terms in [NOTICE](NOTICE) |
+| Creators recording overlay and remote controls (`@linearbits/recording-tools`) | AGPL-3.0-or-later under the package’s own LICENSE and NOTICE. The [source archive](README.md#standalone-build) includes both files. The Creators ZIP preserves them under `recording-tools/`. |
 | Extension names, icons, store artwork and LinearBits logos | All rights reserved. See [TRADEMARKS.md](TRADEMARKS.md). Rebrand a modified extension before you publish it to any store. |
 | Imported components, third-party code and npm dependencies | Their own terms. See [ATTRIBUTIONS.md](ATTRIBUTIONS.md) |
 

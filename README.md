@@ -1,4 +1,4 @@
-# LinearBits Browser Extensions (`linear-browser-extension`)
+# LinearBits Browser Extensions (`linear-browser-extension-oss`)
 
 > **License:** [GNU AGPL-3.0-or-later](LICENSE) with [Section 7 attribution terms](NOTICE) — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md)
 
@@ -27,20 +27,28 @@ linearbits/
 └── linear-bits-oss/                 Provides packages/recording-tools/ and consumes Creators + Job Companion
 ```
 
-To build standalone without a sibling `../linear-bits-oss` checkout:
+### Standalone build
+
+Use Node `24.19.0` and `tar`. A clean checkout needs no host access or GitHub token.
 
 ```bash
 npm run prepare:sources
+npm ci
+npm run check
+npm run build
+npm test
 ```
 
-`prepare:sources` performs a shallow sparse checkout from the host’s `main` branch into `.sources/linear-bits/`. Fresh and cached installs verify the Git object IDs of `packages/recording-tools` and `extensions/tsconfig.base.json` against `scripts/source-revisions.json`. For private mirrors, set `LINEARBITS_SOURCE_TOKEN` (and optionally `LINEARBITS_SOURCE_REMOTE`), or point directly to a local checkout with `LINEAR_BITS_ROOT` / `LINEARBITS_RECORDING_TOOLS_DIR`.
+`prepare:sources` downloads the [recording tools source archive](https://github.com/LinearBits/linear-browser-extension-oss/releases/download/release%2F2026-12-15-oss/linearbits-recording-tools-7a1a48818ff4.tar.gz), checks its SHA-256 before extraction, then verifies both source objects against [the release pins](scripts/source-revisions.json). The cache lives in `.sources/linear-bits/`. To build offline with dependencies already available, point `LINEARBITS_SOURCE_ARCHIVE` at the downloaded file.
+
+For development, an adjacent `../linear-bits-oss` checkout takes precedence. You can set `LINEAR_BITS_ROOT` or `LINEARBITS_RECORDING_TOOLS_DIR` to use a local source tree. For a Git mirror, set `LINEARBITS_SOURCE_REMOTE`. The optional `LINEARBITS_SOURCE_TOKEN` applies only to the configured upstream host repository. The Git path checks out the pinned revision.
 
 ## Commands
 
 Use Node `24.19.0` (`.nvmrc`).
 
 ```bash
-npm install               # install workspace dependencies
+npm ci                    # install locked workspace dependencies
 npm run check             # Job Companion checks + Creators & LeetCode TypeScript checks
 npm test                  # unit tests for all three extensions and the AI Apply worker
 npm run build             # build Creators, Job Companion, and LeetCode extensions

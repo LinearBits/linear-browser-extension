@@ -9,7 +9,7 @@ import {
   renderCaptureOriginsScript,
   resolveConfiguredOrigins,
 } from './customize-zip.mjs';
-import { extensionNotices } from './extension-notices.mjs';
+import { extensionNotices, readCreatorsNotice, recordingToolsNotices } from './extension-notices.mjs';
 
 const extensionRoot = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(extensionRoot, 'dist');
@@ -71,9 +71,10 @@ async function filesUnder(directory) {
 }
 
 const zip = new AdmZip();
-await mkdir(join(dist, 'notices'), { recursive: true });
-for (const name of extensionNotices) {
-  const bytes = await readFile(join(extensionRoot, '../..', name));
+await mkdir(join(dist, 'notices', 'recording-tools'), { recursive: true });
+for (const name of [...extensionNotices, ...recordingToolsNotices]) {
+  const bytes = await readCreatorsNotice(name);
+  if (!bytes.toString('utf8').trim()) throw new Error(`Empty Creators notice: ${name}`);
   zip.addFile(name, bytes);
   await writeFile(join(dist, 'notices', name), bytes);
 }

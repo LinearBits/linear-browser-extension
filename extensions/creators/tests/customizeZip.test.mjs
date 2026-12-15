@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import AdmZip from 'adm-zip';
 import { extensionNotices } from '../../../scripts/extension-notices.mjs';
+import { readCreatorsNotice, recordingToolsNotices } from '../scripts/extension-notices.mjs';
 import { customizeCreatorsZip, DEFAULT_PACKAGED_ZIP } from '../scripts/customize-zip.mjs';
 
 test('customizeCreatorsZip patches trusted origins and homepage URL inside the prebuilt zip', async (t) => {
@@ -77,7 +78,12 @@ test('customizing an incomplete or outdated package never replaces the current d
   await assert.rejects(customizeCreatorsZip({ ...options, outputPath: sourceZip }), /separate destination/);
   zip.updateFile('NOTICE', await readFile(new URL('../../../NOTICE', import.meta.url)));
   await writeFile(sourceZip, zip.toBuffer());
+  await assert.rejects(customizeCreatorsZip(options), /Missing or empty recording-tools\/LICENSE/);
+  for (const name of recordingToolsNotices) zip.addFile(name, await readCreatorsNotice(name));
+  await writeFile(sourceZip, zip.toBuffer());
   await customizeCreatorsZip(options);
   const result = new AdmZip(await readFile(outputPath));
-  for (const name of extensionNotices) assert.deepEqual(result.readFile(name), zip.readFile(name));
+  for (const name of [...extensionNotices, ...recordingToolsNotices]) {
+    assert.deepEqual(result.readFile(name), zip.readFile(name));
+  }
 });
