@@ -11,11 +11,55 @@ import {
   coalescePatchOperation,
   fitPayloadBudget,
   patchKey,
+  samePatchTarget,
 } from './background-sync-model.js';
 
 export function operationKey(operation) {
   if (operation?.kind === PATCH_KIND) return patchKey(operation.payload);
   return boundedText(operation?.payload?.canonicalUrl || operation?.payload?.url, 2048);
+}
+
+export function checkOutboxCapacity(size, { MAX_OUTBOX_ITEMS, ExtensionStateError }) {
+  if (size > MAX_OUTBOX_ITEMS) {
+    throw new ExtensionStateError(
+      `The offline queue is full (${MAX_OUTBOX_ITEMS} updates). Reconnect, then retry from Job Companion before saving more jobs.`,
+      'outbox_full',
+      507,
+    );
+  }
+}
+
+export function queueOperation(outbox, { kind, payload, id = uniqueId() }, limits) {
+  const now = new Date().toISOString();
+  const operation = {
+    id, kind, payload,
+    attempts: 0,
+    createdAt: now,
+    updatedAt: now,
+    lastAttemptAt: null,
+    nextAttemptAt: 0,
+    lastBackoffMs: 0,
+    lastError: '',
+    lastErrorCode: '',
+    coalescedCount: 0,
+    terminal: false,
+    paused: false,
+    pauseReason: '',
+  };
+  const key = operationKey(operation);
+  const index = outbox.findIndex((item) =>
+    kind === PATCH_KIND
+      ? item?.kind === PATCH_KIND && !item.terminal && samePatchTarget(item.payload, payload)
+      : key && operationKey(item) === key,
+  );
+  if (index >= 0) {
+    const merged = coalesceOperation(outbox[index], operation);
+    outbox[index] = merged;
+    return merged;
+  }
+  checkOutboxCapacity(outbox.length + 1, limits);
+  outbox.push(operation);
+  return operation;
 }
 
 export function operationJob(operation) {

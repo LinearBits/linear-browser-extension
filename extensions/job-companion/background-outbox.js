@@ -4,6 +4,8 @@ import {
   awaitingCapture,
   browserOffline,
   coalesceOperation,
+  checkOutboxCapacity,
+  queueOperation,
   onlineFailingMs,
   operationForRetry,
   operationJob,
@@ -164,13 +166,7 @@ export function createOutboxController(deps) {
   }
 
   async function writeOutbox(outbox) {
-    if (!Array.isArray(outbox) || outbox.length > MAX_OUTBOX_ITEMS) {
-      throw new ExtensionStateError(
-        `The offline queue is full (${MAX_OUTBOX_ITEMS} updates). Reconnect, then retry from Job Companion before saving more jobs.`,
-        'outbox_full',
-        507,
-      );
-    }
+    checkOutboxCapacity(Array.isArray(outbox) ? outbox.length : Infinity, deps);
     await extensionApi.storage.local.set({ [OUTBOX_KEY]: outbox });
   }
 
@@ -210,37 +206,7 @@ export function createOutboxController(deps) {
       const id = uniqueId();
       const payload = applicationPayload(job, status, evidence, id, options);
       const outbox = await readOutbox();
-      const timestamp = new Date().toISOString();
-      const operation = {
-        id,
-        kind: 'application-upsert',
-        payload,
-        attempts: 0,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        lastAttemptAt: null,
-        nextAttemptAt: 0,
-        lastBackoffMs: 0,
-        lastError: '',
-        lastErrorCode: '',
-        coalescedCount: 0,
-        terminal: false,
-        paused: false,
-        pauseReason: '',
-      };
-      const key = operationKey(operation);
-      const existingIndex = key ? outbox.findIndex((item) => operationKey(item) === key) : -1;
-      if (existingIndex < 0 && outbox.length >= MAX_OUTBOX_ITEMS) {
-        throw new ExtensionStateError(
-          `The offline queue is full (${MAX_OUTBOX_ITEMS} updates). Reconnect, then retry from Job Companion before saving more jobs.`,
-          'outbox_full',
-          507,
-        );
-      }
-      const queuedOperation =
-        existingIndex >= 0 ? coalesceOperation(outbox[existingIndex], operation) : operation;
-      if (existingIndex >= 0) outbox[existingIndex] = queuedOperation;
-      else outbox.push(queuedOperation);
+      const queuedOperation = queueOperation(outbox, { id, kind: 'application-upsert', payload }, deps);
       if (!payload.refreshOnly) raiseQueuedStage(outbox, payload.canonicalUrl, payload.status);
       await writeOutbox(outbox);
       await cacheStatus(

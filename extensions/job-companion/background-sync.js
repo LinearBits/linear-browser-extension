@@ -1,9 +1,9 @@
+import { queueOperation } from './background-outbox-ops.js';
 import { canonicalizeJobUrl, fingerprintJob } from './extract.js';
 import { boundedStringList, boundedText, isRecord, uniqueId } from './background-helpers.js';
 import {
   PATCH_KIND,
   baseFromSnapshot,
-  coalescePatchOperation,
   conflictView,
   patchForConflictChoice,
   rebasePendingPatches,
@@ -18,7 +18,6 @@ export function createApplicationSync(deps) {
   const {
     extensionApi,
     NOTES_TAGS_KEY,
-    MAX_OUTBOX_ITEMS,
     MAX_DEAD_LETTER_ITEMS = 100,
     ExtensionStateError,
     ApiError,
@@ -85,36 +84,8 @@ export function createApplicationSync(deps) {
           : snapshot?.updatedAt || '',
       base: isRecord(options.base) ? options.base : baseFromSnapshot(snapshot, fields),
     };
-    const now = new Date().toISOString();
-    const operation = {
-      id: uniqueId(),
-      kind: PATCH_KIND,
-      payload,
-      attempts: 0,
-      createdAt: now,
-      updatedAt: now,
-      lastAttemptAt: null,
-      nextAttemptAt: 0,
-      lastBackoffMs: 0,
-      lastError: '',
-      lastErrorCode: '',
-      coalescedCount: 0,
-      terminal: false,
-      paused: false,
-      pauseReason: '',
-    };
     const outbox = await readOutbox();
-    const index = outbox.findIndex((item) => !item?.terminal && sameTarget(item, payload));
-    if (index < 0 && outbox.length >= MAX_OUTBOX_ITEMS) {
-      throw new ExtensionStateError(
-        `The offline queue is full (${MAX_OUTBOX_ITEMS} updates). Reconnect, then retry from Job Companion before saving more jobs.`,
-        'outbox_full',
-        507,
-      );
-    }
-    const queued = index >= 0 ? coalescePatchOperation(outbox[index], operation) : operation;
-    if (index >= 0) outbox[index] = queued;
-    else outbox.push(queued);
+    const queued = queueOperation(outbox, { kind: PATCH_KIND, payload }, deps);
     await writeOutbox(outbox);
     if (fields.status && (payload.canonicalUrl || payload.fingerprint)) {
       await cacheStatus(

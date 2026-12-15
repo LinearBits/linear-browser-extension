@@ -1,7 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { installPinnedSource } from './vendor/pinned-source.mjs';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Recreate Git's blob and tree IDs without a checkout or index in a release archive.
@@ -35,7 +36,7 @@ function verifySourceObjects(directory, source) {
   }
 }
 
-async function unpackSource(archive, stage, file) {
+async function readArchive(archive, file) {
   let bytes;
   if (file) {
     bytes = readFileSync(file);
@@ -47,7 +48,7 @@ async function unpackSource(archive, stage, file) {
   if (createHash('sha256').update(bytes).digest('hex') !== archive.sha256) {
     throw new Error('Recording tools archive SHA-256 mismatch.');
   }
-  execFileSync('tar', ['-xzf', '-', '-C', stage], { input: bytes });
+  return bytes;
 }
 
 export async function prepareSource(source, root, environment = process.env) {
@@ -76,50 +77,13 @@ export async function prepareSource(source, root, environment = process.env) {
     throw new Error(`The existing ${source.name} checkout is missing required sources at ${target}.`);
   }
 
-  const remote = environment[source.remoteEnv] || source.remote;
-  const { LINEARBITS_SOURCE_TOKEN: token, ...env } = environment;
-  env.GIT_TERMINAL_PROMPT = '0';
-  const gitOptions = [];
-  if (token && remote === source.remote) {
-    env.LINEARBITS_SOURCE_AUTH_HEADER = `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
-    gitOptions.push(`--config-env=http.${source.remote}.extraheader=LINEARBITS_SOURCE_AUTH_HEADER`);
-  }
-
-  mkdirSync(dirname(target), { recursive: true });
-  const stage = mkdtempSync(join(dirname(target), `.${source.name}-build-`));
-  const git = (...args) => {
-    const result = spawnSync('git', [...gitOptions, ...args], { cwd: stage, env, stdio: 'inherit' });
-    if (result.error) throw result.error;
-    if (result.status !== 0) {
-      throw new Error(`git ${args[0]} failed while preparing ${source.name}.`);
-    }
-  };
-
-  try {
-    if (source.archive && !environment[source.remoteEnv] && !token) {
-      await unpackSource(source.archive, stage, environment.LINEARBITS_SOURCE_ARCHIVE);
-    } else {
-      git('init', '--quiet');
-      git('remote', 'add', 'origin', remote);
-      git('config', 'remote.origin.promisor', 'true');
-      git('config', 'remote.origin.partialclonefilter', 'blob:none');
-      git('sparse-checkout', 'set', ...source.sparse);
-      git('fetch', '--quiet', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', source.revision);
-      git('checkout', '--quiet', '--detach', 'FETCH_HEAD');
-    }
-    verifySourceObjects(stage, source);
-    if (!ready(stage)) {
-      throw new Error(`The pinned ${source.name} revision is missing required recording-tools sources.`);
-    }
-    try {
-      renameSync(stage, target);
-    } catch (error) {
-      if (!ready(target)) throw error;
-      verifySourceObjects(target, source);
-    }
-  } finally {
-    rmSync(stage, { recursive: true, force: true });
-  }
+  const archive = source.archive && !environment[source.remoteEnv] && !environment.LINEARBITS_SOURCE_TOKEN
+    ? await readArchive(source.archive, environment.LINEARBITS_SOURCE_ARCHIVE)
+    : null;
+  installPinnedSource(source, target, environment, {
+    verify: verifySourceObjects,
+    unpack: archive ? (stage) => execFileSync('tar', ['-xzf', '-', '-C', stage], { input: archive }) : null,
+  });
 }
 
 if (import.meta.main) {
