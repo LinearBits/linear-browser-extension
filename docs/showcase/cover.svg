@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="196" viewBox="0 0 1120 196" role="img" aria-label="Browser Extensions">
+  <title>Browser Extensions</title>
+  <defs>
+    <linearGradient id="paper"><stop stop-color="#0b1625"/><stop offset="1" stop-color="#122238"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#88c0ff" stop-opacity=".16"/><stop offset="1" stop-color="#88c0ff" stop-opacity="0"/></radialGradient>
+    <pattern id="points" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.3" fill="#88c0ff" opacity=".32"/></pattern>
+  </defs>
+  <rect width="1120" height="196" rx="24" fill="url(#paper)"/>
+  <rect x="578" width="542" height="196" rx="24" fill="url(#light)"/>
+  <rect x="730" width="390" height="196" rx="24" fill="url(#points)"/>
+  <g transform="translate(40 38) scale(.9375)">
+  <defs>
+    <linearGradient id="sky" x2=".74" y2="1">
+      <stop stop-color="#16455e"/><stop offset="1" stop-color="#081b33"/>
+    </linearGradient>
+    <linearGradient id="a" x1=".2" y1="0" x2=".65" y2="1">
+      <stop stop-color="#77fff0"/><stop offset="1" stop-color="#18bbb8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="31" fill="url(#sky)" stroke="#77fff0" stroke-width="2" stroke-opacity=".5"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M13 42V33Q13 13 34 13H55M73 115H94Q115 115 115 94V85" fill="none" stroke="#77fff0" stroke-width="2" opacity=".25"/>
+    <rect x="19" y="26" width="87" height="70" rx="12" fill="url(#a)"/><rect x="25" y="44" width="75" height="46" rx="6" fill="#081b33"/><circle cx="31" cy="35" r="3" fill="#081b33"/><circle cx="40" cy="35" r="3" fill="#081b33"/><circle cx="49" cy="35" r="3" fill="#081b33"/><path d="M35 76Q44 43 48 63T70 58" fill="none" stroke="#f7fcff" stroke-width="5"/><path d="M69 66L107 81L93 86L102 100L93 105L84 91L76 102Z" fill="#ffc55f" stroke="#081b33" stroke-width="4"/><g transform="translate(87 57) scale(0.8)"><path d="M0-10Q1-1 10 0Q1 1 0 10Q-1 1-10 0Q-1-1 0-10Z" fill="#77fff0"/></g>
+  </g>
+  </g>
+  <text x="193" y="65" fill="#88c0ff" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif" font-weight="700" font-size="19" letter-spacing="3">LINEAR BITS   /   CHROME</text>
+  <text x="190" y="138" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif" font-weight="700" font-size="58" letter-spacing="-2.1">Browser Extensions</text>
+  <g transform="translate(843 15) scale(.855)" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="28" width="202" height="133" rx="14" fill="#102032" stroke="#88c0ff" stroke-width="2"/><path d="M10 60H212" fill="none" stroke="#88c0ff" stroke-width="3" opacity="1"/><circle cx="28" cy="44" r="3" fill="#88c0ff"/><circle cx="41" cy="44" r="3" fill="#88c0ff"/><circle cx="54" cy="44" r="3" fill="#88c0ff"/><path d="M31 86h99M31 105h127M31 124h83" fill="none" stroke="#f6fbff" stroke-width="6" opacity="0.53"/><path d="M28 105Q88 98 149 104" fill="none" stroke="#ffce76" stroke-width="17" opacity="0.8"/><path d="M141 92l86 35-35 8 15 28-13 7-16-30-20 29Z" fill="#88c0ff" stroke="#102032" stroke-width="5" opacity="1"/></g>
+</svg>

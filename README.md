@@ -1,12 +1,85 @@
-<img align="right" src=".github/icon.svg" width="84" height="84" alt="A browser window with a bright pencil stroke and pointer">
+# ![LinearBits Browser Extensions](docs/showcase/cover.svg)
 
-# LinearBits Browser Extensions (`linear-browser-extension`)
+**Draw on a page while your recording stays focused on the lesson.** With Creators installed, open the dock, highlight a line and keep the teleprompter in its own window.
 
-[Discussions](https://github.com/LinearBits/linear-browser-extension/discussions) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
+[**Download the extensions**](https://github.com/LinearBits/linear-browser-extension/releases/latest) · [Features](#features) · [First contribution](#first-contribution) · [Install in Chrome](#install-a-release)
 
-> **License:** [GNU AGPL-3.0-or-later](LICENSE) with [Section 7 attribution terms](NOTICE) — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md)
+<a href="https://github.com/LinearBits/linear-browser-extension/releases/latest">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/showcase/narrow.png">
+    <img src="docs/showcase/creators.png" alt="Creators settings with recording instructions, window layout and shortcut navigation in a clean Chrome profile" width="100%">
+  </picture>
+</a>
 
-Standalone repository for the LinearBits Chrome Manifest V3 browser extensions and the self-hosted AI Apply worker that runs Job Companion's runner:
+## Features
+
+- <img src="docs/showcase/pen.svg" width="22" height="22" alt=""> **Creators.** Annotate a website, highlight a detail or read a script while recording the page window.
+- <img src="docs/showcase/briefcase.svg" width="22" height="22" alt=""> **Job Companion.** Capture a role, review its source, save it to the pipeline and preview form answers.
+- <img src="docs/showcase/map.svg" width="22" height="22" alt=""> **Spatial Memory Rooms.** Open a pattern cue on a supported LeetCode problem without leaving the page.
+- <img src="docs/showcase/shield.svg" width="22" height="22" alt=""> **Self-hosted worker.** Run the optional AI Apply worker for one paired account in a dedicated Chromium profile.
+
+<a href="docs/showcase/workflow.svg">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/showcase/steps.svg">
+    <img src="docs/showcase/workflow.svg" alt="Open the dock → Mark the page → Read the script" width="100%">
+  </picture>
+</a>
+
+<details>
+<summary><strong>Recording and presentation</strong></summary>
+
+- Use the off-page drawing dock for pen strokes, highlights, arrows, spotlight, zoom and blur. Clear annotations or switch back to page interaction.
+- Set a recording layout, review shortcuts and keep a floating Picture-in-Picture teleprompter separate from the captured window.
+- Use the [Creators guide](extensions/creators/README.md) for setup and the shared recording-tools source for the overlay.
+
+</details>
+
+<details>
+<summary><strong>Job tracking, forms and optional automation</strong></summary>
+
+- Extract supported job listings and hiring posts. Review credibility evidence, save notes and leads, set follow-ups and update pipeline stages.
+- Choose a résumé, review vault-backed answers and preview form fills. Pair with Linear Jobs to use account features in the popup or side panel.
+- The [companion guide](extensions/job-companion/README.md) covers browser permissions, local edits and opt-in automation. The [worker guide](services/ai-apply-worker/README.md) explains isolation and the synthetic browser test.
+
+</details>
+
+<details>
+<summary><strong>Algorithm practice</strong></summary>
+
+- Map a supported problem to its room using the [catalog](extensions/leetcode/src/roomCatalog.js). Read the visual cue and identify the invariant before coding.
+- The [drawer](extensions/leetcode/src/roomOverlay.js) manages keyboard focus and the content script follows navigation between problems.
+
+</details>
+
+<details>
+<summary><strong>See recording shortcuts</strong></summary>
+
+Creators keeps [keyboard and window settings](extensions/creators/README.md) together so the drawing tools and script can stay outside the recorded window.
+
+![Creators keeps keyboard and window settings together so the drawing tools and script can stay outside the recorded window.](docs/showcase/keys.png)
+
+</details>
+
+## First contribution
+
+Pick one problem in the [room catalog](extensions/leetcode/src/roomCatalog.js) and check that the pattern matches the reasoning you would teach. A correction needs only the slug, expected pattern and explanation. After [installing dependencies](#commands), run the extension’s tests.
+
+```sh
+npm run test:leetcode
+```
+
+[Contributing](CONTRIBUTING.md) · [Open an issue](https://github.com/LinearBits/linear-browser-extension/issues/new/choose) · [Discussions](https://github.com/LinearBits/linear-browser-extension/discussions) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [License map](LICENSE-MAP.md)
+
+<details>
+<summary><strong>Setup help</strong></summary>
+
+If Chrome cannot load the extension, select the extracted directory containing `manifest.json`. If Job Companion is unpaired, follow its [connection instructions](extensions/job-companion/README.md) before using account features.
+
+</details>
+
+Created by **Ahmed Abdelmaaboud**. [GNU AGPL-3.0-or-later](LICENSE) with [Section 7 attribution terms](NOTICE). See [Attributions](ATTRIBUTIONS.md).
+
+## Packages
 
 | Path | Package | Description |
 | --- | --- | --- |
@@ -14,8 +87,6 @@ Standalone repository for the LinearBits Chrome Manifest V3 browser extensions a
 | `extensions/job-companion/` | `@linearbits/extension-job-companion` | Linear Job Companion — job extraction, vault autofill, tracking, and shared AI Apply runner routines |
 | `extensions/leetcode/` | `@linearbits/extension-leetcode` | LinearBits Spatial Memory Rooms for LeetCode — pattern-matched room overlays on problem pages |
 | `services/ai-apply-worker/` | `@linearbits/ai-apply-worker` | Opt-in, single-account Playwright worker that loads Job Companion's AI Apply runner into a private Chromium profile |
-
-Created by **Ahmed Abdelmaaboud**.
 
 ## Install a release
 
