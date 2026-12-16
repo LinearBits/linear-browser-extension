@@ -1188,20 +1188,20 @@ test('editing a second job does not cancel the first job notes save on popup clo
     saves.push(message);
     return { ok: true };
   };
-  vm.runInContext("state.job = { url: 'https://jobs.test/a' }", context);
+  vm.runInContext("state.job = { url: 'https://jobs.test/a' }; state.application = { id: 'app-a' }", context);
   nodes.get('candidateNotes').value = 'A draft';
   vm.runInContext('queueSaveNotesTags()', context);
-  vm.runInContext("state.job = { url: 'https://jobs.test/b' }", context);
+  vm.runInContext("state.job = { url: 'https://jobs.test/b' }; state.application = { id: 'app-b' }", context);
   nodes.get('candidateNotes').value = 'B draft';
   vm.runInContext('queueSaveNotesTags()', context);
   assert.equal(timers.size, 2);
   vm.runInContext('flushPendingNotesSaves()', context);
   assert.equal(timers.size, 0);
   assert.deepEqual(
-    saves.map(({ key, notes }) => ({ key, notes })),
+    saves.map(({ key, notes, applicationId }) => ({ key, notes, applicationId })),
     [
-      { key: 'https://jobs.test/a', notes: 'A draft' },
-      { key: 'https://jobs.test/b', notes: 'B draft' },
+      { key: 'https://jobs.test/a', notes: 'A draft', applicationId: 'app-a' },
+      { key: 'https://jobs.test/b', notes: 'B draft', applicationId: 'app-b' },
     ],
   );
 });

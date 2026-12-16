@@ -63,6 +63,75 @@ test('a flush that changed applications tells open Linear Jobs tabs; the web dro
   );
 });
 
+test('the paired Jobs app is never mistaken for a posting on a workspace tab', async (t) => {
+  const appBase = 'http://127.0.0.1:4432/jobs';
+  const storage = { linearJobSettings: { ...settings(), appBase } };
+  const tab = { id: 4, active: true, url: appBase + '/apply/ai?view=setup#extension' };
+  let scans = 0;
+  const { send } = await startBackground(t, {
+    storage, tabs: [tab], fetch: server({}).fetch,
+    executeScript: async () => { scans++; return []; },
+  });
+  const inspected = await send({ action: 'inspect' });
+  assert.equal(inspected.ok, true, inspected.error);
+  assert.equal(inspected.job, null);
+  assert.equal(scans, 0);
+  tab.url = 'http://127.0.0.1:8123/jobs/engineer';
+  await send({ action: 'inspect' });
+  assert.equal(scans, 1);
+});
+
+test('popup writes return the pipeline ID and refresh just the affected job overlay', async (t) => {
+  const tab = { id: 42, active: true, url: JOB_URL };
+  const job = {
+    url: JOB_URL, canonicalUrl: JOB_URL, title: 'Engineer', company: 'Acme',
+    detection: { method: 'json-ld', confidence: 0.95 },
+  };
+  const write = ({ status = 'saved' }) => [200, { status, application: application('app-1', { status }) }];
+  const { fetch } = server({
+    'POST /applications/status': () => [200, { tracked: true, status: 'saved', application: application('app-1') }],
+    'PUT /applications/by-url': write,
+    'PATCH /applications/app-1': write,
+    'PATCH /applications/other': ({ status }) => [200, {
+      status, application: application('other', { status, canonicalUrl: JOB_URL + '2' }),
+    }],
+    'POST /ai-apply/import-and-queue': write,
+    'GET /ai-apply/status': () => [200, { enabled: false, queued: 0 }],
+  });
+  const { send, sent } = await startBackground(t, {
+    storage: { linearJobSettings: settings() }, fetch, tabs: [tab], executeScript: async () => [{ result: job }],
+  });
+  for (const message of [
+    { action: 'save', job },
+    { action: 'markApplied', job },
+    { action: 'setStatus', job, status: 'interviewing' },
+    { action: 'patchApplication', id: 'app-1', status: 'offer' },
+    { action: 'importAndAiApply', job },
+  ]) {
+    const result = await send(message);
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.applicationId, 'app-1', message.action);
+    assert.deepEqual(sent.splice(0), [{ tabId: tab.id, message: { action: 'overlay:refreshState' } }]);
+  }
+
+  const other = await send({ action: 'patchApplication', id: 'other', status: 'interviewing' });
+  assert.equal(other.applicationId, 'other');
+  const inspected = await send({ action: 'inspect' });
+  assert.equal(inspected.status.applicationId, 'app-1');
+  const overlay = await send({ action: 'overlay:save' }, { id: PAGE.id, tab, url: tab.url, frameId: 0 });
+  assert.equal(overlay.ok, true, overlay.error);
+  assert.equal(overlay.applicationId, undefined);
+  assert.deepEqual(sent, [], 'no refresh on unrelated edits, inspections or self-refreshing overlay saves');
+
+  const refused = await send({ action: 'save', job: {}, verifyActiveTab: true });
+  assert.equal(refused.ok, false);
+  assert.deepEqual(sent, [], 'a refused save does not trigger refresh');
+  globalThis.chrome.tabs.sendMessage = async () => { throw new Error('No receiving end'); };
+  const noOverlay = await send({ action: 'save', job });
+  assert.equal(noOverlay.ok, true, noOverlay.error);
+  assert.equal(noOverlay.applicationId, 'app-1');
+});
+
 test('a tab opened from Linear Jobs, and tabs it opens, save to that application (X13, C19)', async (t) => {
   const storage = { linearJobSettings: settings() };
   const tabs = [];

@@ -9,63 +9,119 @@
     <style>
       :root {
         color-scheme: light dark;
+        --surface: light-dark(#fff, #1f1f1f);
+        --line: light-dark(#e6e6e6, #333);
+        --accent: light-dark(#06734d, #3ecf8e);
+        --pad: clamp(16px, 5vw, 24px);
         font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
       }
       body {
-        margin: 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        margin: 0 auto;
+        max-width: 480px;
         overflow-wrap: anywhere;
-        padding: 20px;
-        background: light-dark(#fcfcfc, #171717);
+        background: var(--surface);
         color: light-dark(#171717, #f2f2f2);
       }
+      main {
+        flex: 1;
+        padding: var(--pad);
+      }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 13px;
+        font-weight: 550;
+      }
       h1 {
-        margin: 0 0 8px;
-        font-size: 16px;
-        overflow-wrap: anywhere;
+        margin: 16px 0 0;
+        font-size: 20px;
+        font-weight: 570;
+        line-height: 1.25;
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+        outline: none;
       }
       p {
-        margin: 0 0 12px;
+        margin: 8px 0 0;
         color: light-dark(#525252, #b4b4b4);
       }
-      .row {
+      p:empty {
+        margin: 0;
+      }
+      footer {
         display: flex;
+        align-items: center;
+        justify-content: flex-end;
         flex-wrap: wrap;
         gap: 8px;
-        margin-top: 16px;
+        padding: 12px var(--pad);
+        background: light-dark(#fafafa, #191919);
+        border-top: 1px solid var(--line);
+      }
+      footer:not(:has(button:not([hidden]))) {
+        display: none;
       }
       button {
-        font: inherit;
-        padding: 6px 14px;
+        min-height: 34px;
+        padding: 6px 15px;
+        font: 550 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
         border-radius: 6px;
-        border: 1px solid light-dark(#d4d4d4, #444);
+        border: 1px solid light-dark(#d4d4d4, #484848);
+        background: var(--surface);
+        color: inherit;
         cursor: pointer;
       }
       #connect {
-        background: light-dark(#06734d, #3ecf8e);
+        background: var(--accent);
         border-color: transparent;
-        color: light-dark(#ffffff, #09271a);
+        color: light-dark(#fff, #09271a);
+      }
+      button:enabled:hover {
+        background: light-dark(#f3f3f3, #303030);
+      }
+      #connect:enabled:hover {
+        background: light-dark(#055f40, #5fe0a6);
+      }
+      button:enabled:active {
+        filter: brightness(0.86);
       }
       button:focus-visible {
-        outline: 2px solid light-dark(#06734d, #3ecf8e);
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
       button:disabled {
         opacity: 0.6;
         cursor: default;
       }
+      #status {
+        color: var(--accent);
+        font-size: 13px;
+      }
       #status[data-tone='bad'] {
         color: light-dark(#b91c1c, #ff7a8a);
+      }
+      @media (max-height: 275px) {
+        main { padding-block: 14px; }
+        h1 { margin-top: 12px; }
       }
     </style>
   </head>
   <body>
-    <h1 id="title">Checking the pairing request…</h1>
-    <p id="detail"></p>
-    <p id="status" role="status"></p>
-    <div class="row">
-      <button id="connect" type="button" hidden>Connect</button>
+    <main>
+      <header><img id="brand" width="24" height="24" alt="" />Linear Jobs</header>
+      <h1 id="title" tabindex="-1" aria-describedby="detail">Checking the pairing request…</h1>
+      <p id="detail"></p>
+      <p id="status" role="status"></p>
+    </main>
+    <footer>
+      <button id="close" type="button" hidden>Close</button>
       <button id="cancel" type="button" hidden>Cancel</button>
-    </div>
+      <button id="connect" type="button" hidden>Connect</button>
+    </footer>
     <script src="pair-confirm.js"></script>
   </body>
 </html>

@@ -56,7 +56,7 @@ import { createPairing } from './background-pairing.js';
 import { createLiveSync } from './background-live-sync.js';
 import { createTabImport } from './background-import.js';
 import { DAILY_PLAN_KEY, createDailyPlan } from './background-daily-plan.js';
-import { isTrustedWorkspaceUrl } from './workspace-origins.js';
+import { isJobsAppPath, isTrustedWorkspaceUrl } from './workspace-origins.js';
 import './companion-kit.js';
 
 const extensionApi = globalThis.browser || globalThis.chrome;
@@ -1473,6 +1473,15 @@ async function maybeRefreshTrackedJob(job, status, settings) {
 
 async function inspectActiveTab() {
   const tab = await getActiveTab();
+  // The Jobs workspace itself contains role titles, salaries and Apply buttons.
+  // Never turn a dashboard or a private pipeline into a posting.
+  if (tab.url && isTrustedWorkspaceSenderUrl(tab.url) && isJobsAppPath(new URL(tab.url).pathname)) {
+    const settings = await getSettings();
+    if (isTrustedWorkspaceUrl(tab.url, new URL(settings.appBase).origin)) {
+      const outbox = await readOutbox();
+      return { job: null, status: 'untracked', tracking: false, outboxCount: outbox.length, tabId: tab.id };
+    }
+  }
   const job = await extractFromTab(tab.id, tab.url);
   const status = await lookupStatus(job);
   await maybeRefreshTrackedJob(job, status, await getSettings()).catch(() => {});
@@ -1647,6 +1656,17 @@ async function trackedRecord(job) {
   return { record, tracked: tracked || serverKnown, serverKnown };
 }
 
+// Only explicit writes notify the overlay. Its own state read may update the
+// status cache, so notifying from cacheStatus would make it refresh in a loop.
+async function refreshJobOverlay(tabId) {
+  if (!tabId) return;
+  try {
+    await extensionApi.tabs?.sendMessage?.(tabId, { action: 'overlay:refreshState' });
+  } catch {
+    // The overlay is optional and the tab may already be closed.
+  }
+}
+
 async function upsertFromPopup(job, status, evidence = 'manual', targetTabId = 0, options = {}) {
   if (!isValidatedJob(job)) {
     throw new ExtensionStateError(
@@ -1713,7 +1733,6 @@ async function upsertFromPopup(job, status, evidence = 'manual', targetTabId = 0
     readDeadLetters(),
     getSettings(),
   ]);
-  const tab = targetTabId ? { id: targetTabId } : await getActiveTab().catch(() => null);
   const cached = await cachedStatus(identity);
   await requireCurrentConnection(connection);
   const operationQueued = outbox.some(
@@ -1736,8 +1755,8 @@ async function upsertFromPopup(job, status, evidence = 'manual', targetTabId = 0
             (item.conflict?.fields || []).some((field) => changedFields.has(field))),
       )
     : null;
-  if (tab?.id) {
-    await setBadge(tab.id, cached.status, {
+  if (sourceTabId) {
+    await setBadge(sourceTabId, cached.status, {
       queued: operationQueued,
       queueCount: outbox.length,
       offline: cached.offline,
@@ -1752,8 +1771,13 @@ async function upsertFromPopup(job, status, evidence = 'manual', targetTabId = 0
       Number(terminalOperation.terminalStatus || 0),
     );
   }
+  // The overlay and context menu already refresh themselves. Keep the
+  // workspace application ID in the popup/side panel, out of content scripts.
+  const applicationId = !targetTabId && boundedText(cached.applicationId || cached.server?.id, 80);
+  if (!targetTabId) void refreshJobOverlay(sourceTabId);
   return {
     status: cached.status,
+    ...(applicationId ? { applicationId } : {}),
     queued: operationQueued,
     outboxCount: outbox.length,
     // Set only when this change added a weekly-goal entry; Undo removes exactly that one.
@@ -2246,17 +2270,19 @@ async function handleMessage(message, sender) {
       return { ok: true, ...(await aiApplyRunner.setProofScreenshots(message.enabled === true)) };
     case 'aiApply:runNow':
       return { ok: true, ...(await aiApplyRunner.runNow()) };
-    case 'importAndAiApply':
-      return {
-        ok: true,
-        ...(await importAndAiApply(message.job, {
-          notes: message.notes,
-          tags: message.tags,
-          resumeId: message.resumeId,
-          resumeVariantId: message.resumeVariantId,
-          confirmNotSubmitted: message.confirmNotSubmitted === true,
-        })),
-      };
+    case 'importAndAiApply': {
+      const tab = await getActiveTab().catch(() => null);
+      const result = await importAndAiApply(message.job, {
+        notes: message.notes,
+        tags: message.tags,
+        resumeId: message.resumeId,
+        resumeVariantId: message.resumeVariantId,
+        confirmNotSubmitted: message.confirmNotSubmitted === true,
+      });
+      void refreshJobOverlay(tab?.id);
+      const applicationId = result.status?.applicationId;
+      return { ok: true, ...result, ...(applicationId ? { applicationId } : {}) };
+    }
     case 'getCompanionBootstrap':
       return {
         ok: true,
@@ -2304,8 +2330,17 @@ async function handleMessage(message, sender) {
     }
     case 'listPipeline':
       return { ok: true, ...(await listPipelineItems(message)) };
-    case 'patchApplication':
-      return { ok: true, ...(await patchPipelineApplication(message)) };
+    case 'patchApplication': {
+      const result = await patchPipelineApplication(message);
+      if (!validLifecycleStatus(message.status)) return { ok: true, ...result };
+      const applicationId = boundedText(result.application?.id || message.id, 80);
+      // Track can change a different application from the one on this tab.
+      const tab = await getActiveTab().catch(() => null);
+      const canonicalUrl = canonicalizeJobUrl(tab?.url);
+      const active = canonicalUrl ? await cachedStatus({ canonicalUrl }).catch(() => null) : null;
+      if (applicationId && active?.applicationId === applicationId) void refreshJobOverlay(tab.id);
+      return { ok: true, ...result, applicationId };
+    }
     case 'getFollowUpQueue':
       return { ok: true, ...(await getFollowUpQueue()) };
     case 'actFollowUp':

@@ -1044,6 +1044,9 @@ async function runE2E(testDir) {
         const cols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length;
         return {
           cols,
+          openSections: document.querySelectorAll('#panel-job details[open]').length,
+          toolsHidden: document.getElementById('jobTools').hidden,
+          primary: document.querySelector('#primaryAction .btn')?.id,
           colorScheme: document.documentElement.style.colorScheme,
           healthVisible: !document.getElementById('postingHealthCard').hidden,
           healthBadge: document.getElementById('postingHealthBadge').textContent,
@@ -1053,7 +1056,10 @@ async function runE2E(testDir) {
         };
       })()`,
     );
-    assert.equal(uiMetrics.cols, 2, 'Side Panel viewport (>=480px) renders 2-column .panel-grid');
+    assert.equal(uiMetrics.cols, 2, 'Side Panel viewport (>=560px) renders 2-column .panel-grid');
+    assert.equal(uiMetrics.openSections, 0);
+    assert.equal(uiMetrics.toolsHidden, true);
+    assert.equal(uiMetrics.primary, 'save');
     assert.equal(uiMetrics.healthVisible, true, 'F6 Posting Health card visible');
     assert.match(uiMetrics.healthBadge, /Supported by records/);
     await cdp.evalInSession(popupSession, `document.getElementById('postingHealthCard').open = true`);
@@ -1104,6 +1110,7 @@ async function runE2E(testDir) {
     );
     await waitFor(() => cdp.evalInSession(popupSession, `!state.busy`), { label: 'save completed' });
     assert.equal(await cdp.evalInSession(popupSession, `document.getElementById('save').textContent`), 'Update job details');
+    assert.equal(await cdp.evalInSession(popupSession, `document.querySelector('#primaryAction .btn')?.id`), 'applied');
     const tracked = fixture.state.applications.find((app) => app.canonicalUrl === fixture.state.lastCapture.canonicalUrl);
     tracked.status = 'interviewing';
     await cdp.evalInSession(popupSession, `state.currentStatus = 'interviewing'; syncControls(); document.getElementById('save').click()`);
@@ -1122,6 +1129,7 @@ async function runE2E(testDir) {
     // --- F13: Dry-Run Autofill Preview Dialog -> Selective Fill -> 1-Click Undo ---
     console.log('6. Testing F13: Dry-Run Preview <dialog>, Selective Fill & 1-Click Undo on live DOM...');
     await cdp.send('Target.activateTarget', { targetId: jobTabTargetId });
+    await cdp.evalInSession(popupSession, `document.getElementById('tab-apply').click()`);
     async function openAutofillPreview() {
       await cdp.evalInSession(popupSession, `document.getElementById('previewFillBtn').click()`);
       return waitFor(
@@ -1143,21 +1151,28 @@ async function runE2E(testDir) {
     );
     assert.equal(beforeFillEmail, '', 'Dry-run must not mutate DOM before confirmation');
 
+    // Retain exactly what the old confirmation would have sent. The panel
+    // discards its copy as soon as Chrome delivers the navigation event.
+    const oldSelection = await cdp.evalInSession(popupSession, `(() => {
+      const { tabId, tabUrl, fields } = state.autofillPreview;
+      return { action: 'fillSelected', tabId, tabUrl,
+        fields: fields.map(({ key, documentId, pageUrl }) => ({ key, documentId, pageUrl })) };
+    })()`);
     const timeOrigin = await cdp.evalInSession(jobTabSession, 'performance.timeOrigin');
     await cdp.send('Page.reload', {}, jobTabSession);
     await waitFor(
       () => cdp.evalInSession(jobTabSession, `performance.timeOrigin !== ${timeOrigin} && Boolean(document.getElementById('email'))`),
       { label: 'reloaded application form ready at the same URL' },
     );
-    const staleFill = await cdp.evalInSession(popupSession, `(() => {
-      const { tabId, tabUrl, fields } = state.autofillPreview;
-      return chrome.runtime.sendMessage({ action: 'fillSelected', tabId, tabUrl,
-        fields: fields.map(({ key, documentId, pageUrl }) => ({ key, documentId, pageUrl })) });
-    })()`);
+    const staleFill = await cdp.evalInSession(popupSession,
+      `chrome.runtime.sendMessage(${JSON.stringify(oldSelection)})`);
     assert.equal(staleFill.ok, false, 'The old preview cannot fill the reloaded form');
     assert.match(staleFill.error, /open a new autofill preview/i);
     assert.equal(await cdp.evalInSession(jobTabSession, `document.getElementById('email').value`), '');
-    await cdp.evalInSession(popupSession, `document.getElementById('closePreviewDialogBtn').click()`);
+    await waitFor(() => cdp.evalInSession(popupSession,
+      `!document.getElementById('autofillPreviewDialog').open && !state.autofillPreview`), {
+      label: 'reloading the page clears the previous preview',
+    });
     await waitFor(() => cdp.evalInSession(popupSession, `!document.getElementById('previewFillBtn').disabled`), {
       label: 'autofill preview available after reinspection',
     });
@@ -1309,6 +1324,15 @@ async function runE2E(testDir) {
       { label: 'F19 Apply-Inbox alias & OTP code HUD' },
     );
     assert.match(inboxHud.list, /739204/);
+    await cdp.evalInSession(popupSession, `openSection('apply', 'inboxPanel')`);
+    await cdp.send('Emulation.setDeviceMetricsOverride',
+      { width: 320, height: 860, deviceScaleFactor: 1, mobile: false }, popupSession);
+    assert.ok(await cdp.evalInSession(popupSession, `(() => {
+      const list = document.getElementById('inboxItemsList');
+      return list.clientWidth > 0 && list.scrollWidth <= list.clientWidth;
+    })()`), 'Inbox warnings and actions fit a narrow side panel');
+    await cdp.send('Emulation.setDeviceMetricsOverride',
+      { width: 680, height: 860, deviceScaleFactor: 2, mobile: false }, popupSession);
     await captureScreenshotIfRequested(cdp, popupSession, '02-sidepanel-apply-tab.png');
     console.log('   -> F2, F3, F4, F5 & F19 verified!');
 
@@ -1317,7 +1341,7 @@ async function runE2E(testDir) {
     // Intel loads lazily the first time one of its sections is expanded.
     await cdp.evalInSession(
       popupSession,
-      `(activateTab('job'), document.getElementById('payPanel').open = true, document.getElementById('contactsPanel').open = true, true)`,
+      `(openSection('job', 'contactsPanel'), true)`,
     );
     const intelSummary = await waitFor(
       async () => {
@@ -1491,7 +1515,9 @@ async function runE2E(testDir) {
       }
     };
 
-    // F14 In-Page JD Skill & Policy Highlighter via JD Lens button inside Shadow DOM
+    // F14 The launcher starts compact. Open the job tools before using the skill lens.
+    assert.equal(await inOverlay(`function () { return this.getElementById('ljPanel').hidden; }`), true);
+    await clickOverlay('#ljToggleBtn');
     await clickOverlay('#ljHighlightBtn');
     const highlightCount = await waitFor(
       () =>
@@ -1590,7 +1616,7 @@ async function runE2E(testDir) {
       },
     };
     await cdp.send('Target.activateTarget', { targetId: popupTargetId });
-    await cdp.evalInSession(popupSession, `activateTab('apply')`);
+    await cdp.evalInSession(popupSession, `activateTab('apply'); document.querySelector('#aiApplyRunnerBar > summary').click()`);
     const togglePoint = await cdp.evalInSession(popupSession, `(() => {
       const button = document.getElementById('aiApplyToggle');
       button.scrollIntoView({ block: 'center' });

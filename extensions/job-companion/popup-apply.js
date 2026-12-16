@@ -29,11 +29,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   // Chrome's captureVisibleTab needs access to all sites for a background run tab.
   const AI_APPLY_PROOF_ORIGIN = '<all_urls>';
   let resumeLoadSequence = 0;
+  let inboxLoadSequence = 0;
   let aiApplyBusy = false;
   let aiApplyPollTimer = null;
 
   function selectedResumeSelection() {
-    const raw = String(elements.resumeSelect?.value || state.activeResumeId || '').trim();
+    const raw = String(state.resumeChoice || elements.resumeSelect?.value || state.activeResumeId || '').trim();
     if (!raw) return {};
     const [resumeId, resumeVariantId] = raw.includes('::') ? raw.split('::', 2) : [raw, ''];
     return {
@@ -54,6 +55,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     const activeVariantId = res.activeResumeVariantId || '';
     elements.resumeSelect.replaceChildren();
     if (!items.length) {
+      state.resumeChoice = '';
       const opt = document.createElement('option');
       opt.value = '';
       opt.textContent = 'No uploaded résumés yet — create one in Linear Job';
@@ -91,6 +93,16 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(vTitle, 28);
         }
         elements.resumeSelect.append(vOpt);
+      }
+    }
+    // Keep the choice made in Jobs or in this panel when the list refreshes.
+    if (state.resumeChoice) {
+      const option = Array.from(elements.resumeSelect.options || []).find((o) => o.value === state.resumeChoice);
+      if (option) {
+        elements.resumeSelect.value = option.value;
+        elements.resumeSummary.textContent = cleanText(option.textContent, 28);
+      } else {
+        state.resumeChoice = '';
       }
     }
   }
@@ -152,14 +164,19 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
 
   async function loadInboxSummary() {
     if (!elements.inboxItemsList) return;
+    const sequence = ++inboxLoadSequence;
     try {
       const res = await send('getInboxSummary');
+      if (sequence !== inboxLoadSequence) return;
+      const disconnected = res.connected === false;
+      elements.copyInboxAddressBtn.disabled = !res.address || disconnected;
       if (elements.inboxAddressText) {
-        elements.inboxAddressText.textContent =
-          res.address || 'Configure your @apply alias in Linear Job';
+        elements.inboxAddressText.textContent = disconnected
+          ? 'Connect Linear Jobs to see your apply address.'
+          : res.address || 'Set up your apply address in Linear Jobs.';
       }
       if (elements.inboxUnreadBadge) {
-        elements.inboxUnreadBadge.textContent = `${res.unreadCount || 0} unread`;
+        elements.inboxUnreadBadge.textContent = disconnected ? 'Unpaired' : `${res.unreadCount || 0} unread`;
         elements.inboxUnreadBadge.className = `pill ${res.unreadCount > 0 ? 'saved' : ''}`;
       }
       elements.inboxItemsList.replaceChildren();
@@ -217,7 +234,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         elements.inboxItemsList.append(li);
       }
     } catch {
-      // Ignore offline inbox fetch errors.
+      if (sequence !== inboxLoadSequence) return;
+      elements.inboxItemsList.replaceChildren();
+      elements.copyInboxAddressBtn.disabled = true;
+      elements.inboxUnreadBadge.textContent = 'Unavailable';
+      elements.inboxUnreadBadge.className = 'pill';
+      elements.inboxAddressText.textContent = 'Couldn’t load your inbox. Refresh to try again.';
     }
   }
 
@@ -332,8 +354,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     const proLocked = current?.status?.entitled === false || current?.pauseReason === 'pro';
     const on = Boolean(current?.enabled) && !proLocked;
     const label = aiApplyStateLabel(current);
+    elements.runnerSummary.textContent = current?.active ? 'Running' : proLocked ? 'Pro' :
+      label.tone === 'warn' ? 'Needs attention' : on ? 'On' : 'Off';
     elements.aiApplyState.textContent = label.text;
     elements.aiApplyState.className = `ai-apply-state${label.tone ? ` ${label.tone}` : ''}`;
+    elements.aiApplyToggle.dataset.locked = String(proLocked);
+    elements.aiApplyToggle.setAttribute('aria-label', proLocked ? 'Upgrade to Pro' : 'AI Apply');
     elements.aiApplyToggle.setAttribute('aria-checked', String(on));
     elements.aiApplyToggle.textContent = proLocked ? 'Upgrade to Pro' : on ? 'Turn off' : 'Turn on';
     elements.aiApplyToggle.disabled =
@@ -373,7 +399,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     }
     elements.aiApplyQueue.textContent = parts.join(' · ');
     if (elements.aiApplyChip) {
-      elements.aiApplyChip.hidden = !on;
+      elements.aiApplyChip.hidden = !active;
       elements.aiApplyChip.dataset.active = String(Boolean(active));
       elements.aiApplyChip.textContent = 'AI';
       elements.aiApplyChip.title = active ? 'AI Apply is applying now' : 'AI Apply is on';
@@ -437,6 +463,10 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
 
   function bindApplyEvents() {
     finish?.bind();
+    elements.resumeSelect.addEventListener('change', () => {
+      state.resumeChoice = elements.resumeSelect.value;
+      elements.resumeSummary.textContent = cleanText(elements.resumeSelect.selectedOptions?.[0]?.textContent, 28);
+    });
     elements.setActiveResumeBtn?.addEventListener('click', () =>
       withBusy('Switching active résumé…', async () => {
         const resumeId = elements.resumeSelect?.value;
@@ -649,7 +679,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     });
 
     elements.previewFillBtn?.addEventListener('click', () =>
-      withBusy('Simulating dry-run autofill…', async () => {
+      withBusy('Checking the application form…', async () => {
         await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
         const res = await send('previewAutofill');
         finish?.render(res.report);

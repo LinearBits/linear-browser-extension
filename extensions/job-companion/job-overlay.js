@@ -77,189 +77,164 @@
     :host {
       all: initial;
       color-scheme: light dark;
-      --lj-surface: light-dark(#ffffff, #1f1f1f);
-      --lj-raised: light-dark(#f3f3f3, #262626);
-      --lj-hover: light-dark(#eaeaea, #303030);
-      --lj-line: light-dark(#d4d4d4, #444444);
+      --lj-surface: light-dark(#fff, #1f1f1f);
+      --lj-hover: light-dark(#f3f3f3, #303030);
+      --lj-line: light-dark(#e0e0e0, #414141);
       --lj-ink: light-dark(#171717, #f2f2f2);
       --lj-muted: light-dark(#525252, #b4b4b4);
       --lj-accent: light-dark(#06734d, #3ecf8e);
       --lj-accent-hover: light-dark(#066746, #61dca5);
-      --lj-accent-ink: light-dark(#ffffff, #09271a);
+      --lj-accent-ink: light-dark(#fff, #09271a);
+      --lj-warning: light-dark(#944006, #f5b84b);
       --lj-control-size: 32px;
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: var(--lj-ink);
+      --lj-available: calc(100vw - 32px);
+      font: 400 13px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-variant-numeric: tabular-nums;
     }
+    * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     .lj-pill, .lj-toast {
-      box-sizing: border-box;
-      max-width: calc(100vw - 32px);
-      overflow-wrap: anywhere;
-    }
-    .lj-pill {
-      anchor-name: --lj-pill;
       position: fixed;
       right: 16px;
       bottom: 16px;
+      max-width: var(--lj-available);
+      overflow-wrap: anywhere;
+      direction: ltr;
+      text-align: left;
+    }
+    .lj-pill {
+      anchor-name: --lj-pill;
       z-index: 2147483640;
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 8px 5px 10px;
-      border-radius: 22px;
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .lj-bar, .lj-panel, .lj-toast, .lj-chip {
+      pointer-events: auto;
+      color: var(--lj-ink);
       background: var(--lj-surface);
       border: 1px solid var(--lj-line);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
-      backdrop-filter: blur(12px);
-      font-size: 12px;
-      line-height: 1;
-      color: var(--lj-ink);
-      transition: transform 140ms ease, opacity 140ms ease;
+      border-radius: 10px;
+      box-shadow: 0 2px 4px rgb(0 0 0 / .06), 0 8px 24px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .32));
     }
-    .lj-brand {
+    .lj-bar {
+      display: flex;
+      align-items: center;
+      max-width: 100%;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+    }
+    button {
+      appearance: none;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      color: var(--lj-ink);
-      padding-right: 4px;
+      gap: 8px;
+      min-height: var(--lj-control-size);
+      min-width: 0;
+      border: 0;
+      border-radius: 6px;
+      padding: 5px 10px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 500;
+      text-align: left;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      transition: background 120ms ease;
     }
-    .lj-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
+    button:hover, button[aria-expanded="true"] { background: var(--lj-hover); }
+    button:focus-visible { outline: 2px solid var(--lj-accent); outline-offset: 1px; }
+    button:disabled { opacity: .7; cursor: progress; }
+    svg {
+      flex: none;
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      stroke-width: 1.8;
+    }
+    .lj-bar button { border-radius: 999px; gap: 6px; }
+    #ljToggleBtn { padding: 4px 8px 4px 6px; }
+    #ljToggleBtn[aria-expanded="true"] .lj-chevron { transform: rotate(180deg); }
+    .lj-chevron { color: var(--lj-muted); transition: transform 140ms ease; }
+    .lj-mark { width: 20px; height: 20px; stroke: none; }
+    .lj-bar .lj-action {
       background: var(--lj-accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--lj-accent) 22%, transparent);
+      color: var(--lj-accent-ink);
+      padding-inline: 12px;
     }
-    .lj-dot[data-risk="warn"] {
-      background: #f59e0b;
-      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24);
+    .lj-bar .lj-action:hover { background: var(--lj-accent-hover); }
+    .lj-panel {
+      width: min(288px, var(--lj-available));
+      max-height: calc(100dvh - var(--lj-control-size) - 64px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      animation: lj-reveal 140ms ease-out;
     }
-    .lj-dot[data-risk="high"] {
-      background: #f43f5e;
-      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.26);
-    }
-    .lj-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 8px;
-      border-radius: 999px;
-      font-size: 11px;
+    @keyframes lj-reveal { from { transform: translateY(4px); opacity: 0; } }
+    .lj-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
       font-weight: 600;
-      background: var(--lj-raised);
-      color: var(--lj-ink);
-      border: 1px solid var(--lj-line);
+      letter-spacing: -.015em;
     }
+    #ljStatusBadge { color: var(--lj-muted); font-weight: 500; }
+    .lj-facts {
+      display: grid;
+      gap: 6px;
+      padding: 0 14px 12px;
+      font-size: 12px;
+      color: var(--lj-muted);
+    }
+    .lj-facts:not(:has(.lj-badge:not([hidden]))) { display: none; }
+    .lj-badge { display: flex; align-items: center; gap: 8px; }
     .lj-badge::before {
       content: '';
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: #94a3b8;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      margin: 0 2px;
+      background: currentColor;
       flex-shrink: 0;
     }
-    .lj-badge[data-tone="good"]::before {
-      background: #34d399;
+    [data-tone="good"], button[aria-pressed="true"] { color: var(--lj-accent); }
+    [data-tone="warn"] { color: var(--lj-warning); }
+    .lj-tools { display: grid; gap: 2px; padding: 4px; border-top: 1px solid var(--lj-line); }
+    .lj-tools svg { color: var(--lj-muted); }
+    .lj-tools button[aria-pressed="true"] svg { color: inherit; }
+    #ljSnoozeBtn { color: var(--lj-muted); }
+    .lj-toast {
+      z-index: 2147483641;
+      bottom: calc(34px + var(--lj-control-size));
+      bottom: calc(anchor(--lj-pill top, 8px) + 8px);
+      max-width: min(328px, var(--lj-available));
+      padding: 8px 12px;
+      font-size: 12px;
     }
-    .lj-badge[data-tone="warn"]::before {
-      background: #fbbf24;
-    }
-    .lj-btn {
-      appearance: none;
-      border: 1px solid var(--lj-line);
-      background: var(--lj-raised);
-      color: var(--lj-ink);
+    .lj-toast button { color: var(--lj-accent); }
+    .lj-chip {
+      position: fixed;
+      z-index: 2147483642;
+      min-height: 26px;
+      padding: 3px 10px;
       border-radius: 999px;
-      min-height: var(--lj-control-size);
-      padding: 4px 8px;
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 120ms ease, border-color 120ms ease;
-    }
-    .lj-btn:hover {
-      background: var(--lj-hover);
-      border-color: var(--lj-muted);
-    }
-    .lj-btn-primary {
-      background: var(--lj-accent);
-      border-color: var(--lj-accent);
-      color: var(--lj-accent-ink);
-    }
-    .lj-btn-primary:hover {
-      background: var(--lj-accent-hover);
-      border-color: var(--lj-accent-hover);
-    }
-    .lj-btn-active {
-      background: var(--lj-hover);
-      border-color: var(--lj-accent);
-      color: var(--lj-ink);
-    }
-    .lj-close {
-      appearance: none;
-      border: 0;
-      background: transparent;
-      color: var(--lj-muted);
-      width: var(--lj-control-size);
-      height: var(--lj-control-size);
-      border-radius: 999px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-    }
-    .lj-close:hover {
-      background: var(--lj-hover);
-      color: var(--lj-ink);
+      color: var(--lj-accent);
+      font-size: 12px;
     }
     @media (pointer: coarse) {
       :host { --lj-control-size: 44px; }
     }
-    .lj-toast {
-      position: fixed;
-      right: 16px;
-      bottom: 68px;
-      bottom: calc(anchor(--lj-pill top, 8px) + 8px);
-      z-index: 2147483641;
-      padding: 7px 11px;
-      border-radius: 8px;
-      background: var(--lj-surface);
-      border: 1px solid var(--lj-line);
-      color: var(--lj-ink);
-      font-size: 11.5px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-    }
-    .lj-chip {
-      position: fixed;
-      z-index: 2147483642;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--lj-raised);
-      border: 1px solid var(--lj-line);
-      color: var(--lj-ink);
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-    }
-    .lj-chip:hover {
-      background: var(--lj-hover);
-      border-color: var(--lj-muted);
-    }
-    :is(.lj-btn, .lj-close, .lj-chip):focus-visible {
-      outline: 2px solid var(--lj-accent);
-      outline-offset: 2px;
-    }
     @media (prefers-reduced-motion: reduce) {
-      .lj-pill, .lj-btn { transition: none; }
+      button, .lj-chevron { transition: none; }
+      .lj-panel { animation: none; }
     }
   `;
 
@@ -269,20 +244,51 @@
   pillEl.setAttribute('role', 'region');
   pillEl.setAttribute('aria-label', 'Job Companion');
   pillEl.innerHTML = `
-    <span class="lj-brand">
-      <span class="lj-dot" id="ljRiskDot"></span>
-      <span>Linear</span>
-    </span>
-    <span class="lj-badge" id="ljMatchBadge" hidden>--%</span>
-    <span class="lj-badge" id="ljRatingBadge" hidden></span>
-    <span class="lj-badge" id="ljWarmBadge" hidden></span>
-    <span class="lj-badge" id="ljCooldownBadge" hidden></span>
-    <span class="lj-badge" id="ljStatusBadge">Untracked</span>
-    <button type="button" class="lj-btn lj-btn-primary" id="ljSaveBtn">Save</button>
-    <button type="button" class="lj-btn" id="ljFillBtn">Autofill</button>
-    <button type="button" class="lj-btn" id="ljHighlightBtn" title="Highlight matched & missing JD skills">JD Lens</button>
-    <button type="button" class="lj-btn" id="ljDockBtn" title="Open Linear Job Side Panel">Dock</button>
-    <button type="button" class="lj-close" id="ljSnoozeBtn" title="Hide companion pill on this domain" aria-label="Hide on this domain">×</button>
+    <div class="lj-bar">
+      <button id="ljToggleBtn" type="button" aria-expanded="false" aria-controls="ljPanel" title="Job Companion">
+        <svg class="lj-mark" viewBox="16 16 96 96" aria-hidden="true">
+          <rect x="16" y="16" width="96" height="96" rx="24" fill="#0b2522"/>
+          <path d="M52 44v-6a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v6" stroke="#e5fff9" stroke-width="6"/>
+          <rect x="30" y="43" width="68" height="50" rx="11" fill="#e5fff9"/>
+          <path d="M40 71h13v13H40z" fill="#3ad07f"/>
+          <path d="M57 62h13v13H57z" fill="#4fd3c4"/>
+          <path d="M75 53h13v13H75z" fill="#56b8ee"/>
+        </svg>
+        <span id="ljSummary">Jobs</span>
+        <svg class="lj-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+      </button>
+      <button type="button" class="lj-action" id="ljSaveBtn" title="Save to pipeline">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        <span>Save</span>
+      </button>
+      <button type="button" class="lj-action" id="ljFillBtn" title="Fill empty application fields">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+        <span>Autofill</span>
+      </button>
+    </div>
+    <div id="ljPanel" class="lj-panel" hidden>
+      <div class="lj-heading">Job Companion<span id="ljStatusBadge"></span></div>
+      <div class="lj-facts">
+        <span class="lj-badge" id="ljMatchBadge" hidden></span>
+        <span class="lj-badge" id="ljRatingBadge" hidden></span>
+        <span class="lj-badge" id="ljWarmBadge" hidden></span>
+        <span class="lj-badge" id="ljCooldownBadge" hidden></span>
+      </div>
+      <div class="lj-tools">
+        <button type="button" id="ljHighlightBtn" aria-pressed="false" title="Highlight skills and policy terms">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11-6 6v4h4l6-6m9-3-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+          <span>Highlight skills</span>
+        </button>
+        <button type="button" id="ljDockBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M15 3v18"/></svg>
+          Open side panel
+        </button>
+        <button type="button" id="ljSnoozeBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5a11 11 0 0 1 13 7q-1 2-3 4M6 6q-3 2-4 6 5 9 15 6M9 9a4 4 0 0 0 6 6"/></svg>
+          Hide on this site
+        </button>
+      </div>
+    </div>
   `;
 
   const toastEl = document.createElement('div');
@@ -292,7 +298,6 @@
   const toastTextEl = document.createElement('span');
   const toastUndoEl = document.createElement('button');
   toastUndoEl.type = 'button';
-  toastUndoEl.className = 'lj-btn';
   toastUndoEl.textContent = 'Undo';
   toastUndoEl.hidden = true;
   toastEl.append(toastTextEl, ' ', toastUndoEl);
@@ -305,6 +310,39 @@
 
   shadow.append(styleEl, pillEl, toastEl, answerChipEl);
   (document.body || document.documentElement).appendChild(hostEl);
+
+  const toggleBtn = shadow.getElementById('ljToggleBtn');
+  const panel = shadow.getElementById('ljPanel');
+  const bar = pillEl.querySelector('.lj-bar');
+  const tools = pillEl.querySelector('.lj-tools');
+  const saveBtn = shadow.getElementById('ljSaveBtn');
+  const fillBtn = shadow.getElementById('ljFillBtn');
+  const hlBtn = shadow.getElementById('ljHighlightBtn');
+
+  function setExpanded(open) {
+    panel.hidden = !open;
+    toggleBtn.setAttribute('aria-expanded', String(open));
+    if (open) panel.scrollTop = 0;
+  }
+
+  function returnToLauncher() {
+    setExpanded(false);
+    toggleBtn.focus({ preventScroll: true });
+  }
+
+  toggleBtn.addEventListener('click', userClick(() => setExpanded(panel.hidden)));
+  pillEl.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || panel.hidden) return;
+    event.stopPropagation();
+    event.preventDefault();
+    returnToLauncher();
+  });
+
+  function dismissOutside(event) {
+    if (!panel.hidden && !event.composedPath().includes(hostEl)) setExpanded(false);
+  }
+  document.addEventListener('pointerdown', dismissOutside, true);
+  document.addEventListener('focusin', dismissOutside, true);
 
   let themeRequest = 0;
   async function syncTheme() {
@@ -319,16 +357,31 @@
       // Restricted content scripts keep the system color scheme.
     }
   }
-  function onThemeChange(changes, area) {
-    if (area === 'local' && (changes.linearJobTheme || changes.linearJobAppTheme)) syncTheme();
+  let prefsVersion = 0;
+  function onStorageChange(changes, area) {
+    if (area !== 'local' || state.destroyed) return;
+    if (changes.linearJobTheme || changes.linearJobAppTheme) syncTheme();
+    if (childFrame) return;
+    if (changes.linearJobOverlayPrefsV1) {
+      const prefs = changes.linearJobOverlayPrefsV1.newValue;
+      prefsVersion += 1;
+      state.pillEnabled = prefs?.pillEnabled !== false;
+      state.snoozed = Boolean(
+        prefs?.snoozedDomains?.some((domain) => host === domain || host.endsWith(`.${domain}`)),
+      );
+      renderPill();
+    }
+    if (changes.linearJobAccountIdV1) refreshOverlayState().catch(() => {});
   }
-  extApi.storage?.onChanged?.addListener?.(onThemeChange);
+  extApi.storage?.onChanged?.addListener?.(onStorageChange);
   syncTheme();
 
   let toastTimer = null;
   let pendingUndo = null;
   function showToast(text, undo = null) {
     if (!text) return;
+    // Keep feedback within the viewport even on very short application pages.
+    if (!panel.hidden) setExpanded(false);
     toastTextEl.textContent = String(text);
     pendingUndo = undo;
     toastUndoEl.hidden = !undo;
@@ -343,103 +396,112 @@
     );
   }
 
+  function renderFact(id, text, title = '', tone = '') {
+    const fact = shadow.getElementById(id);
+    fact.hidden = !text;
+    fact.textContent = text;
+    fact.title = title;
+    fact.dataset.tone = tone;
+  }
+
   function renderPill() {
     const info = state.jobState;
     if (
       state.destroyed ||
       !state.pillEnabled ||
       state.snoozed ||
-      !info ||
-      (!info.hasJob && !info.hasApplyForm)
+      (!info?.hasJob && !info?.hasApplyForm)
     ) {
+      setExpanded(false);
       pillEl.hidden = true;
       return;
     }
     pillEl.hidden = false;
-    const dot = shadow.getElementById('ljRiskDot');
-    const matchBadge = shadow.getElementById('ljMatchBadge');
-    const statusBadge = shadow.getElementById('ljStatusBadge');
-    const saveBtn = shadow.getElementById('ljSaveBtn');
-    const hlBtn = shadow.getElementById('ljHighlightBtn');
+    const tracked = Boolean(info.status && info.status !== 'untracked');
+    const rating = info.postingRating;
+    const warning =
+      ['high', 'caution'].includes(rating?.level) || ['high', 'warn'].includes(info.riskLevel);
+    const summary = shadow.getElementById('ljSummary');
+    const statusLabel = info.statusLabel || 'Untracked';
+    let label = tracked ? statusLabel : 'Jobs';
+    if (info.reapplyConflict) label = 'Recently applied';
+    if (warning) label = rating?.label || 'Check posting';
+    summary.textContent = label;
+    summary.dataset.tone = warning || info.reapplyConflict ? 'warn' : '';
+    toggleBtn.setAttribute('aria-label', `${summary.textContent} · Job Companion details`);
+    renderFact('ljStatusBadge', info.hasJob ? statusLabel : '');
 
-    if (dot) {
-      dot.dataset.risk = info.riskLevel || 'low';
-      dot.title = info.riskSummary || 'Posting not assessed';
+    // A form gets the one-click action. Saving stays in the disclosure on mixed
+    // pages and disappears once tracked so it cannot overwrite a later stage.
+    fillBtn.hidden = !info.hasApplyForm;
+    saveBtn.hidden = !info.hasJob || tracked;
+    if (info.hasApplyForm && saveBtn.parentElement !== tools) tools.prepend(saveBtn);
+    if (!info.hasApplyForm && saveBtn.parentElement !== bar) bar.append(saveBtn);
+    if (!saveBtn.disabled) {
+      saveBtn.querySelector('span').textContent = info.hasApplyForm ? 'Save to pipeline' : 'Save';
     }
-    const ratingBadge = shadow.getElementById('ljRatingBadge');
-    if (ratingBadge) {
-      ratingBadge.hidden = !info.postingRating;
-      ratingBadge.textContent = info.postingRating
-        ? `${info.postingRating.score === null ? 'Unrated' : `${info.postingRating.score}/100`} · ${info.postingRating.label}`
-        : '';
-      ratingBadge.title = info.riskSummary || '';
-      ratingBadge.dataset.tone = ['high', 'caution'].includes(info.postingRating?.level)
-        ? 'warn'
-        : '';
-    }
-    if (matchBadge) {
-      const estimate = !(info.matchScore > 0) && info.matchEstimate > 0;
-      const score = estimate ? info.matchEstimate : info.matchScore;
-      if (typeof score === 'number' && score > 0) {
-        matchBadge.hidden = false;
-        matchBadge.textContent = estimate ? `${score}% · Estimate (offline)` : `${score}% match`;
-        matchBadge.title = info.matchTitle || '';
-        matchBadge.dataset.tone = estimate ? '' : score >= 75 ? 'good' : score < 45 ? 'warn' : '';
-      } else {
-        matchBadge.hidden = true;
-      }
-    }
-    const warmBadge = shadow.getElementById('ljWarmBadge');
-    if (warmBadge) {
-      const count = Number(info.warmContactsCount || 0);
-      warmBadge.hidden = count <= 0;
-      if (count > 0) {
-        warmBadge.textContent = count === 1 ? '1 warm contact' : `${count} warm contacts`;
-        warmBadge.dataset.tone = 'good';
-        const names = Array.isArray(info.warmContacts)
-          ? info.warmContacts
-              .map((c) => c.fullName)
-              .filter(Boolean)
-              .join(', ')
-          : '';
-        warmBadge.title = names ? `Warm contacts: ${names}` : 'Warm contacts at company';
-      }
-    }
-    const cooldownBadge = shadow.getElementById('ljCooldownBadge');
-    if (cooldownBadge) {
-      if (info.reapplyConflict) {
-        cooldownBadge.hidden = false;
-        cooldownBadge.dataset.tone = 'warn';
-        const days = Number(info.reapplyConflict.daysRemaining || 0);
-        cooldownBadge.textContent = days > 0 ? `Cooldown · ${days}d left` : 'Recently applied';
-        cooldownBadge.title = `Prior application (${info.reapplyConflict.priorStatus || 'submitted'})`;
-      } else if (info.sponsorship === 'no') {
-        cooldownBadge.hidden = false;
-        cooldownBadge.dataset.tone = 'warn';
-        cooldownBadge.textContent = 'No sponsorship';
-      } else {
-        cooldownBadge.hidden = true;
-      }
-    }
-    if (statusBadge) {
-      const label = info.statusLabel || 'Untracked';
-      statusBadge.textContent = label;
-      statusBadge.dataset.tone = info.status && info.status !== 'untracked' ? 'good' : '';
-    }
-    if (saveBtn) {
-      saveBtn.textContent = info.status && info.status !== 'untracked' ? 'Saved' : 'Save';
-    }
-    if (hlBtn) {
-      hlBtn.classList.toggle('lj-btn-active', state.highlighted);
-    }
+    const hasTerms = [info.matchedSkills, info.missingSkills, info.riskTerms].some((terms) => terms?.length);
+    hlBtn.hidden = !state.highlighted && !hasTerms;
+    hlBtn.setAttribute('aria-pressed', String(state.highlighted));
+    hlBtn.querySelector('span').textContent = state.highlighted ? 'Clear highlights' : 'Highlight skills';
+
+    renderFact(
+      'ljRatingBadge',
+      rating ? `${rating.score === null ? 'Unrated' : `${rating.score}/100`} · ${rating.label}` : '',
+      info.riskSummary,
+      warning ? 'warn' : '',
+    );
+    const estimate = info.matchScore == null;
+    const score = estimate ? info.matchEstimate : info.matchScore;
+    renderFact(
+      'ljMatchBadge',
+      Number.isFinite(score) && score >= 0
+        ? `${score}%${estimate ? ' · Estimate (offline)' : ' match'}`
+        : '',
+      info.matchTitle,
+      estimate ? '' : score >= 75 ? 'good' : score < 45 ? 'warn' : '',
+    );
+    const count = Number(info.warmContactsCount || 0);
+    const names = Array.isArray(info.warmContacts)
+      ? info.warmContacts.map((c) => c.fullName).filter(Boolean).join(', ')
+      : '';
+    renderFact(
+      'ljWarmBadge',
+      count > 0 ? `${count} warm contact${count === 1 ? '' : 's'}` : '',
+      names ? `Warm contacts: ${names}` : 'Warm contacts at company',
+      'good',
+    );
+    const conflict = info.reapplyConflict;
+    const days = Number(conflict?.daysRemaining || 0);
+    const cooldown = days > 0 ? `Cooldown · ${days}d left` : 'Recently applied';
+    renderFact(
+      'ljCooldownBadge',
+      conflict ? cooldown : info.sponsorship === 'no' ? 'No sponsorship' : '',
+      conflict ? `Prior application (${conflict.priorStatus || 'submitted'})` : '',
+      'warn',
+    );
   }
 
-  shadow.getElementById('ljSaveBtn')?.addEventListener(
+  async function runAction(button, pending, action) {
+    const label = button.querySelector('span');
+    const previous = label.textContent;
+    button.disabled = true;
+    label.textContent = pending;
+    const res = await sendRuntime({ action });
+    label.textContent = previous;
+    button.disabled = false;
+    return res;
+  }
+
+  saveBtn.addEventListener(
     'click',
     userClick(async () => {
-      const res = await sendRuntime({ action: 'overlay:save' });
+      if (saveBtn.disabled || saveBtn.hidden) return;
+      const job = state.jobState;
+      const res = await runAction(saveBtn, 'Saving…', 'overlay:save');
+      if (job !== state.jobState || state.destroyed) return;
       if (res?.ok) {
-        showToast(res.queued ? 'Saved offline — will sync automatically.' : 'Saved to Linear Job.');
+        showToast(res.queued ? 'Saved offline. Syncs automatically.' : 'Saved to your pipeline.');
         await refreshOverlayState();
       } else {
         showToast(res?.error || 'Could not save job.');
@@ -447,14 +509,17 @@
     }),
   );
 
-  shadow.getElementById('ljFillBtn')?.addEventListener(
+  fillBtn.addEventListener(
     'click',
     userClick(async () => {
-      const res = await sendRuntime({ action: 'overlay:autofill' });
+      if (fillBtn.disabled || fillBtn.hidden) return;
+      const job = state.jobState;
+      const res = await runAction(fillBtn, 'Filling…', 'overlay:autofill');
+      if (job !== state.jobState || state.destroyed) return;
       if (res?.ok) {
         showToast(
           res.filled > 0
-            ? `Autofilled ${res.filled} field${res.filled === 1 ? '' : 's'} from your vault.`
+            ? `Filled ${res.filled} field${res.filled === 1 ? '' : 's'}. Review before submitting.`
             : 'No empty matching application fields found on this page.',
         );
       } else {
@@ -463,9 +528,10 @@
     }),
   );
 
-  shadow.getElementById('ljHighlightBtn')?.addEventListener(
+  hlBtn.addEventListener(
     'click',
     userClick(async () => {
+      returnToLauncher();
       if (state.highlighted) {
         clearHighlights();
         renderPill();
@@ -480,8 +546,8 @@
         });
         showToast(
           count > 0
-            ? `Highlighted ${count} skill & policy signal${count === 1 ? '' : 's'} in the JD.`
-            : 'No matching skill terms found in this page body.',
+            ? `Highlighted ${count} term${count === 1 ? '' : 's'} in the posting.`
+            : 'No matching terms on this page.',
         );
         renderPill();
       }
@@ -492,18 +558,24 @@
     'click',
     userClick(async () => {
       const res = await sendRuntime({ action: 'overlay:openSidePanel' });
-      if (!res?.ok) {
-        showToast('Click the Linear toolbar icon to open the workspace.');
-      }
+      if (res?.ok) setExpanded(false);
+      else showToast('Click the Job Companion toolbar icon to open the workspace.');
     }),
   );
 
   shadow.getElementById('ljSnoozeBtn')?.addEventListener(
     'click',
     userClick(async () => {
+      const version = ++prefsVersion;
       state.snoozed = true;
+      if (state.highlighted) clearHighlights();
       renderPill();
-      await sendRuntime({ action: 'overlay:snoozeDomain', domain: host });
+      const res = await sendRuntime({ action: 'overlay:snoozeDomain', domain: host });
+      if (!res?.ok && !state.destroyed && version === prefsVersion) {
+        state.snoozed = false;
+        renderPill();
+        showToast('Could not hide Job Companion on this site. Try again.');
+      }
     }),
   );
 
@@ -841,8 +913,23 @@
     answerChipEl.hidden = false;
   }
 
+  // Some job sites mount an application after the first scan without a URL
+  // change. Ask the existing frame probe once on entry, never on each keystroke.
+  const checkedForms = new WeakSet();
   function onFocusIn(event) {
     const target = event.composedPath?.()[0] || event.target;
+    if (
+      event.isTrusted &&
+      !pillEl.hidden &&
+      !state.jobState?.hasApplyForm &&
+      target?.matches?.('input, textarea, select')
+    ) {
+      const form = closestComposed(target, 'form, [class*="application"], [id*="application"]');
+      if (form && !checkedForms.has(form) && form.querySelector('input[type="file"], textarea')) {
+        checkedForms.add(form);
+        refreshOverlayState().catch(() => {});
+      }
+    }
     if (!isScreeningCandidate(target)) return;
     state.activeField = target;
     answerChipEl.textContent = 'Draft with Linear';
@@ -977,6 +1064,7 @@
   async function refreshOverlayState() {
     if (state.destroyed) return;
     const request = ++ratingRequest;
+    const prefsAtStart = prefsVersion;
     const url = location.href;
     lastOverlayUrl = url;
     state.jobState = null;
@@ -984,8 +1072,10 @@
     const res = await sendRuntime({ action: 'overlay:getState' });
     if (state.destroyed || request !== ratingRequest || url !== location.href || !res || !res.ok)
       return;
-    state.pillEnabled = res.pillEnabled !== false;
-    state.snoozed = Boolean(res.snoozed);
+    if (prefsAtStart === prefsVersion) {
+      state.pillEnabled = res.pillEnabled !== false;
+      state.snoozed = Boolean(res.snoozed);
+    }
     state.jobState = res;
     renderPill();
     await scanFeedDuplicates();
@@ -994,6 +1084,10 @@
   function onSpaNavigation() {
     if (state.destroyed || location.href === lastOverlayUrl) return;
     lastOverlayUrl = location.href;
+    // Clear the previous role before the next page finishes rendering.
+    if (state.highlighted) clearHighlights();
+    state.jobState = null;
+    renderPill();
     clearTimeout(navRefreshTimer);
     navRefreshTimer = setTimeout(() => {
       navRefreshTimer = null;
@@ -1020,9 +1114,11 @@
       clearHighlights();
       window.navigation?.removeEventListener?.('currententrychange', onSpaNavigation);
       window.removeEventListener('popstate', onSpaNavigation);
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('focusin', dismissOutside, true);
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
-      extApi.storage?.onChanged?.removeListener?.(onThemeChange);
+      extApi.storage?.onChanged?.removeListener?.(onStorageChange);
       extApi.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
       for (const badge of document.querySelectorAll('[data-lj-feed-badge]')) {
         badge.remove();
