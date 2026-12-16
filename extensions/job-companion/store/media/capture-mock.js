@@ -1,6 +1,7 @@
 (() => {
   const params = new URLSearchParams(parent.location.search);
   const fixtureState = params.get('state') || 'detected';
+  const version = globalThis.frameElement?.dataset?.version || '0.9.0';
   const day = (offset, hour = 10) => {
     const date = new Date();
     date.setHours(hour, 0, 0, 0);
@@ -8,14 +9,15 @@
     return date.toISOString();
   };
   const storage = {
-    linearJobSeenVersion: '0.8.0',
+    linearJobSeenVersion: version,
+    linearJobLearnFlags: { at: Date.now(), flags: {} },
     linearJobSnippetsV1: [
       { id: 's1', label: 'Portfolio', value: 'https://taylormorgan.example/work' },
       { id: 's2', label: 'LinkedIn', value: 'https://linkedin.example/in/taylor-morgan' },
       {
         id: 's3',
         label: 'Notice period',
-        value: 'Two weeks; available to start in early October.',
+        value: 'Available to start in two weeks.',
       },
       {
         id: 's4',
@@ -83,6 +85,8 @@
     fingerprint: 'url:northstar-product-engineer',
     ats: 'greenhouse',
     externalId: 'NS-2048',
+    applyUrl: 'https://jobs.northstarlabs.example/product-engineer',
+    description: parent.document?.querySelector('.job-copy .copy')?.textContent.trim(),
     title: 'Senior Product Engineer',
     company: 'Northstar Labs',
     location: 'Austin, TX · Remote',
@@ -255,11 +259,12 @@
         };
       case 'getLearnPrep':
         return { ok: true, plan: null };
-      case 'listPipeline':
+      case 'listPipeline': {
+        const roles = storage.linearJobRecentJobsV1;
         return {
           ok: true,
-          total: 3,
-          items: storage.linearJobRecentJobsV1.map((item, index) => ({
+          total: roles.length,
+          items: roles.map((item, index) => ({
             id: `app-${index}`,
             jobTitle: item.title,
             jobCompany: item.company,
@@ -268,6 +273,7 @@
             canonicalUrl: item.url,
           })),
         };
+      }
       case 'scoreAts':
         return {
           ok: true,
@@ -310,7 +316,7 @@
             fixtureState === 'offline'
               ? [
                   { id: 'o1', title: 'Senior Product Engineer', attempts: 2 },
-                  { id: 'o2', title: 'Product Engineer, Growth', attempts: 1 },
+                  { id: 'o2', title: 'Product Engineer, Growth', attempts: 3 },
                 ]
               : [],
         };
@@ -390,7 +396,10 @@
             seniority: 'Senior',
             source: 'Greenhouse',
             postedAt: day(-6),
-            applyUrl: 'https://boards.greenhouse.io/northstar/jobs/4821',
+            applyUrl: job.applyUrl,
+            origin: 'public_catalog',
+            status: 'active',
+            lastSeenAt: day(-1),
           },
           candidates: [],
           company,
@@ -467,7 +476,7 @@
 
   globalThis.chrome = {
     runtime: {
-      getManifest: () => ({ version: '0.8.0' }),
+      getManifest: () => ({ version }),
       sendMessage,
       onMessage: { addListener() {} },
     },

@@ -8,17 +8,32 @@ This directory owns its package, Chrome browser manifest, tests, builds, marketp
 
 ### Adaptive companion
 
-The popup and side panel share the app theme. Primary job actions stay visible; More job tools
-contains secondary actions and panels remember their expanded state. Narrow side panels stack
-cards without a minimum page width. Changing tabs clears the previous job actions while the new
-posting loads. The résumé selector follows the newest response and opens the selected résumé
-straight in the app's editor, including when a tailored variant is selected.
+The popup and side panel open on **Role** with the sections collapsed. A link from Jobs can
+open the requested tool directly and carry over a selected résumé. Without a posting, the
+companion offers to connect or find jobs. On a posting, the main action changes from **Save
+to pipeline** to **Mark applied**, then **View application** when the application ID is known.
+The stage menu updates the tracked role. Use **More job actions** (•••) to edit, copy,
+highlight skills, draft outreach or archive the posting.
+
+- **Role** shows the company, job title, key facts and fit. Expand **Fit & skills** or
+  **Credibility** for evidence. **More insights** groups pay, company, people and interview
+  prep. An eligibility conflict moves **Visa & eligibility** up to the main list.
+- **Apply** starts with a preview and manual fill controls. Expand **Résumé** to choose or
+  edit a variant, or **AI Apply** to manage the optional runner and queue a role.
+- **Track** shows activity and follow-ups, with notes, pipeline, history and archives on demand.
+- **Settings** holds the connection, appearance, on-page helpers, weekly goal, autofill rules
+  and offline queue.
+
+Changing browser tabs clears actions and any open autofill preview while the next page loads.
+The panel follows pairing, queue and stage changes from the other surfaces. On sites where
+on-page helpers are enabled, the compact control offers Save on a listing and Autofill on
+a form. Expand it for posting details, more actions and site preferences.
 
 ### Posting credibility
 
 The Role tab and optional on-page companion badge rate the current posting as **Supported by
-records**, **Unverified**, **Check carefully**, or **High concern**. Expand Posting credibility
-for the evidence, source labels, coverage and scoring explanation; Refresh database evidence
+records**, **Unverified**, **Check carefully**, or **High concern**. Expand **Credibility**
+for evidence, source labels, coverage and a scoring explanation. **Refresh database evidence**
 bypasses the ten-minute lookup cache. LinkedIn job pages and extracted hiring posts use the same
 rating as ATS pages. Changing posting identity or application destination invalidates the lookup.
 
@@ -228,7 +243,7 @@ npm run package
 - `linearbits-bridge.js` — narrow first-party content script (the Jobs app on `linearbits.com` and `www.`; `learn-dev.`, `localhost`, `127.0.0.1` in development builds) powering 1-click browser pairing and live presence without exposing stored tokens to page JS.
 - `job-overlay.js` — opt-in Shadow-DOM floating companion pill, focused-field `"Draft with Linear"` copilot chip, feed card duplicate badges, and `requestAnimationFrame`-batched JD keyword highlighter registered only on granted job origins.
 - `watcher.js` — dynamically registered, origin-scoped application-completion detector.
-- `popup.html` / `popup.css` / `popup.js` / `theme-init.js` — compact workspace: sticky app bar (connection dot, offline-queue and AI Apply chips), a job card with the fit ring, pay/workplace/level/deadline chips, the next best action, and four tabs (`Role` · `Apply` · `Track` · `Settings`) built from collapsible one-line sections that remember their open state. `Track` holds the weekly goal, day streak, and follow-ups due (from `linearJobActivityV1` and `linearJobReminders`); `Apply` holds the AI Apply runner, résumé, ATS fit, cover letter, screening answers, quick-copy snippets (`linearJobSnippetsV1`, local only), and the apply inbox. `theme-init.js` marks the surface (`popup` = fixed 400px, `panel` = fluid with two columns from 560px) and applies the saved theme, the LinearBits app theme (Auto), and the accent (`data-accent`) before first paint. Colors come from the Jobs app's hue tokens: `--a`/`--a-2` for the chosen accent and `[data-hue]` → `--h`/`--h-2` per section. Also: `⌘K` command palette, `1`–`4` tab keys, `L`/`N`/`O` and `Alt+1`–`9` shortcuts, autofill preview `<dialog>`, status toasts with Undo, confetti (off under reduced motion), and `light-dark()` theming.
+- `popup.html`, `popup.css`, `compact.css` and `popup.js` implement the shared popup and side panel. `theme-init.js` applies the saved theme, app theme (Auto) and accent before first paint. The popup is 400px wide and the fluid panel switches to two columns at 560px. Use `⌘K` or `Ctrl+K` for the command palette and `1`–`4` for the tabs.
 - `popup-format.js` — DOM-independent formatting and field metadata; `popup-insights.js` — role analysis and research; `popup-apply.js` — application tools and runner polling; `popup-track.js` — notes, recent jobs, pipeline, reminders, appearance, and command palette. `popup.js` composes these controllers with the shared session state; `popup.html` loads the helper scripts before it.
 - `manifest.json` — Chrome MV3 source manifest with narrow first-party host permissions, optional external site permissions, `lj` omnibox, side panel, context menus, and notifications.
 - `scripts/` — validation, deterministic builds, packaging, and icon generation.

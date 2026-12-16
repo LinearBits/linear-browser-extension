@@ -57,6 +57,8 @@ const busyControlIds = [
 
 let state = {
   activeTab: 'job',
+  scanError: '',
+  resumeChoice: '',
   job: null,
   application: null,
   personLead: null,
@@ -113,6 +115,8 @@ let toastActionCurrent = null;
 let resumeRecommendSeq = 0;
 let resumeRecommendKey = '';
 let inspectSequence = 0;
+let profileSequence = 0;
+let settingsSequence = 0;
 let tabRefreshPending = false;
 let staleJobNotice = '';
 let popupWindowId = null;
@@ -122,7 +126,6 @@ const ACTIVITY_KEY = 'linearJobActivityV1';
 const REMINDERS_KEY = 'linearJobReminders';
 const WEEKLY_GOAL_KEY = 'linearJobWeeklyGoal';
 const MAX_SNIPPETS = 30;
-const VIEW_PREFS_KEY = 'linearJobViewPrefs';
 const STATUS_LABELS = {
   tentative: 'Tentative',
   saved: 'Saved',
@@ -261,6 +264,10 @@ function getCandidateSkills() {
 function activateTab(tabKey, { focusTab = false } = {}) {
   const next = TAB_KEYS.includes(tabKey) ? tabKey : 'job';
   if (next !== 'settings' && currentSettingsSection()) replaceSettingsSection('');
+  if (state.activeTab !== next) {
+    globalThis.scrollTo?.({ top: 0, behavior: 'instant' });
+    if (elements.shortcutHelp.open) toggleShortcutHelp(false);
+  }
   state.activeTab = next;
   for (const key of TAB_KEYS) {
     const tabBtn = elements[`tab-${key}`];
@@ -281,11 +288,12 @@ function activateTab(tabKey, { focusTab = false } = {}) {
       }
     }
   }
-  writeViewPref('tab', next === 'settings' ? 'job' : next);
   if (next === 'job') {
     if (intelSectionOpen()) loadIntelAndPrep().catch(() => {});
   } else if (next === 'apply') {
-    loadResumes().catch(() => {});
+    loadResumes().catch(() => {
+      elements.resumeSummary.textContent = 'Couldn’t load résumés';
+    });
     loadInboxSummary().catch(() => {});
     renderSnippets();
   } else if (next === 'track') {
@@ -373,6 +381,8 @@ const RECONNECT_TEXT = {
 function updateConnectionIndicator() {
   const connected = Boolean(state.settings?.connected);
   const needsReconnect = connected && state.settings?.needsReconnect === true;
+  elements.pairHelp.hidden = connected;
+  elements.pairFromWebBtn.hidden = connected;
   if (elements.connectionBadge) {
     elements.connectionBadge.setAttribute('data-connected', String(connected && !needsReconnect));
   }
@@ -419,11 +429,12 @@ function syncControls() {
   }
   const hasJob = Boolean(state.job);
   const tracked = isTrackedStatus(state.currentStatus);
+  const connected = state.settings.connected && !state.settings.needsReconnect;
   if (elements.importAiApply) {
     elements.importAiApply.disabled =
       !hasJob ||
       state.busy ||
-      !state.settings.connected ||
+      !connected ||
       (tracked && state.currentStatus !== 'saved');
   }
   elements.save.disabled = !hasJob || state.busy;
@@ -439,6 +450,14 @@ function syncControls() {
   if (elements.highlightJdBtn) elements.highlightJdBtn.disabled = !hasJob || state.busy;
   if (elements.copyLinkBtn) elements.copyLinkBtn.disabled = !hasJob || state.busy;
   elements.fill.disabled = !hasJob || state.busy;
+  elements.fill.hidden = !hasJob;
+  elements.undoFillBtn.hidden = !hasJob;
+  elements.importAiApply.hidden = !hasJob || (tracked && state.currentStatus !== 'saved');
+  elements.applyTitle.textContent = hasJob ? elements.role.textContent : 'Application form';
+  elements.applyCompany.textContent = hasJob ? cleanText(state.job.company, 160) : '';
+  elements.notesCompany.textContent = elements.applyCompany.textContent;
+  elements.atsPanel.hidden = !hasJob;
+  elements.coverLetterPanel.hidden = !hasJob;
   if (elements.previewFillBtn) elements.previewFillBtn.disabled = state.busy;
   elements.editJob.disabled = !hasJob || state.busy;
   elements.copySummary.disabled = !hasJob || state.busy;
@@ -464,7 +483,37 @@ function syncControls() {
   updateNextAction();
 }
 
+function showJobTools(open) {
+  elements.jobTools.hidden = !open;
+  elements.toggleJobTools.setAttribute('aria-expanded', String(open));
+}
+
+function updateQueue(count) {
+  state.outboxCount = Math.max(0, Number(count) || 0);
+  elements.outbox.hidden = state.outboxCount === 0;
+  elements.outbox.textContent = state.outboxCount ? String(state.outboxCount) : '';
+  elements.outbox.title = state.outboxCount
+    ? `${state.outboxCount} update${state.outboxCount === 1 ? '' : 's'} queued for retry.`
+    : '';
+  elements.outbox.setAttribute('aria-label', elements.outbox.title || 'No queued updates');
+  elements.outboxSummary.textContent = state.outboxCount ? `${state.outboxCount} waiting` : 'Synced';
+}
+
+function renderStage(status, applicationId) {
+  state.currentStatus = status.status || 'untracked';
+  state.queued = Boolean(status.queued);
+  const id = status.application?.id || status.applicationId || status.server?.id || applicationId;
+  if (!state.job || !isTrackedStatus(state.currentStatus)) state.application = null;
+  else if (status.application) state.application = status.application;
+  else if (id && id !== state.application?.id) state.application = { id };
+  else if (status.application === null && !id) state.application = null;
+  elements.jobStatus.textContent = statusLabel(state.currentStatus, state.queued);
+  elements.jobStatus.className = `pill ${state.queued ? 'queued' : state.currentStatus}`;
+}
+
 function render(result = {}) {
+  const previousKey = currentJobKey();
+  state.scanError = result.scanError || '';
   if (Object.prototype.hasOwnProperty.call(result, 'settings') && result.settings)
     state.settings = result.settings;
   if (Object.prototype.hasOwnProperty.call(result, 'job')) state.job = result.job;
@@ -474,6 +523,7 @@ function render(result = {}) {
   } else if (typeof result.canDisableTracking === 'boolean') {
     state.canDisableTracking = result.canDisableTracking;
   }
+  const changedJob = previousKey !== currentJobKey();
   const hasStatus = Object.prototype.hasOwnProperty.call(result, 'status');
   const status = hasStatus
     ? typeof result.status === 'string'
@@ -484,29 +534,50 @@ function render(result = {}) {
           matchVerdict: result.matchVerdict,
         }
       : result.status || { status: 'untracked' }
-    : { status: state.currentStatus, queued: state.queued };
-  state.currentStatus = status.status || 'untracked';
-  state.queued = Boolean(status.queued);
-  if (Object.prototype.hasOwnProperty.call(result, 'job') && !result.job) {
+    : changedJob ? { status: 'untracked' } : { status: state.currentStatus, queued: state.queued };
+  if (changedJob) {
     state.application = null;
-  } else if (status.application) {
-    state.application = status.application;
+    state.resumeChoice = '';
+    if (previousKey) {
+      elements.resumeSelect.value = state.activeResumeId;
+      if (state.activeTab === 'apply' && state.job) loadResumes().catch(() => {});
+    }
+    intelLoadedFor = null;
+    resumeRecommendSeq += 1;
+    resumeRecommendKey = '';
+    elements.resumeFitHint.hidden = true;
+    elements.duplicateAlert.hidden = true;
+    elements.atsScoreBadge.textContent = 'Not scored';
+    elements.atsScoreBadge.title = '';
+    elements.atsScoreBadge.className = 'pill';
+    elements.atsScoreSummary.textContent = 'Compare this posting with your selected résumé.';
+    elements.atsMatchedList.replaceChildren();
+    elements.atsMissingList.replaceChildren();
+    elements.atsSuggestionsList.replaceChildren();
+    if (state.pitchOpen) togglePitchDrawer();
+    if (state.editorOpen && state.editorJobKey !== currentJobKey()) setEditorOpen(false);
+    showJobTools(false);
+    for (const section of document.querySelectorAll?.('#panel-job details[open]') || []) {
+      section.open = false;
+    }
   }
-  if (hasStatus) {
+  renderStage(status, result.applicationId || result.application?.id);
+  // Saves can return only a stage. Keep this role’s fit until a new score
+  // (or an explicit null from a fresh lookup) replaces it.
+  if (changedJob || (hasStatus && typeof result.status !== 'string') || status.matchScore !== undefined) {
     state.atsScored = false;
     state.atsEstimate = false;
     state.matchEstimate = null;
     state.matchScoreTitle = '';
-    const score = Number(status.matchScore);
+    const score = status.matchScore == null ? NaN : Number(status.matchScore);
     state.matchScore = Number.isFinite(score) ? Math.round(score) : null;
     state.matchVerdict = typeof status.matchVerdict === 'string' ? status.matchVerdict : '';
   }
   if (Object.prototype.hasOwnProperty.call(result, 'outboxCount')) {
-    state.outboxCount = Math.max(0, Number(result.outboxCount) || 0);
+    updateQueue(result.outboxCount);
   }
 
   const job = state.job;
-  elements.role.classList.remove('skeleton');
   elements.role.textContent = job
     ? cleanText(job.title, 160) || 'Job details not recognized'
     : 'No job on this page';
@@ -515,29 +586,14 @@ function render(result = {}) {
   elements.source.textContent = job?.source
     ? `${job.ats === 'generic' ? 'Web page' : cleanText(job.ats, 40)} · ${cleanText(job.source, 180)}`
     : '';
-  elements.jobStatus.textContent = statusLabel(state.currentStatus, state.queued);
-  elements.jobStatus.className = `pill ${state.queued ? 'queued' : state.currentStatus || 'untracked'}`;
-  const deadline = renderInsights(job);
+  renderInsights(job);
   syncControls();
-  updateNextAction(deadline);
 
-  elements.apiBase.value = state.settings.apiBase;
-  elements.appBase.value = state.settings.appBase;
+  if (!elements.apiBase.value) elements.apiBase.value = state.settings.apiBase;
+  if (!elements.appBase.value) elements.appBase.value = state.settings.appBase;
   elements.connectionToken.placeholder = state.settings.connected
     ? 'Connected — paste a new token to replace it'
     : 'Paste a token generated by Linear Job';
-  elements.outbox.hidden = state.outboxCount === 0;
-  elements.outbox.textContent = state.outboxCount ? String(state.outboxCount) : '';
-  elements.outbox.title = state.outboxCount
-    ? `${state.outboxCount} update${state.outboxCount === 1 ? '' : 's'} queued for retry.`
-    : '';
-  elements.outbox.setAttribute('aria-label', elements.outbox.title || 'No queued updates');
-  if (elements.outboxSummary) {
-    elements.outboxSummary.textContent = state.outboxCount
-      ? `${state.outboxCount} waiting`
-      : 'Synced';
-  }
-
   renderPostStrip(job);
   renderLeadOrganizer(job, state.application);
   if (job) {
@@ -556,10 +612,10 @@ function render(result = {}) {
     }
   }
 
-  if (status.offline && state.settings.connected)
+  if (status.offline && state.settings.connected && !state.settings.needsReconnect)
     setStatus(status.error || 'Showing locally cached status.', 'warn');
   else if (!state.settings.connected)
-    setStatus('Connect with a token to sync this job.', 'warn', { quiet: true });
+    setStatus('Connect Linear Jobs to sync this role.', 'warn', { quiet: true });
   else setStatus('Ready.', 'ok');
 }
 
@@ -717,7 +773,7 @@ async function storageRemove(key) {
 }
 
 async function openApp(subpath = '') {
-  const base = serviceBase(elements.appBase.value.trim() || state.settings.appBase);
+  const base = serviceBase(state.settings.appBase || elements.appBase.value.trim());
   await extensionApi.tabs.create({ url: `${base}${subpath}` });
 }
 
@@ -747,7 +803,7 @@ function setEditorOpen(open) {
   state.editorJobKey = state.editorOpen ? currentJobKey() : '';
   elements.jobEditor.hidden = !state.editorOpen;
   elements.editJob.setAttribute('aria-expanded', String(state.editorOpen));
-  elements.editJobLabel.textContent = state.editorOpen ? 'Close' : 'Edit';
+  elements.editJobLabel.textContent = state.editorOpen ? 'Close editor' : 'Edit details';
   if (!state.editorOpen) return;
   elements.editTitle.value = cleanText(state.job.title, 160);
   elements.editCompany.value = cleanText(state.job.company, 160);
@@ -781,6 +837,7 @@ function generatePitches(job) {
 function togglePitchDrawer() {
   state.pitchOpen = !state.pitchOpen;
   elements.pitchDrawer.hidden = !state.pitchOpen;
+  elements.openPitch.setAttribute('aria-expanded', String(state.pitchOpen));
   if (!state.pitchOpen || !state.job) return;
   const pitches = generatePitches(state.job);
   elements.pitchInMail.textContent = pitches.inMail;
@@ -809,8 +866,8 @@ async function loadBestResumeRecommendation(job) {
     elements.resumeFitHint.textContent = `Best fit: ${cleanText(top.title, 48)}${roleLabel}${scoreLabel}`;
     elements.resumeFitHint.hidden = false;
     if (
-      elements.resumeSelect &&
-      Array.from(elements.resumeSelect.options).some((o) => o.value === top.resumeId)
+      !state.resumeChoice && elements.resumeSelect &&
+      Array.from(elements.resumeSelect.options || []).some((o) => o.value === top.resumeId)
     ) {
       elements.resumeSelect.value = top.resumeId;
       if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(top.title, 28);
@@ -877,41 +934,20 @@ function learnSkillUrl(skill) {
   return `${learnOrigin()}${LEARN_SKILL_SEARCH_PATH}${encodeURIComponent(cleanText(skill, 60))}`;
 }
 
-// The Linear Job route for the current role: its pipeline when tracked, the
-// workspace home otherwise.
+// Match the Jobs app's application and posting drawer routes.
 function appPathForJob() {
-  return state.job && isTrackedStatus(state.currentStatus) ? '/pipeline' : '';
+  if (!state.job) return '';
+  if (isTrackedStatus(state.currentStatus)) {
+    return state.application?.id ? `/pipeline?app=${encodeURIComponent(state.application.id)}` : '/pipeline';
+  }
+  return state.job.catalogJobId && state.job.catalogFor === catalogIdentity(state.job)
+    ? `/search?job=${encodeURIComponent(state.job.catalogJobId)}` : '';
 }
 
 function currentShareLink() {
   const job = state.job;
   if (!job) return '';
   return kit.shareableUrl(sanitizeJobUrl(job.canonicalUrl || job.url || job.source));
-}
-
-function readViewPrefs() {
-  try {
-    if (typeof localStorage === 'undefined') return {};
-    const parsed = JSON.parse(localStorage.getItem(VIEW_PREFS_KEY) || '{}');
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function readViewPref(key) {
-  return readViewPrefs()[key];
-}
-
-function writeViewPref(key, value) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const prefs = readViewPrefs();
-    prefs[key] = value;
-    localStorage.setItem(VIEW_PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    // Storage can be unavailable; the popup still works without remembered layout.
-  }
 }
 
 function currentJobKey() {
@@ -922,25 +958,13 @@ function intelSectionOpen() {
   return INTEL_SECTION_IDS.some((id) => Boolean(elements[id]?.open));
 }
 
-function restoreSectionState() {
-  if (typeof document.querySelectorAll !== 'function') return;
-  const saved = readViewPref('sections') || {};
-  const settingsSection = currentSettingsSection();
-  for (const section of document.querySelectorAll('details[data-sec]')) {
-    const key = section.dataset.sec;
-    if (settingsSection && section.id === settingsSection) section.open = true;
-    else if (typeof saved[key] === 'boolean') section.open = saved[key];
+// Start each visit on the current role. Explicit Jobs handoffs and Settings
+// links can still open a specific tool without replaying a previous session.
+function bindSections() {
+  for (const id of INTEL_SECTION_IDS) {
+    const section = elements[id];
     section.addEventListener('toggle', () => {
-      const sections = readViewPref('sections') || {};
-      sections[key] = section.open;
-      writeViewPref('sections', sections);
-      if (
-        section.open &&
-        INTEL_SECTION_IDS.includes(section.id) &&
-        intelLoadedFor !== currentJobKey()
-      ) {
-        loadIntelAndPrep().catch(() => {});
-      }
+      if (section.open && intelLoadedFor !== currentJobKey()) loadIntelAndPrep().catch(() => {});
     });
   }
 }
@@ -981,8 +1005,11 @@ function openSection(tab, sectionId) {
   activateTab(tab);
   const section = elements[sectionId] || document.getElementById(sectionId);
   if (!section) return;
+  const parent = section.parentElement?.closest('details');
+  if (parent) parent.open = true;
   section.open = true;
-  section.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  section.querySelector?.('summary')?.focus({ preventScroll: true });
+  section.scrollIntoView?.({ block: 'nearest' });
 }
 
 function showVersion() {
@@ -1168,15 +1195,85 @@ const {
   },
 });
 
+bindSections();
 bindInsightsEvents();
 bindApplyEvents();
 bindTrackEvents();
 
-// The side panel stays open while the web app reports theme changes.
-// The popup and side panel can be open together, and an account switch swaps
-// account-scoped keys underneath them; keep both in step with storage.
+async function refreshProfile(refresh = false) {
+  const sequence = ++profileSequence;
+  const boot = await send('getCompanionBootstrap', { refresh });
+  if (sequence !== profileSequence || !state.settings.connected) return;
+  state.bootstrap = boot;
+  state.activeResumeId = boot.activeResumeId || '';
+  if (state.job) renderInsights(state.job);
+  if (boot.weeklyGoal) await loadWeeklyGoal().then(() => renderToday());
+}
+
+// Only read the worker's public settings. A change to the encrypted token
+// alone (for instance rotation) doesn't require a new scan.
+async function refreshConnection() {
+  const sequence = ++settingsSequence;
+  const { settings } = await send('getSettings');
+  if (sequence !== settingsSequence || !settings) return;
+  const old = state.settings;
+  const changed = ['connected', 'apiBase', 'appBase', 'needsReconnect'].some(
+    (field) => (old[field] || false) !== (settings[field] || false),
+  );
+  state.settings = settings;
+  if (elements.apiBase.value === old.apiBase) elements.apiBase.value = settings.apiBase;
+  if (elements.appBase.value === old.appBase) elements.appBase.value = settings.appBase;
+  syncControls();
+  if (!changed) return;
+  profileSequence += 1;
+  state.bootstrap = null;
+  state.activeResumeId = '';
+  state.resumeChoice = '';
+  elements.resumeSelect.replaceChildren();
+  elements.resumeSummary.textContent = '';
+  refreshAiApply(true);
+  if (settings.connected && !settings.needsReconnect) refreshProfile(true).catch(() => {});
+  refreshForActiveTab();
+}
+
+function followStageChange(change) {
+  const job = state.job;
+  if (!job || state.busy) return;
+  const entry = (cache) => cache?.[job.fingerprint] || cache?.[job.canonicalUrl];
+  const before = entry(change.oldValue);
+  const after = entry(change.newValue);
+  // Jobs explicitly invalidates an application after a web edit. Ordinary
+  // cache writes from inspection must never cause another inspection.
+  if (!after) {
+    if (before) refreshForActiveTab();
+    return;
+  }
+  if (after.status === state.currentStatus && Boolean(after.queued) === state.queued &&
+      (!after.applicationId || after.applicationId === state.application?.id)) return;
+  renderStage(after);
+  syncControls();
+  if (state.activeTab === 'track') loadSyncedPipeline().catch(() => {});
+}
+
+// The popup, docked panel, page overlay and Jobs web app can all be active.
 extensionApi?.storage?.onChanged?.addListener?.((changes, area) => {
   if (area !== 'local' || !changes) return;
+  if (changes.linearJobAccountIdV1?.oldValue && globalThis.location?.reload) {
+    // Never carry a draft (including a pending debounce) to a different account.
+    for (const { timer } of pendingNotesSaves.values()) clearTimeout(timer);
+    pendingNotesSaves.clear();
+    globalThis.location.reload();
+    return;
+  }
+  if (changes.linearJobSettings || changes.linearJobConnectionHealthV1) {
+    refreshConnection().catch(() => {});
+  }
+  if (changes.linearJobOutbox) {
+    updateQueue(changes.linearJobOutbox.newValue?.length || 0);
+    if (state.activeTab === 'settings') loadOutboxDetails().catch(() => {});
+  }
+  if (changes.linearJobStatusCache) followStageChange(changes.linearJobStatusCache);
+  if (changes.linearJobOverlayPrefsV1 && state.activeTab === 'settings') loadOverlayPrefs().catch(() => {});
   if (changes[APP_THEME_KEY]) handleAppThemeChange(changes[APP_THEME_KEY].newValue);
   if (changes.linearJobTheme) applyTheme(changes.linearJobTheme.newValue);
   if (changes[ACCENT_KEY]) applyAccent(changes[ACCENT_KEY].newValue);
@@ -1214,7 +1311,7 @@ function undoStageAction(previous, next, activityAt = '') {
           undoAt: activityAt,
         });
         if (state.job === job) {
-          render({ ...result, job, settings: state.settings, status: { status: previous } });
+          render({ ...result, job, settings: state.settings, status: result.status || previous });
         }
         renderToday().catch(() => {});
         return { message: `Back to ${statusLabel(previous, false)}.`, kind: 'ok' };
@@ -1349,7 +1446,7 @@ elements.statusSelect.addEventListener('change', () => {
       tags: currentTags,
       ...changedLeadOrganizerFields(),
     });
-    render({ ...result, job: state.job, settings: state.settings, status: { status: newStatus } });
+    render({ ...result, job: state.job, settings: state.settings, status: result.status || newStatus });
     await recordRecentJob(state.job);
     renderToday().catch(() => {});
     if (newStatus === 'offer') celebrate();
@@ -1441,7 +1538,19 @@ elements.openApp.addEventListener('click', async () => {
   }
 });
 
-elements.editJob.addEventListener('click', () => setEditorOpen(!state.editorOpen));
+elements.toggleJobTools.addEventListener('click', () => {
+  showJobTools(elements.jobTools.hidden);
+  if (elements.jobTools.hidden && state.pitchOpen) togglePitchDrawer();
+});
+elements.connectionBadge.addEventListener('click', () => openSettingsSection('settingsPanel', { focus: true }));
+elements.workspaceLink.addEventListener('click', () => openApp(appPathForJob()));
+elements.findJobs.addEventListener('click', () => openApp('/search'));
+elements.editJob.addEventListener('click', () => {
+  if (state.activeTab !== 'job') activateTab('job');
+  if (state.pitchOpen) togglePitchDrawer();
+  showJobTools(true);
+  setEditorOpen(!state.editorOpen);
+});
 elements.cancelEdit.addEventListener('click', () => {
   setEditorOpen(false);
   elements.editJob.focus();
@@ -1474,7 +1583,12 @@ elements.copySummary.addEventListener('click', () =>
   }),
 );
 
-elements.openPitch.addEventListener('click', () => togglePitchDrawer());
+elements.openPitch.addEventListener('click', () => {
+  if (state.activeTab !== 'job') activateTab('job');
+  showJobTools(true);
+  togglePitchDrawer();
+  if (state.pitchOpen) elements.copyInMailPitch.focus();
+});
 
 elements.copyInMailPitch.addEventListener('click', async () => {
   const text = elements.pitchInMail.textContent;
@@ -1613,8 +1727,8 @@ elements.nextAction.addEventListener('click', () => {
     }
   } else if (state.nextAction === 'save') clickIfEnabled(elements.save);
   else if (state.nextAction === 'applied') clickIfEnabled(elements.applied);
-  else if (state.nextAction === 'openApp') clickIfEnabled(elements.openApp);
-  else clickIfEnabled(elements.rescan);
+  else if (state.nextAction === 'openApp') openApp(appPathForJob());
+  else if (!elements.rescan.disabled) elements.rescan.click();
 });
 
 elements.connect.addEventListener('click', () =>
@@ -1641,16 +1755,8 @@ elements.connect.addEventListener('click', () =>
     loadSnapshots().catch(() => {});
     loadOutboxDetails().catch(() => {});
     refreshAiApply(true);
-    send('getCompanionBootstrap', { refresh: true })
-      .then((boot) => {
-        state.bootstrap = boot;
-        state.activeResumeId = boot.activeResumeId || '';
-        if (state.job) renderInsights(state.job);
-      })
-      .catch(() => {});
-    send('inspect')
-      .then(render)
-      .catch(() => {});
+    refreshProfile(true).catch(() => {});
+    tabRefreshPending = true;
     return { message: 'Connected to Linear Job.', kind: 'ok' };
   }),
 );
@@ -1739,8 +1845,7 @@ elements.retry.addEventListener('click', () =>
         ? Math.max(0, Number(recovery.sync.remaining) || 0)
         : Math.max(0, Number(recovery.queueCount) || 0) + rejected;
     }
-    elements.outbox.hidden = state.outboxCount === 0;
-    elements.outbox.textContent = state.outboxCount ? String(state.outboxCount) : '';
+    updateQueue(state.outboxCount);
     if (rejected) {
       return {
         message: `${rejected} update${rejected === 1 ? '' : 's'} rejected by Linear Job still need${rejected === 1 ? 's' : ''} attention.`,
@@ -1760,7 +1865,7 @@ elements.helpToggle.addEventListener('click', () => toggleShortcutHelp());
 elements.shortcutHelp.addEventListener('toggle', syncShortcutHelp);
 
 elements.outbox?.addEventListener('click', () => openSection('settings', 'outboxInspectorPanel'));
-elements.aiApplyChip?.addEventListener('click', () => activateTab('apply'));
+elements.aiApplyChip?.addEventListener('click', () => openSection('apply', 'aiApplyRunnerBar'));
 
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing) return;
@@ -1797,6 +1902,14 @@ document.addEventListener('keydown', (event) => {
     toggleShortcutHelp(false);
     return;
   }
+  if (key === 'escape' && state.activeTab === 'job' && !elements.jobTools.hidden) {
+    event.preventDefault();
+    if (state.pitchOpen) togglePitchDrawer();
+    setEditorOpen(false);
+    showJobTools(false);
+    elements.toggleJobTools.focus();
+    return;
+  }
   if (key === '/') {
     event.preventDefault();
     openCommandPaletteModal();
@@ -1815,9 +1928,9 @@ document.addEventListener('keydown', (event) => {
     c: elements.copySummary,
     l: elements.copyLinkBtn,
     p: elements.openPitch,
-    r: elements.rescan,
+    r: elements.rescan.hidden && state.nextAction === 'rescan' ? elements.nextAction : elements.rescan,
   };
-  if (key === 'n') {
+  if (key === 'n' && state.job) {
     event.preventDefault();
     openSection('track', 'notesPanel');
     elements.candidateNotes?.focus();
@@ -1840,22 +1953,20 @@ document.addEventListener('keydown', (event) => {
 });
 
 async function applyPendingHandoff() {
+  const sequence = inspectSequence;
   try {
     const res = await send('consumePendingHandoff');
     const handoff = res?.handoff;
-    if (!handoff) return false;
-    if (handoff.resumeId && elements.resumeSelect) {
-      if (Array.from(elements.resumeSelect.options || []).some((o) => o.value === handoff.resumeId)) {
-        elements.resumeSelect.value = handoff.resumeId;
-      }
-    }
+    if (!handoff || sequence !== inspectSequence) return false;
+    if (handoff.resumeId) state.resumeChoice = handoff.resumeId;
     if (handoff.openFastTrack) {
       openSection('job', 'fastTrackCard');
       if (state.job) loadFastTrackPlaybook(state.job, { force: true }).catch(() => {});
       return true;
     }
     if (handoff.tab && TAB_KEYS.includes(handoff.tab)) {
-      activateTab(handoff.tab);
+      if (handoff.tab === 'apply' && handoff.resumeId) openSection('apply', 'resumePanel');
+      else activateTab(handoff.tab);
       return true;
     }
     return false;
@@ -1864,13 +1975,24 @@ async function applyPendingHandoff() {
   }
 }
 
-async function detectActivePersonLead() {
+async function detectActivePersonLead(sequence = inspectSequence) {
   try {
     const res = await send('extractPersonLead');
-    renderPersonLead(res?.person || null);
+    if (sequence === inspectSequence) renderPersonLead(res?.person || null);
   } catch {
-    renderPersonLead(null);
+    if (sequence === inspectSequence) renderPersonLead(null);
   }
+}
+
+function showInspectionFailure(error) {
+  // A readable page without a listing is a normal empty state.
+  const empty = /does not appear to contain a specific job post|could not be read as a job post/i.test(error?.message);
+  render({
+    job: null,
+    status: 'untracked',
+    scanError: empty || !state.settings.connected ? '' : friendlyInspectError(error),
+  });
+  detectActivePersonLead().catch(() => {});
 }
 
 function refreshForActiveTab() {
@@ -1881,14 +2003,18 @@ function refreshForActiveTab() {
   }
   tabRefreshPending = false;
   renderPersonLead(null);
+  if (elements.autofillPreviewDialog.open) closeModal(elements.autofillPreviewDialog);
+  state.autofillPreview = null;
   render({ job: null, settings: state.settings, status: { status: 'untracked' } });
+  elements['panel-job'].dataset.view = 'scanning';
+  elements.roleOverview.hidden = true;
+  elements.scanProgress.hidden = false;
   elements.role.textContent = 'Scanning this tab…';
   send('inspect')
     .then((res) => {
       if (sequence !== inspectSequence) return;
-      const nextKey = res?.job?.canonicalUrl || res?.job?.url || res?.job?.title || '';
-      if (state.editorOpen && state.editorJobKey !== nextKey) setEditorOpen(false);
       render(res);
+      recordRecentJob(res.job).catch(() => {});
       if (staleJobNotice) setStatus(staleJobNotice, 'warn');
       staleJobNotice = '';
       detectActivePersonLead().catch(() => {});
@@ -1903,10 +2029,7 @@ function refreshForActiveTab() {
     .catch((error) => {
       if (sequence !== inspectSequence) return;
       // Never leave the previous tab's job armed behind Save / Applied.
-      setEditorOpen(false);
-      render({ job: null, settings: state.settings, status: { status: 'untracked' } });
-      detectActivePersonLead().catch(() => {});
-      elements.nextHint.textContent = friendlyInspectError(error);
+      showInspectionFailure(error);
     });
 }
 
@@ -1921,6 +2044,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 }
 
 async function initialize() {
+  const sequence = ++inspectSequence;
   try {
     initTheme().catch(() => {});
     const settingsResult = await send('getSettings');
@@ -1929,7 +2053,6 @@ async function initialize() {
     elements.appBase.value = state.settings.appBase;
     updateConnectionIndicator();
     await loadRecentJobs().catch(() => renderRecentJobs());
-    restoreSectionState();
     maybeShowWhatsNew().catch(() => {});
     loadSnapshots().catch(() => {});
     loadSnippets().catch(() => {});
@@ -1943,47 +2066,30 @@ async function initialize() {
     }
     refreshAiApply(true);
     startAiApplyPoll();
-    const flagsReady = loadLearnFlags().catch(() => null);
-    const sequence = ++inspectSequence;
-    const [boot, result] = await Promise.all([
-      send('getCompanionBootstrap').catch(() => null),
-      send('inspect'),
-      flagsReady,
-    ]);
+    // Site flags only affect Learn destinations. Don't hold the listing behind them.
+    loadLearnFlags().then((flags) => {
+      if (flags && state.job) renderInsights(state.job);
+    }).catch(() => {});
+    // The role can render while profile, fit and daily counts are still arriving.
+    if (state.settings.connected) refreshProfile().catch(() => {});
     if (sequence !== inspectSequence) return;
-    if (boot) {
-      state.bootstrap = boot;
-      state.activeResumeId = boot.activeResumeId || '';
-      if (boot.weeklyGoal) {
-        loadWeeklyGoal()
-          .then(() => renderToday())
-          .catch(() => {});
-      }
-    }
+    const result = await send('inspect');
+    if (sequence !== inspectSequence) return;
     render(result);
-    await recordRecentJob(result.job).catch(() => {});
+    recordRecentJob(result.job).catch(() => {});
     detectActivePersonLead().catch(() => {});
-    const handoffApplied = await applyPendingHandoff().catch(() => false);
-    const savedTab = readViewPref('tab');
+    await applyPendingHandoff();
     if (openSettingsSection(currentSettingsSection())) return;
     if (aiApplySetupPage) {
-      activateTab('apply');
+      openSection('apply', 'aiApplyRunnerBar');
       setStatus('Turn on AI Apply to allow HTTPS access and start your queued applications.', 'ok');
-    } else if (!handoffApplied && savedTab && savedTab !== 'job' && TAB_KEYS.includes(savedTab)) activateTab(savedTab);
-    else if (intelSectionOpen()) loadIntelAndPrep().catch(() => {});
+    } else if (intelSectionOpen()) loadIntelAndPrep().catch(() => {});
   } catch (error) {
-    elements.role.classList.remove('skeleton');
-    elements.role.textContent = 'No job on this page';
-    elements.company.textContent = '';
-    elements.location.textContent = '';
+    if (sequence !== inspectSequence) return;
+    showInspectionFailure(error);
     renderRecentJobs();
-    syncControls();
-    renderRoleEmptyState();
-    detectActivePersonLead().catch(() => {});
-    elements.nextHint.textContent = friendlyInspectError(error);
-    setStatus(friendlyInspectError(error), 'warn', { quiet: true });
   }
 }
 
-if (!openSettingsSection(currentSettingsSection()) && aiApplySetupPage) activateTab('apply');
+if (!openSettingsSection(currentSettingsSection()) && aiApplySetupPage) openSection('apply', 'aiApplyRunnerBar');
 initialize();

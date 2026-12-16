@@ -1,6 +1,6 @@
 {
   "assets": [
-    { "file": "01-detected-job.png", "width": 1280, "height": 800, "purpose": "Role tab: fit ring, pay and deadline chips, next best action, jobs-database match, and skill match" },
+    { "file": "01-detected-job.png", "width": 1280, "height": 800, "purpose": "Role tab with pay, deadline, Save to pipeline, fit and credibility summaries" },
     { "file": "02-saved-applied.png", "width": 1280, "height": 800, "purpose": "Track tab: applied role, weekly goal, day streak, and follow-ups due" },
     { "file": "03-autofill-review.png", "width": 1280, "height": 800, "purpose": "Autofill preview listing every field before anything is filled" },
     { "file": "04-apply-kit.png", "width": 1280, "height": 800, "purpose": "Apply tab: AI Apply runner, active résumé, ATS fit, and quick-copy snippets" },

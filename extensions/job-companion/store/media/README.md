@@ -4,6 +4,8 @@ This directory contains no generic placeholder artwork. The checked-in media is 
 
 Re-capture the set after any visible popup change. Before marketplace upload, compare it with the signed build against a deployed fictional test account and replace any image whose copy or state differs, then run `npm run media:check`.
 
+Build with `npm run build:job-companion` at the repository root and serve `extensions/job-companion` as the local web root. Open `/store/media/capture.html?state=detected` at 1280 × 800 and device scale 1. Repeat with `track`, `autofill`, `apply`, and `offline`, in that order. Wait for transient notices to disappear before capturing each state. The frame loads the packaged side panel, icon, and version from `/dist/chrome/`.
+
 ## Capture rules
 
 - Use the exact PNG filenames and dimensions in `spec.json`; screenshots must be square-cornered and full-bleed, with the popup and relevant job page legible inside a 1280x800 frame.

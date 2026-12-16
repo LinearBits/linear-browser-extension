@@ -211,6 +211,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     // side panel may already show another tab's job.
     const notes = elements.candidateNotes.value.trim();
     const tags = [...getCurrentTags()];
+    const applicationId = state.application?.id || '';
     const draft = { notes, tags };
     notesDrafts.set(key, draft);
     const save = async () => {
@@ -221,7 +222,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
           key,
           notes,
           tags,
-          applicationId: state.application?.id || '',
+          applicationId,
         });
         outcome = notesSyncOutcome(res);
         if (notesDrafts.get(key) === draft) notesDrafts.delete(key);
@@ -825,11 +826,11 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
 
   function buildCommands() {
     return [
-      { label: 'Save current job to pipeline', kbd: 'S', run: () => clickIfEnabled(elements.save) },
+      { label: state.currentStatus === 'untracked' ? 'Save current job to pipeline' : 'Update current job details', kbd: 'S', run: () => clickIfEnabled(elements.save) },
       { label: 'Mark current job applied', kbd: 'A', run: () => clickIfEnabled(elements.applied) },
       { label: 'Autofill application form', kbd: 'F', run: () => clickIfEnabled(elements.fill) },
       {
-        label: 'Dry-run autofill diff preview',
+        label: 'Preview autofill',
         kbd: 'Preview',
         run: () => clickIfEnabled(elements.previewFillBtn),
       },
@@ -839,7 +840,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         run: () => clickIfEnabled(elements.undoFillBtn),
       },
       {
-        label: 'Toggle in-page JD skill highlighter',
+        label: 'Highlight skills on the page',
         kbd: 'Lens',
         run: () => clickIfEnabled(elements.highlightJdBtn),
       },
@@ -847,7 +848,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         label: 'Run server ATS fit & keyword gap score',
         kbd: 'ATS',
         run: () => {
-          activateTab('apply');
+          openSection('apply', 'atsPanel');
           elements.runAtsScoreBtn?.click();
         },
       },
@@ -855,7 +856,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         label: 'Generate tailored cover letter',
         kbd: 'Letter',
         run: () => {
-          activateTab('apply');
+          openSection('apply', 'coverLetterPanel');
           elements.generateCoverLetterBtn?.click();
         },
       },
@@ -863,7 +864,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         label: 'Draft screening question answer',
         kbd: 'Copilot',
         run: () => {
-          activateTab('apply');
+          openSection('apply', 'answersPanel');
           elements.answerQuestionInput?.focus();
         },
       },
@@ -899,7 +900,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         },
       },
       { label: 'This week: goal, streak, follow-ups', kbd: 'Week', run: () => activateTab('track') },
-      { label: 'Open Land This Fast playbook', kbd: 'Fast', run: () => openSection('job', 'fastTrackCard') },
+      { label: 'Open outreach plan', kbd: 'Fast', run: () => openSection('job', 'fastTrackCard') },
       { label: 'Open Lead organizer (priority, type, follow-up)', kbd: 'Lead', run: () => openSection('job', 'leadOrganizerCard') },
       { label: 'Open Daily Battle Plan in Linear Job', kbd: 'Plan', run: () => openApp('') },
       { label: 'Go to Role', kbd: '1', run: () => activateTab('job') },
@@ -920,7 +921,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         kbd: 'Color',
         run: () => openSection('settings', 'appearancePanel'),
       },
-      { label: 'Open Linear Job web workspace', kbd: 'O', run: () => openApp(appPathForJob()) },
+      { label: 'Open in Linear Jobs', kbd: 'O', run: () => openApp(appPathForJob()) },
     ];
   }
 
@@ -941,7 +942,10 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
   function renderCommandPalette() {
     if (!elements.commandPaletteList) return;
     const q = cleanText(elements.commandPaletteInput?.value || '', 80).toLowerCase();
-    const base = buildCommands();
+    const roleOnly = ['S', 'A', 'F', 'Undo', 'Lens', 'ATS', 'Letter', 'Intel', 'Prep', 'MD', 'Fast', 'Lead', 'L', 'N'];
+    const base = buildCommands().filter(({ kbd }) =>
+      (state.job || !roleOnly.includes(kbd)) && (kbd !== 'A' || !elements.applied.disabled),
+    );
     for (const snippet of getSnippets()) {
       base.push({
         label: `Copy snippet: ${snippet.label}`,

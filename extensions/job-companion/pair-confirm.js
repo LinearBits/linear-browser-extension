@@ -10,6 +10,9 @@
   const status = document.getElementById('status');
   const connect = document.getElementById('connect');
   const cancel = document.getElementById('cancel');
+  const closeButton = document.getElementById('close');
+  document.getElementById('brand').src = api.runtime.getManifest?.().icons?.[32] || 'assets/icons/icon32.png';
+  closeButton.addEventListener('click', () => window.close());
   let answered = false;
 
   function send(action, payload = {}) {
@@ -24,11 +27,15 @@
     status.dataset.tone = tone;
   }
 
-  function expired() {
-    title.textContent = 'This pairing request expired.';
+  function stopPairing(message, error = '') {
+    answered = true;
+    title.textContent = message;
     detail.textContent = 'Start pairing again from Linear Jobs.';
+    setStatus(error, 'bad');
     connect.hidden = true;
     cancel.hidden = true;
+    closeButton.hidden = false;
+    title.focus();
   }
 
   async function answer(pending, accept) {
@@ -36,22 +43,35 @@
     cancel.disabled = true;
     setStatus(accept ? 'Connecting…' : 'Canceling…');
     const result = await send('confirmPairing', { id: pending.id, accept });
-    if (result?.ok === false) {
-      setStatus(result.error || 'Pairing failed. Start again from Linear Jobs.', 'bad');
-      cancel.disabled = false;
-      answered = false;
+    if (!result?.ok) {
+      // A confirmation consumes the pending request even if saving it fails.
+      stopPairing(accept ? 'Couldn’t connect Job Companion' : 'Couldn’t cancel pairing', result?.error);
       return;
     }
+    connect.hidden = true;
+    cancel.hidden = true;
     setStatus(accept ? 'Connected. You can close this window.' : 'Canceled.');
     setTimeout(() => window.close(), accept ? 900 : 200);
   }
 
   async function load() {
     const result = await send('getPendingPairing');
-    const pending = result?.pending;
-    if (!pending?.id) {
-      expired();
+    if (!result?.ok) {
+      stopPairing('Couldn’t check the pairing request', result?.error);
       return;
+    }
+    const pending = result?.pending;
+    const expire = () => {
+      if (!answered) stopPairing('This pairing request expired.');
+    };
+    if (!pending?.id) {
+      expire();
+      return;
+    }
+    if (pending.expiresAt) {
+      const remaining = Date.parse(pending.expiresAt) - Date.now();
+      if (remaining <= 0) return expire();
+      if (Number.isFinite(remaining)) setTimeout(expire, remaining);
     }
     title.textContent = pending.accountEmail
       ? `Connect Job Companion to ${pending.accountEmail}?`
@@ -64,7 +84,14 @@
       : `This account's email is unavailable. Connect only if you just started pairing in Linear Jobs. ${switching}`;
     connect.hidden = false;
     cancel.hidden = false;
+    connect.disabled = true;
+    cancel.disabled = true;
     const readyAt = Date.now() + INPUT_DELAY_MS;
+    setTimeout(() => {
+      if (answered) return;
+      connect.disabled = false;
+      cancel.disabled = false;
+    }, INPUT_DELAY_MS);
     const ready = (event) => event.isTrusted !== false && Date.now() >= readyAt;
     const once = (accept) => {
       if (answered) return;
@@ -83,7 +110,6 @@
     cancel.addEventListener('click', (event) => {
       if (ready(event)) once(false);
     });
-    title.tabIndex = -1;
     title.focus();
   }
 

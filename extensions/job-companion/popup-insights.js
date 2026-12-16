@@ -153,7 +153,8 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       job,
       catalog || (state.settings?.connected ? { checking: true } : { disconnected: true }),
     );
-    elements.postingHealthBadge.textContent = `${rating.score === null ? '—' : `${rating.score}/100`} · ${rating.label}`;
+    elements.postingHealthBadge.textContent = rating.score === null
+      ? rating.label : `${rating.score}/100 · ${rating.label}`;
     elements.postingHealthBadge.className = `pill ${rating.level === 'high' ? 'danger' : rating.level === 'caution' ? 'warn' : rating.level === 'supported' ? 'good' : ''}`;
     elements.postingHealthSummary.textContent = `${rating.summary} ${rating.checked}/${rating.total} evidence areas covered.`;
     elements.postingHealthFlags.replaceChildren();
@@ -199,6 +200,13 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     const dealbreaker =
       (needsVisa && policy.sponsorship === 'no') ||
       (policy.clearance && policy.clearance !== 'none' && policy.citizenshipRequired);
+    // Eligibility is a detail unless it conflicts with the candidate's profile.
+    const before = dealbreaker ? elements.roleMore : elements.payPanel;
+    const panel = elements.policyRadarCard;
+    if (before.parentElement && panel.parentElement !== before.parentElement) {
+      panel.name = before.name;
+      before.parentElement.insertBefore(panel, before);
+    }
     elements.policyRadarBadge.textContent = dealbreaker ? 'Mismatch Alert' : 'Clear';
     elements.policyRadarBadge.className = `pill ${dealbreaker ? 'danger' : 'good'}`;
     if (elements.policyRadarAlert) {
@@ -335,10 +343,14 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     elements.heroChips.replaceChildren();
     if (!job) return;
     const chips = [];
-    if (insights.workplaceType) chips.push({ text: cleanText(insights.workplaceType, 24) });
+    if (insights.workplaceType && !cleanText(job.location, 160).toLowerCase().includes(insights.workplaceType.toLowerCase())) {
+      chips.push({ text: cleanText(insights.workplaceType, 24) });
+    }
     const pay = compactSalary(job);
-    if (pay) chips.push({ text: pay });
-    if (insights.seniority) chips.push({ text: cleanText(insights.seniority, 24) });
+    if (pay) chips.push({ text: pay, tone: 'pay' });
+    if (insights.seniority && !cleanText(job.title, 160).toLowerCase().includes(insights.seniority.toLowerCase())) {
+      chips.push({ text: cleanText(insights.seniority, 24) });
+    }
     if (deadline && !(deadline.warning && deadline.days <= 3)) {
       chips.push(
         deadline.days <= 14
@@ -386,7 +398,14 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   function renderRoleEmptyState() {
     const hasJob = Boolean(state.job);
     const hasPerson = Boolean(state.personLead?.fullName);
-    if (elements.roleEmpty) elements.roleEmpty.hidden = hasJob || hasPerson;
+    elements.scanProgress.hidden = true;
+    elements['panel-job'].dataset.view = hasJob ? 'job' : hasPerson ? 'person' : 'empty';
+    elements.roleOverview.hidden = !hasJob && hasPerson;
+    elements.roleIdentity.hidden = !hasJob;
+    elements.roleMore.hidden = !hasJob;
+    elements.roleEmpty.hidden = hasJob || hasPerson;
+    elements.rescan.hidden = !hasJob && !hasPerson;
+    elements.notesPanel.hidden = !hasJob;
     for (const id of INTEL_SECTION_IDS) {
       if (elements[id]) elements[id].hidden = !hasJob;
     }
@@ -749,20 +768,23 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   }
 
   function nextActionDetails(deadline) {
+    if (!state.settings.connected || state.settings.needsReconnect) {
+      const expired = state.settings.needsReconnect;
+      return {
+        action: 'settings',
+        label: expired ? 'Reconnect to Linear Jobs' : 'Connect to Linear Jobs',
+        hint: expired
+          ? 'Reconnect this browser to resume syncing your applications.'
+          : 'Connect Linear Jobs to save roles and use your résumés on application forms.',
+        button: expired ? 'Reconnect' : 'Connect Linear Jobs',
+      };
+    }
     if (!state.job) {
       return {
         action: 'rescan',
-        label: 'No job detected yet',
-        hint: 'Rescan after the job page finishes loading.',
+        label: 'Rescan this page',
+        hint: 'Open a listing to see how it fits your résumé and save it to your pipeline.',
         button: 'Rescan',
-      };
-    }
-    if (!state.settings.connected) {
-      return {
-        action: 'settings',
-        label: 'Connect to sync safely',
-        hint: 'Pair in 1 click or add a revocable connection token.',
-        button: 'Connect',
       };
     }
     const deadlineHint =
@@ -797,7 +819,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       action: 'openApp',
       label: 'Review your application pipeline',
       hint: `This role is already recorded as ${statusLabel(state.currentStatus, false).toLowerCase()}.`,
-      button: 'Open',
+      button: state.application?.id ? 'View application' : 'Open pipeline',
     };
   }
 
@@ -805,14 +827,32 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     const details = nextActionDetails(deadline);
     state.nextAction = details.action;
     elements.nextLabel.textContent = details.label;
-    elements.nextHint.textContent = details.hint;
+    const hasJob = Boolean(state.job);
+    const paired = details.action !== 'settings';
+    elements.welcomeTitle.textContent = state.scanError ? 'Can’t read this page' :
+      paired ? 'Open a job posting' : 'Your jobs in Chrome';
+    elements.nextHint.textContent = state.scanError || details.hint;
+    elements.nextHint.hidden = hasJob && paired && !state.scanError;
+    elements.findJobs.hidden = hasJob || !paired;
+    elements.nextAction.classList.toggle('btn-primary', hasJob || !paired);
     elements.nextAction.textContent = details.button;
-    elements.nextAction.setAttribute('aria-label', details.label);
+    elements.nextAction.setAttribute('aria-label', details.button);
     elements.nextAction.disabled = state.busy || (!details.action && !state.job);
     const inline = details.action === 'save' || details.action === 'applied';
     elements.nextAction.hidden = inline;
-    elements.save.classList.toggle('is-next', details.action === 'save');
-    elements.applied.classList.toggle('is-next', details.action === 'applied');
+    // Move the existing controls so their shortcuts and handlers always share state.
+    elements.primaryAction.hidden = !inline;
+    elements.toggleJobTools.hidden = !hasJob;
+    elements.stageControl.hidden = !isTrackedStatus(state.currentStatus) || !hasJob;
+    elements.applied.hidden = isTrackedStatus(state.currentStatus) && state.currentStatus !== 'saved';
+    for (const action of ['save', 'applied']) {
+      const button = elements[action];
+      const primary = details.action === action;
+      const slot = primary ? elements.primaryAction : elements.secondaryActions;
+      if (button.parentElement !== slot) slot.append(button);
+      button.classList.toggle('btn-primary', primary);
+    }
+    elements.primaryAction.dataset.action = details.action;
   }
 
   async function checkDuplicate(job) {
@@ -822,6 +862,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     }
     try {
       const res = await send('checkDuplicate', { job });
+      if (catalogIdentity(job) !== catalogIdentity(state.job)) return;
       if (res?.duplicate && res.existingJob) {
         elements.duplicateAlert.hidden = false;
         const ex = res.existingJob;
@@ -830,7 +871,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
         elements.duplicateAlert.hidden = true;
       }
     } catch {
-      elements.duplicateAlert.hidden = true;
+      if (job === state.job) elements.duplicateAlert.hidden = true;
     }
   }
 
@@ -1317,7 +1358,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
 
     if (job.company && state.settings.connected) {
       send('listContacts', { company: job.company })
-        .then((res) => renderSavedContacts(res.items || []))
+        .then((res) => { if (loadingKey === currentJobKey()) renderSavedContacts(res.items || []); })
         .catch(() => {});
     }
 

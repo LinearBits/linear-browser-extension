@@ -29,6 +29,118 @@ function setup(t, storage) {
   return { window, pending, controller, shadow };
 }
 
+function trustedEvent(node, event) {
+  Object.defineProperty(event, 'isTrusted', { value: true });
+  node.dispatchEvent(event);
+}
+
+test('the launcher keeps only the relevant action beside the disclosure', async (t) => {
+  const { window, pending, controller, shadow } = setup(t);
+  const select = (id) => shadow.getElementById(id);
+  const toggle = select('ljToggleBtn');
+  const panel = select('ljPanel');
+  const save = select('ljSaveBtn');
+  const fill = select('ljFillBtn');
+  const open = () => trustedEvent(toggle, new window.MouseEvent('click', { bubbles: true }));
+  async function refresh(info) {
+    const request = controller.refresh();
+    pending.shift()({ ...answer('Supported by records'), ...info });
+    await request;
+  }
+  await refresh({ matchScore: 0, matchEstimate: 85, matchedSkills: ['Go'] });
+  assert.equal(panel.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(save.hidden, false);
+  assert.equal(fill.hidden, true);
+  assert.equal(panel.contains(save), false);
+  assert.equal(panel.contains(select('ljMatchBadge')), true);
+  assert.equal(select('ljMatchBadge').textContent, '0% match');
+  toggle.click();
+  assert.equal(panel.hidden, true, 'the page cannot expand the companion by dispatching clicks');
+  open();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(panel.hidden, false);
+  const lens = select('ljHighlightBtn');
+  lens.focus();
+  lens.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(panel.hidden, true);
+  assert.equal(shadow.activeElement?.id, 'ljToggleBtn');
+  open();
+  window.document.body.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true }));
+  assert.equal(panel.hidden, true);
+
+  await refresh({ hasApplyForm: true, reapplyConflict: { daysRemaining: 2 } });
+  assert.equal(select('ljSummary').textContent, 'Recently applied');
+  assert.equal(fill.hidden, false);
+  assert.equal(panel.contains(save), true);
+  assert.equal(save.hidden, false);
+  assert.equal(lens.hidden, true);
+  await refresh({ status: 'interviewing', statusLabel: 'Interviewing' });
+  assert.equal(select('ljSummary').textContent, 'Interviewing');
+  assert.equal(save.hidden, true);
+  assert.equal(fill.hidden, true);
+  await refresh({ hasJob: false, hasApplyForm: true, postingRating: null });
+  assert.equal(save.hidden, true);
+  assert.equal(fill.hidden, false);
+  assert.equal(select('ljStatusBadge').hidden, true);
+  await refresh({ postingRating: { level: 'high', label: 'High concern', score: 22 } });
+  assert.equal(select('ljSummary').textContent, 'High concern');
+  assert.equal(panel.contains(save), false);
+  await refresh({ hasJob: false, hasApplyForm: false });
+  assert.equal(shadow.querySelector('.lj-pill').hidden, true);
+});
+
+test('a late application form reveals autofill once the background probe confirms it', async (t) => {
+  const { window, pending, controller, shadow } = setup(t);
+  const request = controller.refresh();
+  pending.shift()(answer('Supported by records'));
+  await request;
+  const fill = shadow.getElementById('ljFillBtn');
+  const form = window.document.createElement('form');
+  form.innerHTML = '<input type="email" /><input type="file" />';
+  window.document.body.appendChild(form);
+  const focus = () => trustedEvent(form.firstChild, new window.FocusEvent('focusin', { bubbles: true }));
+  assert.equal(fill.hidden, true);
+  focus();
+  assert.equal(pending.length, 1);
+  pending.shift()({ ...answer('Supported by records'), hasApplyForm: true });
+  await new Promise(setImmediate);
+  assert.equal(fill.hidden, false);
+  focus();
+  assert.equal(pending.length, 0);
+
+  const click = () => trustedEvent(fill, new window.MouseEvent('click', { bubbles: true }));
+  click();
+  click();
+  assert.equal(pending.length, 1, 'ignore duplicate requests while filling');
+  assert.equal(fill.disabled, true);
+  pending.shift()({ ok: false, error: 'Try again' });
+  await new Promise(setImmediate);
+  assert.equal(fill.disabled, false);
+  assert.equal(shadow.querySelector('.lj-toast span').textContent, 'Try again');
+});
+
+test('changes to on-page preferences win over pending scans, including subdomain snooze', async (t) => {
+  let onChanged;
+  const { pending, controller, shadow } = setup(t, {
+    onChanged: { addListener(fn) { onChanged = fn; } },
+  });
+  const pill = shadow.querySelector('.lj-pill');
+  const change = (prefs) => onChanged({ linearJobOverlayPrefsV1: { newValue: prefs } }, 'local');
+  const request = controller.refresh();
+  change({ pillEnabled: false });
+  pending.shift()(answer('Supported by records'));
+  await request;
+  assert.equal(pill.hidden, true);
+  change({ pillEnabled: true });
+  assert.equal(pill.hidden, false);
+  change({ snoozedDomains: ['linkedin.com'] });
+  assert.equal(pill.hidden, true);
+  change({ snoozedDomains: ['notlinkedin.com'] });
+  assert.equal(pill.hidden, false);
+  assert.equal(shadow.getElementById('ljPanel').hidden, true);
+});
+
 test('the overlay follows explicit, app and system themes without using the job site storage', async (t) => {
   let onChanged;
   const prefs = { linearJobTheme: 'light', linearJobAppTheme: 'dark' };
