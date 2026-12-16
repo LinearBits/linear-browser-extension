@@ -348,3 +348,12 @@ test('HR-suite apply iframes are probed as embedded application origins (C15)', 
     ['https://jobs.dayforcehcm.com', 'https://acme.avature.net', 'https://acme.teamtailor.com'],
   );
 });
+
+test('formAssist attaches docx when upload slot accepts only Word documents', async () => {
+  const docxSlot = { ...file('w:res', 'Resume', 'resume'), accept: '.docx,.doc' };
+  const h = harness({ docs: { 'doc-w': { frameId: 0, remaining: [docxSlot] } } });
+  await h.api.runFormAssist({ op: 'report', refresh: true });
+  await h.api.runFormAssist({ op: 'attach', resumeId: 'res-docx' });
+  const downloads = h.calls.filter((c) => c.download === 'res-docx');
+  assert.deepEqual(downloads, [{ download: 'res-docx', format: 'docx' }]);
+});

@@ -106,6 +106,15 @@
         </div>
       </header>
 
+      <!-- Inline pairing confirmation banner (shown when a pairing request is awaiting user approval) -->
+      <section id="pendingPairingBanner" class="banner banner-info" role="region" aria-label="Pending account connection" hidden>
+        <p id="pendingPairingText"></p>
+        <div class="btn-row">
+          <button id="pendingPairingConnect" type="button" class="btn btn-primary btn-xs">Connect</button>
+          <button id="pendingPairingCancel" type="button" class="btn btn-xs">Cancel</button>
+        </div>
+      </section>
+
       <!-- Keyboard shortcuts -->
       <details id="shortcutHelp" class="shortcuts" hidden>
         <summary id="shortcutHelpSummary">Keyboard shortcuts</summary>

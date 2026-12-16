@@ -1491,6 +1491,48 @@
     return badges.slice(0, 4);
   }
 
+  function canonicalizeJobUrl(rawUrl) {
+    try {
+      const url = new URL(String(rawUrl || ''));
+      if (!['http:', 'https:'].includes(url.protocol)) return '';
+      url.hash = '';
+      url.username = '';
+      url.password = '';
+      url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+      const strip = new Set([
+        'dclid',
+        'fbclid',
+        'gclid',
+        'gh_src',
+        'lever-source',
+        'mc_cid',
+        'mc_eid',
+        'msclkid',
+        'ref',
+        'refid',
+        'source',
+        'src',
+        'trk',
+        'trkinfo',
+      ]);
+      for (const key of [...url.searchParams.keys()]) {
+        const lower = key.toLowerCase();
+        const ghToken =
+          lower === 'token' &&
+          /(^|\.)(greenhouse\.io|grnh\.se)$/.test(url.hostname) &&
+          /\/(embed|jobs?)(\/|$)/i.test(url.pathname);
+        if (!ghToken && (lower.startsWith('utm_') || strip.has(lower))) {
+          url.searchParams.delete(key);
+        }
+      }
+      url.searchParams.sort();
+      url.pathname = url.pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
+      return url.toString();
+    } catch {
+      return '';
+    }
+  }
+
   globalThis.LinearJobKit = Object.freeze({
     ratePosting,
     ACCENTS,
@@ -1506,6 +1548,7 @@
     agoLabel,
     buildFastTrackScripts,
     buildPeopleSearchLinks,
+    canonicalizeJobUrl,
     capturedFields,
     catalogSummary,
     companionSummary,

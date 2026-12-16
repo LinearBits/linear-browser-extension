@@ -216,3 +216,27 @@ test('a Jobs setup link and palette actions reveal their controls inside collaps
   assert.equal($('learnPrepCard').open, true);
   assert.equal(document.activeElement, $('learnPrepCard').querySelector('summary'));
 });
+
+test('inline pairing banner confirms pending connection when confirmation window did not open', async (t) => {
+  const confirmed = [];
+  const { $ } = await mount(t, {
+    getPendingPairing: () => ({
+      pending: {
+        id: 'pair-inline-1',
+        accountEmail: 'alex@example.com',
+        confirmationWindowOpen: false,
+      },
+    }),
+    confirmPairing: (msg) => {
+      confirmed.push({ id: msg.id, accept: msg.accept });
+      return { ok: true, paired: msg.accept };
+    },
+  });
+  await tick();
+  assert.equal($('pendingPairingBanner').hidden, false);
+  assert.match($('pendingPairingText').textContent, /alex@example\.com/);
+  $('pendingPairingConnect').click();
+  await tick();
+  assert.deepEqual(confirmed, [{ id: 'pair-inline-1', accept: true }]);
+  assert.equal($('pendingPairingBanner').hidden, true);
+});

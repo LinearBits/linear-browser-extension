@@ -763,6 +763,37 @@
   const JOB_LINK_RE =
     /\/(jobs?\/view|jobs?\/collections|viewjob|rc\/clk|jobs?\/[A-Za-z0-9_-]{3,}|positions?\/[A-Za-z0-9_-]{3,}|postings?\/[A-Za-z0-9_-]{3,}|career[s]?\/[A-Za-z0-9_-]{3,})/i;
 
+  function canonicalizeFeedHref(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      parsed.hash = '';
+      parsed.username = '';
+      parsed.password = '';
+      parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      for (const p of [...parsed.searchParams.keys()]) {
+        const lower = p.toLowerCase();
+        const ghToken =
+          lower === 'token' &&
+          /(^|\.)(greenhouse\.io|grnh\.se)$/.test(parsed.hostname) &&
+          /\/(embed|jobs?)(\/|$)/i.test(parsed.pathname);
+        if (
+          !ghToken &&
+          /^(utm_|dclid|fbclid|gclid|gh_src|lever-source|mc_cid|mc_eid|msclkid|trk|trkinfo|ref|refid|source|src)$/i.test(
+            lower,
+          )
+        ) {
+          parsed.searchParams.delete(p);
+        }
+      }
+      parsed.searchParams.sort();
+      parsed.pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
+      return parsed.toString();
+    } catch {
+      return rawUrl;
+    }
+  }
+
   async function scanFeedDuplicates() {
     if (state.destroyed) return;
     const anchors = Array.from(document.querySelectorAll('a[href]')).filter((a) => {
@@ -778,7 +809,7 @@
     });
     if (anchors.length < 2) return;
 
-    const batch = anchors.slice(0, 35);
+    const batch = anchors.slice(0, 80);
     const urlMap = new Map();
     for (const a of batch) {
       state.feedProcessed.add(a);
@@ -809,16 +840,7 @@
       rejected: 'Archived',
     };
     for (const [url, list] of urlMap.entries()) {
-      let canonKey = url;
-      try {
-        const parsed = new URL(url);
-        for (const p of [...parsed.searchParams.keys()]) {
-          if (/^(utm_|gh_src|trk|ref|refid|source|src)$/i.test(p)) parsed.searchParams.delete(p);
-        }
-        canonKey = parsed.toString();
-      } catch {
-        // Keep raw URL fallback.
-      }
+      const canonKey = canonicalizeFeedHref(url);
       const hit = res.statuses[url] || res.statuses[canonKey];
       if (!hit || !hit.status) continue;
       for (const anchor of list) {
@@ -1095,18 +1117,42 @@
     }, 250);
   }
 
+  let formObserver = null;
+  let formObserveTimer = null;
   if (!childFrame) {
     window.navigation?.addEventListener?.('currententrychange', onSpaNavigation);
     window.addEventListener('popstate', onSpaNavigation);
     state.scanTimer = setTimeout(() => {
       refreshOverlayState();
     }, 450);
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      formObserver = new MutationObserver((mutations) => {
+        if (state.destroyed || state.hasApplyForm) return;
+        const addedForm = mutations.some((m) =>
+          Array.from(m.addedNodes || []).some(
+            (n) =>
+              n.nodeType === 1 &&
+              (n.matches?.('form, iframe, input, select, textarea') ||
+                n.querySelector?.('form, iframe, input, select, textarea')),
+          ),
+        );
+        if (!addedForm) return;
+        clearTimeout(formObserveTimer);
+        formObserveTimer = setTimeout(() => {
+          formObserveTimer = null;
+          if (!state.destroyed && !state.hasApplyForm) refreshOverlayState().catch(() => {});
+        }, 650);
+      });
+      formObserver.observe(document.documentElement, { childList: true, subtree: true });
+    }
   }
 
   globalThis.__linearJobOverlayController = {
     refresh: refreshOverlayState,
     teardown() {
       state.destroyed = true;
+      formObserver?.disconnect();
+      clearTimeout(formObserveTimer);
       clearTimeout(state.scanTimer);
       clearTimeout(toastTimer);
       clearTimeout(focusOutTimer);

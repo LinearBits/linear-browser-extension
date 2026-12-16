@@ -1031,6 +1031,11 @@ export function createAiApplyRunner(deps = {}) {
     }
     if (plan.disabled) {
       const errors = await page(ctx, 'errors');
+      if (Array.isArray(errors?.questions) && errors.questions.length && !ctx.fixed.has(state.fingerprint)) {
+        ctx.fixed.add(state.fingerprint);
+        await answerQuestions(ctx, errors.questions, true);
+        return;
+      }
       const label = aiApplyText(errors.questions?.[0]?.label, 80);
       await handOff(
         ctx,

@@ -143,7 +143,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     return withBusy('Settling the conflict…', async () => {
       const res = await send('resolveConflict', { id: conflict.id, choice });
       renderNotesConflict(null);
-      if (key && key === (state.job?.canonicalUrl || state.job?.url)) {
+      if (key && key === noteKeyOf(state.job)) {
         notesDrafts.delete(key);
         elements.candidateNotes.value = res.notes || '';
         setCurrentTags(Array.isArray(res.tags) ? res.tags : []);
@@ -163,34 +163,49 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     });
   }
 
+  function noteKeyOf(job) {
+    if (!job) return '';
+    const raw = job.canonicalUrl || job.url || '';
+    if (!raw) return '';
+    return (/^https?:\/\//i.test(raw) && kit.canonicalizeJobUrl?.(raw)) || raw;
+  }
+
   async function loadNotesConflict(key) {
     const res = await send('getNotesTags', { key, applicationId: state.application?.id || '' });
-    if (key === (state.job?.canonicalUrl || state.job?.url)) renderNotesConflict(res.conflict || null);
+    if (key === noteKeyOf(state.job)) renderNotesConflict(res.conflict || null);
   }
 
   async function loadJobNotesTags(job) {
     if (!job) return;
-    const key = job.canonicalUrl || job.url;
+    const key = noteKeyOf(job);
     const revision = ++notesLoadRevision;
     const editRevision = getNotesEditRevision();
+    const existingDraft = notesDrafts.get(key);
     if (key !== displayedNotesKey) {
       displayedNotesKey = key;
       renderNotesConflict(null);
-      const draft = notesDrafts.get(key);
-      elements.candidateNotes.value = draft?.notes || '';
-      setCurrentTags(draft?.tags ? [...draft.tags] : []);
-      elements.notesSavedIndicator.textContent = draft ? 'Unsaved' : '';
+      elements.candidateNotes.value = existingDraft?.notes || '';
+      setCurrentTags(existingDraft?.tags ? [...existingDraft.tags] : []);
+      elements.notesSavedIndicator.textContent = existingDraft
+        ? existingDraft.failed
+          ? 'Saved locally · retry needed'
+          : 'Unsaved'
+        : '';
       renderTags();
     }
-    if (notesDrafts.has(key)) return;
+    if (existingDraft && !existingDraft.failed) return;
     try {
       const res = await send('getNotesTags', { key, applicationId: state.application?.id || '' });
       if (
         revision !== notesLoadRevision ||
         editRevision !== getNotesEditRevision() ||
-        key !== (state.job?.canonicalUrl || state.job?.url)
+        key !== noteKeyOf(state.job)
       )
         return;
+      if (existingDraft?.failed) {
+        if (!res.notes && !res.tags?.length) return;
+        notesDrafts.delete(key);
+      }
       elements.candidateNotes.value = res.notes || '';
       setCurrentTags(Array.isArray(res.tags) ? res.tags : []);
       renderTags();
@@ -202,7 +217,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
 
   function queueSaveNotesTags() {
     const revision = bumpNotesEditRevision();
-    const key = state.job ? state.job.canonicalUrl || state.job.url : '';
+    const key = noteKeyOf(state.job);
     if (!key) return;
     clearTimeout(pendingNotesSaves.get(key)?.timer);
     elements.notesSavedIndicator.textContent = 'Saving…';
@@ -212,7 +227,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     const notes = elements.candidateNotes.value.trim();
     const tags = [...getCurrentTags()];
     const applicationId = state.application?.id || '';
-    const draft = { notes, tags };
+    const draft = { notes, tags, failed: false };
     notesDrafts.set(key, draft);
     const save = async () => {
       pendingNotesSaves.delete(key);
@@ -225,11 +240,14 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
           applicationId,
         });
         outcome = notesSyncOutcome(res);
-        if (notesDrafts.get(key) === draft) notesDrafts.delete(key);
+        if (notesDrafts.get(key) === draft) {
+          if (res?.ok === false && !res?.queued) draft.failed = true;
+          else notesDrafts.delete(key);
+        }
       } catch {
-        // Keep the draft in the current panel for another edit or save.
+        if (notesDrafts.get(key) === draft) draft.failed = true;
       }
-      if (revision !== getNotesEditRevision() || key !== (state.job?.canonicalUrl || state.job?.url))
+      if (revision !== getNotesEditRevision() || key !== noteKeyOf(state.job))
         return;
       showNotesOutcome(outcome);
       if (outcome === 'conflict') loadNotesConflict(key).catch(() => {});
@@ -1145,9 +1163,12 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
   }
 
   function followUpUrlKey(value) {
+    const canon = kit.canonicalizeJobUrl?.(value);
+    if (canon) return canon;
     try {
       const url = new URL(String(value || ''));
       url.hash = '';
+      url.searchParams.sort();
       return url.href.replace(/\/+$/, '');
     } catch {
       return '';

@@ -80,7 +80,7 @@ export function createFormAssist(ctx) {
   const remaining = () => {
     const files = new Map();
     for (const scope of ctx.scopes()) {
-      for (const item of fe.fileInputs(scope, { fallback: false })) files.set(item.el, item.role);
+      for (const item of fe.fileInputs(scope, { fallback: false })) files.set(item.el, item);
     }
     const out = [];
     for (const field of fields()) {
@@ -94,7 +94,11 @@ export function createFormAssist(ctx) {
         required: requiredOf(field),
         options: optionsOf(field),
       };
-      if (kind === 'file') item.role = files.get(field.el) || 'other';
+      if (kind === 'file') {
+        const fileMeta = files.get(field.el);
+        item.role = fileMeta?.role || 'other';
+        if (fileMeta?.accept) item.accept = fileMeta.accept;
+      }
       out.push(item);
       if (out.length >= 60) break;
     }

@@ -411,3 +411,14 @@ test('the token is stored only as AES-GCM ciphertext and a plaintext token is mi
   assert.equal(JSON.stringify(storage).includes('ljx_plain'), false);
   assert.equal(await storedToken(storage), 'ljx_plain');
 });
+
+test('getPendingPairing reports confirmationWindowOpen false when popup window fails', async (t) => {
+  const storage = {};
+  const { fetch } = server(() => [200, bootstrap('p1', ['applications:read'])]);
+  const send = await startBackground(t, { storage, fetch });
+  const asked = await send({ action: 'bridge:pair', connectionToken: 'ljx_p1', userActivation: true });
+  assert.equal(asked.pendingConfirmation, true);
+  assert.equal(asked.confirmationWindowOpen, false);
+  const { pending } = await send({ action: 'getPendingPairing' }, POPUP);
+  assert.equal(pending.confirmationWindowOpen, false);
+});

@@ -79,6 +79,15 @@ export function createBackgroundFeatures(deps) {
     return run;
   }
 
+  function normalizeNotesStorageKey(rawKey) {
+    const raw = String(rawKey || '').trim();
+    if (!raw) return '';
+    if (/^https?:\/\//i.test(raw)) {
+      return canonicalizeJobUrl(raw) || boundedText(raw, 2048);
+    }
+    return boundedText(raw, 256);
+  }
+
   async function readNotesTags() {
     const stored = await extensionApi.storage.local.get(NOTES_TAGS_KEY);
     return isRecord(stored?.[NOTES_TAGS_KEY]) ? stored[NOTES_TAGS_KEY] : {};
@@ -87,7 +96,8 @@ export function createBackgroundFeatures(deps) {
   async function getJobNotesTags(key) {
     if (!key) return { notes: '', tags: [] };
     const all = await readNotesTags();
-    const entry = all[key];
+    const normKey = normalizeNotesStorageKey(key);
+    const entry = (normKey && all[normKey]) || all[key];
     if (!isRecord(entry)) return { notes: '', tags: [] };
     return {
       notes: boundedText(entry.notes, 5000),
@@ -140,21 +150,25 @@ export function createBackgroundFeatures(deps) {
   }
 
   async function saveJobNotesTags(key, notes, tags, options = {}) {
-    if (!key) return { ok: false };
+    const storageKey = normalizeNotesStorageKey(key);
+    if (!storageKey) return { ok: false };
     return saveLocalEdit({
       storageKey: NOTES_TAGS_KEY,
       action: 'saving notes',
-      job: noteTarget(key),
+      job: noteTarget(storageKey),
       applicationId: options?.applicationId,
       write: async () => {
         const all = await readNotesTags();
-        all[key] = {
+        if (key !== storageKey && Object.hasOwn(all, key)) {
+          delete all[key];
+        }
+        all[storageKey] = {
           notes: boundedText(notes, 5000),
           tags: boundedStringList(tags, 16, 40),
           updatedAt: new Date().toISOString(),
         };
         await extensionApi.storage.local.set({ [NOTES_TAGS_KEY]: all });
-        return { ok: true, notes: all[key].notes, tags: all[key].tags };
+        return { ok: true, notes: all[storageKey].notes, tags: all[storageKey].tags };
       },
       patch: ({ notes, tags }) => ({ notes, tags }),
     });
@@ -1141,6 +1155,19 @@ export function createBackgroundFeatures(deps) {
     };
   }
 
+  const suggestCache = new Map();
+  const SUGGEST_CACHE_TTL_MS = 10 * 60_000;
+  const SUGGEST_CACHE_MAX = 64;
+
+  function suggestCacheKey(settings, payload, question) {
+    const job = isRecord(payload.job) ? payload.job : {};
+    const tokenKey = String(settings?.connectionToken || '').slice(-12);
+    const jobKey = canonicalizeJobUrl(job.canonicalUrl || job.url || '') || boundedText(payload.company || job.company, 80);
+    const qKey = String(question || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const optsKey = Array.isArray(payload.options) ? payload.options.slice(0, 12).join('|') : '';
+    return `${tokenKey}::${jobKey}::${boundedText(payload.type, 24)}::${qKey}::${optsKey}`;
+  }
+
   async function suggestFieldAnswer(payload = {}) {
     const unfinishedTemplateField = /\[\[|\]\]|\{\{|\}\}/;
     const question = boundedText(payload.question, 2000);
@@ -1154,6 +1181,14 @@ export function createBackgroundFeatures(deps) {
       );
     const job = isRecord(payload.job) ? payload.job : {};
     const settings = await getSettings();
+    const cacheKey = suggestCacheKey(settings, payload, question);
+    const cachedHit = suggestCache.get(cacheKey);
+    if (cachedHit && Date.now() - cachedHit.storedAt < SUGGEST_CACHE_TTL_MS && !requiresPersonalResponse) {
+      if (await connectionIsCurrent(settings)) {
+        return { ...cachedHit.value, cached: true };
+      }
+      suggestCache.delete(cacheKey);
+    }
     if (settings.connectionToken && !requiresPersonalResponse) {
       try {
         const res = await apiRequest(
@@ -1162,6 +1197,10 @@ export function createBackgroundFeatures(deps) {
             method: 'POST',
             body: {
               question,
+              type: boundedText(payload.type, 30),
+              options: Array.isArray(payload.options)
+                ? payload.options.slice(0, 30).map((o) => boundedText(o, 160)).filter(Boolean)
+                : undefined,
               jobTitle: boundedText(payload.jobTitle || job.title, 240),
               company: boundedText(payload.company || job.company, 200),
               jobDescription: boundedText(payload.jobDescription || job.description, 12000),
@@ -1172,11 +1211,18 @@ export function createBackgroundFeatures(deps) {
         if (res && Object.hasOwn(res, 'answer')) {
           const answer = String(res.answer || '');
           const unfinished = unfinishedTemplateField.test(answer);
-          return {
+          const result = {
             answer: unfinished ? '' : answer,
             source: unfinished ? 'none' : res.source || 'none',
             matchedQuestion: res.matchedQuestion || '',
           };
+          if (result.answer && result.source !== 'none') {
+            if (suggestCache.size >= SUGGEST_CACHE_MAX) {
+              suggestCache.delete(suggestCache.keys().next().value);
+            }
+            suggestCache.set(cacheKey, { storedAt: Date.now(), value: result });
+          }
+          return result;
         }
       } catch (error) {
         if (error?.code === 'connection_changed') {
