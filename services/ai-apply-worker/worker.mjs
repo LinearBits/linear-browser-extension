@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { promises as dns } from 'node:dns';
 import http from 'node:http';
@@ -70,9 +70,7 @@ export function resolveJobCompanionDir(env = process.env) {
       : null;
   const candidates = explicit ?? [
     join(here, '.release-deps/linear-browser-extension/extensions/job-companion'),
-    join(here, '.release-deps/linear-browser-extension/extensions/job-companion'),
     resolve(here, '../../extensions/job-companion'),
-    '/linear-browser-extension/extensions/job-companion',
     '/linear-browser-extension/extensions/job-companion',
   ];
 
@@ -95,21 +93,31 @@ export function resolveJobCompanionDir(env = process.env) {
 }
 
 export async function prepareExtension(directory, apiBase, env = process.env) {
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const source = resolveJobCompanionDir(env);
-  const files = await collectRunnerFiles(source, ['ai-apply.js', 'ai-apply-page.js', 'fill.js']);
-  for (const file of files) {
-    await copyFile(join(source, file), join(directory, file));
+  const parent = dirname(directory);
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  const staging = `${directory}.staging-${process.pid}-${Date.now()}`;
+  await mkdir(staging, { recursive: true, mode: 0o700 });
+  try {
+    const source = resolveJobCompanionDir(env);
+    const files = await collectRunnerFiles(source, ['ai-apply.js', 'ai-apply-page.js', 'fill.js']);
+    for (const file of files) {
+      await copyFile(join(source, file), join(staging, file));
+    }
+    await copyFile(join(here, 'extension-worker.js'), join(staging, 'extension-worker.js'));
+    await writeFile(join(staging, 'manifest.json'), JSON.stringify({
+      manifest_version: 3,
+      name: 'LinearBits single-account apply worker',
+      version: await workerVersion(),
+      permissions: ['storage', 'tabs', 'scripting'],
+      host_permissions: [...new Set(['https://*/*', `${apiBase}/*`])],
+      background: { service_worker: 'extension-worker.js', type: 'module' },
+    }));
+    await rm(directory, { recursive: true, force: true });
+    await rename(staging, directory);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true }).catch(() => {});
+    throw error;
   }
-  await copyFile(join(here, 'extension-worker.js'), join(directory, 'extension-worker.js'));
-  await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifest_version: 3,
-    name: 'LinearBits single-account apply worker',
-    version: await workerVersion(),
-    permissions: ['storage', 'tabs', 'scripting'],
-    host_permissions: [...new Set(['https://*/*', `${apiBase}/*`])],
-    background: { service_worker: 'extension-worker.js', type: 'module' },
-  }));
 }
 
 export async function bindProfile(profileDir, apiBase, token) {

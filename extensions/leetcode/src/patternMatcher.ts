@@ -10,6 +10,7 @@ export interface PatternRoomInfo {
   invariant: string;
   spatialCue: string;
   roomUrl: string;
+  matched?: boolean;
 }
 
 type RoomCatalog = {

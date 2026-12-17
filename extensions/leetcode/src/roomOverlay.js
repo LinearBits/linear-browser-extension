@@ -61,11 +61,20 @@
             font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color-scheme: light dark;
           }
-          .lb-trigger {
+          .lb-trigger-wrap {
             position: fixed;
             bottom: 24px;
             right: 24px;
             z-index: 2147483647;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+          }
+          .lb-trigger-wrap[data-dock="left"] {
+            right: auto;
+            left: 24px;
+          }
+          .lb-trigger {
             display: flex;
             align-items: center;
             gap: 8px;
@@ -79,6 +88,22 @@
             font-weight: 600;
             cursor: pointer;
             box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
+          }
+          .lb-dock-btn {
+            min-width: 32px;
+            min-height: 44px;
+            padding: 0 8px;
+            border-radius: var(--lb-radius-control);
+            background: var(--lb-surface);
+            border: 1px solid var(--lb-line);
+            color: var(--lb-muted);
+            font-size: 12px;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
+          }
+          .lb-dock-btn:hover {
+            background: var(--lb-hover);
+            color: var(--lb-text);
           }
           .lb-trigger:hover {
             background: var(--lb-hover);
@@ -334,12 +359,15 @@
           }
         </style>
 
-        <button type="button" class="lb-trigger" id="lb-open-btn" aria-label="Open LinearBits Memory Room" aria-controls="lb-drawer" aria-expanded="false">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="m3 10 9-6 9 6M4 20h16M6 10h12M7 10v7m5-7v7m5-7v7"/>
-          </svg>
-          <span>LinearBits Room</span>
-        </button>
+        <div class="lb-trigger-wrap" id="lb-trigger-wrap" data-dock="right">
+          <button type="button" class="lb-trigger" id="lb-open-btn" aria-label="Open LinearBits Memory Room" aria-controls="lb-drawer" aria-expanded="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m3 10 9-6 9 6M4 20h16M6 10h12M7 10v7m5-7v7m5-7v7"/>
+            </svg>
+            <span>LinearBits Room</span>
+          </button>
+          <button type="button" class="lb-dock-btn" id="lb-dock-btn" title="Move trigger left/right" aria-label="Move LinearBits trigger to opposite corner">⇄</button>
+        </div>
 
         <div class="lb-drawer-backdrop" id="lb-backdrop" aria-hidden="true"></div>
 
@@ -358,6 +386,10 @@
             <div>
               <div class="lb-section-title">Spatial Pattern</div>
               <h2 class="lb-room-title" id="lb-room-title" aria-live="polite"></h2>
+              <div id="lb-picker-wrap" hidden style="margin-top: 10px;">
+                <label for="lb-room-picker" class="lb-section-title" style="display:block;margin-bottom:4px;">Pick a pattern room</label>
+                <select id="lb-room-picker" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--lb-border);background:var(--lb-surface);color:var(--lb-fg);font:inherit;"></select>
+              </div>
               <dl class="lb-meta">
                 <div><dt>Guide</dt><dd id="lb-room-guide"></dd></div>
                 <div><dt>District</dt><dd id="lb-room-district"></dd></div>
@@ -369,7 +401,7 @@
               <p class="lb-cue" id="lb-room-cue"></p>
             </div>
 
-            <details class="lb-card lb-invariant-panel" id="lb-invariant-panel" open>
+            <details class="lb-card lb-invariant-panel" id="lb-invariant-panel">
               <summary class="lb-section-title">Core Invariant Rule<span aria-hidden="true"></span></summary>
               <code class="lb-invariant-code" id="lb-room-invariant"></code>
             </details>
@@ -389,16 +421,44 @@
       shadowRoot.getElementById('lb-open-btn').onclick = () => setOpen(true, true);
       shadowRoot.getElementById('lb-close-btn').onclick = () => setOpen(false, true);
       shadowRoot.getElementById('lb-backdrop').onclick = () => setOpen(false, true);
+      const triggerWrap = shadowRoot.getElementById('lb-trigger-wrap');
+      const dockBtn = shadowRoot.getElementById('lb-dock-btn');
+      if (triggerWrap && dockBtn) {
+        dockBtn.onclick = () => {
+          const next = triggerWrap.getAttribute('data-dock') === 'left' ? 'right' : 'left';
+          triggerWrap.setAttribute('data-dock', next);
+        };
+      }
+      const picker = shadowRoot.getElementById('lb-room-picker');
+      const rooms = globalThis.LinearBitsRoomCatalog?.PATTERN_ROOMS || {};
+      if (picker && typeof picker.appendChild === 'function' && Object.keys(rooms).length) {
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Select a pattern room…';
+        picker.appendChild(placeholder);
+        for (const [key, room] of Object.entries(rooms)) {
+          const opt = document.createElement('option');
+          opt.value = key;
+          opt.textContent = `${room.pattern} — ${room.roomTitle}`;
+          picker.appendChild(opt);
+        }
+        picker.onchange = () => {
+          const chosen = rooms[picker.value];
+          if (chosen) updateRoom(chosen);
+        };
+      }
     }
 
     function updateRoom(room) {
-      const { roomTitle, character, district, spatialCue, invariant, roomUrl } = room;
+      const { roomTitle, character, district, spatialCue, invariant, roomUrl, matched } = room;
       shadowRoot.getElementById('lb-room-title').textContent = roomTitle;
       shadowRoot.getElementById('lb-room-guide').textContent = character;
       shadowRoot.getElementById('lb-room-district').textContent = district;
+      const pickerWrap = shadowRoot.getElementById('lb-picker-wrap');
+      if (pickerWrap) pickerWrap.hidden = matched !== false;
       if (activeRoomUrl !== roomUrl) {
         activeRoomUrl = roomUrl;
-        shadowRoot.getElementById('lb-invariant-panel').open = true;
+        shadowRoot.getElementById('lb-invariant-panel').open = false;
         shadowRoot.getElementById('lb-drawer').scrollTop = 0;
         shadowRoot.getElementById('lb-drawer-body').scrollTop = 0;
       }

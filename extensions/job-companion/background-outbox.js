@@ -141,7 +141,9 @@ export function createOutboxController(deps) {
       }
     };
     if (typeof globalThis.navigator?.locks?.request === 'function') {
-      return globalThis.navigator.locks.request(OUTBOX_LOCK_KEY, () => runWithStorageLock());
+      return globalThis.navigator.locks.request(OUTBOX_LOCK_KEY, () =>
+        task(`weblock-${Date.now()}-${Math.random().toString(36).slice(2)}`),
+      );
     }
     const run = outboxLock.then(runWithStorageLock, runWithStorageLock);
     outboxLock = run.then(

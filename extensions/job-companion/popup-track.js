@@ -416,7 +416,12 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       row.className = 'outbox-item-row';
       const text = document.createElement('span');
       const title = item.title || item.payload?.job?.title || item.kind || 'Job update';
-      text.textContent = `${title} (${item.attempts || item.retryCount || 0} attempts)`;
+      const reason = item.pauseReason
+        ? ` · paused (${cleanText(item.pauseReason, 40)})`
+        : item.lastError
+          ? ` · ${cleanText(item.lastError, 72)}`
+          : '';
+      text.textContent = `${title} (${item.attempts || item.retryCount || 0} attempts)${reason}`;
       const actions = document.createElement('div');
       actions.className = 'btn-row';
       const retryBtn = document.createElement('button');
@@ -424,18 +429,45 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       retryBtn.className = 'btn btn-sm';
       retryBtn.textContent = 'Retry';
       retryBtn.addEventListener('click', async () => {
-        await send('retryOutboxItem', { id: item.id });
-        await loadOutboxDetails();
-        setStatus('Queued item for immediate retry.', 'ok');
+        retryBtn.disabled = true;
+        try {
+          await send('retryOutboxItem', { id: item.id });
+          await loadOutboxDetails();
+          setStatus('Queued item for immediate retry.', 'ok');
+        } catch {
+          setStatus('Could not retry this queued update.', 'bad');
+        } finally {
+          retryBtn.disabled = false;
+        }
       });
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'btn btn-sm';
       del.textContent = 'Delete';
+      let armed = false;
       del.addEventListener('click', async () => {
-        await send('deleteOutboxItem', { id: item.id });
-        await loadOutboxDetails();
-        setStatus('Outbox item removed.', 'ok');
+        if (!armed) {
+          armed = true;
+          del.textContent = 'Confirm?';
+          del.title = 'Click again to permanently delete this unsynced update';
+          setTimeout(() => {
+            if (!armed) return;
+            armed = false;
+            del.textContent = 'Delete';
+            del.title = '';
+          }, 4000);
+          return;
+        }
+        del.disabled = true;
+        try {
+          await send('deleteOutboxItem', { id: item.id });
+          await loadOutboxDetails();
+          setStatus('Outbox item removed.', 'ok');
+        } catch {
+          setStatus('Could not delete this queued update.', 'bad');
+        } finally {
+          del.disabled = false;
+        }
       });
       actions.append(retryBtn, del);
       row.append(text, actions);
@@ -459,6 +491,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
   };
 
   function renderDeadLetters(items) {
+    updateQueue(state.outboxCount, items.length);
     if (!elements.deadLettersList) return;
     elements.deadLettersList.replaceChildren();
     if (elements.deadLettersSummary) {

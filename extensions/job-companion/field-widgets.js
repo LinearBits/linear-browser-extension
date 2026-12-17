@@ -20,17 +20,7 @@ export function createFieldWidgets(core, { idleMs, maxMs }) {
   } = core;
 
   // ---------------------------------------------------------------- values
-  const nativeSet = (el, prop, value) => {
-    const proto =
-      el.tagName === 'TEXTAREA'
-        ? HTMLTextAreaElement.prototype
-        : el.tagName === 'SELECT'
-          ? HTMLSelectElement.prototype
-          : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, prop)?.set;
-    if (setter) setter.call(el, value);
-    else el[prop] = value;
-  };
+  const nativeSet = (el, prop, value) => setNativeElementProp(el, prop, value);
   const typeInto = (el, value) => {
     const text = String(value == null ? '' : value);
     try {

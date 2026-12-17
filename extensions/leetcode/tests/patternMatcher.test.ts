@@ -13,7 +13,7 @@ describe('LeetCode Extension Pattern Matcher', () => {
     expect(extractLeetCodeSlug('/problems/two-sum#description')).toBe('two-sum');
     expect(extractLeetCodeSlug('/problems/Two-Sum/')).toBe('two-sum');
     expect(matchPatternRoom(extractLeetCodeSlug('/problems/two-sum?envType=daily-question')).linearBitsSlug).toBe(
-      'two-pointers'
+      'prefix-sum'
     );
     expect(extractLeetCodeSlug('/problems/two-sum-ii-input-array-is-sorted/description/')).toBe(
       'two-sum-ii-input-array-is-sorted'
@@ -51,10 +51,12 @@ describe('LeetCode Extension Pattern Matcher', () => {
     expect(windowCustom.linearBitsSlug).toBe('sliding-window');
 
     const fallback = matchPatternRoom('some-unknown-problem');
-    expect(fallback.pattern).toBe('Two Pointers');
+    expect(fallback.matched).toBe(false);
+    expect(fallback.pattern).toBe('Unmatched Pattern');
 
     const protoSlug = matchPatternRoom('constructor');
-    expect(protoSlug.pattern).toBe('Two Pointers');
+    expect(protoSlug.matched).toBe(false);
+    expect(protoSlug.pattern).toBe('Unmatched Pattern');
   });
 });
 
@@ -115,7 +117,7 @@ describe('LeetCode Extension manifest and room links', () => {
       const sandbox = { URLSearchParams, LinearBitsRoomCatalog: {} as { matchPatternRoom: typeof matchPatternRoom } };
       runInNewContext(packed('roomCatalog.js'), sandbox);
       expect(sandbox.LinearBitsRoomCatalog.matchPatternRoom('two-sum').roomUrl).toBe(
-        `${origin}/learn/rooms-studio?palace=algorithms-house&chamber=two-pointers&ref=leetcode_ext`,
+        `${origin}/learn/rooms-studio?palace=algorithms-house&chamber=prefix-sum&ref=leetcode_ext`,
       );
     } finally {
       rmSync(directory, { recursive: true, force: true });
@@ -210,7 +212,7 @@ describe('LeetCode Extension manifest and room links', () => {
     runInNewContext(contentJs, sandbox);
 
     expect(innerHtmlWrites).toBe(1);
-    expect(elements.get('lb-room-title')?.textContent).toBe('Two Pointers Hall');
+    expect(elements.get('lb-room-title')?.textContent).toBe('The Precalculated Archives');
     expect(documentListeners.get('keydown')).toBe(1);
     expect(observerCallback).not.toBeNull();
 

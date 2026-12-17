@@ -83,7 +83,7 @@
   };
 
   const SLUG_MAP = {
-    'two-sum': 'two-pointers',
+    'two-sum': 'prefix-sum',
     'two-sum-ii-input-array-is-sorted': 'two-pointers',
     '3sum': 'two-pointers',
     '3sum-closest': 'two-pointers',
@@ -141,8 +141,22 @@
   }
 
   const PATTERN_ROOMS = Object.freeze(Object.fromEntries(
-    Object.entries(ROOMS).map(([key, room]) => [key, Object.freeze({ ...room, roomUrl: roomUrl(room) })]),
+    Object.entries(ROOMS).map(([key, room]) => [key, Object.freeze({ ...room, matched: true, roomUrl: roomUrl(room) })]),
   ));
+
+  const UNMATCHED_ROOM = Object.freeze({
+    pattern: 'Unmatched Pattern',
+    roomTitle: 'Choose a Pattern Room',
+    character: 'Select a pattern below',
+    district: 'Algorithms House',
+    linearBitsSlug: 'algorithms-house',
+    chamber: '',
+    onboarding: 'algorithms',
+    invariant: 'Pick the algorithmic pattern for this problem to reveal its core invariant.',
+    spatialCue: 'This problem is not auto-mapped yet. Pick a pattern room below to load its spatial anchor and 3D room.',
+    matched: false,
+    roomUrl: `${LEARN_ORIGIN}/learn/rooms-studio?palace=algorithms-house&ref=leetcode_ext`,
+  });
 
   function extractLeetCodeSlug(pathname) {
     const match = pathname.match(/^\/problems\/([^/?#]+)/);
@@ -151,7 +165,7 @@
 
   function matchPatternRoom(rawSlug) {
     const slug = rawSlug?.trim().toLowerCase();
-    if (!slug) return PATTERN_ROOMS['two-pointers'];
+    if (!slug) return UNMATCHED_ROOM;
     const key = Object.prototype.hasOwnProperty.call(SLUG_MAP, slug) ? SLUG_MAP[slug] : undefined;
     if (key && Object.prototype.hasOwnProperty.call(PATTERN_ROOMS, key)) return PATTERN_ROOMS[key];
 
@@ -162,8 +176,8 @@
     if (slug.includes('sum') || slug.includes('subarray')) return PATTERN_ROOMS['prefix-sum'];
     if (slug.includes('dp') || slug.includes('coin') || slug.includes('robber')) return PATTERN_ROOMS['dynamic-programming'];
 
-    return PATTERN_ROOMS['two-pointers'];
+    return UNMATCHED_ROOM;
   }
 
-  globalThis.LinearBitsRoomCatalog = Object.freeze({ PATTERN_ROOMS, extractLeetCodeSlug, matchPatternRoom });
+  globalThis.LinearBitsRoomCatalog = Object.freeze({ PATTERN_ROOMS, UNMATCHED_ROOM, extractLeetCodeSlug, matchPatternRoom });
 })();
