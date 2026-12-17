@@ -109,6 +109,7 @@ export function createFillReports(deps) {
           ? item.options.slice(0, 30).map((option) => boundedText(option, 160))
           : [],
         role: item.role ? boundedText(item.role, 20) : undefined,
+        accept: item.accept ? boundedText(item.accept, 120) : undefined,
         documentId,
         pageUrl,
       });
@@ -146,7 +147,12 @@ export function createFillReports(deps) {
     for (let index = 0; index < items.length; index += 3) {
       const batch = await Promise.all(
         items.slice(index, index + 3).map(async (item) => {
-          let res = await suggestFieldAnswer({ question: item.label, job }).catch(() => null);
+          let res = await suggestFieldAnswer({
+            question: item.label,
+            type: item.type,
+            options: item.options,
+            job,
+          }).catch(() => null);
           if (EEO_QUESTION.test(res?.matchedQuestion || '')) res = null;
           return {
             key: item.key,
@@ -244,11 +250,23 @@ export function createFillReports(deps) {
       const files = [];
       const resumeId = boundedText(message.resumeId, 170);
       if (resumeId && (key || slots.some((item) => item.role === 'resume'))) {
-        const file = await downloadResumeFile(resumeId, 'pdf');
+        const acceptHint = slots
+          .map((item) => String(item.accept || '').toLowerCase())
+          .filter(Boolean)
+          .join(',');
+        const wantsDocx =
+          acceptHint &&
+          /(?:^|[\s,])\.?docx?\b|wordprocessingml|msword/i.test(acceptHint) &&
+          !/(?:^|[\s,])\.?pdf\b|application\/pdf/i.test(acceptHint);
+        const file = await downloadResumeFile(resumeId, wantsDocx ? 'docx' : 'pdf');
         files.push({
           role: 'resume',
-          name: file.filename || 'Resume.pdf',
-          type: file.mimeType || 'application/pdf',
+          name: file.filename || (wantsDocx ? 'Resume.docx' : 'Resume.pdf'),
+          type:
+            file.mimeType ||
+            (wantsDocx
+              ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              : 'application/pdf'),
           base64: file.base64,
         });
       }

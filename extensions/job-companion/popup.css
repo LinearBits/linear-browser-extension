@@ -1717,6 +1717,111 @@ progress::-webkit-progress-value {
   margin-bottom: 6px;
 }
 
+/* AI Apply Mission Strip */
+.mission-strip {
+  border-color: var(--line-strong);
+}
+
+.mission-body {
+  gap: 8px;
+}
+
+.mission-meter {
+  display: grid;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.mission-meter-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-stage-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.mission-stage-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.mission-bars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.mission-seg {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.mission-seg[data-active='true'] {
+  background: var(--accent);
+}
+
+.mission-needs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+.mission-needs-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.mission-actions {
+  flex-wrap: wrap;
+}
+
+.mission-log-list {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+}
+
+.mission-log-row {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.mission-tag {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.mission-log-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
 /* Switch */
 .switch {
   position: relative;

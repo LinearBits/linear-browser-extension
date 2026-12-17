@@ -830,9 +830,17 @@ export async function aiApplyPageAction(command, input) {
         return false;
       }
       const option = options[index];
+      option.scrollIntoView?.({ block: 'nearest' });
+      if (typeof PointerEvent === 'function') {
+        option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      }
       option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       option.click();
       await settle(Math.min(idleMs, 150), Math.min(maxMs, 1500));
+      if (listboxEmpty(el)) {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await settle(Math.min(idleMs, 150), Math.min(maxMs, 1500));
+      }
       return !listboxEmpty(el);
     };
 
@@ -865,6 +873,7 @@ export async function aiApplyPageAction(command, input) {
         return {
           el,
           role,
+          accept: clip(el.getAttribute('accept') || '', 120),
           label:
             cleanLabel(label) ||
             (role === 'cover' ? 'Cover letter' : role === 'photo' ? 'Photo' : 'Resume/CV'),

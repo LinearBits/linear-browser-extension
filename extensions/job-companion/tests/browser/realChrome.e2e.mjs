@@ -1616,7 +1616,14 @@ async function runE2E(testDir) {
       },
     };
     await cdp.send('Target.activateTarget', { targetId: popupTargetId });
-    await cdp.evalInSession(popupSession, `activateTab('apply'); document.querySelector('#aiApplyRunnerBar > summary').click()`);
+    await cdp.evalInSession(
+      popupSession,
+      `(() => {
+        activateTab('apply');
+        const bar = document.getElementById('aiApplyRunnerBar');
+        if (bar && !bar.open) document.querySelector('#aiApplyRunnerBar > summary')?.click();
+      })()`,
+    );
     const togglePoint = await cdp.evalInSession(popupSession, `(() => {
       const button = document.getElementById('aiApplyToggle');
       button.scrollIntoView({ block: 'center' });

@@ -289,6 +289,7 @@ export function createPairing(deps) {
       ok: true,
       paired: false,
       pendingConfirmation: true,
+      confirmationWindowOpen: Boolean(windowId),
       connected: Boolean(current.connectionToken),
       ...(await bridgeConnectionFields()),
     };
@@ -303,6 +304,7 @@ export function createPairing(deps) {
         accountEmail: entry.accountEmail,
         previousEmail: entry.previousEmail,
         switching: entry.switching,
+        confirmationWindowOpen: Boolean(entry.windowId),
         expiresAt: new Date(Number(entry.createdAt) + PENDING_PAIR_TTL_MS).toISOString(),
       },
     };

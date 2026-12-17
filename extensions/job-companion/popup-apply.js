@@ -347,6 +347,31 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.snippetLabelInput.focus();
   }
 
+  function aiApplyStageFor(stepKind) {
+    const s = String(stepKind || '').toLowerCase();
+    if (s === 'confirm' || s === 'submitted') return { index: 5, label: 'Submitted' };
+    if (s === 'submit' || s === 'review' || s === 'proof') return { index: 4, label: 'Review' };
+    if (s === 'fill' || s === 'resume' || s === 'answer' || s === 'questions' || s === 'next') {
+      return { index: 3, label: 'Fill' };
+    }
+    if (s === 'account' || s === 'signin' || s === 'signup' || s === 'verify' || s === 'verification') {
+      return { index: 2, label: 'Sign in' };
+    }
+    return { index: 1, label: 'Open' };
+  }
+
+  function aiApplyStepTag(step) {
+    const s = String(step || '').toLowerCase();
+    if (s === 'confirm' || s === 'submitted') return 'SENT';
+    if (s === 'submit' || s === 'review') return 'REVIEW';
+    if (s === 'fill' || s === 'resume' || s === 'answer') return 'FILL';
+    if (s === 'verify' || s === 'verification') return '2FA';
+    if (s === 'account' || s === 'signin' || s === 'signup') return 'AUTH';
+    if (s === 'error' || s === 'failed' || s === 'captcha') return 'ERR';
+    if (s === 'needs_user') return 'USER';
+    return cleanText(step, 8).toUpperCase() || 'STEP';
+  }
+
   function renderAiApply(ai) {
     if (!elements.aiApplyToggle) return;
     state.aiApply = ai && typeof ai === 'object' ? ai : null;
@@ -384,6 +409,23 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.aiApplyRun.textContent = active
       ? `${cleanText(active.title, 120)} at ${cleanText(active.company, 120)}: ${cleanText(active.step, 160) || 'Working…'}`
       : '';
+    if (elements.aiApplyStageMeter) {
+      elements.aiApplyStageMeter.hidden = !active;
+      if (active) {
+        const stage = aiApplyStageFor(active.stepKind);
+        if (elements.aiApplyStageLabel) {
+          elements.aiApplyStageLabel.textContent = `Step ${stage.index}/5 · ${stage.label}`;
+        }
+        if (elements.aiApplyStageMeta) {
+          const filled = Math.max(0, Number(active.filledCount) || 0);
+          elements.aiApplyStageMeta.textContent = filled > 0 ? `${filled} field${filled === 1 ? '' : 's'}` : '';
+        }
+        const segs = elements.aiApplyStageBars?.children || [];
+        for (let i = 0; i < segs.length; i += 1) {
+          if (segs[i]?.dataset) segs[i].dataset.active = String(i < stage.index);
+        }
+      }
+    }
     const parts = [];
     const status = current?.status;
     if (status) {
@@ -391,7 +433,13 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       const needsUser = Math.max(0, Number(status.needsUser) || 0);
       parts.push(`${queued} queued`);
       if (needsUser) parts.push(`${needsUser} need${needsUser === 1 ? 's' : ''} you`);
-      parts.push(status.mode === 'auto' ? 'Auto mode' : 'Manual mode');
+      parts.push(
+        status.mode === 'auto'
+          ? 'Auto mode'
+          : status.mode === 'hybrid'
+            ? 'Hybrid mode'
+            : 'Manual mode',
+      );
     }
     if (!active && current?.last?.title) {
       const outcome = AI_APPLY_OUTCOMES[current.last.outcome] || cleanText(current.last.outcome, 24);
@@ -405,6 +453,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       elements.aiApplyChip.title = active ? 'AI Apply is applying now' : 'AI Apply is on';
     }
     const needsYou = Math.max(0, Number(status?.needsUser) || 0);
+    if (elements.aiApplyNeedsJump) {
+      elements.aiApplyNeedsJump.hidden = needsYou === 0;
+      if (elements.aiApplyNeedsText && needsYou > 0) {
+        elements.aiApplyNeedsText.textContent = `${needsYou} run${needsYou === 1 ? '' : 's'} need${needsYou === 1 ? 's' : ''} your input`;
+      }
+    }
     if (elements.applyTabBadge) {
       elements.applyTabBadge.hidden = needsYou === 0;
       elements.applyTabBadge.textContent = String(needsYou);
@@ -414,14 +468,18 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     if (elements.aiApplyTimeline) {
       elements.aiApplyTimeline.replaceChildren();
       const events = Array.isArray(current?.recentEvents)
-        ? current.recentEvents.slice(-5).reverse()
+        ? current.recentEvents.slice(-8).reverse()
         : [];
       for (const ev of events) {
         const li = document.createElement('li');
-        li.className = 'list-row';
+        li.className = 'list-row mission-log-row';
+        const tag = document.createElement('span');
+        tag.className = 'mission-tag';
+        tag.textContent = aiApplyStepTag(ev.step);
         const span = document.createElement('span');
-        span.textContent = `${cleanText(ev.step, 24)} · ${cleanText(ev.detail || ev.title, 90)}`;
-        li.append(span);
+        span.className = 'mission-log-detail';
+        span.textContent = cleanText(ev.detail || ev.title, 96);
+        li.append(tag, span);
         elements.aiApplyTimeline.append(li);
       }
     }
@@ -885,6 +943,20 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.aiApplyOpen?.addEventListener('click', async () => {
       try {
         const url = state.aiApply?.appUrl || `${serviceBase(state.settings.appBase)}/apply/ai`;
+        await extensionApi.tabs.create({ url: serviceBase(url) });
+      } catch (error) {
+        setStatus(error?.message || String(error), 'err');
+      }
+    });
+
+    elements.aiApplyFocusNeedsBtn?.addEventListener('click', async () => {
+      try {
+        const res = await send('aiApply:focusNeedsUser');
+        if (res?.focused) {
+          setStatus('Focused the tab waiting for your input.', 'ok');
+          return;
+        }
+        const url = res?.appUrl || state.aiApply?.appUrl || `${serviceBase(state.settings.appBase)}/apply/ai`;
         await extensionApi.tabs.create({ url: serviceBase(url) });
       } catch (error) {
         setStatus(error?.message || String(error), 'err');

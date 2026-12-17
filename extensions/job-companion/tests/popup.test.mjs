@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { popupRuntime, popupScriptUrl } from './popupHarness.mjs';
+import { createBackgroundFeatures } from '../background-features.js';
 
 const popupHtmlUrl = new URL('../popup.html', import.meta.url);
 
@@ -1556,6 +1557,66 @@ test('popup renders Lead Organizer, Fast-Track Playbook, LinkedIn person lead cl
   assert.equal(nodes.get('dueFollowUps').hidden, false);
   assert.equal(nodes.get('dueFollowUpsList').children.length, 1);
   assert.equal(nodes.get('trackTabBadge').textContent, '1');
+});
+
+test('follow-up controls route actions through the background and only report confirmed changes', async () => {
+  const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  const requests = [];
+  let failure = true;
+  let offline = false;
+  const features = createBackgroundFeatures({
+    apiRequest: async (path, { body }) => {
+      assert.equal(path, '/follow-ups/act');
+      requests.push(body);
+      if (failure) throw new Error('Reconnect to update reminders.');
+      return { ok: true, polished: false };
+    },
+  });
+  chrome.runtime.sendMessage = async (message) => {
+    if (message.action === 'getFollowUpQueue') {
+      return offline ? { ok: true, offline: true, items: [] } : {
+        ok: true,
+        items: [{
+          targetType: 'contact', contactId: 'person-1', company: 'Example', jobTitle: 'Engineer',
+          suggestedSubject: 'Following up', suggestedBody: 'Hello',
+        }],
+      };
+    }
+    if (message.action === 'actFollowUp') return features.actFollowUp(message);
+    return { ok: true };
+  };
+  await vm.runInContext('state.settings.connected = true; renderToday()', context);
+  const list = nodes.get('dueFollowUpsList');
+  const actions = () => list.children[0].children[1].children;
+  const button = (name) => actions().find((entry) => entry.textContent === name);
+  button('Done').click();
+  assert.ok(button('+3d').disabled);
+  await settle();
+  assert.equal(nodes.get('status').textContent, 'Reconnect to update reminders.');
+  assert.equal(button('Done').disabled, false);
+  failure = false;
+  button('Polish').click();
+  await settle();
+  button('+3d').click();
+  await settle();
+  assert.equal(nodes.get('status').textContent, 'Snoozed 3 days.');
+  button('Done').click();
+  await settle();
+  assert.equal(nodes.get('status').textContent, 'Follow-up marked done.');
+  assert.deepEqual(requests.map(({ action }) => action), ['done', 'polish_ai', 'snooze', 'done']);
+  assert.equal(requests[1].body, 'Hello');
+  assert.equal(requests[2].contactId, 'person-1');
+  assert.equal(requests[2].snoozeDays, 3);
+  offline = true;
+  await vm.runInContext('renderToday()', context);
+  assert.equal(nodes.get('dueFollowUps').hidden, false);
+  assert.match(list.children[0].children[0].textContent, /unavailable/);
+  offline = false;
+  list.children[0].children[1].click();
+  await settle();
+  assert.ok(button('Done'));
 });
 
 test('a connection without apply:run explains how to re-pair instead of turning AI Apply on', async () => {

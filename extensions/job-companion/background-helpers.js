@@ -605,12 +605,12 @@ export function samePageSiteUrls(urls, pageUrl) {
   });
 }
 
-/** The first 50 job links that canonicalize, each as [href as sent, canonical URL]. */
+/** Up to 80 job links that canonicalize (matching server batch-status cap), each as [href as sent, canonical URL]. */
 export function batchLookupUrls(urls) {
   return (Array.isArray(urls) ? urls : [])
     .map((u) => [String(u || ''), canonicalizeJobUrl(String(u || ''))])
     .filter(([, canonical]) => canonical)
-    .slice(0, 50);
+    .slice(0, 80);
 }
 
 /**

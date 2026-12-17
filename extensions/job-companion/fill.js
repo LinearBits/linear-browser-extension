@@ -73,9 +73,22 @@ export async function fillFormFromVault(vault, href, report) {
     Array.isArray(vault.attachFiles) ||
     Array.isArray(vault.fieldAnswers) ||
     typeof vault.focusFieldKey === 'string';
+  const sameDocumentHref = (expected, actual) => {
+    if (typeof expected !== 'string' || typeof actual !== 'string' || !expected || !actual) return false;
+    if (expected === actual) return true;
+    try {
+      const a = new URL(expected);
+      const b = new URL(actual);
+      a.hash = '';
+      b.hash = '';
+      return a.toString() === b.toString();
+    } catch {
+      return false;
+    }
+  };
   if (
     (aiApplyCoreOnly || documentCommand || typeof expectedPageUrl === 'string') &&
-    (typeof location === 'undefined' || typeof expectedPageUrl !== 'string' || expectedPageUrl !== location.href)
+    (typeof location === 'undefined' || !sameDocumentHref(expectedPageUrl, location.href))
   ) {
     return -1;
   }
@@ -2025,9 +2038,17 @@ export async function fillFormFromVault(vault, href, report) {
         return false;
       }
       const option = options[index];
+      option.scrollIntoView?.({ block: 'nearest' });
+      if (typeof PointerEvent === 'function') {
+        option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      }
       option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       option.click();
       await settle(Math.min(idleMs, 150), Math.min(maxMs, 1500));
+      if (listboxEmpty(el)) {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await settle(Math.min(idleMs, 150), Math.min(maxMs, 1500));
+      }
       return !listboxEmpty(el);
     };
 
@@ -2060,6 +2081,7 @@ export async function fillFormFromVault(vault, href, report) {
         return {
           el,
           role,
+          accept: clip(el.getAttribute('accept') || '', 120),
           label:
             cleanLabel(label) ||
             (role === 'cover' ? 'Cover letter' : role === 'photo' ? 'Photo' : 'Resume/CV'),
@@ -2567,7 +2589,7 @@ export async function fillFormFromVault(vault, href, report) {
     const remaining = () => {
       const files = new Map();
       for (const scope of ctx.scopes()) {
-        for (const item of fe.fileInputs(scope, { fallback: false })) files.set(item.el, item.role);
+        for (const item of fe.fileInputs(scope, { fallback: false })) files.set(item.el, item);
       }
       const out = [];
       for (const field of fields()) {
@@ -2581,7 +2603,11 @@ export async function fillFormFromVault(vault, href, report) {
           required: requiredOf(field),
           options: optionsOf(field),
         };
-        if (kind === 'file') item.role = files.get(field.el) || 'other';
+        if (kind === 'file') {
+          const fileMeta = files.get(field.el);
+          item.role = fileMeta?.role || 'other';
+          if (fileMeta?.accept) item.accept = fileMeta.accept;
+        }
         out.push(item);
         if (out.length >= 60) break;
       }
