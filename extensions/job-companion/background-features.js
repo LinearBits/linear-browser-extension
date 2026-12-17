@@ -1729,7 +1729,8 @@ export function createBackgroundFeatures(deps) {
     }
     try {
       const res = await apiRequest('/follow-ups', { method: 'GET' }, settings);
-      const serverItems = Array.isArray(res?.items) ? res.items : [];
+      if (!Array.isArray(res?.items)) throw new Error('Follow-ups unavailable.');
+      const serverItems = res.items;
       const seenUrls = new Set(
         serverItems.map((it) => canonicalizeJobUrl(it?.applyUrl || it?.canonicalUrl || '')).filter(Boolean),
       );
@@ -1750,7 +1751,7 @@ export function createBackgroundFeatures(deps) {
   }
 
   async function actFollowUp(payload = {}) {
-    const action = boundedText(payload.action, 32).toLowerCase();
+    const action = boundedText(payload.followUpAction, 32).toLowerCase();
     if (!['done', 'snooze', 'log_outreach', 'send_email', 'polish_ai'].includes(action)) {
       throw new Error('Unsupported follow-up action.');
     }
@@ -1790,6 +1791,7 @@ export function createBackgroundFeatures(deps) {
       ...(payload.company ? { company: boundedText(payload.company, 140) } : {}),
     };
     const res = await apiRequest('/follow-ups/act', { method: 'POST', body });
+    if (!res?.ok) throw new Error(res?.error || 'Follow-up could not be updated.');
     if (action === 'done' && (payload.fingerprint || payload.canonicalUrl)) {
       await clearFollowUpReminder(
         { fingerprint: payload.fingerprint, canonicalUrl: payload.canonicalUrl },

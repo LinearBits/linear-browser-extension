@@ -402,6 +402,19 @@ export function aiApplyRetryableStatus(status) {
   return status === 0 || status === 408 || status === 429 || status >= 500;
 }
 
+export function aiApplyStageInfo(stepKind) {
+  const s = String(stepKind || '').toLowerCase();
+  if (s === 'confirm' || s === 'submitted') return { index: 5, label: 'Submitted' };
+  if (s === 'submit' || s === 'review' || s === 'proof') return { index: 4, label: 'Review' };
+  if (s === 'fill' || s === 'resume' || s === 'answer' || s === 'questions' || s === 'next') {
+    return { index: 3, label: 'Fill' };
+  }
+  if (s === 'account' || s === 'signin' || s === 'signup' || s === 'verify' || s === 'verification') {
+    return { index: 2, label: 'Sign in' };
+  }
+  return { index: 1, label: 'Open' };
+}
+
 export function createAiApplyTransport({
   api,
   timing,
@@ -609,6 +622,34 @@ export function createAiApplyTransport({
     };
   }
 
+  function buildHud(ctx, hudState, reason = '') {
+    const stage = aiApplyStageInfo(ctx.lastStep || 'open');
+    return {
+      state: hudState,
+      runId: String(ctx.runId || ''),
+      title: jobTitle(ctx),
+      company: jobCompany(ctx),
+      step: aiApplyText(ctx.stepText, 140) || stage.label,
+      stepKind: aiApplyText(ctx.lastStep, 32) || 'open',
+      stageIndex: stage.index,
+      stageLabel: stage.label,
+      totalStages: 5,
+      filledCount: ctx.filled?.size || 0,
+      ...(reason ? { reason: aiApplyText(reason, 60) } : {}),
+    };
+  }
+
+  function notifyTabHud(tabId, hud) {
+    if (!tabId || typeof api.tabs?.sendMessage !== 'function') return;
+    try {
+      Promise.resolve(api.tabs.sendMessage(tabId, { action: 'overlay:aiApplyHud', hud })).catch(
+        () => {},
+      );
+    } catch {
+      // Tab may not have the overlay script attached.
+    }
+  }
+
   async function persistActive(ctx) {
     // Never persists the packet: it carries the site password.
     await writeState({
@@ -619,6 +660,9 @@ export function createAiApplyTransport({
         allowedOrigins: [...(ctx.allowedOrigins || [])],
       },
     }).catch(() => {});
+    if (ctx.tabId && !ctx.stopRequested && !ctx.takenOverByUser && !ctx.finished) {
+      notifyTabHud(ctx.tabId, buildHud(ctx, 'running'));
+    }
   }
 
   async function keepAlive() {
@@ -742,16 +786,30 @@ export function createAiApplyTransport({
     }
   }
 
-  async function notifyNeedsUser(ctx, message = '') {
+  async function notifyNeedsUser(ctx, message = '', reason = '') {
     const id = `${AI_APPLY_NOTIF_PREFIX}${ctx.runId}`;
     try {
       const state = await readState();
       const needsUser = aiApplyIsRecord(state.needsUser) ? state.needsUser : {};
-      const entries = Object.entries(needsUser).slice(-19);
+      const entries = Object.entries(needsUser)
+        .filter(([key]) => key !== id)
+        .slice(-19);
+      const needsUserHud = aiApplyIsRecord(state.needsUserHud) ? state.needsUserHud : {};
+      const hudEntries = Object.entries(needsUserHud)
+        .filter(([key]) => key !== String(ctx.runId))
+        .slice(-19);
+      const hudSnapshot = {
+        ...buildHud(ctx, 'needs_user', reason),
+        tabId: ctx.tabId,
+      };
       await writeState({
         needsUser: Object.fromEntries([
           ...entries,
           [id, { tabId: ctx.tabId, windowId: ctx.windowId || 0, allowedOrigins: [...(ctx.allowedOrigins || [])] }],
+        ]),
+        needsUserHud: Object.fromEntries([
+          ...hudEntries,
+          [String(ctx.runId), hudSnapshot],
         ]),
       });
       await api.notifications?.create?.(id, {
@@ -764,6 +822,48 @@ export function createAiApplyTransport({
       });
     } catch {
       // Focusing the tab already happened.
+    }
+  }
+
+  async function clearNeedsUser({ runId = '', tabId = 0 } = {}) {
+    const cleanRunId = String(runId || '');
+    const notifKey = cleanRunId ? `${AI_APPLY_NOTIF_PREFIX}${cleanRunId}` : '';
+    try {
+      const state = await readState();
+      const prevNeedsUser = aiApplyIsRecord(state.needsUser) ? state.needsUser : {};
+      const prevNeedsUserHud = aiApplyIsRecord(state.needsUserHud) ? state.needsUserHud : {};
+      const removedNotifs = [];
+      const nextNeedsUser = Object.fromEntries(
+        Object.entries(prevNeedsUser).filter(([key, target]) => {
+          const drop =
+            (notifKey && key === notifKey) ||
+            (tabId > 0 && target && Number(target.tabId) === Number(tabId));
+          if (drop) removedNotifs.push(key);
+          return !drop;
+        }),
+      );
+      const nextNeedsUserHud = Object.fromEntries(
+        Object.entries(prevNeedsUserHud).filter(([key, entry]) => {
+          const drop =
+            (cleanRunId && key === cleanRunId) ||
+            (tabId > 0 && entry && Number(entry.tabId) === Number(tabId));
+          return !drop;
+        }),
+      );
+      const changed =
+        Object.keys(nextNeedsUser).length !== Object.keys(prevNeedsUser).length ||
+        Object.keys(nextNeedsUserHud).length !== Object.keys(prevNeedsUserHud).length;
+      if (changed) {
+        await writeState({
+          needsUser: nextNeedsUser,
+          needsUserHud: nextNeedsUserHud,
+        });
+      }
+      for (const id of removedNotifs) {
+        await api.notifications?.clear?.(id).catch?.(() => {});
+      }
+    } catch {
+      // Clearing stale handoff state is best-effort.
     }
   }
 
@@ -885,6 +985,16 @@ export function createAiApplyTransport({
       at: new Date(now()).toISOString(),
     });
     await recordRecentEvent(ctx, outcome, body.reason || `Run finished: ${outcome}`);
+    if (outcome !== 'needs_user') {
+      await clearNeedsUser({ runId: ctx.runId });
+    }
+    if (ctx.tabId) {
+      const hudReason = outcome === 'needs_user' && ctx.takenOverByUser ? 'taken-over' : body.reason;
+      notifyTabHud(
+        ctx.tabId,
+        buildHud(ctx, outcome === 'needs_user' ? 'needs_user' : 'done', hudReason),
+      );
+    }
     return answer;
   }
 
@@ -892,7 +1002,7 @@ export function createAiApplyTransport({
     await sendEvent(ctx, step, detail);
     await finish(ctx, 'needs_user', reason, '');
     await focusTab(ctx);
-    await notifyNeedsUser(ctx);
+    await notifyNeedsUser(ctx, '', reason);
     throw new AiApplyStop('handoff');
   }
 
@@ -900,7 +1010,7 @@ export function createAiApplyTransport({
   async function holdForReview(ctx, message) {
     await recordRecentEvent(ctx, 'review', 'Waiting for you to approve the answers in Linear Jobs');
     await finish(ctx, 'needs_user', AI_APPLY_REVIEW_REASON, '').catch(() => {});
-    await notifyNeedsUser(ctx, message);
+    await notifyNeedsUser(ctx, message, AI_APPLY_REVIEW_REASON);
     throw new AiApplyStop('handoff');
   }
 
@@ -1126,6 +1236,8 @@ export function createAiApplyTransport({
     postFinish,
     publicActive,
     persistActive,
+    buildHud,
+    notifyTabHud,
     keepAlive,
     setRunBadge,
     assertLive,
@@ -1139,6 +1251,7 @@ export function createAiApplyTransport({
     focusTab,
     focusTabTarget,
     notifyNeedsUser,
+    clearNeedsUser,
     sendEvent,
     heartbeat,
     finish,

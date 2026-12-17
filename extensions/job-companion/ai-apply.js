@@ -33,6 +33,7 @@ import {
   aiApplyScopeAllows,
   aiApplySafeMessage,
   aiApplySameRegistrableDomain,
+  aiApplyStageInfo,
   aiApplyText,
   aiApplyUuid,
   createAiApplyTransport,
@@ -139,6 +140,8 @@ export function createAiApplyRunner(deps = {}) {
     postFinish,
     publicActive,
     persistActive,
+    buildHud,
+    notifyTabHud,
     keepAlive,
     setRunBadge,
     assertLive,
@@ -152,6 +155,7 @@ export function createAiApplyRunner(deps = {}) {
     focusTab,
     focusTabTarget,
     notifyNeedsUser,
+    clearNeedsUser,
     sendEvent,
     heartbeat,
     finish,
@@ -329,6 +333,7 @@ export function createAiApplyRunner(deps = {}) {
           };
         }
         if (outcome.closed) throw markClosed(ctx);
+        assertLive(ctx);
         if (outcome.navigated || outcome.uncertain) return outcome;
         const results = outcome.results;
         const result = results?.[0]?.result;
@@ -1296,6 +1301,9 @@ export function createAiApplyRunner(deps = {}) {
   // lost apply:run (every run route answers 403).
   async function concludeLocally(ctx, outcome, reason) {
     await releaseTab(ctx);
+    if (!ctx.submitClicked) {
+      await clearNeedsUser({ runId: ctx.runId });
+    }
     await writeState({
       last: {
         runId: ctx.runId,
@@ -1350,6 +1358,21 @@ export function createAiApplyRunner(deps = {}) {
         return;
       }
       if (kind === 'stopped') {
+        if (ctx.takenOverByUser) {
+          await sendEvent(ctx, ctx.lastStep || 'review', 'You took over this application in Chrome');
+          ctx.stepText = 'You took over — review and submit when ready';
+          await finish(ctx, 'needs_user', 'stopped', '');
+          if (ctx.submitClicked) {
+            await releaseTab(ctx);
+          } else {
+            await notifyNeedsUser(
+              ctx,
+              'You took over this application in Chrome — review and submit when ready.',
+              'taken-over',
+            );
+          }
+          return;
+        }
         await sendEvent(ctx, 'error', 'AI Apply was turned off in the extension');
         await finish(ctx, 'needs_user', 'stopped', '');
         if (ctx.submitClicked) await releaseTab(ctx);
@@ -1432,6 +1455,7 @@ export function createAiApplyRunner(deps = {}) {
     }, timing.heartbeatCheckMs);
     try {
       await setRunBadge(ctx, true);
+      await clearNeedsUser({ runId: ctx.runId });
       await persistActive(ctx);
       if (!applyUrl) {
         await finish(ctx, 'failed', 'invalid-url', '');
@@ -1503,7 +1527,9 @@ export function createAiApplyRunner(deps = {}) {
       if (uncertainSubmit) {
         if (active.tabId) {
           const prevNeedsUser = aiApplyIsRecord(state.needsUser) ? state.needsUser : {};
+          const prevNeedsUserHud = aiApplyIsRecord(state.needsUserHud) ? state.needsUserHud : {};
           const notifId = `${AI_APPLY_NOTIFICATION_PREFIX}${active.runId}`;
+          const hudStage = aiApplyStageInfo(active.stepKind || 'submit');
           await writeState({
             needsUser: {
               ...prevNeedsUser,
@@ -1511,6 +1537,23 @@ export function createAiApplyRunner(deps = {}) {
                 tabId: active.tabId,
                 windowId: active.windowId || 0,
                 allowedOrigins: Array.isArray(active.allowedOrigins) ? active.allowedOrigins : [],
+              },
+            },
+            needsUserHud: {
+              ...prevNeedsUserHud,
+              [String(active.runId)]: {
+                state: 'needs_user',
+                runId: String(active.runId),
+                title: aiApplyText(active.title, 120) || 'Application',
+                company: aiApplyText(active.company, 120) || 'Employer',
+                step: 'Check this tab to confirm whether it submitted',
+                stepKind: aiApplyText(active.stepKind, 32) || 'submit',
+                stageIndex: hudStage.index,
+                stageLabel: hudStage.label,
+                totalStages: 5,
+                filledCount: 0,
+                reason: 'uncertain-submit',
+                tabId: active.tabId,
               },
             },
           }).catch(() => {});
@@ -1811,7 +1854,7 @@ export function createAiApplyRunner(deps = {}) {
       // the server it holds the run, and with it Disconnect and account changes.
       if ((await readState()).pendingFinish) {
         api.alarms?.create?.(AI_APPLY_ALARM, { periodInMinutes: 1 });
-        if (!current) tick().catch(() => {});
+        if (runImmediately && !current) tick().catch(() => {});
       } else {
         await clearAlarm();
       }
@@ -1846,6 +1889,9 @@ export function createAiApplyRunner(deps = {}) {
   function handleTabRemoved(tabId) {
     if (current && current.tabId === tabId && !current.closingSelf && !current.finished) {
       current.closedByUser = true;
+    }
+    if (tabId) {
+      void clearNeedsUser({ tabId });
     }
   }
 
@@ -1949,6 +1995,70 @@ export function createAiApplyRunner(deps = {}) {
     }
   }
 
+  async function hudForTab(tabId) {
+    if (!tabId) return null;
+    if (current && current.tabId === tabId && !current.finished) {
+      return buildHud(current, 'running');
+    }
+    const state = await readState();
+    const hudEntries = aiApplyIsRecord(state.needsUserHud) ? Object.values(state.needsUserHud) : [];
+    const hudMatch = [...hudEntries].reverse().find((entry) => entry && entry.tabId === tabId);
+    const needs = aiApplyIsRecord(state.needsUser) ? Object.entries(state.needsUser) : [];
+    const tabMatch = [...needs].reverse().find(([, entry]) => entry && entry.tabId === tabId);
+    if (!hudMatch && !tabMatch) return null;
+    const runId =
+      aiApplyText(hudMatch?.runId, 64) ||
+      (tabMatch ? aiApplyText(tabMatch[0].slice(AI_APPLY_NOTIFICATION_PREFIX.length), 64) : '');
+    return {
+      state: 'needs_user',
+      runId,
+      title: aiApplyText(hudMatch?.title, 120) || 'Application',
+      company: aiApplyText(hudMatch?.company, 120) || 'Employer',
+      step: aiApplyText(hudMatch?.step, 140) || 'Needs your review to continue',
+      stepKind: aiApplyText(hudMatch?.stepKind, 32) || 'review',
+      stageIndex: Math.max(1, Math.min(5, Number(hudMatch?.stageIndex) || 4)),
+      stageLabel: aiApplyText(hudMatch?.stageLabel, 40) || 'Review',
+      totalStages: 5,
+      filledCount: Number(hudMatch?.filledCount) || 0,
+      reason: aiApplyText(hudMatch?.reason, 60) || 'needs_user',
+    };
+  }
+
+  async function takeOverTab(tabId) {
+    if (!tabId || !current || current.tabId !== tabId || current.finished) {
+      return { takenOver: false, hud: await hudForTab(tabId) };
+    }
+    current.takenOverByUser = true;
+    current.stopRequested = true;
+    current.stepText = 'You took over — review and submit when ready';
+    const hud = buildHud(current, 'needs_user', 'taken-over');
+    notifyTabHud(tabId, hud);
+    if (!current.submitClicked) {
+      await notifyNeedsUser(
+        current,
+        'You took over this application in Chrome — review and submit when ready.',
+        'taken-over',
+      );
+    }
+    return { takenOver: true, hud };
+  }
+
+  async function focusNeedsUser() {
+    const [state, settings] = await Promise.all([readState(), getSettings()]);
+    const appUrl = `${settings?.appBase || 'https://linearbits.com/jobs'}/apply/ai`;
+    const entries = aiApplyIsRecord(state.needsUser) ? Object.entries(state.needsUser).reverse() : [];
+    for (const [id, target] of entries) {
+      if (await focusTabTarget(target)) {
+        return {
+          focused: true,
+          runId: aiApplyText(target?.runId || id.slice(AI_APPLY_NOTIFICATION_PREFIX.length), 64),
+          appUrl,
+        };
+      }
+    }
+    return { focused: false, appUrl };
+  }
+
   return {
     tick,
     isBusy: () => Boolean(tickPromise || current),
@@ -1959,6 +2069,9 @@ export function createAiApplyRunner(deps = {}) {
     setProofScreenshots,
     resume,
     focusRunTab,
+    focusNeedsUser,
+    hudForTab,
+    takeOverTab,
     snapshotRun,
     handleTabRemoved,
     handleTabCreated,

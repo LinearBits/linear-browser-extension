@@ -132,7 +132,7 @@ globalThis.workerControl = async (command, settings) => {
   if (command === 'resume' && !stopping) {
     let review = await reviewState();
     if (review.pendingFinish) {
-      await runner.setEnabled(false).catch(() => {});
+      await runner.setEnabled(false, { runImmediately: false }).catch(() => {});
       if (!stopping) tickError = await tick();
       review = await reviewState();
     }
@@ -174,7 +174,9 @@ globalThis.workerControl = async (command, settings) => {
         review = await reviewState();
       }
     }
-    if (review.halted && review.enabled) await runner.setEnabled(false).catch(() => {});
+    if (review.halted && review.enabled) {
+      await runner.setEnabled(false, { runImmediately: false }).catch(() => {});
+    }
   }
   const state = await runner.getState();
   const currentAuthFailure =

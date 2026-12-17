@@ -725,6 +725,54 @@
       <!-- ============================== APPLY ============================= -->
       <section id="panel-apply" class="panel" role="tabpanel" aria-labelledby="tab-apply" hidden="until-found">
         <div class="panel-grid">
+          <details id="aiApplyRunnerBar" class="sec span-full mission-strip" data-sec="runner" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-zap"/></svg>
+              <span class="sec-title">AI Apply</span>
+              <span class="sec-meta" id="runnerSummary">Off</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body mission-body">
+              <div class="runner-head">
+                <span id="aiApplyState" class="ai-apply-state">Off</span>
+                <button id="aiApplyToggle" aria-label="AI Apply" type="button" class="switch" role="switch" aria-checked="false">Turn on</button>
+              </div>
+              <div id="aiApplyStageMeter" class="mission-meter" hidden>
+                <div class="mission-meter-top">
+                  <span id="aiApplyStageLabel" class="mission-stage-label">Step 1/5 · Open</span>
+                  <span id="aiApplyStageMeta" class="mission-stage-meta"></span>
+                </div>
+                <div id="aiApplyStageBars" class="mission-bars" aria-hidden="true">
+                  <span class="mission-seg"></span>
+                  <span class="mission-seg"></span>
+                  <span class="mission-seg"></span>
+                  <span class="mission-seg"></span>
+                  <span class="mission-seg"></span>
+                </div>
+              </div>
+              <p id="aiApplyRun" class="runner-run" hidden></p>
+              <div id="aiApplyNeedsJump" class="mission-needs" hidden>
+                <span id="aiApplyNeedsText" class="mission-needs-text"></span>
+                <button id="aiApplyFocusNeedsBtn" type="button" class="btn btn-xs">Jump to blocker</button>
+              </div>
+              <p id="aiApplyQueue" class="runner-queue"></p>
+              <div class="btn-row mission-actions">
+                <button id="importAiApply" type="button" class="btn btn-primary btn-sm" title="Import to pipeline with your best-fit résumé and queue AI Apply">Import &amp; AI Apply</button>
+                <button id="aiApplyRunNowBtn" type="button" class="btn btn-sm">Run queue now</button>
+                <button id="aiApplyOpen" type="button" class="btn btn-sm">Open AI Apply</button>
+              </div>
+              <p class="note">AI Apply can submit applications on your behalf. Only queue roles you want to apply for.</p>
+              <div class="setting-row">
+                <div><strong>Save proof screenshots</strong><span class="muted">Chrome requires access to all sites for this option. AI Apply captures only its own active review and confirmation pages.</span></div>
+                <button id="aiApplyProofToggle" aria-label="Save proof screenshots" type="button" class="switch" role="switch" aria-checked="false">Off</button>
+              </div>
+              <details class="runner-log" data-sec="runnerLog">
+                <summary>Live event log</summary>
+                <ul id="aiApplyTimeline" class="rows mission-log-list"></ul>
+              </details>
+            </div>
+          </details>
+
           <section class="apply-start span-full" aria-label="Autofill">
             <h2 id="applyTitle">Application form</h2>
             <p id="applyCompany" class="muted"></p>
@@ -797,37 +845,6 @@
               <div class="btn-row">
                 <button id="runAtsScoreBtn" type="button" class="btn btn-primary btn-sm">Score this job</button>
               </div>
-            </div>
-          </details>
-
-          <details id="aiApplyRunnerBar" class="sec span-full" data-sec="runner" name="apply-sections">
-            <summary>
-              <svg class="i sec-icon"><use href="#i-zap"/></svg>
-              <span class="sec-title">AI Apply</span>
-              <span class="sec-meta" id="runnerSummary">Off</span>
-              <svg class="i chev"><use href="#i-chev"/></svg>
-            </summary>
-            <div class="sec-body">
-              <div class="runner-head">
-                <span id="aiApplyState" class="ai-apply-state">Off</span>
-                <button id="aiApplyToggle" aria-label="AI Apply" type="button" class="switch" role="switch" aria-checked="false">Turn on</button>
-              </div>
-              <p class="note">AI Apply can submit applications on your behalf. Only queue roles you want to apply for.</p>
-              <button id="importAiApply" type="button" class="btn btn-primary" title="Import to pipeline with your best-fit résumé and queue AI Apply">Import &amp; AI Apply</button>
-              <p id="aiApplyRun" class="runner-run" hidden></p>
-              <p id="aiApplyQueue" class="runner-queue"></p>
-              <div class="btn-row">
-                <button id="aiApplyRunNowBtn" type="button" class="btn btn-sm">Run queue now</button>
-                <button id="aiApplyOpen" type="button" class="btn btn-sm">Open AI Apply</button>
-              </div>
-              <div class="setting-row">
-                <div><strong>Save proof screenshots</strong><span class="muted">Chrome requires access to all sites for this option. AI Apply captures only its own active review and confirmation pages.</span></div>
-                <button id="aiApplyProofToggle" aria-label="Save proof screenshots" type="button" class="switch" role="switch" aria-checked="false">Off</button>
-              </div>
-              <details class="runner-log" data-sec="runnerLog">
-                <summary>Activity log</summary>
-                <ul id="aiApplyTimeline" class="rows"></ul>
-              </details>
             </div>
           </details>
 

@@ -1254,8 +1254,31 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       ...localDue.filter((item) => !listed.has(followUpUrlKey(item.canonicalUrl))),
     ];
 
-    elements.dueFollowUps.hidden = due.length === 0;
+    const unavailable = state.settings?.connected && (!followUpRes || followUpRes.offline);
+    elements.dueFollowUps.hidden = due.length === 0 && !unavailable;
     elements.dueFollowUpsList.replaceChildren();
+    if (unavailable) {
+      const warning = document.createElement('li');
+      warning.className = 'list-row';
+      const label = document.createElement('span');
+      label.textContent = 'Synced follow-ups unavailable. Only browser reminders are shown.';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn btn-xs';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', async () => {
+        retry.disabled = true;
+        try {
+          await renderToday();
+        } catch {
+          setStatus('Could not reload reminders.', 'err');
+        } finally {
+          retry.disabled = false;
+        }
+      });
+      warning.append(label, retry);
+      elements.dueFollowUpsList.append(warning);
+    }
     for (const item of due.slice(0, 6)) {
       const li = document.createElement('li');
       const isServerItem = item.targetType === 'application' || item.targetType === 'contact';
@@ -1289,13 +1312,9 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         done.type = 'button';
         done.className = 'btn btn-xs';
         done.textContent = 'Done';
-        done.addEventListener('click', async () => {
-          await send('clearFollowUpReminder', {
-            job: { fingerprint: item.fingerprint, canonicalUrl: item.canonicalUrl },
-          }).catch(() => {});
-          await renderToday();
-          setStatus('Follow-up cleared.', 'ok');
-        });
+        done.addEventListener('click', () => updateReminder([done], 'clearFollowUpReminder', {
+          job: { fingerprint: item.fingerprint, canonicalUrl: item.canonicalUrl },
+        }, 'Follow-up cleared.'));
         li.prepend?.(open);
         if (!li.prepend) li.append(open);
         li.append(done);
@@ -1316,13 +1335,23 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
           const copyBtn = document.createElement('button');
           copyBtn.type = 'button';
           copyBtn.className = 'btn btn-xs';
-          copyBtn.textContent = 'Copy & LI';
+          copyBtn.textContent = 'Copy & LinkedIn';
           copyBtn.addEventListener('click', async () => {
-            await writeClipboard(item.suggestedBody);
-            const liUrl =
-              sanitizeJobUrl(item.linkedinUrl) ||
-              kit.buildPeopleSearchLinks(item.company, item.jobTitle)[0]?.url;
-            if (liUrl) extensionApi.tabs.create({ url: liUrl });
+            try {
+              await writeClipboard(item.suggestedBody);
+            } catch {
+              setStatus('Could not copy the follow-up draft.', 'err');
+              return;
+            }
+            const liUrl = sanitizeJobUrl(item.linkedinUrl) || kit.buildPeopleSearchLinks(item.company, item.jobTitle)[0]?.url;
+            if (liUrl) {
+              try {
+                await extensionApi.tabs.create({ url: liUrl });
+              } catch {
+                setStatus('Message copied. Could not open LinkedIn.', 'err');
+                return;
+              }
+            }
             setStatus('Follow-up message copied.', 'ok');
           });
           actions.append(copyBtn);
@@ -1335,7 +1364,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
             polishBtn.disabled = true;
             try {
               const res = await send('actFollowUp', {
-                action: 'polish_ai',
+                followUpAction: 'polish_ai',
                 subject: item.suggestedSubject || '',
                 body: item.suggestedBody,
                 jobTitle: item.jobTitle || '',
@@ -1344,7 +1373,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
               const polished = res?.body || item.suggestedBody;
               item.suggestedBody = polished;
               await writeClipboard(polished);
-              setStatus('Polished draft copied to clipboard.', 'ok');
+              setStatus(res.polished ? 'Polished draft copied.' : 'Original draft copied. AI polish unavailable.', 'ok');
             } catch (err) {
               setStatus(err?.message || 'Polish failed.', 'err');
             } finally {
@@ -1359,34 +1388,22 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
         snoozeBtn.className = 'btn btn-xs';
         snoozeBtn.textContent = '+3d';
         snoozeBtn.title = 'Snooze 3 days';
-        snoozeBtn.addEventListener('click', async () => {
-          await send('actFollowUp', {
-            action: 'snooze',
-            targetType: item.targetType,
-            applicationId: item.applicationId || '',
-            contactId: item.contactId || '',
-            snoozeDays: 3,
-          }).catch(() => {});
-          await renderToday();
-          setStatus('Snoozed 3 days.', 'ok');
-        });
-
         const doneBtn = document.createElement('button');
         doneBtn.type = 'button';
         doneBtn.className = 'btn btn-xs btn-primary';
         doneBtn.textContent = 'Done';
-        doneBtn.addEventListener('click', async () => {
-          await send('actFollowUp', {
-            action: 'done',
-            targetType: item.targetType,
-            applicationId: item.applicationId || '',
-            contactId: item.contactId || '',
-            fingerprint: item.fingerprint || '',
-            canonicalUrl: item.canonicalUrl || '',
-          }).catch(() => {});
-          await renderToday();
-          setStatus('Follow-up marked done.', 'ok');
-        });
+        const target = {
+          targetType: item.targetType,
+          applicationId: item.applicationId || '',
+          contactId: item.contactId || '',
+        };
+        const buttons = [snoozeBtn, doneBtn];
+        snoozeBtn.addEventListener('click', () => updateReminder(buttons, 'actFollowUp', {
+          ...target, followUpAction: 'snooze', snoozeDays: 3,
+        }, 'Snoozed 3 days.'));
+        doneBtn.addEventListener('click', () => updateReminder(buttons, 'actFollowUp', {
+          ...target, followUpAction: 'done', fingerprint: item.fingerprint || '', canonicalUrl: item.canonicalUrl || '',
+        }, 'Follow-up marked done.'));
 
         actions.append(snoozeBtn, doneBtn);
         li.append(top, actions);
@@ -1397,6 +1414,24 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
       elements.trackTabBadge.hidden = due.length === 0;
       elements.trackTabBadge.textContent = String(due.length);
       elements.trackTabBadge.title = `${due.length} follow-up${due.length === 1 ? '' : 's'} due`;
+    }
+  }
+
+  async function updateReminder(buttons, action, payload, success) {
+    if (buttons.some((button) => button.disabled)) return;
+    for (const button of buttons) button.disabled = true;
+    try {
+      await send(action, payload);
+    } catch (err) {
+      for (const button of buttons) button.disabled = false;
+      setStatus(err?.message || 'Could not update the follow-up.', 'err');
+      return;
+    }
+    try {
+      await renderToday();
+      setStatus(success, 'ok');
+    } catch {
+      setStatus('Update saved. Reopen the panel to refresh reminders.', 'err');
     }
   }
 

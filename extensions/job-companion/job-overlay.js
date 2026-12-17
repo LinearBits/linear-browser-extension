@@ -41,6 +41,8 @@
     snoozed: false,
     highlighted: false,
     jobState: null,
+    aiApplyHud: null,
+    hudDismissedRunId: '',
     activeField: null,
     feedProcessed: new WeakSet(),
     scanTimer: null,
@@ -111,7 +113,7 @@
       gap: 8px;
       pointer-events: none;
     }
-    .lj-bar, .lj-panel, .lj-toast, .lj-chip {
+    .lj-bar, .lj-panel, .lj-toast, .lj-chip, .lj-hud {
       pointer-events: auto;
       color: var(--lj-ink);
       background: var(--lj-surface);
@@ -147,7 +149,10 @@
       transition: background 120ms ease;
     }
     button:hover, button[aria-expanded="true"] { background: var(--lj-hover); }
-    button:focus-visible { outline: 2px solid var(--lj-accent); outline-offset: 1px; }
+    :is(button, .lj-btn, .lj-close, .lj-chip):focus-visible {
+      outline: 2px solid var(--lj-accent);
+      outline-offset: 2px;
+    }
     button:disabled { opacity: .7; cursor: progress; }
     svg {
       flex: none;
@@ -229,12 +234,129 @@
       color: var(--lj-accent);
       font-size: 12px;
     }
+    .lj-hud {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 2147483641;
+      width: min(312px, var(--lj-available));
+      padding: 10px 12px;
+      display: grid;
+      gap: 7px;
+      direction: ltr;
+      text-align: left;
+      animation: lj-reveal 140ms ease-out;
+    }
+    .lj-hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .lj-hud-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--lj-muted);
+    }
+    .lj-hud-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--lj-accent);
+      flex-shrink: 0;
+    }
+    .lj-hud[data-state="running"] .lj-hud-dot {
+      animation: lj-pulse 1.5s ease-in-out infinite;
+    }
+    .lj-hud[data-state="needs_user"] .lj-hud-dot {
+      background: var(--lj-warning);
+    }
+    @keyframes lj-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .lj-hud-dismiss {
+      min-height: 22px;
+      padding: 2px 6px;
+      font-size: 13px;
+      color: var(--lj-muted);
+    }
+    .lj-hud-bars {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 3px;
+    }
+    .lj-hud-seg {
+      height: 3px;
+      border-radius: 999px;
+      background: var(--lj-line);
+    }
+    .lj-hud-seg[data-active="true"] {
+      background: var(--lj-accent);
+    }
+    .lj-hud[data-state="needs_user"] .lj-hud-seg[data-active="true"] {
+      background: var(--lj-warning);
+    }
+    .lj-hud-title {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lj-hud-step {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--lj-muted);
+    }
+    .lj-hud-step-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lj-hud-fields {
+      flex-shrink: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10px;
+      color: var(--lj-ink);
+    }
+    .lj-hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .lj-hud-btn {
+      min-height: 26px;
+      padding: 4px 9px;
+      font-size: 11px;
+      border: 1px solid var(--lj-line);
+    }
+    .lj-hud-btn-primary {
+      background: var(--lj-accent);
+      border-color: transparent;
+      color: var(--lj-accent-ink);
+    }
+    .lj-hud-btn-primary:hover {
+      background: var(--lj-accent-hover);
+    }
     @media (pointer: coarse) {
       :host { --lj-control-size: 44px; }
     }
     @media (prefers-reduced-motion: reduce) {
       button, .lj-chevron { transition: none; }
-      .lj-panel { animation: none; }
+      .lj-panel, .lj-hud, .lj-hud-dot { animation: none; }
     }
   `;
 
@@ -275,6 +397,10 @@
         <span class="lj-badge" id="ljCooldownBadge" hidden></span>
       </div>
       <div class="lj-tools">
+        <button type="button" id="ljQueueAiBtn" hidden title="Save and queue for AI Apply">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+          <span>Queue AI Apply</span>
+        </button>
         <button type="button" id="ljHighlightBtn" aria-pressed="false" title="Highlight skills and policy terms">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11-6 6v4h4l6-6m9-3-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
           <span>Highlight skills</span>
@@ -308,7 +434,39 @@
   answerChipEl.hidden = true;
   answerChipEl.textContent = 'Draft with Linear';
 
-  shadow.append(styleEl, pillEl, toastEl, answerChipEl);
+  const hudEl = document.createElement('section');
+  hudEl.id = 'ljAgentHud';
+  hudEl.className = 'lj-hud';
+  hudEl.hidden = true;
+  hudEl.setAttribute('role', 'region');
+  hudEl.setAttribute('aria-label', 'AI Apply live status');
+  hudEl.innerHTML = `
+    <div class="lj-hud-top">
+      <span class="lj-hud-kicker">
+        <span class="lj-hud-dot" aria-hidden="true"></span>
+        <span id="ljHudKickerText">AI Apply</span>
+      </span>
+      <button type="button" id="ljHudDismissBtn" class="lj-hud-dismiss" aria-label="Hide AI Apply HUD" title="Hide HUD">×</button>
+    </div>
+    <div id="ljHudBars" class="lj-hud-bars" aria-hidden="true">
+      <span class="lj-hud-seg"></span>
+      <span class="lj-hud-seg"></span>
+      <span class="lj-hud-seg"></span>
+      <span class="lj-hud-seg"></span>
+      <span class="lj-hud-seg"></span>
+    </div>
+    <div id="ljHudTitle" class="lj-hud-title"></div>
+    <div class="lj-hud-step">
+      <span id="ljHudStepText" class="lj-hud-step-text"></span>
+      <span id="ljHudFields" class="lj-hud-fields" hidden></span>
+    </div>
+    <div class="lj-hud-actions">
+      <button type="button" id="ljHudTakeOverBtn" class="lj-hud-btn lj-hud-btn-primary">Take over</button>
+      <button type="button" id="ljHudOpenBtn" class="lj-hud-btn">Open AI Apply</button>
+    </div>
+  `;
+
+  shadow.append(styleEl, pillEl, hudEl, toastEl, answerChipEl);
   (document.body || document.documentElement).appendChild(hostEl);
 
   const toggleBtn = shadow.getElementById('ljToggleBtn');
@@ -317,7 +475,16 @@
   const tools = pillEl.querySelector('.lj-tools');
   const saveBtn = shadow.getElementById('ljSaveBtn');
   const fillBtn = shadow.getElementById('ljFillBtn');
+  const queueAiBtn = shadow.getElementById('ljQueueAiBtn');
   const hlBtn = shadow.getElementById('ljHighlightBtn');
+  const hudKickerText = shadow.getElementById('ljHudKickerText');
+  const hudBars = shadow.getElementById('ljHudBars');
+  const hudTitleEl = shadow.getElementById('ljHudTitle');
+  const hudStepTextEl = shadow.getElementById('ljHudStepText');
+  const hudFieldsEl = shadow.getElementById('ljHudFields');
+  const hudTakeOverBtn = shadow.getElementById('ljHudTakeOverBtn');
+  const hudOpenBtn = shadow.getElementById('ljHudOpenBtn');
+  const hudDismissBtn = shadow.getElementById('ljHudDismissBtn');
 
   function setExpanded(open) {
     panel.hidden = !open;
@@ -352,7 +519,7 @@
       if (request !== themeRequest || state.destroyed) return;
       const scheme = [prefs?.linearJobTheme, prefs?.linearJobAppTheme]
         .find((value) => value === 'light' || value === 'dark');
-      for (const el of [pillEl, toastEl, answerChipEl]) el.style.colorScheme = scheme || 'light dark';
+      for (const el of [pillEl, hudEl, toastEl, answerChipEl]) el.style.colorScheme = scheme || 'light dark';
     } catch {
       // Restricted content scripts keep the system color scheme.
     }
@@ -404,10 +571,44 @@
     fact.dataset.tone = tone;
   }
 
+  function renderHud() {
+    const hud = state.aiApplyHud;
+    const active =
+      !state.destroyed &&
+      !childFrame &&
+      hud &&
+      (hud.state === 'running' || hud.state === 'needs_user') &&
+      (!hud.runId || state.hudDismissedRunId !== hud.runId);
+    hudEl.hidden = !active;
+    if (!active) return false;
+    hudEl.dataset.state = hud.state;
+    const stageIdx = Math.max(1, Math.min(5, Number(hud.stageIndex) || 1));
+    const totalStages = Number(hud.totalStages) || 5;
+    hudKickerText.textContent =
+      hud.state === 'needs_user'
+        ? `Needs you · ${hud.stageLabel || 'Review'}`
+        : `AI Apply · ${stageIdx}/${totalStages} ${hud.stageLabel || ''}`.trim();
+    const segs = hudBars.querySelectorAll('.lj-hud-seg');
+    segs.forEach((seg, idx) => {
+      seg.dataset.active = String(idx < stageIdx);
+    });
+    const roleTitle = String(hud.title || 'Application');
+    const roleCompany = String(hud.company || '');
+    hudTitleEl.textContent = roleCompany ? `${roleTitle} · ${roleCompany}` : roleTitle;
+    hudStepTextEl.textContent = String(hud.step || (hud.state === 'needs_user' ? 'Waiting for you' : 'Working…'));
+    const filledCount = Math.max(0, Number(hud.filledCount) || 0);
+    hudFieldsEl.hidden = filledCount === 0;
+    hudFieldsEl.textContent = filledCount > 0 ? `${filledCount} field${filledCount === 1 ? '' : 's'}` : '';
+    hudTakeOverBtn.hidden = hud.state !== 'running';
+    return true;
+  }
+
   function renderPill() {
+    const hudVisible = renderHud();
     const info = state.jobState;
     if (
       state.destroyed ||
+      hudVisible ||
       !state.pillEnabled ||
       state.snoozed ||
       (!info?.hasJob && !info?.hasApplyForm)
@@ -435,6 +636,7 @@
     // pages and disappears once tracked so it cannot overwrite a later stage.
     fillBtn.hidden = !info.hasApplyForm;
     saveBtn.hidden = !info.hasJob || tracked;
+    if (queueAiBtn) queueAiBtn.hidden = !info.canQueueAiApply;
     if (info.hasApplyForm && saveBtn.parentElement !== tools) tools.prepend(saveBtn);
     if (!info.hasApplyForm && saveBtn.parentElement !== bar) bar.append(saveBtn);
     if (!saveBtn.disabled) {
@@ -525,6 +727,73 @@
       } else {
         showToast(res?.error || 'Connect Linear Job first to autofill.');
       }
+    }),
+  );
+
+  queueAiBtn?.addEventListener(
+    'click',
+    userClick(async () => {
+      if (queueAiBtn.disabled || queueAiBtn.hidden) return;
+      const job = state.jobState;
+      const res = await runAction(queueAiBtn, 'Queuing…', 'overlay:queueAiApply');
+      if (job !== state.jobState || state.destroyed) return;
+      if (res?.ok) {
+        setExpanded(false);
+        showToast(
+          res.queued > 0
+            ? 'Queued for AI Apply.'
+            : res.alreadyOpen > 0
+              ? 'Already in your AI Apply queue.'
+              : res.skippedReason
+                ? `Saved — skipped AI Apply: ${res.skippedReason}`
+                : 'Saved to your pipeline.',
+        );
+        await refreshOverlayState();
+      } else {
+        showToast(res?.error || 'Could not queue for AI Apply.');
+      }
+    }),
+  );
+
+  hudTakeOverBtn?.addEventListener(
+    'click',
+    userClick(async () => {
+      if (hudTakeOverBtn.disabled) return;
+      hudTakeOverBtn.disabled = true;
+      hudTakeOverBtn.textContent = 'Pausing…';
+      const res = await sendRuntime({ action: 'overlay:aiApplyTakeOver' });
+      hudTakeOverBtn.disabled = false;
+      hudTakeOverBtn.textContent = 'Take over';
+      if (state.destroyed) return;
+      if (res?.ok) {
+        state.aiApplyHud = res.hud || {
+          ...(state.aiApplyHud || {}),
+          state: 'needs_user',
+          step: 'You took over — review and submit when ready',
+        };
+        renderPill();
+        showToast('You have control. Review and submit when ready.');
+      } else {
+        showToast(res?.error || 'Could not pause AI Apply on this tab.');
+      }
+    }),
+  );
+
+  hudOpenBtn?.addEventListener(
+    'click',
+    userClick(async () => {
+      await sendRuntime({
+        action: 'overlay:openAiApply',
+        runId: state.aiApplyHud?.runId || '',
+      });
+    }),
+  );
+
+  hudDismissBtn?.addEventListener(
+    'click',
+    userClick(() => {
+      state.hudDismissedRunId = state.aiApplyHud?.runId || '__dismissed__';
+      renderPill();
     }),
   );
 
@@ -1075,6 +1344,20 @@
       sendResponse({ ok: true });
       return false;
     }
+    if (message.action === 'overlay:aiApplyHud') {
+      const prev = state.aiApplyHud;
+      const next = message.hud && typeof message.hud === 'object' ? message.hud : null;
+      if (next?.runId && next.runId !== state.hudDismissedRunId) {
+        state.hudDismissedRunId = '';
+      }
+      state.aiApplyHud = next;
+      renderPill();
+      if (prev?.state === 'running' && next?.state === 'done') {
+        showToast('AI Apply finished on this tab.');
+      }
+      sendResponse({ ok: true });
+      return false;
+    }
     return false;
   }
 
@@ -1099,6 +1382,7 @@
       state.snoozed = Boolean(res.snoozed);
     }
     state.jobState = res;
+    if (res.aiApplyHud !== undefined) state.aiApplyHud = res.aiApplyHud;
     renderPill();
     await scanFeedDuplicates();
   }

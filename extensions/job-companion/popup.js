@@ -672,7 +672,7 @@ function render(result = {}) {
 }
 
 async function send(action, payload = {}) {
-  const response = await extensionApi.runtime.sendMessage({ action, ...payload });
+  const response = await extensionApi.runtime.sendMessage({ ...payload, action });
   if (!response?.ok) {
     const error = new Error(response?.error || 'The extension could not complete that action.');
     if (response?.code) error.code = response.code;

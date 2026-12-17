@@ -173,6 +173,7 @@ const PRIVILEGED_ACTIONS = new Set([
   'aiApply:setEnabled',
   'aiApply:setProofScreenshots',
   'aiApply:runNow',
+  'aiApply:focusNeedsUser',
   'importAndAiApply',
   'getCompanionBootstrap',
   'listResumes',
@@ -267,6 +268,9 @@ const OVERLAY_ACTIONS = new Set([
   'overlay:suggestAnswer',
   'overlay:openSidePanel',
   'overlay:snoozeDomain',
+  'overlay:queueAiApply',
+  'overlay:aiApplyTakeOver',
+  'overlay:openAiApply',
 ]);
 
 function isTrustedWorkspaceSenderUrl(rawUrl) {
@@ -2088,6 +2092,7 @@ const { handleBridgeMessage, handleOverlayMessage, setupContextMenus, registerSu
     catalogMatch,
     fetchExtensionJobFit,
     upsertFromPopup,
+    importAndAiApply,
     runAutofill,
     batchStatusLookup,
     suggestFieldAnswer,
@@ -2270,6 +2275,8 @@ async function handleMessage(message, sender) {
       return { ok: true, ...(await aiApplyRunner.setProofScreenshots(message.enabled === true)) };
     case 'aiApply:runNow':
       return { ok: true, ...(await aiApplyRunner.runNow()) };
+    case 'aiApply:focusNeedsUser':
+      return { ok: true, ...(await aiApplyRunner.focusNeedsUser()) };
     case 'importAndAiApply': {
       const tab = await getActiveTab().catch(() => null);
       const result = await importAndAiApply(message.job, {

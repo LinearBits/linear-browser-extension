@@ -7,6 +7,7 @@ import {
   samePageSiteUrls,
   sameWorkspaceOrigin,
 } from './background-helpers.js';
+import { AI_APPLY_RUN_ID, aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
 
 const USER_ACTIVATION_REQUIRED = 'Click the button again to confirm.';
 const ACCOUNT_BOUND_RUNNER_ACTIONS = new Set([
@@ -42,6 +43,7 @@ export function createSurfaceHandlers(deps) {
     catalogMatch,
     fetchExtensionJobFit,
     upsertFromPopup,
+    importAndAiApply,
     runAutofill,
     batchStatusLookup,
     suggestFieldAnswer,
@@ -326,10 +328,12 @@ export function createSurfaceHandlers(deps) {
         const snoozed = domain
           ? prefs.snoozedDomains.some((d) => domain === d || domain.endsWith(`.${d}`))
           : false;
-        const [job, frameIds, cachedBoot] = await Promise.all([
+        const aiApplyRunner = getAiApplyRunner?.();
+        const [job, frameIds, cachedBoot, aiApplyHud] = await Promise.all([
           extractFromTab(tabId, sender.tab.url).catch(() => null),
           probeApplicationFrames(tabId).catch(() => []),
           readBootstrapCache(),
+          aiApplyRunner?.hudForTab?.(tabId).catch(() => null) || null,
         ]);
         if (!job && !frameIds.length) {
           return {
@@ -338,6 +342,8 @@ export function createSurfaceHandlers(deps) {
             snoozed,
             hasJob: false,
             hasApplyForm: false,
+            aiApplyHud,
+            canQueueAiApply: false,
           };
         }
         const refreshSettings = await getSettings();
@@ -391,13 +397,26 @@ export function createSurfaceHandlers(deps) {
         const matchSource = companionKit.fitScoreSource(
           serverMatch === null ? { source: 'local-fallback' } : fit?.matched ? fit : {},
         );
+        const aiApplySummary = aiApplyRunner?.getState
+          ? await aiApplyRunner.getState({ refresh: false }).catch(() => null)
+          : null;
+        const jobStatus = statusInfo.status || 'untracked';
+        const canQueueAiApply = Boolean(
+          job &&
+            refreshSettings?.connectionToken &&
+            aiApplySummary?.status?.entitled !== false &&
+            (jobStatus === 'untracked' || jobStatus === 'saved') &&
+            !aiApplyIsJobBoardUrl(job.applyUrl || job.url || sender.tab.url || ''),
+        );
         return {
           ok: true,
           pillEnabled: prefs.pillEnabled,
           snoozed,
           hasJob: Boolean(job),
           hasApplyForm: frameIds.length > 0,
-          status: statusInfo.status || 'untracked',
+          aiApplyHud,
+          canQueueAiApply,
+          status: jobStatus,
           statusLabel: statusLabels[statusInfo.status] || 'Untracked',
           matchScore: serverMatch,
           matchEstimate: estimate,
@@ -462,6 +481,70 @@ export function createSurfaceHandlers(deps) {
         const next = [...new Set([...prefs.snoozedDomains, domain])];
         await writeOverlayPrefs({ snoozedDomains: next });
         return { ok: true, snoozedDomains: next };
+      }
+      case 'overlay:queueAiApply': {
+        if (typeof importAndAiApply !== 'function') {
+          return { ok: false, error: 'AI Apply is unavailable.' };
+        }
+        const job = await extractFromTab(tabId, sender.tab.url);
+        if (!job) return { ok: false, error: 'No job posting detected on this page.' };
+        if (aiApplyIsJobBoardUrl(job.applyUrl || job.url || sender.tab.url || '')) {
+          return {
+            ok: false,
+            error: 'Open the employer’s own careers page to queue with AI Apply.',
+          };
+        }
+        const res = await importAndAiApply(job, {});
+        const isQueued = res?.queued === true;
+        const queued =
+          typeof res?.newlyQueued === 'number'
+            ? res.newlyQueued
+            : Array.isArray(res?.queued)
+              ? res.queued.length
+              : isQueued && res?.runCreated !== false
+                ? 1
+                : 0;
+        const alreadyOpen =
+          typeof res?.alreadyOpen === 'number'
+            ? res.alreadyOpen
+            : isQueued && res?.runCreated === false
+              ? 1
+              : 0;
+        const skippedList = Array.isArray(res?.skipped) ? res.skipped : [];
+        const skippedObj =
+          res?.skipped && !Array.isArray(res.skipped) && typeof res.skipped === 'object'
+            ? res.skipped
+            : null;
+        const skipped = skippedObj ? 1 : skippedList.length;
+        const skippedReason = boundedText(
+          skippedObj?.reason || skippedList[0]?.reason || '',
+          120,
+        );
+        return {
+          ok: true,
+          queued,
+          alreadyOpen,
+          skipped,
+          ...(skippedReason ? { skippedReason } : {}),
+          ...(res?.runnerEnabled !== undefined ? { runnerEnabled: Boolean(res.runnerEnabled) } : {}),
+          ...(res?.runnerStarted !== undefined ? { runnerStarted: Boolean(res.runnerStarted) } : {}),
+        };
+      }
+      case 'overlay:aiApplyTakeOver': {
+        const runner = getAiApplyRunner?.();
+        if (!runner?.takeOverTab) return { ok: false, error: 'AI Apply runner unavailable.' };
+        const res = await runner.takeOverTab(tabId);
+        return { ok: true, ...res };
+      }
+      case 'overlay:openAiApply': {
+        const settings = await getSettings();
+        const base = String(settings?.appBase || getCachedAppBase?.() || 'https://linearbits.com/jobs').replace(/\/+$/, '');
+        const runId = typeof message.runId === 'string' && AI_APPLY_RUN_ID.test(message.runId.trim())
+          ? message.runId.trim()
+          : '';
+        const url = `${base}/apply/ai${runId ? `?run=${encodeURIComponent(runId)}` : ''}`;
+        if (extensionApi.tabs?.create) await extensionApi.tabs.create({ url });
+        return { ok: true, url };
       }
       default:
         return { ok: false, error: 'Unsupported overlay action.' };
