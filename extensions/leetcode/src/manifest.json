@@ -4,7 +4,8 @@
   "version": "1.0.1",
   "description": "Unlock instant spatial algorithm retention: overlays 1:12 miniature memory rooms and invariant landmarks on LeetCode problems.",
   "action": {
-    "default_title": "LinearBits for LeetCode"
+    "default_title": "LinearBits for LeetCode",
+    "default_popup": "popup.html"
   },
   "content_scripts": [
     {

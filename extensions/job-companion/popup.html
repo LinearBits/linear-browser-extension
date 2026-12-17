@@ -115,6 +115,22 @@
         </div>
       </section>
 
+      <!-- Global reconnect banner (visible on every tab when session is expired or revoked) -->
+      <div id="reconnectBanner" class="banner banner-danger" role="alert" hidden>
+        <p id="reconnectText">Linear Jobs no longer accepts this browser's connection.</p>
+        <div class="btn-row">
+          <button id="reconnectBtn" type="button" class="btn btn-primary btn-sm">Reconnect</button>
+        </div>
+      </div>
+
+      <!-- Global dead-letter / failed sync alert banner -->
+      <div id="deadLetterBanner" class="banner banner-danger" role="alert" hidden>
+        <p id="deadLetterBannerText">Some updates failed to sync and need attention.</p>
+        <div class="btn-row">
+          <button id="deadLetterBannerReview" type="button" class="btn btn-primary btn-xs">Review &amp; retry</button>
+        </div>
+      </div>
+
       <!-- Keyboard shortcuts -->
       <details id="shortcutHelp" class="shortcuts" hidden>
         <summary id="shortcutHelpSummary">Keyboard shortcuts</summary>
@@ -1154,12 +1170,6 @@
               <svg class="i chev"><use href="#i-chev"/></svg>
             </summary>
             <div class="sec-body">
-              <div id="reconnectBanner" class="banner banner-danger" role="alert" hidden>
-                <p id="reconnectText">Linear Jobs no longer accepts this browser's connection.</p>
-                <div class="btn-row">
-                  <button id="reconnectBtn" type="button" class="btn btn-primary btn-sm">Reconnect</button>
-                </div>
-              </div>
               <p id="pairHelp" class="muted">Use your LinearBits account to sync jobs, résumés and applications.</p>
               <div class="btn-row">
                 <button id="pairFromWebBtn" type="button" class="btn btn-primary btn-sm">Connect Linear Jobs</button>

@@ -86,6 +86,7 @@ let state = {
   telemetryEnabled: false,
   matchVerdict: '',
   outboxCount: 0,
+  deadLetterCount: 0,
   recentJobs: [],
   nextAction: '',
   editorOpen: false,
@@ -540,15 +541,38 @@ function showJobTools(open) {
   elements.toggleJobTools.setAttribute('aria-expanded', String(open));
 }
 
-function updateQueue(count) {
+function updateQueue(count, deadLetterCount) {
   state.outboxCount = Math.max(0, Number(count) || 0);
-  elements.outbox.hidden = state.outboxCount === 0;
-  elements.outbox.textContent = state.outboxCount ? String(state.outboxCount) : '';
-  elements.outbox.title = state.outboxCount
-    ? `${state.outboxCount} update${state.outboxCount === 1 ? '' : 's'} queued for retry.`
-    : '';
+  if (deadLetterCount !== undefined) {
+    state.deadLetterCount = Math.max(0, Number(deadLetterCount) || 0);
+  }
+  const totalAttention = state.outboxCount + state.deadLetterCount;
+  elements.outbox.hidden = totalAttention === 0;
+  elements.outbox.textContent = totalAttention ? String(totalAttention) : '';
+  elements.outbox.className = state.deadLetterCount > 0 ? 'chip chip-danger' : 'chip chip-warn';
+  if (state.deadLetterCount > 0) {
+    const failedLabel = `${state.deadLetterCount} failed update${state.deadLetterCount === 1 ? '' : 's'} need attention`;
+    elements.outbox.title = state.outboxCount
+      ? `${failedLabel}; ${state.outboxCount} waiting to retry.`
+      : `${failedLabel}.`;
+    elements.outboxSummary.textContent = state.outboxCount
+      ? `${state.outboxCount} waiting · ${state.deadLetterCount} failed`
+      : `${state.deadLetterCount} failed`;
+  } else {
+    elements.outbox.title = state.outboxCount
+      ? `${state.outboxCount} update${state.outboxCount === 1 ? '' : 's'} queued for retry.`
+      : '';
+    elements.outboxSummary.textContent = state.outboxCount ? `${state.outboxCount} waiting` : 'Synced';
+  }
   elements.outbox.setAttribute('aria-label', elements.outbox.title || 'No queued updates');
-  elements.outboxSummary.textContent = state.outboxCount ? `${state.outboxCount} waiting` : 'Synced';
+  if (elements.deadLetterBanner) {
+    elements.deadLetterBanner.hidden = state.deadLetterCount === 0;
+    if (elements.deadLetterBannerText && state.deadLetterCount > 0) {
+      elements.deadLetterBannerText.textContent = `${state.deadLetterCount} update${
+        state.deadLetterCount === 1 ? '' : 's'
+      } failed to sync or conflicted and need review.`;
+    }
+  }
 }
 
 function renderStage(status, applicationId) {
@@ -1900,7 +1924,7 @@ elements.retry.addEventListener('click', () =>
         ? Math.max(0, Number(recovery.sync.remaining) || 0)
         : Math.max(0, Number(recovery.queueCount) || 0) + rejected;
     }
-    updateQueue(state.outboxCount);
+    updateQueue(state.outboxCount, rejected);
     if (rejected) {
       return {
         message: `${rejected} update${rejected === 1 ? '' : 's'} rejected by Linear Job still need${rejected === 1 ? 's' : ''} attention.`,
@@ -1920,6 +1944,7 @@ elements.helpToggle.addEventListener('click', () => toggleShortcutHelp());
 elements.shortcutHelp.addEventListener('toggle', syncShortcutHelp);
 
 elements.outbox?.addEventListener('click', () => openSection('settings', 'outboxInspectorPanel'));
+elements.deadLetterBannerReview?.addEventListener('click', () => openSection('settings', 'outboxInspectorPanel'));
 elements.aiApplyChip?.addEventListener('click', () => openSection('apply', 'aiApplyRunnerBar'));
 
 document.addEventListener('keydown', (event) => {

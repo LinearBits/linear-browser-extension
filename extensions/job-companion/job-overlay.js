@@ -577,7 +577,10 @@
       !state.destroyed &&
       !childFrame &&
       hud &&
-      (hud.state === 'running' || hud.state === 'needs_user') &&
+      (hud.state === 'running' ||
+        hud.state === 'needs_user' ||
+        hud.state === 'failed' ||
+        hud.state === 'submitted') &&
       (!hud.runId || state.hudDismissedRunId !== hud.runId);
     hudEl.hidden = !active;
     if (!active) return false;
@@ -587,15 +590,28 @@
     hudKickerText.textContent =
       hud.state === 'needs_user'
         ? `Needs you · ${hud.stageLabel || 'Review'}`
-        : `AI Apply · ${stageIdx}/${totalStages} ${hud.stageLabel || ''}`.trim();
+        : hud.state === 'failed'
+          ? `AI Apply paused · ${hud.stageLabel || 'Failed'}`
+          : hud.state === 'submitted'
+            ? 'Application submitted'
+            : `AI Apply · ${stageIdx}/${totalStages} ${hud.stageLabel || ''}`.trim();
     const segs = hudBars.querySelectorAll('.lj-hud-seg');
     segs.forEach((seg, idx) => {
-      seg.dataset.active = String(idx < stageIdx);
+      seg.dataset.active = String(hud.state === 'submitted' || idx < stageIdx);
     });
     const roleTitle = String(hud.title || 'Application');
     const roleCompany = String(hud.company || '');
     hudTitleEl.textContent = roleCompany ? `${roleTitle} · ${roleCompany}` : roleTitle;
-    hudStepTextEl.textContent = String(hud.step || (hud.state === 'needs_user' ? 'Waiting for you' : 'Working…'));
+    hudStepTextEl.textContent = String(
+      hud.step ||
+        (hud.state === 'needs_user'
+          ? 'Waiting for you — finish here or open AI Apply'
+          : hud.state === 'failed'
+            ? hud.error || 'Automation stopped — open AI Apply to retry'
+            : hud.state === 'submitted'
+              ? 'Submitted and logged to your pipeline'
+              : 'Working…'),
+    );
     const filledCount = Math.max(0, Number(hud.filledCount) || 0);
     hudFieldsEl.hidden = filledCount === 0;
     hudFieldsEl.textContent = filledCount > 0 ? `${filledCount} field${filledCount === 1 ? '' : 's'}` : '';
@@ -719,10 +735,23 @@
       const res = await runAction(fillBtn, 'Filling…', 'overlay:autofill');
       if (job !== state.jobState || state.destroyed) return;
       if (res?.ok) {
+        const remainingCount = Array.isArray(res.report?.remaining) ? res.report.remaining.length : 0;
+        const undoAutofill =
+          res.filled > 0
+            ? async () => {
+                const undone = await sendRuntime({ action: 'undoAutofill' });
+                showToast(undone?.ok ? 'Autofill undone.' : undone?.error || 'Could not undo autofill.');
+              }
+            : null;
         showToast(
           res.filled > 0
-            ? `Filled ${res.filled} field${res.filled === 1 ? '' : 's'}. Review before submitting.`
-            : 'No empty matching application fields found on this page.',
+            ? remainingCount > 0
+              ? `Filled ${res.filled} field${res.filled === 1 ? '' : 's'} · ${remainingCount} remaining. Open Side Panel to finish.`
+              : `Filled ${res.filled} field${res.filled === 1 ? '' : 's'}. Review before submitting.`
+            : remainingCount > 0
+              ? `${remainingCount} required field${remainingCount === 1 ? '' : 's'} need manual answers in Finish Form.`
+              : 'No empty matching application fields found on this page.',
+          undoAutofill,
         );
       } else {
         showToast(res?.error || 'Connect Linear Job first to autofill.');
