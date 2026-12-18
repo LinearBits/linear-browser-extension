@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../companion-kit-policy.js';
+import '../companion-kit-rating.js';
+import '../companion-kit-outreach.js';
 import '../companion-kit.js';
 import { extractJobPage } from '../extract.js';
 const { ratePosting } = globalThis.LinearJobKit;

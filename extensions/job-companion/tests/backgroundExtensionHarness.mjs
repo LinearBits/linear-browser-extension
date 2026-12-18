@@ -6,14 +6,24 @@ export const PAGE = {
   tab: { id: 7, windowId: 3, url: 'https://linearbits.com/jobs/pipeline' },
   url: 'https://linearbits.com/jobs/pipeline',
 };
-export const POPUP = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
+export const POPUP = {
+  id: 'linear-job-extension',
+  url: 'chrome-extension://linear-job-extension/popup.html',
+};
 export const JOB_URL = 'https://boards.greenhouse.io/acme/jobs/1';
 
 export function settings(connectionToken = 'ljx_a') {
-  return { apiBase: 'https://linearbits.com', appBase: 'https://linearbits.com/jobs', connectionToken };
+  return {
+    apiBase: 'https://linearbits.com',
+    appBase: 'https://linearbits.com/jobs',
+    connectionToken,
+  };
 }
 
-export async function startBackground(t, { storage, fetch, tabs = [], executeScript = async () => [], chromeExtras = {} }) {
+export async function startBackground(
+  t,
+  { storage, fetch, tabs = [], executeScript = async () => [], chromeExtras = {} },
+) {
   const listeners = {};
   const event = (name) => ({
     addListener(listener) {
@@ -37,7 +47,13 @@ export async function startBackground(t, { storage, fetch, tabs = [], executeScr
       onInstalled: event('installed'),
       onStartup: event('startup'),
     },
-    alarms: { create() {}, async clear() { return true; }, onAlarm: event('alarm') },
+    alarms: {
+      create() {},
+      async clear() {
+        return true;
+      },
+      onAlarm: event('alarm'),
+    },
     tabs: {
       async query(filter = {}) {
         return filter.active ? tabs.filter((tab) => tab.active) : tabs;
@@ -58,8 +74,18 @@ export async function startBackground(t, { storage, fetch, tabs = [], executeScr
       onCreated: event('tabCreated'),
     },
     action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
-    permissions: { async contains() { return true; } },
-    scripting: { executeScript, async getRegisteredContentScripts() { return []; } },
+    permissions: {
+      async contains() {
+        return true;
+      },
+    },
+    scripting: {
+      executeScript: (details) =>
+        details?.func?.isPageDep ? Promise.resolve([]) : executeScript(details),
+      async getRegisteredContentScripts() {
+        return [];
+      },
+    },
     storage: {
       local: {
         async get(key) {
@@ -67,8 +93,12 @@ export async function startBackground(t, { storage, fetch, tabs = [], executeScr
           if (typeof key === 'string') return { [key]: storage[key] };
           return { ...storage };
         },
-        async set(values) { Object.assign(storage, structuredClone(values)); },
-        async remove(key) { for (const k of [key].flat()) delete storage[k]; },
+        async set(values) {
+          Object.assign(storage, structuredClone(values));
+        },
+        async remove(key) {
+          for (const k of [key].flat()) delete storage[k];
+        },
       },
     },
   };
@@ -86,7 +116,9 @@ export async function startBackground(t, { storage, fetch, tabs = [], executeScr
   const send = (message, sender = POPUP) =>
     Promise.race([
       new Promise((resolve) => listeners.message(message, sender, resolve)),
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`${message.action} never replied`)), 3_000)),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(`${message.action} never replied`)), 3_000),
+      ),
     ]);
   return { send, sent, created, listeners, windowListeners };
 }
@@ -97,9 +129,15 @@ export function server(routes) {
     const parsed = new URL(String(url));
     const path = parsed.pathname.replace('/api/extension/v1', '');
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : undefined;
-    calls.push({ method: options.method || 'GET', path, query: parsed.search, body, headers: options.headers || {} });
+    calls.push({
+      method: options.method || 'GET',
+      path,
+      query: parsed.search,
+      body,
+      headers: options.headers || {},
+    });
     const route = routes[`${options.method || 'GET'} ${path}`];
-    const [status, payload] = route ? await route(body, parsed) : [404, { error: "Not found" }];
+    const [status, payload] = route ? await route(body, parsed) : [404, { error: 'Not found' }];
     return new Response(status === 204 ? null : JSON.stringify(payload), { status });
   };
   return { fetch, calls };
@@ -116,5 +154,6 @@ export const application = (id, extra = {}) => ({
 });
 
 export async function settle(check, rounds = 40) {
-  for (let i = 0; i < rounds && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < rounds && !check(); i += 1)
+    await new Promise((resolve) => setTimeout(resolve, 0));
 }

@@ -1,0 +1,178 @@
+// Message sender authorization allowlists and shared background error types.
+
+export class ApiError extends Error {
+  constructor(message, status = 0, code = '', { body = null, retryAfterMs = 0 } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    if (code) this.code = code;
+    if (body) this.body = body;
+    if (retryAfterMs) this.retryAfterMs = retryAfterMs;
+  }
+}
+
+export class ExtensionStateError extends Error {
+  constructor(message, code, status = 0) {
+    super(message);
+    this.name = 'ExtensionStateError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/** Actions that must only come from this extension's UI pages (popup/sidepanel), never foreign extensions or arbitrary page content scripts. */
+const PRIVILEGED_ACTIONS = new Set([
+  'setSettings',
+  'testConnection',
+  'save',
+  'markApplied',
+  'fill',
+  'fillSelected',
+  'previewAutofill',
+  'undoAutofill',
+  'formAssist',
+  'enableTracking',
+  'disableTracking',
+  'flushOutbox',
+  'retryDeadLetters',
+  'getDeadLetters',
+  'deleteDeadLetter',
+  'clearDeadLetters',
+  'exportDeadLetters',
+  'resolveConflict',
+  'openSidePanel',
+  'setStatus',
+  'checkDuplicate',
+  'saveNotesTags',
+  'getNotesTags',
+  'setFollowUpReminder',
+  'clearFollowUpReminder',
+  'getCustomFieldRules',
+  'saveCustomFieldRule',
+  'deleteCustomFieldRule',
+  'getOutboxDetails',
+  'deleteOutboxItem',
+  'retryOutboxItem',
+  'exportApplicationData',
+  'aiApply:getState',
+  'aiApply:setEnabled',
+  'aiApply:setProofScreenshots',
+  'aiApply:runNow',
+  'aiApply:focusNeedsUser',
+  'importAndAiApply',
+  'getCompanionBootstrap',
+  'listResumes',
+  'setActiveResume',
+  'recommendResumes',
+  'downloadResumeFile',
+  'scoreAts',
+  'listCoverLetters',
+  'generateCoverLetter',
+  'suggestAnswer',
+  'saveAnswer',
+  'getIntel',
+  'catalogMatch',
+  'jobFit',
+  'listContacts',
+  'clipContact',
+  'toggleHighlightKeywords',
+  'scanFeedCards',
+  'batchSaveJobs',
+  'saveSnapshot',
+  'getSnapshots',
+  'deleteSnapshot',
+  'getLearnPrep',
+  'listPipeline',
+  'patchApplication',
+  'getInboxSummary',
+  'getOverlayPrefs',
+  'setOverlayPrefs',
+  'getTelemetrySettings',
+  'setTelemetryEnabled',
+  'getFollowUpQueue',
+  'actFollowUp',
+  'getFastTrackPlaybook',
+  'getDailyPlan',
+  'getTodayCounts',
+  'setWeeklyGoal',
+  'extractPersonLead',
+  'getNetworkOverview',
+  'consumePendingHandoff',
+  'localDataSummary',
+  'eraseLocalData',
+  'getPendingPairing',
+  'confirmPairing',
+]);
+
+const CONTENT_SCRIPT_ACTIONS = new Set(['watcher:submission', 'watcher:page', 'watcher:ready']);
+const BRIDGE_ACTIONS = new Set([
+  'bridge:ping',
+  'bridge:pair',
+  'bridge:openSidePanel',
+  'bridge:setAiApplyRunner',
+  'bridge:runAiApplyNow',
+  'bridge:focusRunTab',
+  'bridge:openJob',
+  'bridge:getTelemetry',
+  'bridge:getRunSnapshot',
+  'bridge:applicationsChanged',
+  'bridge:listJobTabs',
+  'bridge:scanTabJobs',
+  'bridge:importJobs',
+]);
+const OVERLAY_ACTIONS = new Set([
+  'overlay:getState',
+  'overlay:save',
+  'overlay:autofill',
+  'overlay:batchStatus',
+  'overlay:suggestAnswer',
+  'overlay:openSidePanel',
+  'overlay:snoozeDomain',
+  'overlay:queueAiApply',
+  'overlay:aiApplyTakeOver',
+  'overlay:openAiApply',
+]);
+
+export function createMessageAuthorizer({ extensionApi, isTrustedWorkspaceSenderUrl }) {
+  return function authorizeMessage(message, sender) {
+    const ownId = extensionApi.runtime?.id;
+    if (sender?.id && ownId && sender.id !== ownId) {
+      return { ok: false, error: 'Unauthorized sender.' };
+    }
+    const action = message?.action;
+    const extensionOrigin =
+      typeof extensionApi.runtime?.getURL === 'function' ? extensionApi.runtime.getURL('') : '';
+    const isTopFrame = sender?.frameId === 0 || sender?.frameId == null;
+    const isOwnExtensionDocument =
+      Boolean(extensionOrigin) &&
+      isTopFrame &&
+      String(sender?.url || '').startsWith(extensionOrigin) &&
+      (!sender?.tab?.url || String(sender.tab.url).startsWith(extensionOrigin));
+
+    // Content scripts always attach a web sender.tab — default-deny every action outside explicit narrow allowlists.
+    if (sender?.tab && !isOwnExtensionDocument) {
+      if (CONTENT_SCRIPT_ACTIONS.has(action)) return null;
+      if (OVERLAY_ACTIONS.has(action) && sender.tab.id && isTopFrame) return null;
+      // The "Draft with Linear" chip also runs in embedded application frames.
+      if (action === 'overlay:suggestAnswer' && sender.tab.id) return null;
+      if (
+        BRIDGE_ACTIONS.has(action) &&
+        isTopFrame &&
+        isTrustedWorkspaceSenderUrl(sender.url || sender.tab.url)
+      ) {
+        return null;
+      }
+      return { ok: false, error: 'Unauthorized sender.' };
+    }
+    if (!PRIVILEGED_ACTIONS.has(action) && CONTENT_SCRIPT_ACTIONS.has(action)) {
+      return null;
+    }
+    if (PRIVILEGED_ACTIONS.has(action)) {
+      return isOwnExtensionDocument ? null : { ok: false, error: 'Unauthorized sender.' };
+    }
+    if (sender?.url && extensionOrigin && !String(sender.url).startsWith(extensionOrigin)) {
+      return { ok: false, error: 'Unauthorized sender.' };
+    }
+    return null;
+  };
+}

@@ -29,10 +29,14 @@ const BLOCKED_PAGE =
 
 export async function buildExtension(dir) {
   const buildDir = path.join(dir, 'dist');
-  const built = spawnSync(process.execPath, [path.join(root, 'scripts/build.mjs'), '--out-dir', buildDir], {
-    stdio: 'inherit',
-    env: { ...process.env, JOB_COMPANION_WORKSPACE_ORIGIN: '', JOB_COMPANION_DEV_ORIGINS: '' },
-  });
+  const built = spawnSync(
+    process.execPath,
+    [path.join(root, 'scripts/build.mjs'), '--out-dir', buildDir],
+    {
+      stdio: 'inherit',
+      env: { ...process.env, JOB_COMPANION_WORKSPACE_ORIGIN: '', JOB_COMPANION_DEV_ORIGINS: '' },
+    },
+  );
   assert.equal(built.status, 0, 'scripts/build.mjs must succeed');
   const extensionDir = path.join(buildDir, 'chrome');
   const manifestPath = path.join(extensionDir, 'manifest.json');
@@ -50,12 +54,17 @@ export async function serviceWorker(cdp, extensionId) {
     async () => {
       const { targetInfos } = await cdp.send('Target.getTargets');
       return targetInfos.find(
-        (item) => item.type === 'service_worker' && item.url === `chrome-extension://${extensionId}/background.bundle.js`,
+        (item) =>
+          item.type === 'service_worker' &&
+          item.url === `chrome-extension://${extensionId}/background.bundle.js`,
       );
     },
     { label: 'extension service worker', timeoutMs: 20_000 },
   );
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+  const { sessionId } = await cdp.send('Target.attachToTarget', {
+    targetId: target.targetId,
+    flatten: true,
+  });
   await cdp.send('Runtime.enable', {}, sessionId);
   return (body) => cdp.evalInSession(sessionId, `(async () => { ${body} })()`);
 }
@@ -68,7 +77,8 @@ export async function openPage(cdp) {
   await cdp.send('Network.enable', {}, sessionId);
   const documents = new Map();
   cdp.on('Network.responseReceived', (params, from) => {
-    if (from === sessionId && params.type === 'Document') documents.set(params.frameId, params.response?.status || 0);
+    if (from === sessionId && params.type === 'Document')
+      documents.set(params.frameId, params.response?.status || 0);
   });
   return {
     targetId,
@@ -131,7 +141,7 @@ async function probeFill(sw, href) {
     const results = await sw(`${tabLookup(href)}
       const frameIds = await probeApplicationFrames(tab.id);
       if (!frameIds.length) return [];
-      const filled = await chrome.scripting.executeScript({
+      const filled = await executeWithDeps({
         target: { tabId: tab.id, frameIds },
         func: fillFormFromVault,
         args: [${JSON.stringify(PROBE_VAULT)}],
@@ -151,7 +161,8 @@ async function checkTarget(cdp, sw, target) {
   const page = await openPage(cdp);
   try {
     const opened = await page.navigate(resolved.postingUrl);
-    if (opened.error) return { ...base, status: 'unavailable', reason: opened.error, url: resolved.postingUrl };
+    if (opened.error)
+      return { ...base, status: 'unavailable', reason: opened.error, url: resolved.postingUrl };
     const extraction = await extract(sw, opened.href);
     let fill = null;
     let fillUnavailable = '';
@@ -225,7 +236,10 @@ async function main() {
       results.push(result);
     }
     await mkdir(path.dirname(out), { recursive: true });
-    await writeFile(out, `${JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), targets: results }, null, 2)}\n`);
+    await writeFile(
+      out,
+      `${JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), targets: results }, null, 2)}\n`,
+    );
     console.log(`Wrote ${results.length} canary results to ${out}.`);
   } finally {
     chrome?.kill('SIGKILL');
@@ -233,4 +247,5 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
+  await main();

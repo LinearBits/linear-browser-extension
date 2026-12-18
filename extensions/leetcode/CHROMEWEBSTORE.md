@@ -1,8 +1,8 @@
 # Chrome Web Store Listing: LinearBits for LeetCode
 
 **Extension Name**: LinearBits - Spatial Memory Rooms for LeetCode  
-**Version**: 1.0.1  
-**Last Updated**: 2026-10-27  
+**Version**: 1.0.2\
+**Last Updated**: 2026-12-17
 
 ---
 
@@ -53,6 +53,8 @@ No API permissions and no `host_permissions`: the extension stores nothing and m
 ---
 
 ## 4. Version History
+- **v1.0.2**:
+  - The toolbar popup provides quick links to the 3D Rooms Studio and LeetCode problems.
 - **v1.0.1**:
   - The drawer now appears when a problem is opened from inside LeetCode, not only on a direct load.
   - Dropped the unused `storage` permission and `host_permissions`.

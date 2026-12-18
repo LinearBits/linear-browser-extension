@@ -8,7 +8,9 @@ import { syncFieldEngine } from './field-engine.mjs';
 import { syncPolicyRules } from './policy-rules.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { values: { 'out-dir': output } } = parseArgs({ options: { 'out-dir': { type: 'string' } } });
+const {
+  values: { 'out-dir': output },
+} = parseArgs({ options: { 'out-dir': { type: 'string' } } });
 const dist = output ? path.resolve(output) : path.join(root, 'dist');
 const targets = {
   chrome: 'manifest.json',
@@ -24,30 +26,73 @@ if (configuredOrigin) {
   try {
     workspace = new URL(configuredOrigin);
   } catch {
-    throw new Error('JOB_COMPANION_WORKSPACE_ORIGIN must be an HTTPS origin or an HTTP loopback origin.');
+    throw new Error(
+      'JOB_COMPANION_WORKSPACE_ORIGIN must be an HTTPS origin or an HTTP loopback origin.',
+    );
   }
   const loopback = ['localhost', '127.0.0.1'].includes(workspace.hostname);
   if (
     workspace.href !== `${workspace.origin}/` ||
     (workspace.protocol !== 'https:' && !(workspace.protocol === 'http:' && loopback))
   ) {
-    throw new Error('JOB_COMPANION_WORKSPACE_ORIGIN must be an HTTPS origin or an HTTP loopback origin.');
+    throw new Error(
+      'JOB_COMPANION_WORKSPACE_ORIGIN must be an HTTPS origin or an HTTP loopback origin.',
+    );
   }
 }
 
 function stripModuleSyntax(source) {
-  return source.replace(/^import\s+[^;]+;\s*$/gm, '').replace(/^export\s+/gm, '');
+  return source
+    .replace(/^import\s+[^;]+;\s*$/gm, '')
+    .replace(/^export\s+\{[^}]*\}(?:\s+from\s+['"][^'"]+['"])?;\s*$/gm, '')
+    .replace(/^export\s+/gm, '');
 }
 
 // Dependency order: background.js creates the AI Apply runner and feature wiring at load time.
 const workerSources = [
   'workspace-origins.js',
+  'page-deps.js',
+  'ats-registry.js',
+  'dom-primitives.js',
+  'field-widgets.js',
+  'field-engine.js',
+  'fill-sections.js',
+  'fill-assist.js',
+  'companion-kit-policy.js',
+  'companion-kit-rating.js',
+  'companion-kit-outreach.js',
   'companion-kit.js',
+  'fill-ats-maps-primary.js',
+  'fill-ats-maps-extended.js',
+  'fill-matching.js',
+  'fill-dom-ops.js',
+  'fill-pass-mapped.js',
+  'fill-pass-generic.js',
   'fill.js',
+  'policy-rules.js',
+  'extract-url.js',
+  'extract-policy.js',
+  'extract-parsers.js',
+  'extract-linkedin-post.js',
+  'extract-job-dom.js',
+  'extract-insights.js',
+  'extract-contacts.js',
+  'extract-feed.js',
   'extract.js',
+  'ai-apply-page-detect.js',
+  'ai-apply-page-fields.js',
+  'ai-apply-page-actions.js',
   'ai-apply-page.js',
+  'ai-apply-utils.js',
+  'ai-apply-attachments.js',
+  'ai-apply-tab-ops.js',
+  'ai-apply-transport.js',
   'ai-apply-helpers.js',
   'ai-apply-controls.js',
+  'ai-apply-auth.js',
+  'ai-apply-form.js',
+  'ai-apply-recovery.js',
+  'ai-apply-surface.js',
   'ai-apply.js',
   'learn-prep.js',
   'background-helpers.js',
@@ -55,7 +100,6 @@ const workerSources = [
   'background-sync.js',
   'background-outbox-ops.js',
   'background-outbox.js',
-  'field-engine.js',
   'background-fill-report.js',
   'background-tracking.js',
   'background-token-vault.js',
@@ -64,15 +108,27 @@ const workerSources = [
   'background-live-sync.js',
   'background-import.js',
   'background-daily-plan.js',
+  'background-features-local.js',
+  'background-features-resume.js',
+  'background-features-intel.js',
+  'background-features-pipeline.js',
   'background-features.js',
   'background-surfaces.js',
   'background-telemetry.js',
+  'background-auth.js',
+  'background-settings.js',
+  'background-catalog.js',
+  'background-upsert.js',
+  'background-messages.js',
+  'background-lifecycle.js',
   'background.js',
 ];
 // The backend's policy rules come first: extract.js and companion-kit.js inline them.
 const policy = await syncPolicyRules(root, { write: true });
-if (!policy.available) console.log(`No linear-job policy rules at ${policy.source}; kept the committed copy.`);
-else if (policy.stale.length) console.log(`Copied the backend policy rules into ${policy.stale.join(', ')}.`);
+if (!policy.available)
+  console.log(`No linear-job policy rules at ${policy.source}; kept the committed copy.`);
+else if (policy.stale.length)
+  console.log(`Copied the backend policy rules into ${policy.stale.join(', ')}.`);
 // Injected functions (fill.js, ai-apply-page.js, extract.js) and companion-kit.js
 // carry their own copy of the modules named in their `<inline …>` markers.
 const inlined = await syncFieldEngine(root, { write: true });
@@ -95,7 +151,8 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     const matches = [`${workspace.protocol}//${workspace.hostname}/*`];
     manifest.homepage_url = workspace.href;
     manifest.host_permissions = matches;
-    manifest.content_scripts.find(({ js }) => js.includes('linearbits-bridge.js')).matches = matches;
+    manifest.content_scripts.find(({ js }) => js.includes('linearbits-bridge.js')).matches =
+      matches;
   } else if (!devOriginsEnabled) {
     manifest.homepage_url = PRODUCTION_HOMEPAGE_URL;
     manifest.host_permissions = [...PRODUCTION_HOST_PERMISSIONS];
@@ -118,25 +175,54 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     ...extensionNotices.map((name) =>
       cp(path.join(root, '../..', name), path.join(targetDir, name)),
     ),
+    cp(path.join(root, 'job-overlay-ui.js'), path.join(targetDir, 'job-overlay-ui.js')),
+    cp(path.join(root, 'job-overlay-tools.js'), path.join(targetDir, 'job-overlay-tools.js')),
     cp(path.join(root, 'job-overlay.js'), path.join(targetDir, 'job-overlay.js')),
     cp(path.join(root, 'linearbits-bridge.js'), path.join(targetDir, 'linearbits-bridge.js')),
     cp(path.join(root, 'popup.css'), path.join(targetDir, 'popup.css')),
+    cp(path.join(root, 'popup-base.css'), path.join(targetDir, 'popup-base.css')),
+    cp(path.join(root, 'popup-panels.css'), path.join(targetDir, 'popup-panels.css')),
+    cp(path.join(root, 'popup-controls.css'), path.join(targetDir, 'popup-controls.css')),
+    cp(path.join(root, 'popup-extras.css'), path.join(targetDir, 'popup-extras.css')),
     cp(path.join(root, 'compact.css'), path.join(targetDir, 'compact.css')),
     cp(path.join(root, 'popup.html'), path.join(targetDir, 'popup.html')),
     cp(path.join(root, 'pair-confirm.html'), path.join(targetDir, 'pair-confirm.html')),
     cp(path.join(root, 'pair-confirm.js'), path.join(targetDir, 'pair-confirm.js')),
     cp(path.join(root, 'popup-format.js'), path.join(targetDir, 'popup-format.js')),
+    cp(
+      path.join(root, 'popup-insights-catalog.js'),
+      path.join(targetDir, 'popup-insights-catalog.js'),
+    ),
+    cp(path.join(root, 'popup-insights-leads.js'), path.join(targetDir, 'popup-insights-leads.js')),
     cp(path.join(root, 'popup-insights.js'), path.join(targetDir, 'popup-insights.js')),
     cp(path.join(root, 'popup-apply.js'), path.join(targetDir, 'popup-apply.js')),
     cp(path.join(root, 'popup-finish.js'), path.join(targetDir, 'popup-finish.js')),
+    cp(path.join(root, 'popup-track-notes.js'), path.join(targetDir, 'popup-track-notes.js')),
+    cp(path.join(root, 'popup-track-today.js'), path.join(targetDir, 'popup-track-today.js')),
+    cp(path.join(root, 'popup-track-palette.js'), path.join(targetDir, 'popup-track-palette.js')),
     cp(path.join(root, 'popup-track.js'), path.join(targetDir, 'popup-track.js')),
+    cp(path.join(root, 'popup-runtime.js'), path.join(targetDir, 'popup-runtime.js')),
+    cp(path.join(root, 'popup-chrome.js'), path.join(targetDir, 'popup-chrome.js')),
+    cp(
+      path.join(root, 'popup-settings-actions.js'),
+      path.join(targetDir, 'popup-settings-actions.js'),
+    ),
     cp(path.join(root, 'popup.js'), path.join(targetDir, 'popup.js')),
+    cp(path.join(root, 'companion-kit-policy.js'), path.join(targetDir, 'companion-kit-policy.js')),
+    cp(path.join(root, 'companion-kit-rating.js'), path.join(targetDir, 'companion-kit-rating.js')),
+    cp(
+      path.join(root, 'companion-kit-outreach.js'),
+      path.join(targetDir, 'companion-kit-outreach.js'),
+    ),
     cp(path.join(root, 'companion-kit.js'), path.join(targetDir, 'companion-kit.js')),
     cp(path.join(root, 'theme-init.js'), path.join(targetDir, 'theme-init.js')),
     cp(path.join(root, 'watcher.js'), path.join(targetDir, 'watcher.js')),
     // Rendered from assets/icon.svg by scripts/render-icons.mjs (`npm run icons`).
     ...[16, 32, 48, 96, 128].map((size) =>
-      cp(path.join(root, `assets/icons/icon${size}.png`), path.join(targetDir, `icons/icon${size}.png`)),
+      cp(
+        path.join(root, `assets/icons/icon${size}.png`),
+        path.join(targetDir, `icons/icon${size}.png`),
+      ),
     ),
   ]);
 }

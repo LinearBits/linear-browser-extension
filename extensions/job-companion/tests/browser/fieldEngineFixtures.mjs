@@ -10,7 +10,9 @@ const VAULT = {
   email: 'sam@example.com',
   phone: '+1 555 0100',
   linkedinUrl: 'https://www.linkedin.com/in/sam-rivera',
-  workHistory: [{ company: 'Globex', title: 'Staff Engineer', startDate: '2021-03', current: true }],
+  workHistory: [
+    { company: 'Globex', title: 'Staff Engineer', startDate: '2021-03', current: true },
+  ],
   education: [{ school: 'State University', degree: "Bachelor's Degree", endDate: '2018-05' }],
 };
 
@@ -148,7 +150,10 @@ async function workerContext(cdp, extensionId) {
       target.type === 'service_worker' &&
       target.url === `chrome-extension://${extensionId}/background.bundle.js`,
   );
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
+  const { sessionId } = await cdp.send('Target.attachToTarget', {
+    targetId: worker.targetId,
+    flatten: true,
+  });
   const created = new Promise((resolve) =>
     cdp.on('Runtime.executionContextCreated', (params, from) => {
       if (from === sessionId) resolve(params.context.id);
@@ -160,7 +165,12 @@ async function workerContext(cdp, extensionId) {
   return async (body) => {
     const res = await cdp.send(
       'Runtime.evaluate',
-      { expression: `(async () => { ${body} })()`, contextId, awaitPromise: true, returnByValue: true },
+      {
+        expression: `(async () => { ${body} })()`,
+        contextId,
+        awaitPromise: true,
+        returnByValue: true,
+      },
       sessionId,
     );
     if (res.exceptionDetails) {
@@ -182,9 +192,9 @@ export async function runFieldEngineE2E({ cdp, extensionId, site }) {
   const workday = await openTab(cdp, workdayUrl, `document.readyState === 'complete'`);
   const workdayRun = await sw(`${tabIdFor(workdayUrl)}
     const frameIds = await probeApplicationFrames(tab.id);
-    const [preview] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds },
+    const [preview] = await executeWithDeps({ target: { tabId: tab.id, frameIds },
       func: fillFormFromVault, args: [{ ...${vault}, dryRun: true, returnPreview: true }] });
-    const [fill] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds },
+    const [fill] = await executeWithDeps({ target: { tabId: tab.id, frameIds },
       func: fillFormFromVault, args: [{ ...${vault}, returnPreview: true }] });
     return { frameIds, preview: preview.result, fill: fill.result };`);
   assert.deepEqual(workdayRun.frameIds, [0]);
@@ -221,17 +231,17 @@ export async function runFieldEngineE2E({ cdp, extensionId, site }) {
       frameIds = await probeApplicationFrames(tab.id);
       if (!frameIds.length) await new Promise((resolve) => setTimeout(resolve, 150));
     }
-    const [fill] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds },
+    const [fill] = await executeWithDeps({ target: { tabId: tab.id, frameIds },
       func: fillFormFromVault, args: [{ ...${vault}, returnPreview: true }] });
     const question = fill.result.remaining.find((item) => item.kind === 'question' && item.required);
     const pdf = btoa('%PDF-1.4 fixture');
-    const [attach] = await chrome.scripting.executeScript({ target: { tabId: tab.id, documentIds: [fill.documentId] },
+    const [attach] = await executeWithDeps({ target: { tabId: tab.id, documentIds: [fill.documentId] },
       func: fillFormFromVault, args: [{ expectedPageUrl: fill.result.pageUrl,
         attachFiles: [{ role: 'resume', name: 'Sam_Rivera.pdf', type: 'application/pdf', base64: pdf }] }] });
-    const [answer] = await chrome.scripting.executeScript({ target: { tabId: tab.id, documentIds: [fill.documentId] },
+    const [answer] = await executeWithDeps({ target: { tabId: tab.id, documentIds: [fill.documentId] },
       func: fillFormFromVault, args: [{ expectedPageUrl: fill.result.pageUrl,
         fieldAnswers: [{ key: question.key, answer: 'The platform work.' }] }] });
-    const [stale] = await chrome.scripting.executeScript({ target: { tabId: tab.id, documentIds: [fill.documentId] },
+    const [stale] = await executeWithDeps({ target: { tabId: tab.id, documentIds: [fill.documentId] },
       func: fillFormFromVault, args: [{ expectedPageUrl: ${JSON.stringify(wrapperUrl)},
         fieldAnswers: [{ key: question.key, answer: 'x' }] }] });
     const [values] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds },
@@ -242,14 +252,11 @@ export async function runFieldEngineE2E({ cdp, extensionId, site }) {
       answered: answer.result.results, stale: stale.result, values: values.result };`);
   assert.equal(greenhouse.frameIds.length, 1);
   assert.notEqual(greenhouse.frameIds[0], 0, 'the application lives in the embedded frame');
-  assert.deepEqual(
-    greenhouse.remaining.map((item) => [item.label, item.kind]).sort(),
-    [
-      ['Gender', 'eeo'],
-      ['Resume/CV', 'file'],
-      ['Why do you want to join Acme?', 'question'],
-    ],
-  );
+  assert.deepEqual(greenhouse.remaining.map((item) => [item.label, item.kind]).sort(), [
+    ['Gender', 'eeo'],
+    ['Resume/CV', 'file'],
+    ['Why do you want to join Acme?', 'question'],
+  ]);
   assert.deepEqual(greenhouse.attached, ['resume']);
   assert.equal(greenhouse.answered[0].status, 'filled');
   assert.equal(greenhouse.stale, -1, 'commands refuse a document showing another page');
@@ -267,7 +274,7 @@ export async function runFieldEngineE2E({ cdp, extensionId, site }) {
   const lever = await openTab(cdp, leverUrl, `document.readyState === 'complete'`);
   const leverRun = await sw(`${tabIdFor(leverUrl)}
     const frameIds = await probeApplicationFrames(tab.id);
-    const [fill] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds },
+    const [fill] = await executeWithDeps({ target: { tabId: tab.id, frameIds },
       func: fillFormFromVault, args: [{ ...${vault}, returnPreview: true }] });
     return { frameIds, remaining: fill.result.remaining };`);
   assert.deepEqual(leverRun.frameIds, [0]);

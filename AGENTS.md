@@ -20,6 +20,7 @@ It also owns the self-hosted AI Apply worker, `services/ai-apply-worker` (`@line
 ## Verification
 
 - Run focused workspace tests during iteration (`npm run test:creators`, `npm run test:job-companion`, `npm run test:leetcode`, `npm run test:worker`).
+- `make arch` (`npm run arch`) checks extension isolation, zero circular imports, doc links, and the shrink-only file-size ratchet (`scripts/check-arch.mjs`).
 - `make test-worker-browser` installs the worker's Playwright Chromium and runs its real-browser flow (requires `openssl`).
-- Before handoff, run `npm run check && npm run build && npm test`.
+- Before handoff, run `npm run check && npm run build && npm test` (or `make check`). See [`docs/README.md`](docs/README.md) for the full documentation map.
 - Preserve unrelated work and never commit `.env*` files, secrets, or built `dist/` folders.

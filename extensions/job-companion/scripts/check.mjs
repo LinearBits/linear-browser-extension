@@ -8,44 +8,93 @@ import { syncPolicyRules } from './policy-rules.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scripts = [
   'ai-apply.js',
+  'ai-apply-attachments.js',
+  'ai-apply-auth.js',
   'ai-apply-controls.js',
+  'ai-apply-form.js',
   'ai-apply-helpers.js',
+  'ai-apply-page-actions.js',
+  'ai-apply-page-detect.js',
+  'ai-apply-page-fields.js',
   'ai-apply-page.js',
+  'ai-apply-recovery.js',
+  'ai-apply-surface.js',
+  'ai-apply-tab-ops.js',
+  'ai-apply-transport.js',
+  'ai-apply-utils.js',
   'background.js',
+  'background-auth.js',
+  'background-catalog.js',
   'background-connection.js',
   'background-daily-plan.js',
+  'background-features-intel.js',
+  'background-features-local.js',
+  'background-features-pipeline.js',
+  'background-features-resume.js',
   'background-features.js',
   'background-helpers.js',
   'background-import.js',
+  'background-lifecycle.js',
   'background-live-sync.js',
+  'background-messages.js',
   'background-outbox-ops.js',
   'background-outbox.js',
   'background-pairing.js',
+  'background-settings.js',
   'background-surfaces.js',
   'background-telemetry.js',
   'background-sync.js',
   'background-sync-model.js',
   'background-token-vault.js',
   'background-tracking.js',
+  'background-upsert.js',
   'background-fill-report.js',
+  'companion-kit-policy.js',
+  'companion-kit-rating.js',
+  'companion-kit-outreach.js',
   'companion-kit.js',
+  'extract-url.js',
+  'extract-policy.js',
+  'extract-parsers.js',
+  'extract-linkedin-post.js',
+  'extract-job-dom.js',
+  'extract-insights.js',
+  'extract-contacts.js',
+  'extract-feed.js',
   'extract.js',
   'field-engine.js',
   'field-widgets.js',
   'fill.js',
+  'fill-ats-maps-primary.js',
+  'fill-ats-maps-extended.js',
+  'fill-matching.js',
+  'fill-dom-ops.js',
+  'fill-pass-mapped.js',
+  'fill-pass-generic.js',
   'fill-assist.js',
   'fill-sections.js',
+  'job-overlay-ui.js',
+  'job-overlay-tools.js',
   'job-overlay.js',
   'learn-prep.js',
   'linearbits-bridge.js',
+  'page-deps.js',
   'pair-confirm.js',
   'policy-engine.js',
   'policy-rules.js',
   'popup.js',
   'popup-apply.js',
+  'popup-chrome.js',
   'popup-finish.js',
   'popup-format.js',
+  'popup-insights-catalog.js',
+  'popup-insights-leads.js',
   'popup-insights.js',
+  'popup-runtime.js',
+  'popup-settings-actions.js',
+  'popup-track-notes.js',
+  'popup-track-palette.js',
+  'popup-track-today.js',
   'popup-track.js',
   'theme-init.js',
   'watcher.js',
@@ -80,7 +129,9 @@ const scripts = [
 ];
 
 for (const file of scripts) {
-  const result = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--check', path.join(root, file)], {
+    encoding: 'utf8',
+  });
   if (result.status !== 0) {
     process.stderr.write(result.stderr || result.stdout);
     process.exit(result.status || 1);
@@ -92,7 +143,10 @@ for (const file of ['manifest.json', 'package.json']) {
 }
 
 const policy = await syncPolicyRules(root);
-if (!policy.available) console.log(`No linear-job checkout at ${policy.source}; checked the committed policy rules only.`);
+if (!policy.available)
+  console.log(
+    `No linear-job checkout at ${policy.source}; checked the committed policy rules only.`,
+  );
 if (policy.stale.length) {
   throw new Error(
     `${policy.stale.join(', ')} are stale copies of linear-job policy rules. Run npm run build:job-companion.`,
@@ -105,12 +159,22 @@ if (staleEngine.length) {
   );
 }
 const fill = await readFile(path.join(root, 'fill.js'), 'utf8');
-if (!fill.includes('export async function fillFormFromVault') || !fill.includes('export function undoLastAutofill')) {
-  throw new Error('fill.js must keep its named exports for fillFormFromVault and undoLastAutofill.');
+if (
+  !fill.includes('export async function fillFormFromVault') ||
+  !fill.includes('export function undoLastAutofill')
+) {
+  throw new Error(
+    'fill.js must keep its named exports for fillFormFromVault and undoLastAutofill.',
+  );
 }
 const extract = await readFile(path.join(root, 'extract.js'), 'utf8');
-if (!extract.includes('export function extractJobPage') || !extract.includes('export function extractFeedJobCards')) {
-  throw new Error('extract.js must keep its named exports for extractJobPage and extractFeedJobCards.');
+if (
+  !extract.includes('export function extractJobPage') ||
+  !extract.includes('export function extractFeedJobCards')
+) {
+  throw new Error(
+    'extract.js must keep its named exports for extractJobPage and extractFeedJobCards.',
+  );
 }
 const aiApplyPage = await readFile(path.join(root, 'ai-apply-page.js'), 'utf8');
 if (!aiApplyPage.includes('export async function aiApplyPageAction')) {

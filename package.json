@@ -19,11 +19,12 @@
   },
   "scripts": {
     "prepare:sources": "node scripts/prepare-linear-bits.mjs",
+    "arch": "node scripts/check-arch.mjs",
     "check:job-companion": "npm run check -w @linearbits/extension-job-companion",
     "typecheck:creators": "npm run typecheck -w @linearbits/extension-creators",
     "typecheck:leetcode": "npm run typecheck -w @linearbits/extension-leetcode",
     "typecheck": "npm run typecheck:creators && npm run typecheck:leetcode",
-    "check": "npm run check:job-companion && npm run typecheck",
+    "check": "npm run arch && npm run check:job-companion && npm run typecheck",
     "test:scripts": "node --test scripts/*.test.mjs",
     "test:creators": "npm test -w @linearbits/extension-creators",
     "test:job-companion": "npm test -w @linearbits/extension-job-companion",

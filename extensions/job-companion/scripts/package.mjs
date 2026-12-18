@@ -19,19 +19,36 @@ const expectedFiles = [
   'icons/icon48.png',
   'icons/icon96.png',
   'icons/icon128.png',
+  'job-overlay-ui.js',
+  'job-overlay-tools.js',
   'job-overlay.js',
   'linearbits-bridge.js',
   'manifest.json',
   'pair-confirm.html',
   'pair-confirm.js',
   'popup.css',
+  'popup-base.css',
+  'popup-panels.css',
+  'popup-controls.css',
+  'popup-extras.css',
   'compact.css',
   'popup.html',
+  'companion-kit-policy.js',
+  'companion-kit-rating.js',
+  'companion-kit-outreach.js',
   'companion-kit.js',
   'popup-apply.js',
+  'popup-chrome.js',
   'popup-finish.js',
   'popup-format.js',
+  'popup-insights-catalog.js',
+  'popup-insights-leads.js',
   'popup-insights.js',
+  'popup-runtime.js',
+  'popup-settings-actions.js',
+  'popup-track-notes.js',
+  'popup-track-palette.js',
+  'popup-track-today.js',
   'popup-track.js',
   'popup.js',
   'theme-init.js',
@@ -44,7 +61,8 @@ async function listFiles(directory, prefix = '') {
   const files = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = path.posix.join(prefix, entry.name);
-    if (entry.isDirectory()) files.push(...(await listFiles(path.join(directory, entry.name), relative)));
+    if (entry.isDirectory())
+      files.push(...(await listFiles(path.join(directory, entry.name), relative)));
     else if (entry.isFile()) files.push(relative);
   }
   return files;
@@ -52,16 +70,21 @@ async function listFiles(directory, prefix = '') {
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: 'inherit', ...options });
-  if (result.status !== 0) throw new Error(`${command} failed while preparing extension artifacts.`);
+  if (result.status !== 0)
+    throw new Error(`${command} failed while preparing extension artifacts.`);
 }
 
 function validateStoreIcon(data) {
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  if (!data.subarray(0, 8).equals(signature) || data.readUInt32BE(16) !== 128 || data.readUInt32BE(20) !== 128) {
+  if (
+    !data.subarray(0, 8).equals(signature) ||
+    data.readUInt32BE(16) !== 128 ||
+    data.readUInt32BE(20) !== 128
+  ) {
     throw new Error('The marketplace icon must be a 128x128 PNG.');
   }
   const idat = [];
-  for (let offset = 8; offset < data.length; ) {
+  for (let offset = 8; offset < data.length;) {
     const length = data.readUInt32BE(offset);
     const type = data.toString('ascii', offset + 4, offset + 8);
     if (type === 'IDAT') idat.push(data.subarray(offset + 8, offset + 8 + length));
@@ -74,7 +97,8 @@ function validateStoreIcon(data) {
   let maxX = -1;
   let maxY = -1;
   for (let y = 0; y < 128; y += 1) {
-    if (pixels[y * stride] !== 0) throw new Error('The generated marketplace icon uses an unsupported PNG filter.');
+    if (pixels[y * stride] !== 0)
+      throw new Error('The generated marketplace icon uses an unsupported PNG filter.');
     for (let x = 0; x < 128; x += 1) {
       if (pixels[y * stride + 1 + x * 4 + 3] === 0) continue;
       minX = Math.min(minX, x);
@@ -96,12 +120,17 @@ try {
   run(process.execPath, [path.join(root, 'scripts/build.mjs'), '--out-dir', dist]);
   const targetDir = path.join(dist, target);
   const files = await listFiles(targetDir);
-  if (files.length !== expectedFiles.length || expectedFiles.some((file) => !files.includes(file))) {
+  if (
+    files.length !== expectedFiles.length ||
+    expectedFiles.some((file) => !files.includes(file))
+  ) {
     throw new Error(`${target} artifact contents differ from the reviewed marketplace allowlist.`);
   }
   const manifest = JSON.parse(await readFile(path.join(targetDir, 'manifest.json'), 'utf8'));
   if (manifest.version !== packageJson.version || manifest.manifest_version !== 3) {
-    throw new Error(`${target} manifest version does not match package.json or is not Manifest V3.`);
+    throw new Error(
+      `${target} manifest version does not match package.json or is not Manifest V3.`,
+    );
   }
   if (channel === 'marketplace') {
     const expected = [...PRODUCTION_WORKSPACE_ORIGINS].map((origin) => `${origin}/*`);
@@ -111,20 +140,35 @@ try {
       !isDeepStrictEqual(manifest.host_permissions, expected) ||
       !isDeepStrictEqual(bridge?.matches, PRODUCTION_BRIDGE_MATCHES)
     ) {
-      throw new Error(`${target} marketplace manifest must use only production LinearBits origins.`);
+      throw new Error(
+        `${target} marketplace manifest must use only production LinearBits origins.`,
+      );
     }
   }
   for (const script of [
     'background.bundle.js',
+    'companion-kit-policy.js',
+    'companion-kit-rating.js',
+    'companion-kit-outreach.js',
     'companion-kit.js',
+    'job-overlay-ui.js',
+    'job-overlay-tools.js',
     'job-overlay.js',
     'linearbits-bridge.js',
     'pair-confirm.js',
     'popup-format.js',
+    'popup-insights-catalog.js',
+    'popup-insights-leads.js',
     'popup-insights.js',
     'popup-apply.js',
     'popup-finish.js',
+    'popup-track-notes.js',
+    'popup-track-today.js',
+    'popup-track-palette.js',
     'popup-track.js',
+    'popup-runtime.js',
+    'popup-chrome.js',
+    'popup-settings-actions.js',
     'popup.js',
     'theme-init.js',
     'watcher.js',
@@ -132,7 +176,11 @@ try {
     run(process.execPath, ['--check', path.join(targetDir, script)]);
   }
   validateStoreIcon(await readFile(path.join(targetDir, 'icons/icon128.png')));
-  await Promise.all(files.map((file) => utimes(path.join(targetDir, file), reproducibleTimestamp, reproducibleTimestamp)));
+  await Promise.all(
+    files.map((file) =>
+      utimes(path.join(targetDir, file), reproducibleTimestamp, reproducibleTimestamp),
+    ),
+  );
   const output = path.join(artifacts, `linear-job-chrome-v${packageJson.version}.zip`);
   const stagedOutput = path.join(staging, path.basename(output));
   run('zip', ['-X', '-q', stagedOutput, ...files], { cwd: targetDir });
@@ -146,7 +194,9 @@ const archiveNames = (await readdir(artifacts))
   .sort();
 const checksums = [];
 for (const name of archiveNames) {
-  const digest = createHash('sha256').update(await readFile(path.join(artifacts, name))).digest('hex');
+  const digest = createHash('sha256')
+    .update(await readFile(path.join(artifacts, name)))
+    .digest('hex');
   checksums.push(`${digest}  ${name}`);
 }
 await writeFile(path.join(artifacts, 'SHA256SUMS'), `${checksums.join('\n')}\n`);

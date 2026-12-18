@@ -158,7 +158,8 @@ export function createSurfaceHandlers(deps) {
                 () => false,
               )
             : Promise.resolve(false);
-        const handoff = message.handoff && typeof message.handoff === 'object' ? message.handoff : {};
+        const handoff =
+          message.handoff && typeof message.handoff === 'object' ? message.handoff : {};
         const [sidePanel] = await Promise.all([
           panelOpened,
           Promise.resolve(
@@ -200,7 +201,10 @@ export function createSurfaceHandlers(deps) {
       }
       case 'bridge:importJobs': {
         if (!userActivated) return { ok: false, error: USER_ACTIVATION_REQUIRED };
-        return { ok: true, ...(await tabImport.importJobs(message.jobs, { evidence: 'tab-import' })) };
+        return {
+          ok: true,
+          ...(await tabImport.importJobs(message.jobs, { evidence: 'tab-import' })),
+        };
       }
       case 'bridge:openSidePanel': {
         const senderUrl = sender?.url || sender?.tab?.url || '';
@@ -403,10 +407,10 @@ export function createSurfaceHandlers(deps) {
         const jobStatus = statusInfo.status || 'untracked';
         const canQueueAiApply = Boolean(
           job &&
-            refreshSettings?.connectionToken &&
-            aiApplySummary?.status?.entitled !== false &&
-            (jobStatus === 'untracked' || jobStatus === 'saved') &&
-            !aiApplyIsJobBoardUrl(job.applyUrl || job.url || sender.tab.url || ''),
+          refreshSettings?.connectionToken &&
+          aiApplySummary?.status?.entitled !== false &&
+          (jobStatus === 'untracked' || jobStatus === 'saved') &&
+          !aiApplyIsJobBoardUrl(job.applyUrl || job.url || sender.tab.url || ''),
         );
         return {
           ok: true,
@@ -516,18 +520,19 @@ export function createSurfaceHandlers(deps) {
             ? res.skipped
             : null;
         const skipped = skippedObj ? 1 : skippedList.length;
-        const skippedReason = boundedText(
-          skippedObj?.reason || skippedList[0]?.reason || '',
-          120,
-        );
+        const skippedReason = boundedText(skippedObj?.reason || skippedList[0]?.reason || '', 120);
         return {
           ok: true,
           queued,
           alreadyOpen,
           skipped,
           ...(skippedReason ? { skippedReason } : {}),
-          ...(res?.runnerEnabled !== undefined ? { runnerEnabled: Boolean(res.runnerEnabled) } : {}),
-          ...(res?.runnerStarted !== undefined ? { runnerStarted: Boolean(res.runnerStarted) } : {}),
+          ...(res?.runnerEnabled !== undefined
+            ? { runnerEnabled: Boolean(res.runnerEnabled) }
+            : {}),
+          ...(res?.runnerStarted !== undefined
+            ? { runnerStarted: Boolean(res.runnerStarted) }
+            : {}),
         };
       }
       case 'overlay:aiApplyTakeOver': {
@@ -538,10 +543,13 @@ export function createSurfaceHandlers(deps) {
       }
       case 'overlay:openAiApply': {
         const settings = await getSettings();
-        const base = String(settings?.appBase || getCachedAppBase?.() || 'https://linearbits.com/jobs').replace(/\/+$/, '');
-        const runId = typeof message.runId === 'string' && AI_APPLY_RUN_ID.test(message.runId.trim())
-          ? message.runId.trim()
-          : '';
+        const base = String(
+          settings?.appBase || getCachedAppBase?.() || 'https://linearbits.com/jobs',
+        ).replace(/\/+$/, '');
+        const runId =
+          typeof message.runId === 'string' && AI_APPLY_RUN_ID.test(message.runId.trim())
+            ? message.runId.trim()
+            : '';
         const url = `${base}/apply/ai${runId ? `?run=${encodeURIComponent(runId)}` : ''}`;
         if (extensionApi.tabs?.create) await extensionApi.tabs.create({ url });
         return { ok: true, url };
@@ -607,7 +615,7 @@ export function createSurfaceHandlers(deps) {
     try {
       await extensionApi.scripting.executeScript({
         target: { tabId },
-        files: ['job-overlay.js'],
+        files: ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'],
       });
       if (extensionApi.tabs?.sendMessage) {
         await Promise.resolve(
@@ -698,7 +706,8 @@ export function createSurfaceHandlers(deps) {
 
     if (extensionApi.omnibox?.onInputChanged?.addListener) {
       extensionApi.omnibox.setDefaultSuggestion?.({
-        description: 'Linear Job — search tracked roles or type "ai", "resumes", "inbox", or "learn"',
+        description:
+          'Linear Job — search tracked roles or type "ai", "resumes", "inbox", or "learn"',
       });
       extensionApi.omnibox.onInputChanged.addListener(async (text, suggest) => {
         try {

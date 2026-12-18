@@ -1,4 +1,5 @@
 import { boundedText, bytesToBase64, isRecord } from './background-helpers.js';
+import { executeScriptWithDeps } from './page-deps.js';
 import { questionKinds } from './field-engine.js';
 
 const FILL_REPORT_KEY = 'companion:fillReport';
@@ -33,7 +34,9 @@ export function createFillReports(deps) {
   async function readFillReport(tabId) {
     if (fillReports.has(tabId)) return fillReports.get(tabId);
     const key = `${FILL_REPORT_KEY}:${tabId}`;
-    const stored = await Promise.resolve(extensionApi.storage?.session?.get?.(key)).catch(() => null);
+    const stored = await Promise.resolve(extensionApi.storage?.session?.get?.(key)).catch(
+      () => null,
+    );
     const report = isRecord(stored?.[key]) ? stored[key] : null;
     if (report) fillReports.set(tabId, report);
     return report;
@@ -98,7 +101,9 @@ export function createFillReports(deps) {
     for (const item of Array.isArray(remaining) ? remaining.slice(0, 60) : []) {
       if (!isRecord(item) || !item.key) continue;
       const label = boundedText(item.label, 200);
-      const kind = ['question', 'file', 'consent', 'eeo'].includes(item.kind) ? item.kind : 'question';
+      const kind = ['question', 'file', 'consent', 'eeo'].includes(item.kind)
+        ? item.kind
+        : 'question';
       report.remaining.push({
         key: boundedText(item.key, 200),
         label,
@@ -117,20 +122,20 @@ export function createFillReports(deps) {
   }
 
   async function probeSuccess(tabId) {
-    const results = await extensionApi.scripting
-      .executeScript({
-        target: { tabId, allFrames: true },
-        func: fillFormFromVault,
-        args: [{ probeSuccess: true }],
-      })
-      .catch(() => []);
+    const results = await executeScriptWithDeps(extensionApi.scripting, {
+      target: { tabId, allFrames: true },
+      func: fillFormFromVault,
+      args: [{ probeSuccess: true }],
+    }).catch(() => []);
     return (Array.isArray(results) ? results : []).some((entry) => entry?.result?.success === true);
   }
 
   const savable = (report) =>
     (report?.answered || []).filter(
       (item) =>
-        !item.saved && !LIBRARY_SOURCE.test(item.source || '') && !EEO_QUESTION.test(item.question || ''),
+        !item.saved &&
+        !LIBRARY_SOURCE.test(item.source || '') &&
+        !EEO_QUESTION.test(item.question || ''),
     );
 
   async function suggestionsFor(report, message) {
@@ -199,7 +204,11 @@ export function createFillReports(deps) {
       let saved = 0;
       for (const item of savable(report)) {
         try {
-          await saveLibraryAnswer({ question: item.question, answer: item.answer, category: 'screening' });
+          await saveLibraryAnswer({
+            question: item.question,
+            answer: item.answer,
+            category: 'screening',
+          });
           item.saved = true;
           saved += 1;
         } catch {
@@ -212,7 +221,7 @@ export function createFillReports(deps) {
     if (!report || report.tabUrl !== tab.url) throw new Error(PAGE_CHANGED);
     if (op === 'suggest') return { suggestions: await suggestionsFor(report, message) };
     const run = async (doc, command) => {
-      const [entry] = await extensionApi.scripting.executeScript({
+      const [entry] = await executeScriptWithDeps(extensionApi.scripting, {
         target: { tabId: tab.id, documentIds: [doc.documentId] },
         func: fillFormFromVault,
         args: [{ ...command, expectedPageUrl: doc.pageUrl }],

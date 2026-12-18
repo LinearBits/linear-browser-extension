@@ -44,7 +44,7 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
   assert.ok(buttons.every((button) => /\btype="button"/.test(button)));
   assert.doesNotMatch(
     html,
-    /<script(?![^>]*src="(?:theme-init|companion-kit|popup(?:-format|-insights|-apply|-finish|-track)?)\.js")/,
+    /<script(?![^>]*src="(?:theme-init|companion-kit(?:-[a-z-]+)?|popup(?:-[a-z-]+)?)\.js")/,
   );
 });
 
@@ -75,9 +75,15 @@ test('settings navigation opens a collapsed section and focuses its disclosure',
   assert.equal(targets.length, 6);
   for (const id of targets) assert.match(html, new RegExp(`<details id="${id}"`));
 
-  const { context, nodes } = popupRuntime(source, {}, 'chrome-extension://test/popup.html?mode=side');
+  const { context, nodes } = popupRuntime(
+    source,
+    {},
+    'chrome-extension://test/popup.html?mode=side',
+  );
   context.history = {
-    replaceState(_state, _title, href) { context.location.href = href; },
+    replaceState(_state, _title, href) {
+      context.location.href = href;
+    },
   };
   const panel = vm.runInContext('document.getElementById("customRulesPanel")', context);
   const summary = vm.runInContext('document.getElementById("rulesSummary")', context);
@@ -86,27 +92,36 @@ test('settings navigation opens a collapsed section and focuses its disclosure',
   nodes.get('settingsSectionNav').dispatch('click', {
     button: 0,
     target: { closest: () => ({ hash: '#customRulesPanel' }) },
-    preventDefault: () => { prevented = true; },
+    preventDefault: () => {
+      prevented = true;
+    },
   });
   assert.equal(prevented, true);
   assert.equal(panel.open, true);
   assert.equal(vm.runInContext('document.activeElement.id', context), summary.id);
-  assert.equal(context.location.href, 'chrome-extension://test/popup.html?mode=side#customRulesPanel');
+  assert.equal(
+    context.location.href,
+    'chrome-extension://test/popup.html?mode=side#customRulesPanel',
+  );
   nodes.get('tab-job').click();
   assert.equal(context.location.href, 'chrome-extension://test/popup.html?mode=side');
 });
 
 test('a direct Settings link opens its disclosure even when page inspection fails', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
-  const { context, nodes } = popupRuntime(source, {
-    runtime: {
-      async sendMessage(message) {
-        if (message.action === 'getSettings') return { ok: true, settings: { connected: false } };
-        if (message.action === 'inspect') throw new Error('Page unavailable');
-        return { ok: true };
+  const { context, nodes } = popupRuntime(
+    source,
+    {
+      runtime: {
+        async sendMessage(message) {
+          if (message.action === 'getSettings') return { ok: true, settings: { connected: false } };
+          if (message.action === 'inspect') throw new Error('Page unavailable');
+          return { ok: true };
+        },
       },
     },
-  }, 'chrome-extension://test/popup.html#customRulesPanel');
+    'chrome-extension://test/popup.html#customRulesPanel',
+  );
   await new Promise(setImmediate);
   assert.equal(vm.runInContext('state.activeTab', context), 'settings');
   assert.equal(nodes.get('panel-settings').hidden, false);
@@ -503,7 +518,13 @@ test('popup filters recent jobs by search keywords and status pills', async () =
 test('the panel follows popup appearance changes and clears a removed app theme', async () => {
   let onChanged;
   const { context } = popupRuntime(await readFile(popupScriptUrl, 'utf8'), {
-    storage: { onChanged: { addListener(listener) { onChanged = listener; } } },
+    storage: {
+      onChanged: {
+        addListener(listener) {
+          onChanged = listener;
+        },
+      },
+    },
   });
   const cache = new Map();
   context.localStorage = {
@@ -513,7 +534,10 @@ test('the panel follows popup appearance changes and clears a removed app theme'
   const root = context.document.documentElement;
   onChanged({ linearJobAppTheme: { newValue: 'dark' } }, 'local');
   assert.equal(root.style.colorScheme, 'dark');
-  onChanged({ linearJobTheme: { newValue: 'light' }, linearJobAccent: { newValue: 'teal' } }, 'local');
+  onChanged(
+    { linearJobTheme: { newValue: 'light' }, linearJobAccent: { newValue: 'teal' } },
+    'local',
+  );
   assert.equal(root.style.colorScheme, 'light');
   assert.equal(root.dataset.accent, 'teal');
   onChanged({ linearJobTheme: { newValue: 'system' } }, 'local');
@@ -1055,7 +1079,8 @@ test('pipeline filters reset together and preserve long job titles and partial c
   const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
   for (let i = 0; i < 20; i++) await new Promise(setImmediate);
   const requests = [];
-  const title = 'Principal software engineer, data platforms and distributed infrastructure, observability tooling';
+  const title =
+    'Principal software engineer, data platforms and distributed infrastructure, observability tooling';
   chrome.runtime.sendMessage = async (message) => {
     requests.push(message);
     return { ok: true, total: 60, items: Array.from({ length: 25 }, () => ({ title })) };
@@ -1079,7 +1104,9 @@ test('pipeline filters reset together and preserve long job titles and partial c
   const pendingSearch = {};
   let canceled;
   context.setTimeout = () => pendingSearch;
-  context.clearTimeout = (handle) => { canceled = handle; };
+  context.clearTimeout = (handle) => {
+    canceled = handle;
+  };
   search.value = 'new query';
   search.dispatch('input');
   reset.click();
@@ -1091,9 +1118,16 @@ test('pipeline filters reset together and preserve long job titles and partial c
   assert.equal(all.getAttribute('aria-pressed'), 'true');
   assert.equal(contract.getAttribute('aria-pressed'), 'false');
   assert.equal(reset.hidden, true);
-  assert.deepEqual({ ...requests.at(-1) }, {
-    action: 'listPipeline', q: '', status: 'all', employmentType: 'all', limit: 25,
-  });
+  assert.deepEqual(
+    { ...requests.at(-1) },
+    {
+      action: 'listPipeline',
+      q: '',
+      status: 'all',
+      employmentType: 'all',
+      limit: 25,
+    },
+  );
 });
 
 test('pipeline keeps the newest search results and reports a retryable failure', async () => {
@@ -1137,13 +1171,22 @@ test('rechecks fit when a posting expands and ignores the older fit response', a
     }
     return { ok: true };
   };
-  vm.runInContext(`state.settings.connected = true;
-    state.job = { url: 'https://jobs.test/a', title: 'Engineer', company: 'Acme', description: 'Go' };`, context);
+  vm.runInContext(
+    `state.settings.connected = true;
+    state.job = { url: 'https://jobs.test/a', title: 'Engineer', company: 'Acme', description: 'Go' };`,
+    context,
+  );
   await vm.runInContext('loadCatalogMatch(state.job)', context);
-  await vm.runInContext(`state.job = { ...state.job, description: 'Go, Java and SQL' };
-    loadCatalogMatch(state.job);`, context);
+  await vm.runInContext(
+    `state.job = { ...state.job, description: 'Go, Java and SQL' };
+    loadCatalogMatch(state.job);`,
+    context,
+  );
   assert.equal(catalogReads, 1);
-  assert.deepEqual(fit.map(({ description }) => description), ['Go', 'Go, Java and SQL']);
+  assert.deepEqual(
+    fit.map(({ description }) => description),
+    ['Go', 'Go, Java and SQL'],
+  );
 
   fit[1].resolve({ ok: true, score: 55 });
   fit[0].resolve({ ok: true, score: 90 });
@@ -1189,10 +1232,16 @@ test('editing a second job does not cancel the first job notes save on popup clo
     saves.push(message);
     return { ok: true };
   };
-  vm.runInContext("state.job = { url: 'https://jobs.test/a' }; state.application = { id: 'app-a' }", context);
+  vm.runInContext(
+    "state.job = { url: 'https://jobs.test/a' }; state.application = { id: 'app-a' }",
+    context,
+  );
   nodes.get('candidateNotes').value = 'A draft';
   vm.runInContext('queueSaveNotesTags()', context);
-  vm.runInContext("state.job = { url: 'https://jobs.test/b' }; state.application = { id: 'app-b' }", context);
+  vm.runInContext(
+    "state.job = { url: 'https://jobs.test/b' }; state.application = { id: 'app-b' }",
+    context,
+  );
   nodes.get('candidateNotes').value = 'B draft';
   vm.runInContext('queueSaveNotesTags()', context);
   assert.equal(timers.size, 2);
@@ -1219,10 +1268,10 @@ test('switching tabs closes job corrections so they cannot rename the next job',
   chrome.runtime.sendMessage = async (message) =>
     message.action === 'inspect'
       ? {
-        ok: true,
-        job: { url: 'https://jobs.test/b', title: 'Role B', company: 'Globex' },
-        status: { status: 'untracked' },
-      }
+          ok: true,
+          job: { url: 'https://jobs.test/b', title: 'Role B', company: 'Globex' },
+          status: { status: 'untracked' },
+        }
       : { ok: true };
   vm.runInContext('refreshForActiveTab()', context);
   for (let i = 0; i < 10; i++) await new Promise(setImmediate);
@@ -1499,11 +1548,25 @@ test('popup renders Lead Organizer, Fast-Track Playbook, LinkedIn person lead cl
           speedLabel: 'Fast-moving track',
           speedReasons: ['Contract roles respond 2x faster to direct outreach.'],
           peopleSearchLinks: [
-            { id: 'hm', label: 'Hiring managers', url: 'https://www.linkedin.com/search/results/people/?keywords=Stripe' },
+            {
+              id: 'hm',
+              label: 'Hiring managers',
+              url: 'https://www.linkedin.com/search/results/people/?keywords=Stripe',
+            },
           ],
-          warmContacts: [{ fullName: 'Alex Kim', role: 'Staff Engineer', linkedinUrl: 'https://www.linkedin.com/in/alexkim' }],
+          warmContacts: [
+            {
+              fullName: 'Alex Kim',
+              role: 'Staff Engineer',
+              linkedinUrl: 'https://www.linkedin.com/in/alexkim',
+            },
+          ],
           scripts: [
-            { id: 'hiring_manager', label: 'Hiring manager', body: 'Hi Alex, just applied to Stripe!' },
+            {
+              id: 'hiring_manager',
+              label: 'Hiring manager',
+              body: 'Hi Alex, just applied to Stripe!',
+            },
           ],
         },
       };
@@ -1576,13 +1639,21 @@ test('follow-up controls route actions through the background and only report co
   });
   chrome.runtime.sendMessage = async (message) => {
     if (message.action === 'getFollowUpQueue') {
-      return offline ? { ok: true, offline: true, items: [] } : {
-        ok: true,
-        items: [{
-          targetType: 'contact', contactId: 'person-1', company: 'Example', jobTitle: 'Engineer',
-          suggestedSubject: 'Following up', suggestedBody: 'Hello',
-        }],
-      };
+      return offline
+        ? { ok: true, offline: true, items: [] }
+        : {
+            ok: true,
+            items: [
+              {
+                targetType: 'contact',
+                contactId: 'person-1',
+                company: 'Example',
+                jobTitle: 'Engineer',
+                suggestedSubject: 'Following up',
+                suggestedBody: 'Hello',
+              },
+            ],
+          };
     }
     if (message.action === 'actFollowUp') return features.actFollowUp(message);
     return { ok: true };
@@ -1605,7 +1676,10 @@ test('follow-up controls route actions through the background and only report co
   button('Done').click();
   await settle();
   assert.equal(nodes.get('status').textContent, 'Follow-up marked done.');
-  assert.deepEqual(requests.map(({ action }) => action), ['done', 'polish_ai', 'snooze', 'done']);
+  assert.deepEqual(
+    requests.map(({ action }) => action),
+    ['done', 'polish_ai', 'snooze', 'done'],
+  );
   assert.equal(requests[1].body, 'Hello');
   assert.equal(requests[2].contactId, 'person-1');
   assert.equal(requests[2].snoozeDays, 3);
@@ -1655,10 +1729,24 @@ test('inbox verification links open only over HTTPS and never for an unverified 
           address: 'sam@apply.example',
           unreadCount: 3,
           items: [
-            { subject: 'Verified', code: '111111', verificationLink: 'https://ats.example/verify', senderVerified: true },
+            {
+              subject: 'Verified',
+              code: '111111',
+              verificationLink: 'https://ats.example/verify',
+              senderVerified: true,
+            },
             { subject: 'Plain http', verificationLink: 'http://ats.example/verify' },
-            { subject: 'Lookalike', code: '222222', verificationLink: 'https://evil.example/verify', senderVerified: false },
-            { subject: 'Unknown sender', code: '333333', verificationLink: 'https://ats.example/verify' },
+            {
+              subject: 'Lookalike',
+              code: '222222',
+              verificationLink: 'https://evil.example/verify',
+              senderVerified: false,
+            },
+            {
+              subject: 'Unknown sender',
+              code: '333333',
+              verificationLink: 'https://ats.example/verify',
+            },
           ],
         }
       : original(message);
@@ -1668,9 +1756,17 @@ test('inbox verification links open only over HTTPS and never for an unverified 
   const actions = (row) => row.children[1].children.map((child) => child.textContent);
   assert.deepEqual(actions(rows[0]), ['111111', 'Copy OTP', 'Verify']);
   assert.deepEqual(actions(rows[1]), []);
-  assert.deepEqual(actions(rows[2]), ['Unverified sender — check before using', '222222', 'Copy OTP']);
+  assert.deepEqual(actions(rows[2]), [
+    'Unverified sender — check before using',
+    '222222',
+    'Copy OTP',
+  ]);
   // A missing verdict is not a verified sender: code only.
-  assert.deepEqual(actions(rows[3]), ['Unverified sender — check before using', '333333', 'Copy OTP']);
+  assert.deepEqual(actions(rows[3]), [
+    'Unverified sender — check before using',
+    '333333',
+    'Copy OTP',
+  ]);
 });
 
 test('Disconnect and erase local data states what will be lost and erases only on a second click', async () => {
@@ -1688,7 +1784,11 @@ test('Disconnect and erase local data states what will be lost and erases only o
       return {
         ok: true,
         queued: 3,
-        settings: { apiBase: 'https://linearbits.com', appBase: 'https://linearbits.com/jobs', connected: false },
+        settings: {
+          apiBase: 'https://linearbits.com',
+          appBase: 'https://linearbits.com/jobs',
+          connected: false,
+        },
       };
     }
     return original(message);
@@ -1705,7 +1805,10 @@ test('Disconnect and erase local data states what will be lost and erases only o
   busy = false;
   button.click();
   await settle();
-  assert.match(runtime.nodes.get('status').textContent, /^3 queued updates not yet synced will be lost\./);
+  assert.match(
+    runtime.nodes.get('status').textContent,
+    /^3 queued updates not yet synced will be lost\./,
+  );
   assert.equal(button.textContent, 'Click again to erase');
   assert.equal(sent.includes('eraseLocalData'), false);
 
@@ -1722,11 +1825,20 @@ test('Today uses the server daily plan counts when Linear Jobs answers (R13)', a
   const original = runtime.chrome.runtime.sendMessage;
   runtime.chrome.runtime.sendMessage = async (message) =>
     message.action === 'getTodayCounts'
-      ? { ok: true, source: 'server', weeklyGoal: 8, appliedThisWeek: 6, appliedToday: 2, streak: 5 }
+      ? {
+          ok: true,
+          source: 'server',
+          weeklyGoal: 8,
+          appliedThisWeek: 6,
+          appliedToday: 2,
+          streak: 5,
+        }
       : original(message);
   await new Promise((resolve) => setImmediate(resolve));
   const now = new Date(2030, 0, 9, 12);
-  runtime.storageValues.linearJobActivityV1 = [{ at: new Date(2030, 0, 9, 10).toISOString(), status: 'applied', key: 'a' }];
+  runtime.storageValues.linearJobActivityV1 = [
+    { at: new Date(2030, 0, 9, 10).toISOString(), status: 'applied', key: 'a' },
+  ];
   await vm.runInContext(`renderToday(new Date(${now.getTime()}))`, runtime.context);
   assert.equal(runtime.nodes.get('goalRingValue').textContent, '6');
   assert.equal(runtime.nodes.get('goalHeadline').textContent, '6 of 8 applications this week');
@@ -1745,7 +1857,10 @@ test('a revoked connection shows Reconnect, and an outdated build shows Update J
   assert.equal(runtime.nodes.get('reconnectBanner').hidden, false);
   assert.equal(runtime.nodes.get('connectionBadgeText').textContent, 'Reconnect');
   assert.match(runtime.nodes.get('reconnectText').textContent, /revoked/i);
-  vm.runInContext('state.settings = { connected: true }; updateConnectionIndicator();', runtime.context);
+  vm.runInContext(
+    'state.settings = { connected: true }; updateConnectionIndicator();',
+    runtime.context,
+  );
   assert.equal(runtime.nodes.get('reconnectBanner').hidden, true);
   assert.equal(runtime.nodes.get('connectionBadgeText').textContent, 'Paired');
 
@@ -1753,7 +1868,10 @@ test('a revoked connection shows Reconnect, and an outdated build shows Update J
     'renderAiApply({enabled:false, connected:true, permission:true, pauseReason:"update", requiredVersion:"0.9.4", status:null})',
     runtime.context,
   );
-  assert.match(runtime.nodes.get('aiApplyState').textContent, /^Update Job Companion to 0\.9\.4 or later/);
+  assert.match(
+    runtime.nodes.get('aiApplyState').textContent,
+    /^Update Job Companion to 0\.9\.4 or later/,
+  );
 });
 
 test('a stage change sends only the lead fields the user changed, never the UI defaults (Phase 1 review #3)', async () => {
@@ -1778,13 +1896,24 @@ test('a stage change sends only the lead fields the user changed, never the UI d
   const changeStage = async (status) => {
     nodes.get('statusSelect').value = status;
     nodes.get('statusSelect').dispatch('change');
-    for (let i = 0; i < 20 && !sent.some((m) => m.action === 'setStatus' && m.status === status); i += 1) {
+    for (
+      let i = 0;
+      i < 20 && !sent.some((m) => m.action === 'setStatus' && m.status === status);
+      i += 1
+    ) {
       await new Promise((resolve) => setImmediate(resolve));
     }
     return sent.find((m) => m.action === 'setStatus' && m.status === status);
   };
   const untouched = await changeStage('interview');
-  for (const field of ['priority', 'leadSource', 'employmentType', 'contractType', 'nextFollowUpAt', 'nextAction']) {
+  for (const field of [
+    'priority',
+    'leadSource',
+    'employmentType',
+    'contractType',
+    'nextFollowUpAt',
+    'nextAction',
+  ]) {
     assert.equal(field in untouched, false, field);
   }
   nodes.get('leadPrioritySelect').value = 'high';
@@ -1800,7 +1929,13 @@ test('proof screenshots are opt-in: the switch asks Chrome for all sites from th
   const sent = [];
   const requested = [];
   let grant = false;
-  let proofState = { enabled: false, connected: true, permission: true, proofScreenshots: false, proofPermission: false };
+  let proofState = {
+    enabled: false,
+    connected: true,
+    permission: true,
+    proofScreenshots: false,
+    proofPermission: false,
+  };
   const original = runtime.chrome.runtime.sendMessage;
   runtime.chrome.runtime.sendMessage = async (message) => {
     if (message.action === 'aiApply:getState') return { ok: true, ...proofState };

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../companion-kit-policy.js';
+import '../companion-kit-rating.js';
+import '../companion-kit-outreach.js';
 import '../companion-kit.js';
 
 const kit = globalThis.LinearJobKit;
@@ -67,15 +70,21 @@ test('dueLabel, greeting, and goal headline read naturally', () => {
   assert.equal(kit.greeting(new Date(2030, 0, 9, 20)), 'Good evening');
   const stats = { total: 3, appliedToday: 0 };
   assert.equal(kit.goalHeadline(stats, 5, now), 'Good morning · 2 to go this week');
-  assert.equal(kit.goalHeadline({ total: 5, appliedToday: 1 }, 5, now), 'Good morning · goal reached');
+  assert.equal(
+    kit.goalHeadline({ total: 5, appliedToday: 1 }, 5, now),
+    'Good morning · goal reached',
+  );
 });
 
 test('pitches follow the role family and only claim skills on the profile', () => {
-  const designer = kit.generatePitches({
-    title: 'Senior Product Designer',
-    company: 'Northstar',
-    insights: { skills: ['Figma', 'Prototyping', 'Kubernetes'], salary: { min: 1 } },
-  }, { profileSkills: ['figma'] });
+  const designer = kit.generatePitches(
+    {
+      title: 'Senior Product Designer',
+      company: 'Northstar',
+      insights: { skills: ['Figma', 'Prototyping', 'Kubernetes'], salary: { min: 1 } },
+    },
+    { profileSkills: ['figma'] },
+  );
   assert.match(designer.inMail, /designer with hands-on experience in Figma/);
   assert.doesNotMatch(designer.inMail, /Kubernetes|software engineer/);
   assert.match(designer.salary, /range for Senior Product Designer at Northstar/);
@@ -88,12 +97,15 @@ test('pitches follow the role family and only claim skills on the profile', () =
 });
 
 test('salaryInPeriod converts between yearly, monthly, and hourly pay', () => {
-  assert.deepEqual(kit.salaryInPeriod({ min: 120000, max: 156000, currency: 'usd', unit: 'year' }, 'month'), {
-    min: 10000,
-    max: 13000,
-    currency: 'USD',
-    suffix: '/mo',
-  });
+  assert.deepEqual(
+    kit.salaryInPeriod({ min: 120000, max: 156000, currency: 'usd', unit: 'year' }, 'month'),
+    {
+      min: 10000,
+      max: 13000,
+      currency: 'USD',
+      suffix: '/mo',
+    },
+  );
   assert.equal(kit.salaryInPeriod({ value: 50, unit: 'hour' }, 'year').min, 104000);
   assert.equal(kit.salaryInPeriod({ min: 0 }, 'year'), null);
   assert.equal(kit.salaryInPeriod(null, 'year'), null);
@@ -101,7 +113,12 @@ test('salaryInPeriod converts between yearly, monthly, and hourly pay', () => {
 
 test('activity CSV is newest-first and guards against formula injection', () => {
   const csv = kit.activityCsv([
-    { at: at(2030, 1, 7), status: 'saved', title: 'Engineer, Platform', company: '=HYPERLINK("x")' },
+    {
+      at: at(2030, 1, 7),
+      status: 'saved',
+      title: 'Engineer, Platform',
+      company: '=HYPERLINK("x")',
+    },
     { at: at(2030, 1, 9), status: 'applied', title: 'Designer', company: 'Acme' },
   ]);
   const lines = csv.trim().split('\n');
@@ -155,7 +172,10 @@ test('role family prefers engineering over team words, and articles read natural
   assert.equal(kit.withArticle('operations professional'), 'an operations professional');
   assert.equal(kit.withArticle('UX Designer'), 'a UX Designer');
   assert.equal(kit.withArticle('Senior Engineer'), 'a Senior Engineer');
-  assert.match(kit.generatePitches({ title: 'iOS Engineer', company: 'Acme' }).inMail, /hiring an iOS Engineer/);
+  assert.match(
+    kit.generatePitches({ title: 'iOS Engineer', company: 'Acme' }).inMail,
+    /hiring an iOS Engineer/,
+  );
   assert.match(kit.generatePitches({ company: 'Acme' }).inMail, /hiring for an open role/);
 });
 
@@ -181,7 +201,12 @@ test('catalogSummary turns a /catalog/match answer into one verdict', () => {
   assert.equal(exact.companyLine, 'Acme has 12 open roles with us');
 
   assert.equal(
-    kit.catalogSummary({ matched: true, confidence: 'strong', matchedBy: 'fingerprint', job: { id: 'j' } }).title,
+    kit.catalogSummary({
+      matched: true,
+      confidence: 'strong',
+      matchedBy: 'fingerprint',
+      job: { id: 'j' },
+    }).title,
     'Found in our jobs database',
   );
   const closed = kit.catalogSummary({
@@ -202,10 +227,17 @@ test('catalogSummary turns a /catalog/match answer into one verdict', () => {
   assert.equal(possible.state, 'possible');
   assert.equal(possible.title, '2 possible matches in our database');
 
-  const fresh = kit.catalogSummary({ matched: false, confidence: 'none', company: { name: 'Acme', openRoles: 1 } });
+  const fresh = kit.catalogSummary({
+    matched: false,
+    confidence: 'none',
+    company: { name: 'Acme', openRoles: 1 },
+  });
   assert.equal(fresh.state, 'new');
   assert.equal(fresh.hint, 'Acme has 1 open role with us');
-  assert.equal(kit.catalogSummary({ matched: false }).hint, 'Saving adds it to your pipeline and our catalog.');
+  assert.equal(
+    kit.catalogSummary({ matched: false }).hint,
+    'Saving adds it to your pipeline and our catalog.',
+  );
   assert.equal(kit.catalogSummary({ disconnected: true }).state, 'offline');
   assert.equal(kit.catalogSummary({ unavailable: true }).state, 'hidden');
   assert.equal(kit.catalogSummary({ offline: true }).state, 'hidden');
@@ -254,7 +286,10 @@ test('capturedFields lists what a save carries into the pipeline', () => {
     ],
   );
   assert.deepEqual(
-    kit.capturedFields({ title: 'A', insights: { policySignals: { sponsorship: 'unspecified', onsiteDays: '' } } }),
+    kit.capturedFields({
+      title: 'A',
+      insights: { policySignals: { sponsorship: 'unspecified', onsiteDays: '' } },
+    }),
     ['title'],
   );
 });
@@ -275,11 +310,18 @@ test('deriveContractType, people links, fast-track scripts, and lead badges work
   assert.equal(kit.deriveContractType('1099 Independent Contractor'), '1099');
   assert.equal(kit.deriveContractType('Contract-to-hire platform engineer'), 'contract_to_hire');
   assert.equal(kit.deriveContractType('Fractional CTO'), 'fractional');
-  assert.equal(kit.normalizeEmploymentType('', 'Part-time React Engineer (20 hrs/wk)'), 'part_time');
+  assert.equal(
+    kit.normalizeEmploymentType('', 'Part-time React Engineer (20 hrs/wk)'),
+    'part_time',
+  );
 
   const links = kit.buildPeopleSearchLinks('Stripe', 'Senior Go Engineer', 'contract');
   assert.ok(links.length >= 4);
-  assert.ok(links.some((l) => l.id === 'hiring_manager' && l.url.includes('linkedin.com/search/results/people')));
+  assert.ok(
+    links.some(
+      (l) => l.id === 'hiring_manager' && l.url.includes('linkedin.com/search/results/people'),
+    ),
+  );
   assert.ok(links.some((l) => l.id === 'staffing'));
 
   const scripts = kit.buildFastTrackScripts({
@@ -290,7 +332,9 @@ test('deriveContractType, people links, fast-track scripts, and lead badges work
     skills: ['Go', 'PostgreSQL'],
     senderName: 'Ada',
   });
-  assert.ok(scripts.some((s) => s.id === 'staffing' && s.body.includes('W2') && s.body.includes('Ada')));
+  assert.ok(
+    scripts.some((s) => s.id === 'staffing' && s.body.includes('W2') && s.body.includes('Ada')),
+  );
 
   const badges = kit.formatLeadBadges({
     priority: 'high',
