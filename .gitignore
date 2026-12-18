@@ -14,3 +14,7 @@ coverage/
 extensions/creators/release/
 extensions/job-companion/artifacts/
 extensions/leetcode/extension-leetcode.zip
+
+# Local agent skills
+.agents/
+skills-lock.json
