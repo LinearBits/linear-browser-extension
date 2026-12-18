@@ -1,0 +1,12 @@
+node_modules
+dist
+build
+coverage
+.cache
+.sources
+services/ai-apply-worker/node_modules
+extensions/*/dist
+package-lock.json
+# Carry generated <inline ...> copies refreshed by `npm run build:job-companion`
+extensions/job-companion/extract-policy.js
+extensions/job-companion/companion-kit-policy.js

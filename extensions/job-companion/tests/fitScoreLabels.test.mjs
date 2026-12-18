@@ -4,6 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { Window } from 'happy-dom';
+import '../companion-kit-policy.js';
+import '../companion-kit-rating.js';
+import '../companion-kit-outreach.js';
 import '../companion-kit.js';
 import { localAtsFallback } from '../background-helpers.js';
 import { loadOverlay } from './overlayHarness.mjs';
@@ -17,8 +20,14 @@ test('fitScoreSource names the server scorer and labels local scores as an offli
     kit.fitScoreSource({ scorerVersion: 'hybrid-v1', lexiconScore: 58, vectorScore: 80 }).title,
     /hybrid-v1 .*keywords 58, semantic 80/,
   );
-  assert.match(kit.fitScoreSource({ scorerVersion: 'lexicon-v1', lexiconScore: 61 }).title, /lexicon-v1 \(keyword match: keywords 61\)/);
-  assert.match(kit.fitScoreSource({ scorerVersion: 'lexicon-semantic-v1' }).title, /semantic skill credit/);
+  assert.match(
+    kit.fitScoreSource({ scorerVersion: 'lexicon-v1', lexiconScore: 61 }).title,
+    /lexicon-v1 \(keyword match: keywords 61\)/,
+  );
+  assert.match(
+    kit.fitScoreSource({ scorerVersion: 'lexicon-semantic-v1' }).title,
+    /semantic skill credit/,
+  );
   assert.equal(kit.fitScoreSource({}).title, 'Linear Job score');
   const local = kit.fitScoreSource({ source: 'local-fallback' });
   assert.equal(local.estimate, true);
@@ -39,12 +48,23 @@ test('the job overlay shows an offline estimate apart from a Linear Job score', 
   const source = readFileSync(new URL('../job-overlay.js', import.meta.url), 'utf8');
   for (const [state, text, title] of [
     [{ matchScore: 82, matchTitle: 'Linear Job score · hybrid-v1' }, '82% match', /hybrid-v1/],
-    [{ matchScore: null, matchEstimate: 40, matchTitle: 'Estimate (offline): x' }, '40% · Estimate (offline)', /Estimate/],
+    [
+      { matchScore: null, matchEstimate: 40, matchTitle: 'Estimate (offline): x' },
+      '40% · Estimate (offline)',
+      /Estimate/,
+    ],
   ]) {
     const window = new Window({ url: 'https://boards.greenhouse.io/acme/jobs/1' });
     window.chrome = {
       runtime: {
-        sendMessage: async () => ({ ok: true, hasJob: true, pillEnabled: true, status: 'untracked', statusLabel: 'Untracked', ...state }),
+        sendMessage: async () => ({
+          ok: true,
+          hasJob: true,
+          pillEnabled: true,
+          status: 'untracked',
+          statusLabel: 'Untracked',
+          ...state,
+        }),
         onMessage: { addListener() {}, removeListener() {} },
       },
     };
@@ -64,24 +84,53 @@ test('the job overlay shows an offline estimate apart from a Linear Job score', 
 test('the popup shows the scorer on hover and never replaces a Linear Job score with an estimate', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   const answers = [
-    { ok: true, overallScore: 64, verdict: 'moderate', scorerVersion: 'hybrid-v1', lexiconScore: 58, vectorScore: 80, source: 'server' },
-    { ok: true, overallScore: 30, verdict: 'stretch', source: 'local-fallback', estimate: true, matchedKeywords: ['Go'], missingKeywords: ['SQL'] },
+    {
+      ok: true,
+      overallScore: 64,
+      verdict: 'moderate',
+      scorerVersion: 'hybrid-v1',
+      lexiconScore: 58,
+      vectorScore: 80,
+      source: 'server',
+    },
+    {
+      ok: true,
+      overallScore: 30,
+      verdict: 'stretch',
+      source: 'local-fallback',
+      estimate: true,
+      matchedKeywords: ['Go'],
+      missingKeywords: ['SQL'],
+    },
   ];
   const { context, nodes } = popupRuntime(source, {
     runtime: {
       lastError: null,
       async sendMessage(message) {
         if (message.action === 'getSettings') {
-          return { ok: true, settings: { apiBase: 'https://linearbits.com', appBase: 'https://linearbits.com/jobs', connected: true } };
+          return {
+            ok: true,
+            settings: {
+              apiBase: 'https://linearbits.com',
+              appBase: 'https://linearbits.com/jobs',
+              connected: true,
+            },
+          };
         }
-        if (message.action === 'inspect') return { ok: true, job: null, status: { status: 'untracked' } };
+        if (message.action === 'inspect')
+          return { ok: true, job: null, status: { status: 'untracked' } };
         if (message.action === 'scoreAts') return answers.shift();
         return { ok: true };
       },
     },
   });
   await tick();
-  const job = JSON.stringify({ title: 'Engineer', company: 'Acme', description: 'Go and SQL services.', insights: { skills: ['Go', 'SQL'] } });
+  const job = JSON.stringify({
+    title: 'Engineer',
+    company: 'Acme',
+    description: 'Go and SQL services.',
+    insights: { skills: ['Go', 'SQL'] },
+  });
   vm.runInContext(`render({ job: ${job}, status: { status: 'saved' } })`, context);
 
   nodes.get('runAtsScoreBtn').click();

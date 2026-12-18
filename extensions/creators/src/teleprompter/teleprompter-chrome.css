@@ -1,0 +1,586 @@
+/* YouTube Studio teleprompter — in-page dialog and always-on-top pop-out. */
+
+.yt-teleprompter-backdrop {
+  position: fixed;
+  inset: 0;
+  /* Above the recording overlay, so its capture layer never swallows prompter clicks. */
+  z-index: calc(var(--z-recording, 10000) + 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 5, 9, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+.yt-teleprompter-backdrop.mode-floating,
+.yt-teleprompter-backdrop.mode-pill {
+  align-items: flex-start;
+  padding-top: 8px;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.yt-teleprompter-backdrop.is-clean {
+  padding: 0;
+  background: #05070b;
+  backdrop-filter: none;
+  pointer-events: auto;
+}
+
+.yt-teleprompter-window {
+  --tp-bg: var(--yt-bg, #171717);
+  --tp-bar: var(--yt-surface-1, #1f1f1f);
+  --tp-raised: var(--yt-surface-2, #252525);
+  --tp-text: var(--yt-text, #f2f2f2);
+  --tp-muted: var(--yt-text-3, #b4b4b4);
+  --tp-dim: #949494;
+  --tp-line: var(--yt-border, #2e2e2e);
+  --tp-control: rgba(255, 255, 255, 0.08);
+  --tp-control-border: #737373;
+  --tp-active: var(--yt-accent-bright, #3ecf8e);
+  --tp-active-soft: color-mix(in srgb, var(--tp-active) 12%, transparent);
+  --tp-active-ink: var(--yt-accent-ink, #171717);
+  --tp-cue: var(--yt-amber, #f59e0b);
+  --tp-cue-soft: var(--yt-amber-soft, rgba(245, 158, 11, 0.15));
+  --tp-cue-ink: #1f1300;
+  --tp-ahead-ink: #7dd3fc;
+  --tp-alert: #fda4af;
+  --tp-banner-ink: #fff;
+  --tp-nav-control: 32px;
+
+  container: tp / inline-size;
+  color-scheme: dark;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 95vw);
+  height: min(84vh, 820px);
+  overflow: hidden;
+  border: 1px solid var(--tp-line);
+  border-radius: 16px;
+  background: var(--tp-bg);
+  box-shadow:
+    0 28px 90px -12px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  color: var(--tp-text);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  pointer-events: auto;
+}
+
+.yt-teleprompter-window.theme-high-contrast {
+  --tp-bg: #000;
+  --tp-bar: #0a0a0a;
+  --tp-text: #fff;
+  --tp-active: #ffe066;
+  --tp-active-soft: rgba(255, 224, 102, 0.12);
+  --tp-active-ink: #1a1400;
+}
+
+.yt-teleprompter-window.theme-amber-broadcast {
+  --tp-bg: #0c0803;
+  --tp-bar: #140d05;
+  --tp-text: #ffdca8;
+  --tp-active: #ffb020;
+  --tp-active-soft: rgba(255, 176, 32, 0.12);
+  --tp-active-ink: #1f1300;
+}
+
+.yt-teleprompter-window.theme-transparent {
+  --tp-bg: rgba(5, 7, 11, var(--tp-surface-opacity));
+  --tp-bar: rgba(5, 7, 11, calc(var(--tp-surface-opacity) + 0.18));
+  --tp-raised: rgba(13, 17, 24, 0.93);
+  --tp-line: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(var(--tp-glass-blur, 14px));
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+}
+
+.yt-teleprompter-window.theme-teletext-green {
+  --tp-bg: #020a05;
+  --tp-bar: #041209;
+  --tp-text: #86efac;
+  --tp-active: #4ade80;
+  --tp-active-soft: rgba(74, 222, 128, 0.14);
+  --tp-active-ink: #022c12;
+}
+
+.yt-teleprompter-window.theme-cyber-neon {
+  --tp-bg: #070514;
+  --tp-bar: #0d0924;
+  --tp-text: #e0f2fe;
+  --tp-active: #38bdf8;
+  --tp-active-soft: rgba(56, 189, 248, 0.14);
+  --tp-active-ink: #041e30;
+}
+
+.yt-teleprompter-window.theme-sepia-warm {
+  --tp-bg: #17120c;
+  --tp-bar: #211a11;
+  --tp-text: #fde6c4;
+  --tp-active: #f59e0b;
+  --tp-active-soft: rgba(245, 158, 11, 0.15);
+  --tp-active-ink: #241400;
+}
+
+.yt-teleprompter-window.theme-paper-light {
+  color-scheme: light;
+  --tp-bg: #fcfcfc;
+  --tp-bar: #f3f3f3;
+  --tp-raised: #ffffff;
+  --tp-text: #171717;
+  --tp-muted: #525252;
+  --tp-dim: #666666;
+  --tp-line: #e6e6e6;
+  --tp-control: rgba(23, 23, 23, 0.06);
+  --tp-control-border: #898989;
+  --tp-active: #06734d;
+  --tp-active-ink: #ffffff;
+  --tp-cue: #934607;
+  --tp-cue-ink: #fff;
+  --tp-ahead-ink: #075985;
+  --tp-alert: #9f1239;
+}
+
+.yt-teleprompter-backdrop.mode-embedded {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  background: none;
+  backdrop-filter: none;
+}
+
+.yt-teleprompter-window.mode-embedded {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.yt-teleprompter-window.is-auto-hide-chrome .yt-tp-bar {
+  opacity: 0.24;
+  transition: opacity 0.2s ease;
+}
+
+.yt-teleprompter-window.is-auto-hide-chrome .yt-tp-bar:hover {
+  opacity: 1;
+}
+
+.yt-teleprompter-backdrop:has(.theme-transparent):not(.is-clean) {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.yt-teleprompter-window.mode-floating {
+  width: min(760px, 92vw);
+  height: 320px;
+}
+
+.yt-teleprompter-window.mode-pill {
+  width: min(820px, 92vw);
+  height: 210px;
+}
+
+.yt-teleprompter-window.is-clean {
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- Pop-out (Document Picture-in-Picture) ---------- */
+html:has(> body.yt-tp-pip-body),
+body.yt-tp-pip-body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #05070b;
+}
+
+html:has(> body.yt-tp-pip-body .theme-transparent),
+body.yt-tp-pip-body:has(.theme-transparent) {
+  background: transparent;
+}
+
+.yt-tp-pip-mount,
+.yt-tp-pip-shell {
+  height: 100%;
+}
+
+.yt-teleprompter-backdrop.mode-pip {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  background: none;
+  backdrop-filter: none;
+}
+
+.yt-teleprompter-window.mode-pip {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- Command bar ---------- */
+.yt-tp-bar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--tp-line);
+  background: color-mix(in srgb, var(--tp-bar) 90%, transparent);
+  backdrop-filter: blur(16px);
+}
+
+.yt-tp-bar[hidden],
+.yt-tp-rail[hidden],
+.yt-tp-footer[hidden] {
+  display: none;
+}
+
+.yt-tp-bar-group {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.yt-tp-bar-group.is-tools {
+  padding: 2px;
+  border: 1px solid var(--tp-line);
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.05);
+}
+
+.yt-tp-tool-target {
+  max-width: 88px;
+  overflow: hidden;
+  padding: 0 4px;
+  color: var(--tp-active);
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yt-tp-bar-group.is-actions {
+  margin-left: auto;
+}
+
+.yt-tp-overflow-actions {
+  display: contents;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-bar {
+  flex-wrap: nowrap;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-bar-group.is-actions {
+  position: relative;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-overflow-actions {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  width: min(222px, calc(100vw - 16px));
+  max-block-size: min(15rem, 45vh);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--tp-line);
+  border-radius: 9px;
+  background: var(--tp-bar);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+  transition:
+    opacity 130ms ease,
+    transform 130ms ease,
+    display 130ms allow-discrete;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-overflow-actions:not(.is-open) {
+  display: none;
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@starting-style {
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-overflow-actions.is-open {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-overflow-actions {
+    transition: none;
+  }
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-clock small,
+.yt-teleprompter-backdrop.compact-controls .yt-tp-pace,
+.yt-teleprompter-backdrop.compact-controls .yt-tp-speedometer {
+  display: none;
+}
+
+.yt-tp-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--tp-line);
+}
+
+.yt-tp-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--tp-nav-control);
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tp-active);
+  color: var(--tp-active-ink);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.yt-tp-play-btn.is-playing {
+  background: var(--tp-cue);
+  color: var(--tp-cue-ink);
+}
+
+.yt-tp-icon-btn {
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tp-nav-control);
+  height: var(--tp-nav-control);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tp-muted);
+  cursor: pointer;
+}
+
+.yt-tp-icon-btn:hover:not(:disabled),
+.yt-tp-btn:hover:not(:disabled),
+.yt-tp-stepper button:hover {
+  background: var(--tp-control);
+  color: var(--tp-text);
+}
+
+.yt-tp-icon-btn.is-active,
+.yt-tp-icon-btn[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--tp-active) 55%, transparent);
+  background: var(--tp-active-soft);
+  color: var(--tp-active);
+}
+
+.yt-tp-icon-btn:disabled,
+.yt-tp-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.yt-tp-icon-btn:focus-visible,
+.yt-tp-btn:focus-visible,
+.yt-tp-play-btn:focus-visible,
+.yt-tp-chip:focus-visible,
+.yt-tp-stepper button:focus-visible,
+.yt-tp-rail-tick:focus-visible,
+.yt-tp-footer button:focus-visible,
+.yt-teleprompter-window :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--tp-active);
+  outline-offset: 1px;
+}
+
+.yt-tp-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--tp-active);
+  color: var(--tp-active-ink);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+}
+
+.yt-tp-badge.is-amber {
+  background: var(--tp-cue);
+  color: var(--tp-cue-ink);
+}
+
+.yt-tp-swatch::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--mark-color);
+  box-shadow:
+    0 0 0 2px var(--tp-bar),
+    0 0 0 3px rgba(255, 255, 255, 0.45);
+}
+
+.yt-tp-zoom-chip {
+  height: 22px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tp-active-soft);
+  color: var(--tp-active);
+  font-size: 10.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.yt-tp-clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 4px 0 6px;
+  font:
+    650 12.5px/1 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.yt-tp-clock small {
+  color: var(--tp-dim);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.yt-tp-pace {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.yt-tp-pace.is-on {
+  background: var(--tp-active-soft);
+  color: var(--tp-active);
+}
+
+.yt-tp-pace.is-behind {
+  background: var(--tp-cue-soft);
+  color: var(--tp-cue);
+}
+
+.yt-tp-pace.is-ahead {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--tp-ahead-ink);
+}
+
+.yt-tp-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin-right: 2px;
+  border: 1px solid var(--tp-line);
+  border-radius: 7px;
+}
+
+.yt-tp-stepper button {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tp-muted);
+  cursor: pointer;
+}
+
+.yt-tp-stepper span {
+  min-width: 46px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.yt-tp-stepper small {
+  margin-left: 2px;
+  color: var(--tp-dim);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+/* ---------- Progress rail ---------- */
+.yt-tp-rail {
+  position: relative;
+  flex-shrink: 0;
+  height: 3px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.yt-tp-rail-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--tp-active);
+  transition: width 0.3s linear;
+}
+
+.yt-tp-rail-tick {
+  position: absolute;
+  top: -5px;
+  width: 12px;
+  height: 13px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.yt-tp-rail-tick::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 2px;
+  height: 5px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.yt-tp-rail-tick:hover::before,
+.yt-tp-rail-tick.is-current::before {
+  top: 2px;
+  height: 9px;
+  background: #fff;
+}

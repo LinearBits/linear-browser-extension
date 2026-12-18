@@ -1,0 +1,434 @@
+// Pure constants, URL/IP/domain validators, and formatting helpers for AI Apply.
+// scripts/build.mjs concatenates this file into the classic service-worker bundle,
+// so exported names keep the AiApply / AI_APPLY prefix.
+
+export const AI_APPLY_STATE_STORAGE_KEY = 'linearJobAiApply';
+export const AI_APPLY_HOST_PERMISSION_ORIGIN = 'https://*/*';
+export const AI_APPLY_NOTIF_PREFIX = 'linear-job-ai-apply-';
+export const AI_APPLY_ALARM_NAME = 'linear-job-ai-apply';
+export const AI_APPLY_API_PREFIX = '/api/extension/v1';
+export const AI_APPLY_MAX_RESUME_BYTES = 10 * 1024 * 1024;
+export const AI_APPLY_MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+export const AI_APPLY_RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
+
+export const AI_APPLY_PROVIDER_LABELS = Object.freeze({
+  platform: 'LinearBits AI',
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  gemini: 'Gemini',
+  xai: 'xAI',
+  mistral: 'Mistral',
+  groq: 'Groq',
+  openrouter: 'OpenRouter',
+});
+
+export const AI_APPLY_DEFAULT_TIMING_VALUES = Object.freeze({
+  settleIdleMs: 800,
+  settleMaxMs: 15_000,
+  runTimeoutMs: 8 * 60 * 1000,
+  heartbeatMs: 45_000,
+  heartbeatCheckMs: 15_000,
+  verificationPollMs: 5_000,
+  verificationTimeoutMs: 3 * 60 * 1000,
+  verificationSkewMs: 30_000,
+  tabPollMs: 250,
+  tabLoadTimeoutMs: 30_000,
+  navigationChangeMs: 5_000,
+  progressWaitMs: 20_000,
+  progressPollMs: 3_000,
+  unknownRetryMs: 2_000,
+  retryShortMs: 300,
+  retryLongMs: 1_000,
+  finishRetryMs: 1_000,
+  requestTimeoutMs: 30_000,
+  requestRetries: 2,
+  resumeTimeoutMs: 60_000,
+  creditPauseMs: 60 * 60 * 1000,
+  pacingPauseMinMs: 30_000,
+  pacingPauseMaxMs: 15 * 60 * 1000,
+  maxRunsPerTick: 2,
+  maxTickMs: 3 * 60 * 1000,
+});
+
+export class AiApplyHttpError extends Error {
+  constructor(message, status = 0, code = '') {
+    super(message);
+    this.name = 'AiApplyHttpError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const AI_APPLY_SCOPE = 'apply:run';
+export const AI_APPLY_SCOPE_MESSAGE =
+  "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.";
+// Tokens minted before scopes were enforced carry the column default and keep full access.
+const AI_APPLY_LEGACY_TOKEN_SCOPES = ['applications:read', 'applications:write', 'vault:read'];
+
+export function aiApplyIsScopeError(error) {
+  return Number(error?.status) === 403 && error?.code === 'insufficient_scope';
+}
+
+export const AI_APPLY_UPDATE_MESSAGE = 'Update Job Companion to keep using AI Apply.';
+export const AI_APPLY_REVIEW_REASON = 'review-before-submit';
+
+export function aiApplyIsUpgradeError(error) {
+  return Number(error?.status) === 426 || error?.code === 'upgrade_required';
+}
+
+/**
+ * true when the bootstrap's scopes grant AI Apply, false when they rule it out,
+ * null when unknown. A token minted before scopes were enforced may report the
+ * old default set; the server's answer (403 insufficient_scope) decides those.
+ */
+export function aiApplyScopeAllows(scopes) {
+  if (!Array.isArray(scopes)) return null;
+  const granted = new Set(scopes.map((scope) => String(scope)));
+  if (granted.has(AI_APPLY_SCOPE)) return true;
+  const legacy =
+    granted.size === AI_APPLY_LEGACY_TOKEN_SCOPES.length &&
+    AI_APPLY_LEGACY_TOKEN_SCOPES.every((scope) => granted.has(scope));
+  return legacy ? null : false;
+}
+
+/** Control-flow signal: the run ended (or must end) for the given reason. */
+export class AiApplyStop extends Error {
+  constructor(kind) {
+    super(`AI Apply stopped: ${kind}`);
+    this.name = 'AiApplyStop';
+    this.kind = kind;
+  }
+}
+
+export function aiApplyIsRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function aiApplyText(value, max = 200) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return Array.from(String(value).replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+}
+
+export function aiApplyClampInt(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+export function aiApplyUuid() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function isBlockedAiApplyIPv4(parts) {
+  if (!parts) return false;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && (b === 0 || b === 168)) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  return false;
+}
+
+function parseDottedAiApplyIPv4(host) {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return null;
+  const octets = match.slice(1).map((part) => Number(part));
+  return octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? octets : null;
+}
+
+function isBlockedAiApplyIPv6(host) {
+  const unbracketed =
+    host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host.includes(':') ? host : '';
+  if (!unbracketed) return false;
+  const raw = unbracketed.split('%')[0].toLowerCase();
+  if (!raw) return true;
+  const halves = raw.split('::');
+  if (halves.length > 2) return true;
+  const parsePart = (part) => (part ? part.split(':') : []);
+  const head = parsePart(halves[0]);
+  const tail = halves.length === 2 ? parsePart(halves[1]) : [];
+  const ipv4Tail = tail[tail.length - 1]?.includes('.')
+    ? tail.pop()
+    : halves.length === 1 && head[head.length - 1]?.includes('.')
+      ? head.pop()
+      : null;
+  const v4 = ipv4Tail ? parseDottedAiApplyIPv4(ipv4Tail) : null;
+  if (ipv4Tail && !v4) return true;
+  const words = [];
+  for (const hex of head) {
+    if (!/^[0-9a-f]{1,4}$/.test(hex)) return true;
+    words.push(parseInt(hex, 16));
+  }
+  const tailWords = [];
+  for (const hex of tail) {
+    if (!/^[0-9a-f]{1,4}$/.test(hex)) return true;
+    tailWords.push(parseInt(hex, 16));
+  }
+  const v4Words = v4 ? [(v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]] : [];
+  const totalWords = words.length + tailWords.length + v4Words.length;
+  if (halves.length === 1 ? totalWords !== 8 : totalWords >= 8) return true;
+  const expanded =
+    halves.length === 2
+      ? [...words, ...Array(8 - totalWords).fill(0), ...tailWords, ...v4Words]
+      : [...words, ...v4Words];
+  if (expanded.every((w) => w === 0)) return true; // ::
+  if (expanded.slice(0, 7).every((w) => w === 0) && expanded[7] === 1) return true; // ::1
+  if ((expanded[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+  if ((expanded[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+  if ((expanded[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+  // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
+  if (
+    expanded[0] === 0x0064 &&
+    expanded[1] === 0xff9b &&
+    ((expanded[2] === 0 && expanded[3] === 0 && expanded[4] === 0 && expanded[5] === 0) ||
+      expanded[2] === 0x0001)
+  ) {
+    return true;
+  }
+  // Teredo (2001:0000::/32)
+  if (expanded[0] === 0x2001 && expanded[1] === 0) return true;
+  // 6to4 (2002::/16) embedding a non-public IPv4
+  if (expanded[0] === 0x2002) {
+    return isBlockedAiApplyIPv4([
+      expanded[1] >> 8,
+      expanded[1] & 0xff,
+      expanded[2] >> 8,
+      expanded[2] & 0xff,
+    ]);
+  }
+  // IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d), or IPv4-translated (::ffff:0:a.b.c.d)
+  const isV4Mapped =
+    (expanded.slice(0, 5).every((w) => w === 0) && (expanded[5] === 0xffff || expanded[5] === 0)) ||
+    (expanded.slice(0, 4).every((w) => w === 0) && expanded[4] === 0xffff && expanded[5] === 0);
+  if (isV4Mapped) {
+    return isBlockedAiApplyIPv4([
+      expanded[6] >> 8,
+      expanded[6] & 0xff,
+      expanded[7] >> 8,
+      expanded[7] & 0xff,
+    ]);
+  }
+  return false;
+}
+
+export function aiApplyIsLoopbackHost(hostname) {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+}
+
+export function aiApplyIsLoopbackUrl(raw) {
+  try {
+    const url = new URL(String(raw || ''));
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') && aiApplyIsLoopbackHost(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function aiApplyIsPublicHost(hostname, { allowLoopback = false } = {}) {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  if (!host) return false;
+  if (allowLoopback && aiApplyIsLoopbackHost(host)) return true;
+  if (host === 'localhost' || host.endsWith('.localhost')) return false;
+  if (host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localdomain')) {
+    return false;
+  }
+  if (host.includes(':')) return !isBlockedAiApplyIPv6(host);
+  const ipv4 = parseDottedAiApplyIPv4(host);
+  if (ipv4) return !isBlockedAiApplyIPv4(ipv4);
+  if (!host.includes('.')) return false;
+  return true;
+}
+
+const AI_APPLY_MULTI_PART_TLDS = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.nz',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'com.br',
+  'com.mx',
+  'co.in',
+  'com.sg',
+  'com.hk',
+  'co.kr',
+  'co.za',
+  'co.il',
+  'com.cn',
+  'com.tw',
+  'com.tr',
+  'com.ar',
+]);
+
+const AI_APPLY_RECOGNIZED_ATS_HOST =
+  /(^|\.)(greenhouse\.io|grnh\.se|lever\.co|myworkdayjobs\.com|myworkdaysite\.com|workday\.com|ashbyhq\.com|smartrecruiters\.com|workable\.com|icims\.com|taleo\.net|breezy\.hr|bamboohr\.com|rippling\.com|gem\.com|jobvite\.com|applytojob\.com|recruitee\.com|personio\.(de|com)|pinpointhq\.com|dover\.(com|io)|successfactors\.(com|eu)|sapsf\.(com|eu)|eightfold\.ai|oraclecloud\.com|ultipro\.com|dayforcehcm\.com|paylocity\.com|paycomonline\.net|adp\.com|jazz\.co|brassring\.com|avature\.net|phenompeople\.com)$/i;
+
+export function aiApplyRegistrableDomain(hostname) {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  if (!host || host.includes(':') || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return host;
+  const labels = host.split('.').filter(Boolean);
+  if (labels.length <= 2) return host;
+  const lastTwo = labels.slice(-2).join('.');
+  if (AI_APPLY_MULTI_PART_TLDS.has(lastTwo) && labels.length >= 3) {
+    return labels.slice(-3).join('.');
+  }
+  return lastTwo;
+}
+
+// Job boards apply inside the candidate's own signed-in board account (Easy
+// Apply and the like), so the runner never automates them.
+const AI_APPLY_JOB_BOARD_DOMAINS = ['linkedin.com', 'seek.com.au', 'seek.co.nz', 'xing.com'];
+// Brands with a site per country (indeed.co.uk, glassdoor.com.au, ca.indeed.com, …).
+const AI_APPLY_JOB_BOARD_BRANDS = new Set(['indeed', 'glassdoor', 'ziprecruiter']);
+const AI_APPLY_SUFFIX_LABELS = new Set(['com', 'co', 'net', 'org', 'ac', 'gov', 'ne', 'or']);
+
+export function aiApplyIsJobBoardHost(hostname) {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  if (!host) return false;
+  if (AI_APPLY_JOB_BOARD_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))) {
+    return true;
+  }
+  const labels = host.split('.');
+  return labels.some((label, index) => {
+    if (!AI_APPLY_JOB_BOARD_BRANDS.has(label)) return false;
+    const suffix = labels.slice(index + 1);
+    return (
+      suffix.length >= 1 &&
+      suffix.length <= 2 &&
+      suffix.every((part) => part.length === 2 || AI_APPLY_SUFFIX_LABELS.has(part))
+    );
+  });
+}
+
+export function aiApplyIsJobBoardUrl(raw) {
+  try {
+    return aiApplyIsJobBoardHost(new URL(String(raw || '')).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function aiApplyIsRecognizedAtsHost(hostname) {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  return Boolean(host && AI_APPLY_RECOGNIZED_ATS_HOST.test(host));
+}
+
+export function aiApplySameRegistrableDomain(hostname, allowedOrigins) {
+  const targetDomain = aiApplyRegistrableDomain(hostname);
+  if (!targetDomain) return false;
+  for (const origin of allowedOrigins || []) {
+    try {
+      const allowedHost = new URL(origin).hostname;
+      if (aiApplyRegistrableDomain(allowedHost) === targetDomain) return true;
+    } catch {
+      // Ignore malformed origin entries.
+    }
+  }
+  return false;
+}
+
+export function aiApplyHttpsUrl(raw, { allowLoopback = false } = {}) {
+  try {
+    const url = new URL(String(raw || ''));
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    return aiApplyIsPublicHost(url.hostname, { allowLoopback }) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Page URL for events: origin + path, never the query string or fragment. */
+export function aiApplyPageUrl(raw) {
+  try {
+    const url = new URL(String(raw || ''));
+    if (!/^https?:$/.test(url.protocol)) return '';
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return '';
+  }
+}
+
+export function aiApplySafeMessage(value) {
+  return aiApplyText(String(value || '').replace(/https?:\/\/\S+/g, '[url]'), 160);
+}
+
+export function aiApplyBase64(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
+
+export function aiApplyFilename(header, fallback) {
+  const clean = (value) =>
+    aiApplyText(
+      String(value || '')
+        .replace(/^["']|["']$/g, '')
+        .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_'),
+      120,
+    );
+  const raw = String(header || '');
+  const star = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(raw);
+  if (star) {
+    try {
+      const decoded = clean(decodeURIComponent(star[1].trim()));
+      if (decoded) return decoded;
+    } catch {
+      // Fall through to the plain parameter.
+    }
+  }
+  const plain = /filename\s*=\s*("([^"]+)"|[^;]+)/i.exec(raw);
+  const name = plain ? clean(plain[2] || plain[1]) : '';
+  return name || clean(fallback) || 'Resume.pdf';
+}
+
+export function aiApplyRetryableStatus(status) {
+  return status === 0 || status === 408 || status === 429 || status >= 500;
+}
+
+export function aiApplyStageInfo(stepKind) {
+  const s = String(stepKind || '').toLowerCase();
+  if (s === 'confirm' || s === 'submitted') return { index: 5, label: 'Submitted' };
+  if (s === 'submit' || s === 'review' || s === 'proof') return { index: 4, label: 'Review' };
+  if (s === 'fill' || s === 'resume' || s === 'answer' || s === 'questions' || s === 'next') {
+    return { index: 3, label: 'Fill' };
+  }
+  if (
+    s === 'account' ||
+    s === 'signin' ||
+    s === 'signup' ||
+    s === 'verify' ||
+    s === 'verification'
+  ) {
+    return { index: 2, label: 'Sign in' };
+  }
+  return { index: 1, label: 'Open' };
+}

@@ -95,35 +95,43 @@ export async function setupReliabilityHarness(t) {
     },
     scripting: {
       async executeScript(options) {
+        if (options?.func?.isPageDep) return [];
         if (!options.args) {
           watcherTeardowns += 1;
           return [{ frameId: 0, result: true }];
         }
-        if (typeof options.args[0] === 'string' && options.args[0].includes('finance.example.com')) {
-          return [{
-            result: {
-              url: options.args[0],
-              canonicalUrl: options.args[0],
-              externalId: 'loan-123',
-              title: '',
-              company: '',
-              detection: { method: 'dom', confidence: 0.2 },
+        if (
+          typeof options.args[0] === 'string' &&
+          options.args[0].includes('finance.example.com')
+        ) {
+          return [
+            {
+              result: {
+                url: options.args[0],
+                canonicalUrl: options.args[0],
+                externalId: 'loan-123',
+                title: '',
+                company: '',
+                detection: { method: 'dom', confidence: 0.2 },
+              },
             },
-          }];
+          ];
         }
-        return [{
-          result: {
-            url: 'https://jobs.example.com/job/123',
-            canonicalUrl: 'https://jobs.example.com/job/123',
-            embeddedAtsOrigins: [],
-            fingerprint: 'job-fingerprint',
-            title: 'Platform Engineer',
-            company: 'Linear Bits',
-            description: 'Build and operate reliable products for teams around the world.',
-            ats: 'generic',
-            detection: { method: 'dom', confidence: 0.86 },
+        return [
+          {
+            result: {
+              url: 'https://jobs.example.com/job/123',
+              canonicalUrl: 'https://jobs.example.com/job/123',
+              embeddedAtsOrigins: [],
+              fingerprint: 'job-fingerprint',
+              title: 'Platform Engineer',
+              company: 'Linear Bits',
+              description: 'Build and operate reliable products for teams around the world.',
+              ats: 'generic',
+              detection: { method: 'dom', confidence: 0.86 },
+            },
           },
-        }];
+        ];
       },
       async getRegisteredContentScripts() {
         return registrations.map((registration) => ({ ...registration }));
@@ -138,7 +146,8 @@ export async function setupReliabilityHarness(t) {
     storage: {
       local: {
         async get(key) {
-          if (Array.isArray(key)) return Object.fromEntries(key.map((item) => [item, storage[item]]));
+          if (Array.isArray(key))
+            return Object.fromEntries(key.map((item) => [item, storage[item]]));
           if (key === 'linearJobNotesTags') return { [key]: structuredClone(storage[key]) };
           if (typeof key === 'string') return { [key]: storage[key] };
           return { ...storage };
@@ -205,7 +214,11 @@ export async function setupReliabilityHarness(t) {
         ok: false,
         status: 403,
         async json() {
-          return { error: 'Missing scope.', code: 'insufficient_scope', scope: 'applications:write' };
+          return {
+            error: 'Missing scope.',
+            code: 'insufficient_scope',
+            scope: 'applications:write',
+          };
         },
       };
     }
@@ -234,8 +247,14 @@ export async function setupReliabilityHarness(t) {
           return {
             apiVersion: '2026-11-11',
             profile: {
-              profileId: options.headers.Authorization === 'Bearer other-account-token' ? 'profile-b' : 'profile-a',
-              fullName: options.headers.Authorization === 'Bearer other-account-token' ? 'Person B' : 'Person A',
+              profileId:
+                options.headers.Authorization === 'Bearer other-account-token'
+                  ? 'profile-b'
+                  : 'profile-a',
+              fullName:
+                options.headers.Authorization === 'Bearer other-account-token'
+                  ? 'Person B'
+                  : 'Person A',
             },
             answers: bootstrapAnswers,
           };
@@ -261,7 +280,13 @@ export async function setupReliabilityHarness(t) {
   });
 
   await import(`../background.js?reliability=${Date.now()}`);
-  const send = (message, sender = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' }) =>
+  const send = (
+    message,
+    sender = {
+      id: 'linear-job-extension',
+      url: 'chrome-extension://linear-job-extension/popup.html',
+    },
+  ) =>
     new Promise((resolve) => {
       assert.equal(listeners.message(message, sender, resolve), true);
     });
@@ -277,7 +302,11 @@ export async function setupReliabilityHarness(t) {
     send,
     getWatcherTeardowns: () => watcherTeardowns,
     getRegistrations: () => registrations,
-    setFetchMode: (mode) => { fetchMode = mode; },
-    setBootstrapAnswers: (answers) => { bootstrapAnswers = answers; },
+    setFetchMode: (mode) => {
+      fetchMode = mode;
+    },
+    setBootstrapAnswers: (answers) => {
+      bootstrapAnswers = answers;
+    },
   };
 }

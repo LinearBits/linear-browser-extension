@@ -55,7 +55,16 @@ const docWith = (description, title = 'Systems Engineer') => ({
   title,
   querySelectorAll(selector) {
     return selector.includes('ld+json')
-      ? [{ textContent: JSON.stringify({ '@type': 'JobPosting', title, hiringOrganization: { name: 'Acme' }, description }) }]
+      ? [
+          {
+            textContent: JSON.stringify({
+              '@type': 'JobPosting',
+              title,
+              hiringOrganization: { name: 'Acme' },
+              description,
+            }),
+          },
+        ]
       : [];
   },
   querySelector() {
@@ -63,18 +72,24 @@ const docWith = (description, title = 'Systems Engineer') => ({
   },
 });
 const signals = (description) =>
-  extractJobPage('https://boards.greenhouse.io/acme/jobs/1', docWith(description)).insights.policySignals;
+  extractJobPage('https://boards.greenhouse.io/acme/jobs/1', docWith(description)).insights
+    .policySignals;
 
 test('extraction keeps line breaks for the policy rules', () => {
   const lines = signals('<p>Remote: No</p><p>Top Secret clearance required</p>');
   assert.equal(lines.securityClearance, 'required');
   assert.equal(lines.sponsorship, 'no');
-  assert.equal(signals('<ul><li>Security Clearance: Not Required</li></ul>').securityClearance, 'none');
+  assert.equal(
+    signals('<ul><li>Security Clearance: Not Required</li></ul>').securityClearance,
+    'none',
+  );
   const refusal = signals('<p>We will not be able to sponsor visas for this role.</p>');
   assert.equal(refusal.sponsorship, 'no');
   assert.equal(refusal.visaSponsorship, 'none');
   assert.ok(refusal.evidence.some((item) => /able to sponsor/i.test(item)));
-  const uk = signals('<p>You must hold SC clearance. We cannot offer Skilled Worker sponsorship.</p>');
+  const uk = signals(
+    '<p>You must hold SC clearance. We cannot offer Skilled Worker sponsorship.</p>',
+  );
   assert.equal(uk.securityClearance, 'required');
   assert.equal(signals('<p>No relocation assistance.</p>').relocation, 'none');
   assert.equal(signals('<p>Relocation package provided.</p>').relocation, 'offered');
@@ -83,38 +98,73 @@ test('extraction keeps line breaks for the policy rules', () => {
 test('posting health reads the backend table: weights, labels and full-text rules', () => {
   const description = 'We are building a talent pool on behalf of our client. '.repeat(3);
   const flags = engine.healthFlags({ company: 'Acme', description, fullText: false });
-  assert.deepEqual(flags.map((flag) => flag.code), ['evergreen_pool', 'third_party_recruiter']);
-  const evergreen = policyRulesDocument().health.rules.find((rule) => rule.code === 'evergreen_pool');
+  assert.deepEqual(
+    flags.map((flag) => flag.code),
+    ['evergreen_pool', 'third_party_recruiter'],
+  );
+  const evergreen = policyRulesDocument().health.rules.find(
+    (rule) => rule.code === 'evergreen_pool',
+  );
   assert.equal(flags[0].weight, evergreen.weight);
   assert.equal(flags[0].label, evergreen.label);
   const full = engine.healthFlags({ description: 'Short role text.', fullText: true });
-  assert.deepEqual(full.map((flag) => flag.code), ['pay_undisclosed', 'vague_scope']);
-  assert.deepEqual(engine.healthFlags({ description: 'Short role text.', fullText: true, payDisclosed: true }).map((f) => f.code), ['vague_scope']);
-  assert.deepEqual(engine.healthFlags({ description: 'Fine.', head: 'Reposted 2 days ago' }).map((f) => f.code), ['reposted']);
+  assert.deepEqual(
+    full.map((flag) => flag.code),
+    ['pay_undisclosed', 'vague_scope'],
+  );
+  assert.deepEqual(
+    engine
+      .healthFlags({ description: 'Short role text.', fullText: true, payDisclosed: true })
+      .map((f) => f.code),
+    ['vague_scope'],
+  );
+  assert.deepEqual(
+    engine.healthFlags({ description: 'Fine.', head: 'Reposted 2 days ago' }).map((f) => f.code),
+    ['reposted'],
+  );
 
   const job = extractJobPage(
     'https://boards.greenhouse.io/acme/jobs/1',
     docWith('Join our evergreen requisition as a rockstar engineer.'),
   );
   const codes = job.insights.postingHealth.flags.map((flag) => flag.code);
-  assert.ok(codes.includes('evergreen_pool') && codes.includes('vague_scope'), JSON.stringify(codes));
+  assert.ok(
+    codes.includes('evergreen_pool') && codes.includes('vague_scope'),
+    JSON.stringify(codes),
+  );
 });
 
 test('scam rules skip warnings and legitimate checks, and keep their evidence', () => {
-  assert.deepEqual(engine.scamFlags('We run background checks before an offer. Never pay a fee to apply.'), []);
+  assert.deepEqual(
+    engine.scamFlags('We run background checks before an offer. Never pay a fee to apply.'),
+    [],
+  );
   const [flag] = engine.scamFlags('The interview happens on Telegram only. Thanks!');
   assert.equal(flag.code, 'scam_chat');
   assert.match(flag.evidence, /Telegram/);
-  assert.equal(engine.scamFlags('You will receive a check for $3,000 to buy a laptop.')[0].code, 'scam_check');
+  assert.equal(
+    engine.scamFlags('You will receive a check for $3,000 to buy a laptop.')[0].code,
+    'scam_check',
+  );
 });
 
 test('every pattern compiles as a plain case-insensitive JavaScript RegExp', () => {
   const doc = policyRulesDocument();
   const patterns = [];
-  for (const key of ['sponsorshipNo', 'sponsorshipYes', 'clearance', 'citizenship', 'relocationOffered']) {
+  for (const key of [
+    'sponsorshipNo',
+    'sponsorshipYes',
+    'clearance',
+    'citizenship',
+    'relocationOffered',
+  ]) {
     patterns.push(...doc.policy[key].map((rule) => rule.pattern));
   }
-  patterns.push(doc.policy.negation.before, doc.policy.negation.after, doc.policy.sponsorshipYesNegation.before);
+  patterns.push(
+    doc.policy.negation.before,
+    doc.policy.negation.after,
+    doc.policy.sponsorshipYesNegation.before,
+  );
   patterns.push(...doc.health.rules.map((rule) => rule.pattern).filter(Boolean));
   patterns.push(...doc.scam.rules.flatMap((rule) => [rule.pattern, rule.unless].filter(Boolean)));
   for (const pattern of patterns) {
@@ -123,14 +173,46 @@ test('every pattern compiles as a plain case-insensitive JavaScript RegExp', () 
   }
 });
 
-test('extract.js and companion-kit.js carry no copies of the rule regexes outside the inlined rules', async () => {
-  for (const file of ['extract.js', 'companion-kit.js']) {
+test('extract.js and companion-kit carry no copies of the rule regexes outside the inlined rules', async () => {
+  const files = [
+    'extract-url.js',
+    'extract-policy.js',
+    'extract-parsers.js',
+    'extract-linkedin-post.js',
+    'extract-job-dom.js',
+    'extract-insights.js',
+    'extract-contacts.js',
+    'extract-feed.js',
+    'extract.js',
+    'companion-kit-policy.js',
+    'companion-kit-rating.js',
+    'companion-kit-outreach.js',
+    'companion-kit.js',
+  ];
+  for (const file of files) {
     const source = await readFile(path.join(root, file), 'utf8');
     const outside = source.replace(/\/\/ <inline policy-rules\.js[\s\S]*?\/\/ <\/inline>/g, '');
-    for (const fragment of ['sponsor(?:ship', 'ts\\/sci', 'u\\.?s\\.?\\s+citizen', 'talent\\s+pool', 'gift cards?', 'telegram|whatsapp', 'talent pool|evergreen']) {
+    for (const fragment of [
+      'sponsor(?:ship',
+      'ts\\/sci',
+      'u\\.?s\\.?\\s+citizen',
+      'talent\\s+pool',
+      'gift cards?',
+      'telegram|whatsapp',
+      'talent pool|evergreen',
+    ]) {
       assert.ok(!outside.includes(fragment), `${file} still has ${fragment}`);
     }
-    assert.match(source, /\/\/ <inline policy-rules\.js policy-engine\.js>/);
+    if (file === 'companion-kit-policy.js') {
+      assert.match(source, /\/\/ <inline policy-rules\.js policy-engine\.js>/);
+    }
+    if (file === 'extract-policy.js') {
+      assert.match(source, /\/\/ <inline policy-engine\.js>/);
+    }
+    if (file === 'extract.js') {
+      assert.match(source, /from '\.\/policy-rules\.js'/);
+      assert.match(source, /from '\.\/extract-policy\.js'/);
+    }
   }
 });
 
@@ -158,15 +240,26 @@ test('the build imports only reviewed backend rules and golden cases', async (t)
 
   const changed = JSON.parse(source);
   changed.version += 1;
-  await writeFile(path.join(backend, 'backend/jobs/policyrules/rules.json'), JSON.stringify(changed));
-  await assert.rejects(syncPolicyRules(extension, { env, write: true }), /Unreviewed Linear Jobs input .*rules\.json/);
+  await writeFile(
+    path.join(backend, 'backend/jobs/policyrules/rules.json'),
+    JSON.stringify(changed),
+  );
+  await assert.rejects(
+    syncPolicyRules(extension, { env, write: true }),
+    /Unreviewed Linear Jobs input .*rules\.json/,
+  );
   assert.equal(await readFile(path.join(extension, POLICY_RULES_MODULE), 'utf8'), rules);
   await writeFile(path.join(backend, 'backend/jobs/policyrules/rules.json'), source);
   await writeFile(casesPath, '[]\n');
-  await assert.rejects(syncPolicyRules(extension, { env, write: true }), /Unreviewed Linear Jobs input .*policy_golden\.json/);
+  await assert.rejects(
+    syncPolicyRules(extension, { env, write: true }),
+    /Unreviewed Linear Jobs input .*policy_golden\.json/,
+  );
   assert.equal(await readFile(path.join(extension, POLICY_GOLDEN_FIXTURE), 'utf8'), cases);
 
   const missing = await syncPolicyRules(extension, { env: {} });
   assert.equal(typeof missing.available, 'boolean');
-  await assert.rejects(syncPolicyRules(extension, { env: { LINEAR_JOB_ROOT: path.join(dir, 'nowhere') } }));
+  await assert.rejects(
+    syncPolicyRules(extension, { env: { LINEAR_JOB_ROOT: path.join(dir, 'nowhere') } }),
+  );
 });

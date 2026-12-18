@@ -1,3 +1,4 @@
+import { executeScriptWithDeps } from './page-deps.js';
 import { isRecord, originPattern, originPatterns, shortHash } from './background-helpers.js';
 import { createFillReports } from './background-fill-report.js';
 
@@ -26,7 +27,10 @@ export function createTrackingAndAutofill(deps) {
     saveLibraryAnswer,
     onFilled = () => {},
   } = deps;
-  const reportFilled = (tab, results) => Promise.resolve().then(() => onFilled(tab.url, results)).catch(() => {});
+  const reportFilled = (tab, results) =>
+    Promise.resolve()
+      .then(() => onFilled(tab.url, results))
+      .catch(() => {});
   const { readFillReport, mergeFillReport, runFormAssist } = createFillReports({
     extensionApi,
     getActiveTab,
@@ -77,15 +81,17 @@ export function createTrackingAndAutofill(deps) {
     const tab = mode === 'all' ? await tabFor(request.tabId) : await getActiveTab();
     const documents = mode === 'selected' ? selectedDocuments(tab, request) : null;
     const frameIds = documents ? null : await probeApplicationFrames(tab.id);
-    if (!documents && !frameIds.length) throw new Error('No application form was found on this page.');
+    if (!documents && !frameIds.length)
+      throw new Error('No application form was found on this page.');
     const vault = await buildAutofillVault(
       mode === 'preview' ? { dryRun: true, returnPreview: true } : { returnPreview: true },
     );
-    const inject = (target, extra = {}) => extensionApi.scripting.executeScript({
-      target: { tabId: tab.id, ...target },
-      func: fillFormFromVault,
-      args: [{ ...vault, ...extra }],
-    });
+    const inject = (target, extra = {}) =>
+      executeScriptWithDeps(extensionApi.scripting, {
+        target: { tabId: tab.id, ...target },
+        func: fillFormFromVault,
+        args: [{ ...vault, ...extra }],
+      });
     let results;
     let skipped = false;
     if (documents) {
@@ -93,15 +99,23 @@ export function createTrackingAndAutofill(deps) {
       if (active.id !== request.tabId || active.url !== request.tabUrl) throw new Error(changed);
       const attempts = await Promise.allSettled(
         [...documents].map(async ([documentId, { pageUrl, keys }]) => {
-          const [entry] = await inject({ documentIds: [documentId] }, {
-            expectedPageUrl: pageUrl, selectedFieldKeys: keys,
-          });
-          if (!isRecord(entry?.result) || typeof entry.result.count !== 'number' ||
-              (entry.documentId && entry.documentId !== documentId)) throw new Error(changed);
+          const [entry] = await inject(
+            { documentIds: [documentId] },
+            {
+              expectedPageUrl: pageUrl,
+              selectedFieldKeys: keys,
+            },
+          );
+          if (
+            !isRecord(entry?.result) ||
+            typeof entry.result.count !== 'number' ||
+            (entry.documentId && entry.documentId !== documentId)
+          )
+            throw new Error(changed);
           return { ...entry, documentId };
         }),
       );
-      results = attempts.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      results = attempts.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
       skipped = results.length !== documents.size;
     } else {
       const entries = await inject({ frameIds });
@@ -142,7 +156,15 @@ export function createTrackingAndAutofill(deps) {
         preview.push({ ...field, documentId: entry.documentId, pageUrl: res.pageUrl });
       }
     }
-    return { count: preview.length, provider, support, preview, report, tabId: tab.id, tabUrl: tab.url };
+    return {
+      count: preview.length,
+      provider,
+      support,
+      preview,
+      report,
+      tabId: tab.id,
+      tabUrl: tab.url,
+    };
   }
 
   async function runUndoAutofill() {
@@ -190,7 +212,7 @@ export function createTrackingAndAutofill(deps) {
     const registration = {
       id,
       matches: normalized,
-      js: ['watcher.js', 'job-overlay.js'],
+      js: ['watcher.js', 'job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'],
       runAt: 'document_idle',
       allFrames: true,
     };
@@ -227,7 +249,7 @@ export function createTrackingAndAutofill(deps) {
       await extensionApi.scripting
         .executeScript({
           target: { tabId: tab.id, allFrames: true },
-          files: ['watcher.js', 'job-overlay.js'],
+          files: ['watcher.js', 'job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'],
         })
         .catch(() => {});
     }
@@ -277,7 +299,9 @@ export function createTrackingAndAutofill(deps) {
     }
     const stoppedFrames = (
       await Promise.all(
-        [...new Set(matchingTabs.map((item) => item?.id).filter(Boolean))].map(teardownTrackingInTab),
+        [...new Set(matchingTabs.map((item) => item?.id).filter(Boolean))].map(
+          teardownTrackingInTab,
+        ),
       )
     ).reduce((total, count) => total + count, 0);
     const requested = new Set(requestedPatterns);

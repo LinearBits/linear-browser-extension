@@ -1,6 +1,11 @@
-// Runs job-overlay.js in a happy-dom window and hands the test the overlay's shadow root.
-// The root is closed, so `host.shadowRoot` is null for the page and for tests alike; the
-// harness keeps the root that attachShadow returns while the script loads.
+// Runs job-overlay-{ui,tools}.js + job-overlay.js in a happy-dom window and hands the test
+// the overlay's shadow root. The root is closed, so `host.shadowRoot` is null for the page
+// and for tests alike; the harness keeps the root that attachShadow returns while loading.
+import { readFileSync } from 'node:fs';
+
+const uiSource = readFileSync(new URL('../job-overlay-ui.js', import.meta.url), 'utf8');
+const toolsSource = readFileSync(new URL('../job-overlay-tools.js', import.meta.url), 'utf8');
+
 export function loadOverlay(window, source) {
   const attachShadow = window.Element.prototype.attachShadow;
   let shadow = null;
@@ -14,6 +19,8 @@ export function loadOverlay(window, source) {
     return root;
   };
   try {
+    window.eval(uiSource);
+    window.eval(toolsSource);
     window.eval(source);
   } finally {
     window.Element.prototype.attachShadow = attachShadow;

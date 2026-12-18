@@ -3,16 +3,19 @@ NVM := if [ -s "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" ]; then . "$${NVM_DIR:-$$HOME/.
 NODE := $(NVM) && { [ "$$(node -v 2>/dev/null)" = "v$$(cat .nvmrc)" ] || { echo "linear-browser-extension needs Node $$(cat .nvmrc) (.nvmrc); current is $$(node -v 2>/dev/null || echo missing)" >&2; exit 1; }; }
 
 .DEFAULT_GOAL := help
-.PHONY: help source install check typecheck test test-worker-browser build package
+.PHONY: help source install arch check typecheck test test-worker-browser build package
 
 help:
-	@echo "make source | install | check | typecheck | test | test-worker-browser | build | package"
+	@echo "make source | install | arch | check | typecheck | test | test-worker-browser | build | package"
 
 source:
 	@$(NODE) && npm run prepare:sources
 
 install: source
 	@$(NODE) && npm ci
+
+arch:
+	@$(NODE) && npm run arch
 
 typecheck:
 	@$(NODE) && npm run typecheck

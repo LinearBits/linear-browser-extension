@@ -1,0 +1,176 @@
+// Service-worker lifecycle, alarm, tab, window, and notification listeners.
+import { canonicalizeJobUrl } from './extract.js';
+import { isRecord } from './background-helpers.js';
+
+export function registerBackgroundLifecycle(deps) {
+  const {
+    extensionApi,
+    RETRY_ALARM,
+    ROTATION_ALARM,
+    AI_APPLY_ALARM,
+    TELEMETRY_ALARM,
+    REMINDERS_KEY,
+    REMINDER_ALARM_PREFIX,
+    PENDING_KEY,
+    cleanupStaleState,
+    migratePlaintextToken,
+    connectionLifecycle,
+    flushOutbox,
+    retryDeadLetters,
+    setupContextMenus,
+    registerSurfaceListeners,
+    aiApplyRunner,
+    telemetry,
+    liveSync,
+    pairing,
+    withPendingSubmissionLock,
+  } = deps;
+
+  async function runMaintenance(force = false) {
+    extensionApi.alarms?.create?.(RETRY_ALARM, { periodInMinutes: 5 });
+    await cleanupStaleState();
+    await migratePlaintextToken().catch(() => {});
+    await connectionLifecycle.maybeRotate().catch(() => {});
+    return flushOutbox(force);
+  }
+
+  async function restoreReminderAlarms(now = Date.now()) {
+    if (!extensionApi.alarms?.create) return;
+    const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
+    const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
+    for (const [key, item] of Object.entries(reminders)) {
+      const when = Date.parse(item?.targetDate || '');
+      if (!Number.isFinite(when)) continue;
+      const name = `${REMINDER_ALARM_PREFIX}${key}`;
+      const existing = await extensionApi.alarms.get?.(name).catch?.(() => null);
+      if (existing) continue;
+      if (when > now) extensionApi.alarms.create(name, { when });
+    }
+  }
+
+  async function rememberInstallVersion(details) {
+    const current = extensionApi.runtime?.getManifest?.()?.version || '';
+    const stored = await extensionApi.storage.local.get('linearJobSeenVersion');
+    if (stored?.linearJobSeenVersion) return;
+    const seen = details?.reason === 'update' ? details.previousVersion || '' : current;
+    if (seen) await extensionApi.storage.local.set({ linearJobSeenVersion: seen });
+  }
+
+  function broadcastTabUpdated(tabId) {
+    if (!extensionApi.runtime?.sendMessage) return;
+    try {
+      Promise.resolve(
+        extensionApi.runtime.sendMessage({ action: 'companion:tabUpdated', tabId }),
+      ).catch(() => {});
+    } catch {
+      // No open popup/sidepanel listener.
+    }
+  }
+
+  async function recoverAfterReconnect() {
+    await retryDeadLetters({ only: (item) => item.terminalReason === 'retry-exhausted' });
+    return runMaintenance(false);
+  }
+
+  async function openReminderRole(key) {
+    const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
+    const item = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY][key] : null;
+    const url = canonicalizeJobUrl(item?.canonicalUrl || '');
+    if (url && /^https?:/.test(url)) await extensionApi.tabs.create({ url });
+    extensionApi.notifications?.clear?.(`${REMINDER_ALARM_PREFIX}${key}`);
+  }
+
+  extensionApi.runtime.onInstalled.addListener((details) => {
+    rememberInstallVersion(details).catch(() => {});
+    setupContextMenus();
+    runMaintenance(false).catch(() => {});
+    aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
+    restoreReminderAlarms().catch(() => {});
+    telemetry.resume().catch(() => {});
+  });
+
+  extensionApi.runtime.onStartup.addListener(() => {
+    setupContextMenus();
+    runMaintenance(false).catch(() => {});
+    aiApplyRunner.resume().catch(() => {});
+    restoreReminderAlarms().catch(() => {});
+    telemetry.resume().catch(() => {});
+  });
+
+  registerSurfaceListeners();
+
+  extensionApi.tabs?.onActivated?.addListener?.((activeInfo) => {
+    if (activeInfo?.tabId) broadcastTabUpdated(activeInfo.tabId);
+  });
+
+  extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
+    if (tab?.active === false) return;
+    if (changeInfo?.status === 'complete' || changeInfo?.url) broadcastTabUpdated(tabId);
+  });
+
+  extensionApi.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === RETRY_ALARM) {
+      runMaintenance(false).catch(() => {});
+    } else if (alarm.name === ROTATION_ALARM) {
+      connectionLifecycle.maybeRotate().catch(() => {});
+    } else if (alarm.name === AI_APPLY_ALARM) {
+      aiApplyRunner.tick().catch(() => {});
+    } else if (alarm.name === TELEMETRY_ALARM) {
+      telemetry.flush().catch(() => {});
+    } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
+      const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
+      extensionApi.storage.local
+        .get(REMINDERS_KEY)
+        .then((stored) => {
+          const reminders = stored?.[REMINDERS_KEY] || {};
+          const item = reminders[key];
+          if (item && extensionApi.notifications?.create) {
+            extensionApi.notifications.create(alarm.name, {
+              type: 'basic',
+              iconUrl: extensionApi.runtime?.getURL?.('icons/icon128.png') || '',
+              title: `Linear Job Follow-up: ${item.company || 'Job Application'}`,
+              message: `Time to follow up on ${item.title || 'your application'}.`,
+              priority: 1,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  });
+
+  if (typeof globalThis.addEventListener === 'function') {
+    globalThis.addEventListener('online', () => recoverAfterReconnect().catch(() => {}));
+  }
+
+  extensionApi.tabs.onRemoved.addListener((tabId) => {
+    aiApplyRunner.handleTabRemoved(tabId);
+    void liveSync.handleTabRemoved(tabId).catch(() => {});
+    void withPendingSubmissionLock(async () => {
+      const stored = await extensionApi.storage.local.get(PENDING_KEY);
+      const pending = isRecord(stored[PENDING_KEY]) ? stored[PENDING_KEY] : {};
+      let changed = false;
+      for (const key of Object.keys(pending)) {
+        if (key === String(tabId) || key.startsWith(`${tabId}:`)) {
+          delete pending[key];
+          changed = true;
+        }
+      }
+      if (changed) await extensionApi.storage.local.set({ [PENDING_KEY]: pending });
+    }).catch(() => {});
+  });
+
+  extensionApi.tabs.onCreated?.addListener?.((tab) => {
+    aiApplyRunner.handleTabCreated(tab);
+    void liveSync.handleTabCreated(tab).catch(() => {});
+  });
+  extensionApi.windows?.onRemoved?.addListener?.((windowId) => {
+    void pairing.handleWindowRemoved(windowId).catch(() => {});
+  });
+  extensionApi.notifications?.onClicked?.addListener?.((id) => {
+    if (String(id).startsWith(REMINDER_ALARM_PREFIX)) {
+      openReminderRole(String(id).slice(REMINDER_ALARM_PREFIX.length)).catch(() => {});
+      return;
+    }
+    aiApplyRunner.handleNotificationClicked(id).catch(() => {});
+  });
+}

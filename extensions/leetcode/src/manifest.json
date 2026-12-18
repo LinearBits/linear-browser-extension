@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LinearBits - Spatial Memory Rooms for LeetCode",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Unlock instant spatial algorithm retention: overlays 1:12 miniature memory rooms and invariant landmarks on LeetCode problems.",
   "action": {
     "default_title": "LinearBits for LeetCode",

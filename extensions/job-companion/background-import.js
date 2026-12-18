@@ -1,6 +1,7 @@
 // Bulk import from an open tab: the Linear Jobs page lists the user's job
 // tabs, scans one (with a catalog-match preview), and imports the picks.
 // Imports are saved in chunks of 25 through the normal offline queue.
+import { executeScriptWithDeps } from './page-deps.js';
 import { boundedText, catalogJobIdFrom, isRecord } from './background-helpers.js';
 
 export const IMPORT_CHUNK_SIZE = 25;
@@ -8,7 +9,8 @@ const MAX_IMPORT_JOBS = 200;
 const MAX_LISTED_TABS = 20;
 const MATCH_PREVIEW_LIMIT = 50;
 const MATCH_CONCURRENCY = 4;
-const JOB_PATH = /\/(?:jobs?|careers?|openings?|positions?|roles?|vacanc(?:y|ies)|opportunit(?:y|ies)|requisitions?|apply|viewjob)(?:[/?#.-]|$)/i;
+const JOB_PATH =
+  /\/(?:jobs?|careers?|openings?|positions?|roles?|vacanc(?:y|ies)|opportunit(?:y|ies)|requisitions?|apply|viewjob)(?:[/?#.-]|$)/i;
 // Every page on an ATS is a posting or a list of them.
 const ATS_HOST =
   /(^|\.)(greenhouse\.io|lever\.co|myworkdayjobs\.com|myworkdaysite\.com|ashbyhq\.com|smartrecruiters\.com|workable\.com|icims\.com|jobvite\.com|breezy\.hr|recruitee\.com|bamboohr\.com|applytojob\.com|teamtailor\.com|personio\.(?:de|com)|pinpointhq\.com|taleo\.net)$/i;
@@ -37,7 +39,9 @@ export function looksLikeJobTab(rawUrl, title = '') {
 }
 
 function importKey(job, index) {
-  return boundedText(job?.key, 120) || boundedText(job?.canonicalUrl || job?.url, 2000) || String(index);
+  return (
+    boundedText(job?.key, 120) || boundedText(job?.canonicalUrl || job?.url, 2000) || String(index)
+  );
 }
 
 export function createTabImport(deps) {
@@ -97,7 +101,9 @@ export function createTabImport(deps) {
       ...(boundedText(raw.snippet || raw.description, 2000)
         ? { description: boundedText(raw.snippet || raw.description, 2000) }
         : {}),
-      ...(catalogJobIdFrom(raw.catalogJobId) ? { catalogJobId: catalogJobIdFrom(raw.catalogJobId) } : {}),
+      ...(catalogJobIdFrom(raw.catalogJobId)
+        ? { catalogJobId: catalogJobIdFrom(raw.catalogJobId) }
+        : {}),
     };
   }
 
@@ -135,37 +141,42 @@ export function createTabImport(deps) {
   }
 
   async function scanTabJobs(tabId, excludeTabId = 0) {
-    if (!(await getSettings()).connectionToken) throw new Error('Connect Job Companion to Linear Jobs first.');
+    if (!(await getSettings()).connectionToken)
+      throw new Error('Connect Job Companion to Linear Jobs first.');
     const tab = (await jobTabs(excludeTabId)).find((candidate) => candidate.id === Number(tabId));
     if (!tab) throw new Error('Pick one of the job tabs Job Companion listed.');
     let cards = [];
     try {
-      const results = await extensionApi.scripting.executeScript({
+      const results = await executeScriptWithDeps(extensionApi.scripting, {
         target: { tabId: tab.id },
         func: extractFeedJobCards,
         args: [tab.url || ''],
       });
       cards = Array.isArray(results?.[0]?.result) ? results[0].result : [];
       if (!cards.length) {
-        const single = await extensionApi.scripting.executeScript({
+        const single = await executeScriptWithDeps(extensionApi.scripting, {
           target: { tabId: tab.id },
           func: extractJobPage,
           args: [tab.url || ''],
         });
         const job = single?.[0]?.result;
-        if (job && isValidatedJob(job)) cards = [{ ...job, snippet: boundedText(job.description, 2000) }];
+        if (job && isValidatedJob(job))
+          cards = [{ ...job, snippet: boundedText(job.description, 2000) }];
       }
     } catch {
       const host = new URL(tab.url).hostname;
-      const error = new Error(`Job Companion cannot read ${host} yet. Open that tab and click the Job Companion icon once, then scan again.`);
+      const error = new Error(
+        `Job Companion cannot read ${host} yet. Open that tab and click the Job Companion icon once, then scan again.`,
+      );
       error.code = 'host_permission_required';
       throw error;
     }
-    const jobs = cards
-      .map(normalizeJob)
-      .filter(Boolean)
-      .slice(0, MAX_IMPORT_JOBS);
-    return { tab: { id: tab.id, host: new URL(tab.url).hostname.replace(/^www\./, '') }, jobs, matches: await previewMatches(jobs) };
+    const jobs = cards.map(normalizeJob).filter(Boolean).slice(0, MAX_IMPORT_JOBS);
+    return {
+      tab: { id: tab.id, host: new URL(tab.url).hostname.replace(/^www\./, '') },
+      jobs,
+      matches: await previewMatches(jobs),
+    };
   }
 
   async function importJobs(items = [], { evidence = 'feed-batch' } = {}) {
@@ -209,7 +220,9 @@ export function createTabImport(deps) {
       savedCount,
       skipped,
       remaining,
-      ...(remaining ? { error: 'The offline queue is full. Let it sync, then import the rest.' } : {}),
+      ...(remaining
+        ? { error: 'The offline queue is full. Let it sync, then import the rest.' }
+        : {}),
     };
   }
 

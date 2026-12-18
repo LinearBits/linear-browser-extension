@@ -206,7 +206,9 @@ function createBrowser(site: Site, options: { permission?: boolean } = {}) {
       async executeScript({ target, func, args }: any) {
         const tab = tabs.get(target.tabId);
         if (!tab) throw new Error(`No tab with id: ${target.tabId}.`);
-        log.scripts.push(func === aiApplyPageAction ? String(args?.[0]) : func.name);
+        if (!func?.isPageDep) {
+          log.scripts.push(func === aiApplyPageAction ? String(args?.[0]) : func.name);
+        }
         // Same contract as Chrome: the function is serialized and its args are JSON-cloned.
         const injected = tab.win.eval(`(${func.toString()})`);
         const result = await injected(...JSON.parse(JSON.stringify(args ?? [])));
@@ -281,7 +283,11 @@ function createServer(options: ServerOptions) {
     }
     if (options.scopeDenied?.(route)) {
       return json(
-        { error: 'This token cannot run AI Apply.', code: 'insufficient_scope', scope: 'apply:run' },
+        {
+          error: 'This token cannot run AI Apply.',
+          code: 'insufficient_scope',
+          scope: 'apply:run',
+        },
         403,
       );
     }
@@ -1925,7 +1931,11 @@ describe('AI Apply runner', () => {
       question.label.includes('authorized to work')
         ? { key: question.key, answer: 'Yes', source: 'profile' }
         : question.label.startsWith('Why')
-          ? { key: question.key, answer: 'Acme runs the platform I want to build on.', source: 'template' }
+          ? {
+              key: question.key,
+              answer: 'Acme runs the platform I want to build on.',
+              source: 'template',
+            }
           : { key: question.key, answer: 'linkedin', source: 'library' },
     );
 
@@ -1959,7 +1969,9 @@ describe('AI Apply runner', () => {
     });
     const originalFetch = server.fetch;
     server.fetch = async (input, init) =>
-      input.endsWith('/finish') ? json({ error: 'Run taken over.' }, 409) : originalFetch(input, init);
+      input.endsWith('/finish')
+        ? json({ error: 'Run taken over.' }, 409)
+        : originalFetch(input, init);
     const submittedRuns: any[] = [];
     const { browser, runner } = harness(greenhouseSite({}), server, {
       onSubmitted: (run) => submittedRuns.push(run),
@@ -1979,25 +1991,33 @@ describe('AI Apply runner', () => {
   it.each([
     ['queued', { outcome: 'requeued', reason: 'interrupted', title: 'Platform Engineer' }],
     ['failed', undefined],
-  ])('an interrupted run the server answers as %s is shown accordingly, never as failed', async (runStatus, last) => {
-    const server = createServer({ queued: 0, claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
-    const originalFetch = server.fetch;
-    server.fetch = async (input, init) =>
-      input.endsWith('/finish') ? json({ run: { id: RUN_ID, status: runStatus } }) : originalFetch(input, init);
-    const { browser, runner } = harness(greenhouseSite({}), server);
-    browser.store[AI_APPLY_STATE_KEY].active = {
-      runId: RUN_ID,
-      stepKind: 'fill',
-      title: 'Platform Engineer',
-      company: 'Acme',
-    };
+  ])(
+    'an interrupted run the server answers as %s is shown accordingly, never as failed',
+    async (runStatus, last) => {
+      const server = createServer({
+        queued: 0,
+        claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      });
+      const originalFetch = server.fetch;
+      server.fetch = async (input, init) =>
+        input.endsWith('/finish')
+          ? json({ run: { id: RUN_ID, status: runStatus } })
+          : originalFetch(input, init);
+      const { browser, runner } = harness(greenhouseSite({}), server);
+      browser.store[AI_APPLY_STATE_KEY].active = {
+        runId: RUN_ID,
+        stepKind: 'fill',
+        title: 'Platform Engineer',
+        company: 'Acme',
+      };
 
-    await runner.tick();
+      await runner.tick();
 
-    expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
-    if (last) expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject(last);
-    else expect(browser.store[AI_APPLY_STATE_KEY].last).toBeUndefined();
-  });
+      expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
+      if (last) expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject(last);
+      else expect(browser.store[AI_APPLY_STATE_KEY].last).toBeUndefined();
+    },
+  );
 
   it('does not click Submit when the server cannot confirm the pre-submit event', async () => {
     const submitted: { values?: any } = {};
@@ -2063,7 +2083,11 @@ describe('AI Apply runner', () => {
     });
     const { browser, runner } = harness(workdaySite({}), server, {
       now: () => clock,
-      timing: { runTimeoutMs: 8 * 60_000, verificationTimeoutMs: 30 * 60_000, verificationPollMs: 5 },
+      timing: {
+        runTimeoutMs: 8 * 60_000,
+        verificationTimeoutMs: 30 * 60_000,
+        verificationPollMs: 5,
+      },
     });
 
     await runner.tick();
@@ -2307,7 +2331,10 @@ describe('AI Apply runner', () => {
       'finish:needs_user',
       'status',
     ]);
-    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'job-board' });
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'job-board',
+    });
     expect(browser.log.scripts).toEqual([]);
     expect(browser.log.removed).toEqual([]);
     expect(browser.log.activated).toEqual([41]);
@@ -2327,7 +2354,10 @@ describe('AI Apply runner', () => {
 
     await runner.tick();
 
-    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'job-board' });
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'job-board',
+    });
     expect(browser.log.scripts).not.toContain('advance');
     expect(browser.tabs.get(41)?.win.location.href).toBe(applyUrl);
     expect(browser.log.removed).toEqual([]);
@@ -2351,7 +2381,10 @@ describe('AI Apply runner', () => {
     await runner.tick();
 
     expect(clicked).toBe(0);
-    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'job-board' });
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'job-board',
+    });
     expect(browser.log.removed).toEqual([]);
   });
 
@@ -2366,7 +2399,10 @@ describe('AI Apply runner', () => {
     await runner.tick();
 
     expect(server.sequence()).toEqual(['status']);
-    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'scope' });
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: false,
+      pauseReason: 'scope',
+    });
     expect((await runner.getState()).pauseReason).toBe('scope');
     await expect(runner.setEnabled(true)).rejects.toThrow(
       "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
@@ -2408,39 +2444,62 @@ describe('AI Apply runner', () => {
       // The first event succeeds; the next one (best-effort, never awaited for success) is denied.
       scopeDenied: (route) => route === 'POST /ai-apply/runs/:id/events' && ++events > 1,
     });
-    const { browser, runner } = harness(greenhouseSite({}), server, { now: () => (clock += 60_000) });
+    const { browser, runner } = harness(greenhouseSite({}), server, {
+      now: () => (clock += 60_000),
+    });
 
     await runner.tick();
 
     expect(server.find('/finish')).toEqual([]);
-    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'scope' });
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: false,
+      pauseReason: 'scope',
+    });
     expect(browser.log.removed).toEqual([41]);
   });
 
-  it.each([401, 403])('a %i on finish is final: the pending report is dropped so Disconnect is never blocked', async (status) => {
-    const server = createServer({ queued: 0, claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
-    const originalFetch = server.fetch;
-    server.fetch = async (input, init) =>
-      input.endsWith('/finish')
-        ? new Response(JSON.stringify({ error: 'Denied.', code: status === 403 ? 'forbidden' : 'unauthorized' }), {
-            status,
-          })
-        : originalFetch(input, init);
-    const { browser, runner } = harness(greenhouseSite({}), server);
-    (globalThis as any).fetch = server.fetch;
-    browser.store[AI_APPLY_STATE_KEY].pendingFinish = {
-      runId: RUN_ID,
-      body: { outcome: 'submitted', confirmation: 'Thank you for applying', runnerId: 'runner-uuid-1' },
-    };
+  it.each([401, 403])(
+    'a %i on finish is final: the pending report is dropped so Disconnect is never blocked',
+    async (status) => {
+      const server = createServer({
+        queued: 0,
+        claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      });
+      const originalFetch = server.fetch;
+      server.fetch = async (input, init) =>
+        input.endsWith('/finish')
+          ? new Response(
+              JSON.stringify({
+                error: 'Denied.',
+                code: status === 403 ? 'forbidden' : 'unauthorized',
+              }),
+              {
+                status,
+              },
+            )
+          : originalFetch(input, init);
+      const { browser, runner } = harness(greenhouseSite({}), server);
+      (globalThis as any).fetch = server.fetch;
+      browser.store[AI_APPLY_STATE_KEY].pendingFinish = {
+        runId: RUN_ID,
+        body: {
+          outcome: 'submitted',
+          confirmation: 'Thank you for applying',
+          runnerId: 'runner-uuid-1',
+        },
+      };
 
-    await runner.tick();
+      await runner.tick();
 
-    expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
-    expect((await runner.getState()).pendingFinish ?? null).toBeNull();
-  });
+      expect(browser.store[AI_APPLY_STATE_KEY].pendingFinish ?? null).toBeNull();
+      expect((await runner.getState()).pendingFinish ?? null).toBeNull();
+    },
+  );
 
   it('runNow without a fresh click never turns a stopped runner back on', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const { browser, runner } = harness(greenhouseSite({}), server);
     browser.store[AI_APPLY_STATE_KEY].enabled = false;
 
@@ -2455,7 +2514,9 @@ describe('AI Apply runner', () => {
   });
 
   it('explains instead of turning on when the bootstrap scopes rule out AI Apply', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     let scopes: string[] = ['applications:read', 'applications:write', 'vault:read', 'mail:read'];
     const { browser, runner } = harness(greenhouseSite({}), server, {
       getGrantedScopes: async () => scopes,
@@ -2505,11 +2566,19 @@ describe('AI Apply page routine', () => {
     allowedOrigins: [win.location.origin],
   });
 
+  function injectPageAction(win: any) {
+    for (const dep of (aiApplyPageAction as any).pageDeps || []) {
+      if (typeof dep === 'function') win.eval(`(${dep.toString()})`)();
+      else win.eval(`(${dep.func.toString()})`)(...JSON.parse(JSON.stringify(dep.args ?? [])));
+    }
+    return win.eval(`(${aiApplyPageAction.toString()})`);
+  }
+
   async function run(url: string, html: string, command: string, input: any = {}, title = '') {
     const win = newWindow(url);
     win.document.title = title;
     win.document.body.innerHTML = html;
-    const injected = win.eval(`(${aiApplyPageAction.toString()})`);
+    const injected = injectPageAction(win);
     const result = await injected(command, { ...pageTiming(win), ...input });
     return { result, doc: win.document };
   }
@@ -2536,7 +2605,7 @@ describe('AI Apply page routine', () => {
           <div><div><input id="yes" type="radio" name="commute" aria-label="Can you commute to this location?"><label for="yes"></label></div><div><p>Yes</p>${ambiguous ? '<p>No</p>' : ''}</div></div>
           <div><div><input id="no" type="radio" name="commute" aria-label="Can you commute to this location?"><label for="no"></label></div><div><p>No</p>${ambiguous ? '<p>Yes</p>' : ''}</div></div>
         </div></div><button type="submit">Submit application</button></form>`;
-      const injected = win.eval(`(${aiApplyPageAction.toString()})`);
+      const injected = injectPageAction(win);
       const timing = pageTiming(win);
       await injected('scope', timing);
       const completion = await injected('complete', { ...timing, profile: {} });
@@ -2587,10 +2656,12 @@ describe('AI Apply page routine', () => {
   it('keeps its success phrases in sync with watcher.js', () => {
     const watcher = readFileSync(new URL('../watcher.js', import.meta.url), 'utf8');
     const page = readFileSync(new URL('../ai-apply-page.js', import.meta.url), 'utf8');
+    const widgets = readFileSync(new URL('../field-widgets.js', import.meta.url), 'utf8');
+    expect(page).toContain("from './field-widgets.js'");
     const block = /const successText = \[([\s\S]*?)\];/.exec(watcher)?.[1] || '';
     const patterns = block.match(/\/[^\n]+\/i/g) || [];
     expect(patterns.length).toBe(5);
-    for (const pattern of patterns) expect(page).toContain(pattern);
+    for (const pattern of patterns) expect(widgets).toContain(pattern);
   });
 
   it('ignores invisible reCAPTCHA badges but flags visible challenges', async () => {
@@ -2791,7 +2862,10 @@ describe('AI Apply page routine', () => {
       '<button>Apply with Google</button>',
       'inspect',
     );
-    expect(ssoOnly.result).toMatchObject({ kind: 'third-party-apply', avoidedApply: { board: false } });
+    expect(ssoOnly.result).toMatchObject({
+      kind: 'third-party-apply',
+      avoidedApply: { board: false },
+    });
     const workday = await run(
       WORKDAY_JOB,
       '<button data-automation-id="autofillWithResume">Apply with Resume</button>',
@@ -2806,7 +2880,11 @@ describe('AI Apply page routine', () => {
       '<button>1-Click Apply</button><button>Save job</button>',
       'inspect',
     );
-    expect(zip.result).toMatchObject({ kind: 'third-party-apply', apply: null, avoidedApply: { board: true } });
+    expect(zip.result).toMatchObject({
+      kind: 'third-party-apply',
+      apply: null,
+      avoidedApply: { board: true },
+    });
     const employer = await run(
       'https://careers.acme.test/jobs/3',
       '<button>Quick Apply</button><button>Save job</button>',
@@ -2822,7 +2900,7 @@ describe('AI Apply page routine', () => {
       <button type="submit">Submit</button></form>`;
     const win = newWindow('https://careers.acme.test/apply');
     win.document.body.innerHTML = html;
-    const injected = win.eval(`(${aiApplyPageAction.toString()})`);
+    const injected = injectPageAction(win);
     const timing = pageTiming(win);
     await injected('scope', timing);
     const completion = await injected('complete', {
@@ -2859,7 +2937,7 @@ describe('AI Apply page routine', () => {
         });
       }
     });
-    const injected = win.eval(`(${aiApplyPageAction.toString()})`);
+    const injected = injectPageAction(win);
     const timing = pageTiming(win);
     await injected('scope', timing);
     const completion = await injected('complete', { ...timing, profile: PROFILE });
@@ -2887,7 +2965,7 @@ describe('AI Apply page routine', () => {
       <button type="submit">Submit</button></form>`;
     const win = newWindow('https://careers.acme.test/apply');
     win.document.body.innerHTML = html;
-    const injected = win.eval(`(${aiApplyPageAction.toString()})`);
+    const injected = injectPageAction(win);
     const timing = pageTiming(win);
     await injected('scope', timing);
     const completion = await injected('complete', { ...timing, profile: PROFILE });
@@ -2917,7 +2995,7 @@ describe('AI Apply page routine', () => {
     </form>`;
     const win = newWindow('https://careers.acme.test/apply');
     win.document.body.innerHTML = html;
-    const injected = win.eval(`(${aiApplyPageAction.toString()})`);
+    const injected = injectPageAction(win);
     const snap = await injected('snapshot', pageTiming(win));
     expect(snap.url).toBe('https://careers.acme.test/apply');
     expect(snap.fields.length).toBe(2);
@@ -3013,7 +3091,9 @@ describe('AI Apply page routine', () => {
     const jobUrl = 'https://boards.greenhouse.io/acme/jobs/202';
     let releasePopupWait: (() => void) | null = null;
     let enteredStep: (() => void) | null = null;
-    const stepReady = new Promise<void>((r) => { enteredStep = r; });
+    const stepReady = new Promise<void>((r) => {
+      enteredStep = r;
+    });
 
     const site: Site = (url) => {
       if (url.pathname.endsWith('/confirm')) {
@@ -3045,7 +3125,9 @@ describe('AI Apply page routine', () => {
       if (!pausedOnce && opts.args?.[0] === 'inspect') {
         pausedOnce = true;
         enteredStep?.();
-        await new Promise<void>((r) => { releasePopupWait = r; });
+        await new Promise<void>((r) => {
+          releasePopupWait = r;
+        });
       }
       return origExec(opts);
     };
@@ -3055,8 +3137,16 @@ describe('AI Apply page routine', () => {
     const activeTabId = browser.log.created[0].id;
     // Simulate unrelated popups opened from the active tab (about:blank, OAuth login, external help link).
     runner.handleTabCreated({ id: 901, openerTabId: activeTabId, url: 'about:blank' });
-    runner.handleTabCreated({ id: 902, openerTabId: activeTabId, url: 'https://accounts.google.com/o/oauth2/auth' });
-    runner.handleTabCreated({ id: 903, openerTabId: activeTabId, url: 'https://help.unrelated.example/privacy' });
+    runner.handleTabCreated({
+      id: 902,
+      openerTabId: activeTabId,
+      url: 'https://accounts.google.com/o/oauth2/auth',
+    });
+    runner.handleTabCreated({
+      id: 903,
+      openerTabId: activeTabId,
+      url: 'https://help.unrelated.example/privacy',
+    });
 
     // Active application tab must NEVER be removed by unsolicited child popups.
     expect(browser.log.removed).not.toContain(activeTabId);
@@ -3125,6 +3215,9 @@ describe('AI Apply page routine', () => {
     // Also confirm aiApplyPageAction switchAuth never emits http: navigateTo.
     const win = newWindow('https://careers.acme.test/login');
     win.document.body.innerHTML = `<form><input type="email"><input type="password"><button type="submit">Sign in</button><a href="http://careers.acme.test/register">Create account</a></form>`;
+    for (const dep of (aiApplyPageAction as any).pageDeps || []) {
+      if (typeof dep === 'function') win.eval(`(${dep.toString()})`)();
+    }
     const injected = win.eval(`(${aiApplyPageAction.toString()})`);
     const sw = await injected('switchAuth', { to: 'signup', ...pageTiming(win) });
     expect(sw.navigateTo).toBeUndefined();
@@ -3144,7 +3237,11 @@ describe('AI Apply page routine', () => {
     const server = createServer({
       claim: claimFor({ applyUrl: jobUrl, ats: 'generic' }),
       queued: 1,
-      verification: () => ({ found: true, link: 'https://evil.example/verify?token=abc', code: '' }),
+      verification: () => ({
+        found: true,
+        link: 'https://evil.example/verify?token=abc',
+        code: '',
+      }),
     });
     const { browser, runner } = harness(site, server);
     await runner.tick();
@@ -3293,7 +3390,10 @@ describe('AI Apply page routine', () => {
     expect(snap.url).toContain('/form');
 
     // If the tab navigated to an unrelated origin, snapshotRun returns null.
-    const driftedTab = await browser.chrome.tabs.create({ url: 'https://unrelated.example/other', active: false });
+    const driftedTab = await browser.chrome.tabs.create({
+      url: 'https://unrelated.example/other',
+      active: false,
+    });
     browser.store[AI_APPLY_STATE_KEY] = {
       enabled: true,
       needsUser: {
@@ -3321,7 +3421,10 @@ describe('AI Apply runner Phase 2 controls', () => {
 
   it('review_required on the submit event ends as needs_user/review-before-submit, unsubmitted, and keeps the tab', async () => {
     const submitted: { values?: any } = {};
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), answer: answersFor });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      answer: answersFor,
+    });
     const base = server.fetch;
     server.fetch = async (input: string, init: any = {}) => {
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
@@ -3352,27 +3455,39 @@ describe('AI Apply runner Phase 2 controls', () => {
     const submitted: { values?: any } = {};
     const claim = claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' });
     const approved = 'Approved wording — kept exactly, punctuation and all!';
-    (claim.packet as any).approvedAnswers = [{ question: 'Why do you want to work at Acme? *', answer: approved }];
+    (claim.packet as any).approvedAnswers = [
+      { question: 'Why do you want to work at Acme? *', answer: approved },
+    ];
     const server = createServer({ claim, answer: answersFor });
     const { runner } = harness(greenhouseSite(submitted), server);
 
     await runner.tick();
 
     expect(submitted.values?.why).toBe(approved);
-    const asked = server.find('/answers').flatMap((call) => call.body.questions.map((q: any) => q.label));
+    const asked = server
+      .find('/answers')
+      .flatMap((call) => call.body.questions.map((q: any) => q.label));
     expect(asked).not.toContain('Why do you want to work at Acme?');
-    expect(server.find('/events').find((call) => call.body.step === 'answers')?.body.detail).toMatch(/1 approved/);
+    expect(
+      server.find('/events').find((call) => call.body.step === 'answers')?.body.detail,
+    ).toMatch(/1 approved/);
   });
 
   it('sends the version headers and pauses with pauseReason update on 426 upgrade_required (X11)', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const headers: any[] = [];
     const base = server.fetch;
     server.fetch = async (input: string, init: any = {}) => {
       headers.push(init.headers);
       if (input.endsWith('/ai-apply/status')) {
         return json(
-          { error: 'Update Job Companion to keep using AI Apply.', code: 'upgrade_required', minExtensionVersion: '0.9.1' },
+          {
+            error: 'Update Job Companion to keep using AI Apply.',
+            code: 'upgrade_required',
+            minExtensionVersion: '0.9.1',
+          },
           426,
         );
       }
@@ -3382,7 +3497,11 @@ describe('AI Apply runner Phase 2 controls', () => {
     (globalThis as any).fetch = server.fetch;
     const runner = createAiApplyRunner({
       extensionApi: browser.chrome,
-      getSettings: async () => ({ apiBase: API, appBase: 'https://linearbits.test/jobs', connectionToken: TOKEN }),
+      getSettings: async () => ({
+        apiBase: API,
+        appBase: 'https://linearbits.test/jobs',
+        connectionToken: TOKEN,
+      }),
       clientHeaders: { 'X-Companion-Version': '0.9.0', 'X-Companion-Build': 'store' },
       timing: FAST,
     });
@@ -3390,29 +3509,50 @@ describe('AI Apply runner Phase 2 controls', () => {
 
     await runner.tick();
 
-    expect(headers[0]).toMatchObject({ 'X-Companion-Version': '0.9.0', 'X-Companion-Build': 'store' });
-    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'update' });
+    expect(headers[0]).toMatchObject({
+      'X-Companion-Version': '0.9.0',
+      'X-Companion-Build': 'store',
+    });
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: false,
+      pauseReason: 'update',
+    });
     const state = await runner.getState();
     expect(state.pauseReason).toBe('update');
     expect(state.requiredVersion).toBe('0.9.1');
-    await expect(runner.setEnabled(true)).rejects.toThrow('Update Job Companion to keep using AI Apply.');
+    await expect(runner.setEnabled(true)).rejects.toThrow(
+      'Update Job Companion to keep using AI Apply.',
+    );
     expect(server.find('/claim')).toEqual([]);
   });
 
   it('clears the 426 update pause once this build meets the minimum, restoring the on/off state (X11)', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), queued: 0 });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      queued: 0,
+    });
     const runnerFor = (version: string) => {
       const browser = createBrowser(greenhouseSite({}));
       (globalThis as any).fetch = server.fetch;
       const runner = createAiApplyRunner({
         extensionApi: browser.chrome,
-        getSettings: async () => ({ apiBase: API, appBase: 'https://linearbits.test/jobs', connectionToken: TOKEN }),
+        getSettings: async () => ({
+          apiBase: API,
+          appBase: 'https://linearbits.test/jobs',
+          connectionToken: TOKEN,
+        }),
         clientHeaders: { 'X-Companion-Version': version, 'X-Companion-Build': 'store' },
         timing: FAST,
       });
       return { browser, runner };
     };
-    const paused = { enabled: false, runnerId: 'runner-uuid-1', pauseReason: 'update', requiredVersion: '0.9.10', resumeAfterUpdate: true };
+    const paused = {
+      enabled: false,
+      runnerId: 'runner-uuid-1',
+      pauseReason: 'update',
+      requiredVersion: '0.9.10',
+      resumeAfterUpdate: true,
+    };
 
     const old = runnerFor('0.9.9');
     old.browser.store[AI_APPLY_STATE_KEY] = { ...paused };
@@ -3424,14 +3564,21 @@ describe('AI Apply runner Phase 2 controls', () => {
     const state = await updated.runner.getState();
     expect(state.pauseReason).toBe('');
     expect(state.enabled).toBe(true);
-    expect(updated.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: true, pauseReason: '', requiredVersion: '' });
+    expect(updated.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: true,
+      pauseReason: '',
+      requiredVersion: '',
+    });
     expect(updated.browser.log.alarms).toContain('linear-job-ai-apply');
 
     // Off before the 426: it stays off, without the pause.
     const wasOff = runnerFor('1.0.0');
     wasOff.browser.store[AI_APPLY_STATE_KEY] = { ...paused, resumeAfterUpdate: false };
     await wasOff.runner.resume();
-    expect(wasOff.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: '' });
+    expect(wasOff.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: false,
+      pauseReason: '',
+    });
 
     // No minimum named: the update itself clears it.
     const unnamed = runnerFor('0.9.1');
@@ -3439,11 +3586,16 @@ describe('AI Apply runner Phase 2 controls', () => {
     await unnamed.runner.resume();
     expect(unnamed.browser.store[AI_APPLY_STATE_KEY].pauseReason).toBe('update');
     await unnamed.runner.resume({ updated: true });
-    expect(unnamed.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: true, pauseReason: '' });
+    expect(unnamed.browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: true,
+      pauseReason: '',
+    });
   });
 
   it('remembers whether the runner was on when a 426 paused it (X11)', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const base = server.fetch;
     server.fetch = async (input: string, init: any = {}) =>
       input.endsWith('/ai-apply/status')
@@ -3451,7 +3603,11 @@ describe('AI Apply runner Phase 2 controls', () => {
         : base(input, init);
     const { browser, runner } = harness(greenhouseSite({}), server);
     await runner.tick();
-    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ enabled: false, pauseReason: 'update', resumeAfterUpdate: true });
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({
+      enabled: false,
+      pauseReason: 'update',
+      resumeAfterUpdate: true,
+    });
     await runner.setEnabled(false);
     expect(browser.store[AI_APPLY_STATE_KEY].resumeAfterUpdate).toBe(false);
   });
@@ -3464,14 +3620,23 @@ describe('AI Apply runner Phase 2 controls', () => {
     const server = createServer({
       claim: claimFor({ applyUrl: 'https://careers.acme.test/verify', ats: 'generic' }),
       queued: 1,
-      verification: () => ({ found: true, link: 'https://evilcorp.bamboohr.com/verify?token=abc', code: '' }),
+      verification: () => ({
+        found: true,
+        link: 'https://evilcorp.bamboohr.com/verify?token=abc',
+        code: '',
+      }),
     });
     const { browser, runner } = harness(site, server);
 
     await runner.tick();
 
-    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'needs_user', reason: 'verification' });
-    expect(browser.tabs.get(browser.log.created[0].id)?.win.location.hostname).toBe('careers.acme.test');
+    expect(server.find('/finish')[0].body).toMatchObject({
+      outcome: 'needs_user',
+      reason: 'verification',
+    });
+    expect(browser.tabs.get(browser.log.created[0].id)?.win.location.hostname).toBe(
+      'careers.acme.test',
+    );
   });
 
   it('uploads proof screenshots only when opted in, granted <all_urls>, and the run tab is in front of a focused window', async () => {
@@ -3482,12 +3647,19 @@ describe('AI Apply runner Phase 2 controls', () => {
       { focused: true, optedIn: true, allUrls: false, expected: [] },
     ];
     for (const { focused, optedIn, allUrls, expected } of cases) {
-      const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), answer: answersFor });
+      const server = createServer({
+        claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+        answer: answersFor,
+      });
       const proofs: any[] = [];
       const base = server.fetch;
       server.fetch = async (input: string, init: any = {}) => {
         if (input.endsWith('/proof')) {
-          proofs.push({ kind: init.body.get('kind'), image: init.body.get('image'), runner: init.headers['X-AI-Apply-Runner-Id'] });
+          proofs.push({
+            kind: init.body.get('kind'),
+            image: init.body.get('image'),
+            runner: init.headers['X-AI-Apply-Runner-Id'],
+          });
           return json({ ok: true }, 201);
         }
         return base(input, init);
@@ -3526,7 +3698,10 @@ describe('AI Apply runner Phase 2 controls', () => {
 
   it('discards a proof screenshot when the user switched tabs during or between captures', async () => {
     for (const scenario of ['switched-during', 'left-before-retry']) {
-      const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), answer: answersFor });
+      const server = createServer({
+        claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+        answer: answersFor,
+      });
       const proofs: string[] = [];
       const base = server.fetch;
       server.fetch = async (input: string, init: any = {}) => {
@@ -3547,7 +3722,9 @@ describe('AI Apply runner Phase 2 controls', () => {
         runTab = id;
         return { ...(await get(id)), active: inFront };
       };
-      (browser.chrome.tabs as any).query = async () => [{ id: switched ? 999 : runTab, active: true }];
+      (browser.chrome.tabs as any).query = async () => [
+        { id: switched ? 999 : runTab, active: true },
+      ];
       (browser.chrome.windows as any).get = async (id: number) => ({ id, focused: true });
       let captures = 0;
       (browser.chrome.tabs as any).captureVisibleTab = async () => {
@@ -3570,17 +3747,26 @@ describe('AI Apply runner Phase 2 controls', () => {
   });
 
   it('turns proof screenshots on only with Chrome access to all sites, and reports both in its state', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), queued: 0 });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      queued: 0,
+    });
     const { browser, runner } = harness(greenhouseSite({}), server);
     let allUrls = false;
     const contains = browser.chrome.permissions.contains;
     (browser.chrome.permissions as any).contains = async ({ origins }: { origins: string[] }) =>
       origins.includes('<all_urls>') ? allUrls : contains({ origins });
-    expect(await runner.getState()).toMatchObject({ proofScreenshots: false, proofPermission: false });
+    expect(await runner.getState()).toMatchObject({
+      proofScreenshots: false,
+      proofPermission: false,
+    });
     await expect(runner.setProofScreenshots(true)).rejects.toThrow(/access to all sites/);
     expect(browser.store[AI_APPLY_STATE_KEY].proofScreenshots).toBeUndefined();
     allUrls = true;
-    expect(await runner.setProofScreenshots(true)).toMatchObject({ proofScreenshots: true, proofPermission: true });
+    expect(await runner.setProofScreenshots(true)).toMatchObject({
+      proofScreenshots: true,
+      proofPermission: true,
+    });
     expect(await runner.setProofScreenshots(false)).toMatchObject({ proofScreenshots: false });
   });
 });
@@ -3615,7 +3801,10 @@ describe('AI Apply runner Phase 1 review fixes', () => {
     const afterSubmit = server.sequence().slice(server.sequence().indexOf('event:submit') + 1);
     expect(afterSubmit.filter((step) => step.startsWith('event:'))[0]).toBe('event:submit');
     expect(server.find('/finish').map((call) => call.body)).toEqual([
-      expect.objectContaining({ outcome: 'submitted', confirmationSnippet: 'Thank you for applying.' }),
+      expect.objectContaining({
+        outcome: 'submitted',
+        confirmationSnippet: 'Thank you for applying.',
+      }),
     ]);
     expect(submittedRuns).toHaveLength(1);
     expect(browser.store[AI_APPLY_STATE_KEY].last).toMatchObject({ outcome: 'submitted' });
@@ -3625,9 +3814,15 @@ describe('AI Apply runner Phase 1 review fixes', () => {
 
 describe('AI Apply runner Phase 1 review fixes: unsent finish', () => {
   it('keeps retrying an unsent finish while AI Apply is off, so it never blocks Disconnect (#10)', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }), queued: 0 });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      queued: 0,
+    });
     const { browser, runner } = harness(greenhouseSite({}), server);
-    const pendingFinish = { runId: RUN_ID, body: { outcome: 'failed', reason: 'error', runnerId: 'runner-uuid-1' } };
+    const pendingFinish = {
+      runId: RUN_ID,
+      body: { outcome: 'failed', reason: 'error', runnerId: 'runner-uuid-1' },
+    };
     browser.store[AI_APPLY_STATE_KEY] = { enabled: true, runnerId: 'runner-uuid-1', pendingFinish };
 
     await runner.setEnabled(false);
@@ -3640,10 +3835,15 @@ describe('AI Apply runner Phase 1 review fixes: unsent finish', () => {
     expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
     expect(server.find('/claim')).toEqual([]);
 
-    browser.store[AI_APPLY_STATE_KEY] = { enabled: false, runnerId: 'runner-uuid-1', pendingFinish };
+    browser.store[AI_APPLY_STATE_KEY] = {
+      enabled: false,
+      runnerId: 'runner-uuid-1',
+      pendingFinish,
+    };
     browser.log.alarms.length = 0;
     await runner.resume();
-    for (let i = 0; i < 20 && server.find('/finish').length < 2; i += 1) await new Promise((r) => setTimeout(r, 1));
+    for (let i = 0; i < 20 && server.find('/finish').length < 2; i += 1)
+      await new Promise((r) => setTimeout(r, 1));
     expect(browser.log.alarms).toContain('linear-job-ai-apply');
     expect(server.find('/finish')).toHaveLength(2);
     expect(server.find('/claim')).toEqual([]);

@@ -10,26 +10,10 @@ import {
 } from '../ai-apply.js';
 import { createSurfaceHandlers } from '../background-surfaces.js';
 
+import { loadOverlay } from './overlayHarness.mjs';
+
 const overlaySourceUrl = new URL('../job-overlay.js', import.meta.url);
 const popupHtmlUrl = new URL('../popup.html', import.meta.url);
-
-function loadOverlay(window, source) {
-  let mode = null;
-  let shadow = null;
-  const origAttach = window.Element.prototype.attachShadow;
-  window.Element.prototype.attachShadow = function attachShadow(init) {
-    mode = init?.mode;
-    shadow = origAttach.call(this, init);
-    return shadow;
-  };
-  try {
-    window.eval(source);
-  } finally {
-    window.Element.prototype.attachShadow = origAttach;
-  }
-  const host = window.document.getElementById('linear-job-companion-root');
-  return { controller: window.__linearJobOverlayController, host, shadow, mode };
-}
 
 test('aiApplyStageInfo maps runner steps onto the 5-stage progress model', () => {
   assert.deepEqual(aiApplyStageInfo('open'), { index: 1, label: 'Open' });
@@ -223,9 +207,7 @@ test('overlay:queueAiApply maps boolean queued, runCreated, and object skipped r
 });
 
 test('runner takeOverTab preserves needsUser HUD metadata across reloads and clears on tab removal', async (t) => {
-  const storage = new Map([
-    [AI_APPLY_STATE_KEY, { enabled: true, runnerId: 'runner-1' }],
-  ]);
+  const storage = new Map([[AI_APPLY_STATE_KEY, { enabled: true, runnerId: 'runner-1' }]]);
   const notificationsCleared = [];
   const hudMessages = [];
   let focusedTarget = null;
@@ -242,8 +224,17 @@ test('runner takeOverTab preserves needsUser HUD metadata across reloads and cle
       },
     },
     tabs: {
-      create: async () => ({ id: 42, windowId: 7, url: 'https://boards.greenhouse.io/acme/jobs/1' }),
-      get: async (id) => ({ id, windowId: 7, url: 'https://boards.greenhouse.io/acme/jobs/1', status: 'complete' }),
+      create: async () => ({
+        id: 42,
+        windowId: 7,
+        url: 'https://boards.greenhouse.io/acme/jobs/1',
+      }),
+      get: async (id) => ({
+        id,
+        windowId: 7,
+        url: 'https://boards.greenhouse.io/acme/jobs/1',
+        status: 'complete',
+      }),
       update: async (id, update) => {
         focusedTarget = { id, update };
         return { id, windowId: 7 };
@@ -263,7 +254,15 @@ test('runner takeOverTab preserves needsUser HUD metadata across reloads and cle
           // Trigger takeOver right while the runner is executing inside the tab.
           await runner.takeOverTab(42);
         }
-        return [{ result: { kind: 'form', pageHref: 'https://boards.greenhouse.io/acme/jobs/1', fields: [] } }];
+        return [
+          {
+            result: {
+              kind: 'form',
+              pageHref: 'https://boards.greenhouse.io/acme/jobs/1',
+              fields: [],
+            },
+          },
+        ];
       },
     },
     notifications: {
@@ -280,7 +279,11 @@ test('runner takeOverTab preserves needsUser HUD metadata across reloads and cle
   const prevFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
     if (String(url).endsWith('/status')) {
-      return { ok: true, status: 200, json: async () => ({ enabled: true, queued: 1, mode: 'auto' }) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ enabled: true, queued: 1, mode: 'auto' }),
+      };
     }
     if (String(url).endsWith('/claim')) {
       claimCount += 1;
@@ -289,8 +292,18 @@ test('runner takeOverTab preserves needsUser HUD metadata across reloads and cle
         ok: true,
         status: 200,
         json: async () => ({
-          run: { id: 'run-takeover', applyUrl: 'https://boards.greenhouse.io/acme/jobs/1', atsProvider: 'greenhouse' },
-          packet: { job: { title: 'Staff Engineer', company: 'Acme', applyUrl: 'https://boards.greenhouse.io/acme/jobs/1' } },
+          run: {
+            id: 'run-takeover',
+            applyUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+            atsProvider: 'greenhouse',
+          },
+          packet: {
+            job: {
+              title: 'Staff Engineer',
+              company: 'Acme',
+              applyUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+            },
+          },
         }),
       };
     }
@@ -307,7 +320,13 @@ test('runner takeOverTab preserves needsUser HUD metadata across reloads and cle
       appBase: 'https://linearbits.com/jobs',
       connectionToken: 'tok',
     }),
-    timing: { heartbeatCheckMs: 5000, heartbeatMs: 5000, tabLoadTimeoutMs: 500, navigationChangeMs: 100, tabPollMs: 10 },
+    timing: {
+      heartbeatCheckMs: 5000,
+      heartbeatMs: 5000,
+      tabLoadTimeoutMs: 500,
+      navigationChangeMs: 100,
+      tabPollMs: 10,
+    },
   });
 
   await runner.tick();

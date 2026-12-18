@@ -11,7 +11,10 @@ import { accountFingerprintFor } from '../background-connection.js';
 import { storedToken } from './tokenVaultHarness.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const popupSender = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
+const popupSender = {
+  id: 'linear-job-extension',
+  url: 'chrome-extension://linear-job-extension/popup.html',
+};
 
 function chromeMock({ permission = false, storage = {} } = {}) {
   const listeners = {};
@@ -72,10 +75,13 @@ test('background exposes AI Apply state and toggling only to extension pages, ga
   const requests = [];
   globalThis.fetch = async (url, init = {}) => {
     requests.push([init.method || 'GET', String(url), init.headers?.Authorization]);
-    return new Response(JSON.stringify({ enabled: true, mode: 'manual', queued: 0, needsUser: 2 }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ enabled: true, mode: 'manual', queued: 0, needsUser: 2 }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   };
   t.after(() => {
     globalThis.chrome = originalChrome;
@@ -120,7 +126,8 @@ test('background exposes AI Apply state and toggling only to extension pages, ga
   );
   assert.deepEqual(fromPage, { ok: false, error: 'Unauthorized sender.' });
 
-  mock.chrome.permissions.contains = async ({ origins }) => origins.every((origin) => origin === 'https://*/*');
+  mock.chrome.permissions.contains = async ({ origins }) =>
+    origins.every((origin) => origin === 'https://*/*');
   const enabled = await mock.send({ action: 'aiApply:setEnabled', enabled: true });
   assert.equal(enabled.ok, true);
   assert.equal(enabled.enabled, true);
@@ -136,11 +143,18 @@ test('background exposes AI Apply state and toggling only to extension pages, ga
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(requests, [['GET', 'https://api.example.com/api/extension/v1/ai-apply/status', 'Bearer ljx_secret']]);
+  assert.deepEqual(requests, [
+    ['GET', 'https://api.example.com/api/extension/v1/ai-apply/status', 'Bearer ljx_secret'],
+  ]);
 
   const refreshed = await mock.send({ action: 'aiApply:getState', refresh: true });
   assert.deepEqual(
-    { enabled: refreshed.status.enabled, mode: refreshed.status.mode, queued: refreshed.status.queued, needsUser: refreshed.status.needsUser },
+    {
+      enabled: refreshed.status.enabled,
+      mode: refreshed.status.mode,
+      queued: refreshed.status.queued,
+      needsUser: refreshed.status.needsUser,
+    },
     { enabled: true, mode: 'manual', queued: 0, needsUser: 2 },
   );
   const off = await mock.send({ action: 'aiApply:setEnabled', enabled: false });
@@ -232,13 +246,19 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
     url: 'https://linearbits.com/jobs/apply/ai',
     tab: { id: 1, url: 'https://linearbits.com/jobs/apply/ai' },
   };
-  const res = await mock.send({ action: 'bridge:focusRunTab', runId: 'run-99', accountFingerprint }, bridgeSender);
+  const res = await mock.send(
+    { action: 'bridge:focusRunTab', runId: 'run-99', accountFingerprint },
+    bridgeSender,
+  );
   assert.equal(res.ok, true);
   assert.equal(res.focused, true);
   assert.deepEqual(updatedTabs, [[42, { active: true }]]);
   assert.deepEqual(updatedWindows, [[7, { focused: true }]]);
 
-  const missing = await mock.send({ action: 'bridge:focusRunTab', runId: 'missing', accountFingerprint }, bridgeSender);
+  const missing = await mock.send(
+    { action: 'bridge:focusRunTab', runId: 'missing', accountFingerprint },
+    bridgeSender,
+  );
   assert.equal(missing.ok, true);
   assert.equal(missing.focused, false);
 
@@ -247,7 +267,10 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
   assert.equal(telemetry.telemetry.enabled, true);
   assert.deepEqual(telemetry.telemetry.recentEvents, []);
 
-  const missingSnap = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'missing', accountFingerprint }, bridgeSender);
+  const missingSnap = await mock.send(
+    { action: 'bridge:getRunSnapshot', runId: 'missing', accountFingerprint },
+    bridgeSender,
+  );
   assert.equal(missingSnap.ok, true);
   assert.equal(missingSnap.snapshot, null);
 
@@ -256,18 +279,25 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
   const scripted = [];
   mock.chrome.tabs.get = async (tabId) => ({ id: tabId, url: tabUrls[tabId] });
   mock.chrome.scripting = {
-    executeScript: async ({ target }) => {
+    executeScript: async ({ target, func }) => {
+      if (func?.isPageDep) return [];
       scripted.push(target.tabId);
       return [{ result: { url: tabUrls[target.tabId], fields: [] } }];
     },
   };
   for (const runId of ['run-99', 'run-77']) {
-    const stale = await mock.send({ action: 'bridge:getRunSnapshot', runId, accountFingerprint }, bridgeSender);
+    const stale = await mock.send(
+      { action: 'bridge:getRunSnapshot', runId, accountFingerprint },
+      bridgeSender,
+    );
     assert.equal(stale.snapshot, null, runId);
   }
   assert.deepEqual(scripted, []);
   tabUrls[43] = 'https://jobs.example.com/apply/1';
-  const live = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'run-77', accountFingerprint }, bridgeSender);
+  const live = await mock.send(
+    { action: 'bridge:getRunSnapshot', runId: 'run-77', accountFingerprint },
+    bridgeSender,
+  );
   assert.equal(live.snapshot?.url, 'https://jobs.example.com/apply/1');
   assert.deepEqual(scripted, [43]);
 });
@@ -355,7 +385,9 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
       );
     }
     if (String(url).includes('/inbox/summary') && inboxItems) {
-      return new Response(JSON.stringify({ address: 'sam@apply.example', items: inboxItems }), { status: 200 });
+      return new Response(JSON.stringify({ address: 'sam@apply.example', items: inboxItems }), {
+        status: 200,
+      });
     }
     if (String(url).includes('/inbox/summary')) {
       return new Response(
@@ -423,7 +455,10 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
     enable.error,
     "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
   );
-  assert.equal(requests.some((url) => url.includes('/ai-apply/')), false);
+  assert.equal(
+    requests.some((url) => url.includes('/ai-apply/')),
+    false,
+  );
 
   const bridgeSender = {
     id: 'linear-job-extension',
@@ -443,21 +478,50 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
 
   const inbox = await mock.send({ action: 'getInboxSummary' });
   assert.deepEqual(
-    inbox.items.map(({ code, verificationLink, senderVerified }) => ({ code, verificationLink, senderVerified })),
+    inbox.items.map(({ code, verificationLink, senderVerified }) => ({
+      code,
+      verificationLink,
+      senderVerified,
+    })),
     [{ code: '424242', verificationLink: '', senderVerified: false }],
   );
 
   // Only an explicit senderVerified: true keeps a link; a missing or odd value never does.
   inboxItems = [
-    { subject: 'Verified', code: '111111', verificationLink: 'https://ats.example/v', senderVerified: true },
-    { subject: 'Missing', code: '222222', verificationLink: 'https://evil.example/v', link: 'https://evil.example/v' },
-    { subject: 'Truthy', code: '333333', verificationLink: 'https://evil.example/v', senderVerified: 'yes' },
+    {
+      subject: 'Verified',
+      code: '111111',
+      verificationLink: 'https://ats.example/v',
+      senderVerified: true,
+    },
+    {
+      subject: 'Missing',
+      code: '222222',
+      verificationLink: 'https://evil.example/v',
+      link: 'https://evil.example/v',
+    },
+    {
+      subject: 'Truthy',
+      code: '333333',
+      verificationLink: 'https://evil.example/v',
+      senderVerified: 'yes',
+    },
   ];
   const listed = await mock.send({ action: 'getInboxSummary' });
   assert.deepEqual(
-    listed.items.map(({ code, verificationLink, link, senderVerified }) => ({ code, verificationLink, link, senderVerified })),
+    listed.items.map(({ code, verificationLink, link, senderVerified }) => ({
+      code,
+      verificationLink,
+      link,
+      senderVerified,
+    })),
     [
-      { code: '111111', verificationLink: 'https://ats.example/v', link: undefined, senderVerified: true },
+      {
+        code: '111111',
+        verificationLink: 'https://ats.example/v',
+        link: undefined,
+        senderVerified: true,
+      },
       { code: '222222', verificationLink: '', link: '', senderVerified: false },
       { code: '333333', verificationLink: '', link: '', senderVerified: false },
     ],

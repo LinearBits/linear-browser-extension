@@ -1,0 +1,554 @@
+// Popup chrome, navigation tabs, section routing, modals, pairing banner,
+// telemetry toggle, control synchronization, queue/stage rendering, and editor/pitch drawers.
+globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
+  const {
+    extensionApi,
+    kit,
+    elements,
+    state,
+    defaultWorkspaceOrigin,
+    TAB_KEYS,
+    SETTINGS_SECTION_IDS,
+    INTEL_SECTION_IDS,
+    LEARN_SKILL_SEARCH_PATH,
+    send,
+    setStatus,
+    serviceBase,
+    statusLabel,
+    isTrackedStatus,
+    getCandidateSkills,
+    currentJobKey,
+    intelSectionOpen,
+    getIntelLoadedFor,
+    getLearnFlags,
+    getCatalogIdentity,
+    getControllers,
+  } = ctx;
+
+  const RECONNECT_TEXT = {
+    connection_expired: "This browser's connection to Linear Jobs expired.",
+    connection_revoked: "This browser's connection was revoked in Linear Jobs.",
+  };
+
+  let activePendingPairing = null;
+  const telemetryDescription = elements.telemetryNote?.textContent;
+
+  function wireLightDismissDialog(dialogEl) {
+    if (!dialogEl) return;
+    if (!(typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype)) {
+      dialogEl.addEventListener('click', (event) => {
+        if (event.target !== dialogEl) return;
+        if (typeof dialogEl.getBoundingClientRect === 'function') {
+          const rect = dialogEl.getBoundingClientRect();
+          const isDialogContent =
+            rect.top <= event.clientY &&
+            event.clientY <= rect.top + rect.height &&
+            rect.left <= event.clientX &&
+            event.clientX <= rect.left + rect.width;
+          if (isDialogContent && (rect.width > 0 || rect.height > 0)) return;
+        }
+        if (typeof dialogEl.close === 'function') {
+          dialogEl.close();
+        }
+      });
+    }
+  }
+
+  function openModal(dialogEl) {
+    if (!dialogEl) return;
+    if (typeof dialogEl.showModal === 'function') {
+      if (!dialogEl.open) dialogEl.showModal();
+    } else {
+      dialogEl.open = true;
+      dialogEl.hidden = false;
+    }
+  }
+
+  function closeModal(dialogEl) {
+    if (!dialogEl) return;
+    if (typeof dialogEl.close === 'function') {
+      if (dialogEl.open) dialogEl.close();
+    } else {
+      dialogEl.open = false;
+    }
+  }
+
+  function updateConnectionIndicator() {
+    const connected = Boolean(state.settings?.connected);
+    const needsReconnect = connected && state.settings?.needsReconnect === true;
+    elements.pairHelp.hidden = connected;
+    elements.pairFromWebBtn.hidden = connected;
+    if (elements.connectionBadge) {
+      elements.connectionBadge.setAttribute('data-connected', String(connected && !needsReconnect));
+    }
+    if (elements.connectionBadgeText) {
+      elements.connectionBadgeText.textContent = needsReconnect
+        ? 'Reconnect'
+        : connected
+          ? 'Paired'
+          : 'Unpaired';
+    }
+    if (elements.connectionSummary) {
+      elements.connectionSummary.textContent = needsReconnect
+        ? 'Reconnect needed'
+        : connected
+          ? 'Paired'
+          : 'Not paired';
+    }
+    if (elements.reconnectBanner) elements.reconnectBanner.hidden = !needsReconnect;
+    if (elements.reconnectText && needsReconnect) {
+      elements.reconnectText.textContent = `${
+        RECONNECT_TEXT[state.settings?.reconnectReason] ||
+        "Linear Jobs no longer accepts this browser's connection."
+      } Reconnect to keep syncing; nothing queued here is lost.`;
+    }
+  }
+
+  function renderPendingPairing(pending) {
+    activePendingPairing = pending?.id ? pending : null;
+    if (!elements.pendingPairingBanner) return;
+    elements.pendingPairingBanner.hidden = !activePendingPairing;
+    if (!activePendingPairing) return;
+    const target = activePendingPairing.accountEmail
+      ? `account ${activePendingPairing.accountEmail}`
+      : 'your Linear Jobs account';
+    elements.pendingPairingText.textContent = activePendingPairing.confirmationWindowOpen
+      ? `Approve connecting Job Companion to ${target}?`
+      : `Confirmation popup could not open — approve connecting Job Companion to ${target} here:`;
+  }
+
+  async function refreshPendingPairing() {
+    try {
+      const res = await send('getPendingPairing');
+      renderPendingPairing(res?.pending || null);
+    } catch {
+      renderPendingPairing(null);
+    }
+  }
+
+  async function respondToPendingPairing(accept) {
+    const pending = activePendingPairing;
+    if (!pending?.id) return;
+    try {
+      await send('confirmPairing', { id: pending.id, accept });
+      renderPendingPairing(null);
+      const settingsResult = await send('getSettings');
+      state.settings = settingsResult.settings;
+      updateConnectionIndicator();
+      if (accept) {
+        getControllers()
+          .refreshProfile?.()
+          .catch(() => {});
+        setStatus('Connected to Linear Jobs.', 'ok');
+      } else {
+        setStatus('Connection request canceled.', 'ok');
+      }
+    } catch (error) {
+      renderPendingPairing(null);
+      setStatus(error?.message || 'Could not complete connection.', 'err');
+    }
+  }
+
+  function renderTelemetry(telemetry) {
+    if (!elements.telemetryToggle || !telemetry) return;
+    state.telemetryEnabled = telemetry.enabled === true;
+    elements.telemetryToggle.textContent = state.telemetryEnabled ? 'On' : 'Off';
+    elements.telemetryToggle.setAttribute('aria-checked', String(state.telemetryEnabled));
+    if (elements.telemetryNote) {
+      elements.telemetryNote.textContent = telemetry.unavailable
+        ? 'This Linear Job server does not collect reliability counts, so nothing is sent.'
+        : telemetryDescription;
+    }
+  }
+
+  async function refreshTelemetry() {
+    const { telemetry } = await send('getTelemetrySettings');
+    renderTelemetry(telemetry);
+  }
+
+  function syncControls() {
+    if (elements.refreshTrackedJobs) {
+      elements.refreshTrackedJobs.textContent = state.settings.refreshTrackedJobs ? 'On' : 'Off';
+      elements.refreshTrackedJobs.setAttribute(
+        'aria-checked',
+        String(Boolean(state.settings.refreshTrackedJobs)),
+      );
+    }
+    const hasJob = Boolean(state.job);
+    const tracked = isTrackedStatus(state.currentStatus);
+    const connected = state.settings.connected && !state.settings.needsReconnect;
+    if (elements.importAiApply) {
+      elements.importAiApply.disabled =
+        !hasJob || state.busy || !connected || (tracked && state.currentStatus !== 'saved');
+    }
+    elements.save.disabled = !hasJob || state.busy;
+    elements.save.textContent = tracked ? 'Update job details' : 'Save to pipeline';
+    elements.applied.disabled =
+      !hasJob || state.busy || (tracked && state.currentStatus !== 'saved');
+    elements.applied.textContent = state.currentStatus === 'applied' ? 'Applied' : 'Mark applied';
+    if (elements.applied.dataset) {
+      elements.applied.dataset.done = String(state.currentStatus === 'applied');
+      elements.save.dataset.done = String(tracked);
+    }
+    if (elements.saveSnapshotBtn) elements.saveSnapshotBtn.disabled = !hasJob || state.busy;
+    if (elements.undoFillBtn) elements.undoFillBtn.disabled = !hasJob || state.busy;
+    if (elements.highlightJdBtn) elements.highlightJdBtn.disabled = !hasJob || state.busy;
+    if (elements.copyLinkBtn) elements.copyLinkBtn.disabled = !hasJob || state.busy;
+    elements.fill.disabled = !hasJob || state.busy;
+    elements.fill.hidden = !hasJob;
+    elements.undoFillBtn.hidden = !hasJob;
+    elements.importAiApply.hidden = !hasJob || (tracked && state.currentStatus !== 'saved');
+    elements.applyTitle.textContent = hasJob ? elements.role.textContent : 'Application form';
+    elements.applyCompany.textContent = hasJob ? cleanText(state.job.company, 160) : '';
+    elements.notesCompany.textContent = elements.applyCompany.textContent;
+    elements.atsPanel.hidden = !hasJob;
+    elements.coverLetterPanel.hidden = !hasJob;
+    if (elements.previewFillBtn) elements.previewFillBtn.disabled = state.busy;
+    elements.editJob.disabled = !hasJob || state.busy;
+    elements.copySummary.disabled = !hasJob || state.busy;
+    if (elements.openPitch) elements.openPitch.disabled = !hasJob || state.busy;
+    elements.rescan.disabled = state.busy;
+    elements.clearRecent.disabled = state.busy || state.recentJobs.length === 0;
+    elements.tracking.disabled =
+      !hasJob || state.busy || (state.tracking && !state.canDisableTracking);
+    elements.tracking.textContent = state.tracking
+      ? state.canDisableTracking
+        ? 'Disable submit detection'
+        : 'Submit detection enabled'
+      : 'Enable submit detection';
+
+    if (elements.statusSelect) {
+      elements.statusSelect.value = state.currentStatus || 'untracked';
+      if (elements.statusSelect.dataset)
+        elements.statusSelect.dataset.status = state.currentStatus || 'untracked';
+      elements.statusSelect.disabled = !hasJob || state.busy;
+    }
+
+    updateConnectionIndicator();
+    getControllers().updateNextAction?.();
+  }
+
+  function showJobTools(open) {
+    elements.jobTools.hidden = !open;
+    elements.toggleJobTools.setAttribute('aria-expanded', String(open));
+  }
+
+  function updateQueue(count, deadLetterCount) {
+    state.outboxCount = Math.max(0, Number(count) || 0);
+    if (deadLetterCount !== undefined) {
+      state.deadLetterCount = Math.max(0, Number(deadLetterCount) || 0);
+    }
+    const totalAttention = state.outboxCount + state.deadLetterCount;
+    elements.outbox.hidden = totalAttention === 0;
+    elements.outbox.textContent = totalAttention ? String(totalAttention) : '';
+    elements.outbox.className = state.deadLetterCount > 0 ? 'chip chip-danger' : 'chip chip-warn';
+    if (state.deadLetterCount > 0) {
+      const failedLabel = `${state.deadLetterCount} failed update${state.deadLetterCount === 1 ? '' : 's'} need attention`;
+      elements.outbox.title = state.outboxCount
+        ? `${failedLabel}; ${state.outboxCount} waiting to retry.`
+        : `${failedLabel}.`;
+      elements.outboxSummary.textContent = state.outboxCount
+        ? `${state.outboxCount} waiting · ${state.deadLetterCount} failed`
+        : `${state.deadLetterCount} failed`;
+    } else {
+      elements.outbox.title = state.outboxCount
+        ? `${state.outboxCount} update${state.outboxCount === 1 ? '' : 's'} queued for retry.`
+        : '';
+      elements.outboxSummary.textContent = state.outboxCount
+        ? `${state.outboxCount} waiting`
+        : 'Synced';
+    }
+    elements.outbox.setAttribute('aria-label', elements.outbox.title || 'No queued updates');
+    if (elements.deadLetterBanner) {
+      elements.deadLetterBanner.hidden = state.deadLetterCount === 0;
+      if (elements.deadLetterBannerText && state.deadLetterCount > 0) {
+        elements.deadLetterBannerText.textContent = `${state.deadLetterCount} update${
+          state.deadLetterCount === 1 ? '' : 's'
+        } failed to sync or conflicted and need review.`;
+      }
+    }
+  }
+
+  function renderStage(status, applicationId) {
+    state.currentStatus = status.status || 'untracked';
+    state.queued = Boolean(status.queued);
+    const id = status.application?.id || status.applicationId || status.server?.id || applicationId;
+    if (!state.job || !isTrackedStatus(state.currentStatus)) state.application = null;
+    else if (status.application) state.application = status.application;
+    else if (id && id !== state.application?.id) state.application = { id };
+    else if (status.application === null && !id) state.application = null;
+    elements.jobStatus.textContent = statusLabel(state.currentStatus, state.queued);
+    elements.jobStatus.className = `pill ${state.queued ? 'queued' : state.currentStatus}`;
+  }
+
+  function currentSettingsSection() {
+    const id = typeof location === 'undefined' ? '' : new URL(location.href).hash.slice(1);
+    return SETTINGS_SECTION_IDS.has(id) ? id : '';
+  }
+
+  function replaceSettingsSection(id) {
+    if (typeof history === 'undefined' || typeof location === 'undefined') return;
+    const url = new URL(location.href);
+    url.hash = id;
+    history.replaceState(history.state, '', url.href);
+  }
+
+  function setEditorOpen(open) {
+    state.editorOpen = Boolean(open && state.job);
+    state.editorJobKey = state.editorOpen ? currentJobKey() : '';
+    elements.jobEditor.hidden = !state.editorOpen;
+    elements.editJob.setAttribute('aria-expanded', String(state.editorOpen));
+    elements.editJobLabel.textContent = state.editorOpen ? 'Close editor' : 'Edit details';
+    if (!state.editorOpen) return;
+    elements.editTitle.value = cleanText(state.job.title, 160);
+    elements.editCompany.value = cleanText(state.job.company, 160);
+    elements.editLocation.value = cleanText(state.job.location, 160);
+    elements.editTitle.focus();
+  }
+
+  function syncShortcutHelp() {
+    const open = elements.shortcutHelp.open;
+    const summaryHadFocus = document.activeElement === elements.shortcutHelpSummary;
+    elements.shortcutHelp.hidden = !open;
+    elements.helpToggle.setAttribute('aria-expanded', String(open));
+    elements.helpToggle.setAttribute(
+      'aria-label',
+      open ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts',
+    );
+    if (!open && summaryHadFocus) elements.helpToggle.focus();
+  }
+
+  function toggleShortcutHelp(force) {
+    elements.shortcutHelp.open = typeof force === 'boolean' ? force : !elements.shortcutHelp.open;
+    syncShortcutHelp();
+    if (elements.shortcutHelp.open) elements.shortcutHelpSummary.focus();
+  }
+
+  function generatePitches(job) {
+    const profileSkills = getCandidateSkills();
+    return kit.generatePitches(job, { profileSkills: profileSkills.length ? profileSkills : null });
+  }
+
+  function togglePitchDrawer() {
+    state.pitchOpen = !state.pitchOpen;
+    elements.pitchDrawer.hidden = !state.pitchOpen;
+    elements.openPitch.setAttribute('aria-expanded', String(state.pitchOpen));
+    if (!state.pitchOpen || !state.job) return;
+    const pitches = generatePitches(state.job);
+    elements.pitchInMail.textContent = pitches.inMail;
+    elements.pitchElevator.textContent = pitches.elevator;
+    elements.pitchSalary.textContent = pitches.salary;
+    if (elements.pitchReferral) elements.pitchReferral.textContent = pitches.referral;
+    if (elements.pitchThanks) elements.pitchThanks.textContent = pitches.thanks;
+  }
+
+  function activateTab(tabKey, { focusTab = false } = {}) {
+    const next = TAB_KEYS.includes(tabKey) ? tabKey : 'job';
+    if (next !== 'settings' && currentSettingsSection()) replaceSettingsSection('');
+    if (state.activeTab !== next) {
+      globalThis.scrollTo?.({ top: 0, behavior: 'instant' });
+      if (elements.shortcutHelp.open) toggleShortcutHelp(false);
+    }
+    state.activeTab = next;
+    for (const key of TAB_KEYS) {
+      const tabBtn = elements[`tab-${key}`];
+      const panel = elements[`panel-${key}`];
+      const selected = key === next;
+      if (tabBtn) {
+        tabBtn.setAttribute('aria-selected', String(selected));
+        tabBtn.setAttribute('tabindex', selected ? '0' : '-1');
+        if (selected && focusTab) tabBtn.focus();
+      }
+      if (panel) {
+        if (selected) {
+          panel.hidden = false;
+          if (panel.removeAttribute) panel.removeAttribute('hidden');
+        } else {
+          panel.hidden = true;
+          panel.setAttribute('hidden', 'until-found');
+        }
+      }
+    }
+    const c = getControllers();
+    if (next === 'job') {
+      if (intelSectionOpen()) c.loadIntelAndPrep?.().catch(() => {});
+    } else if (next === 'apply') {
+      c.loadResumes?.().catch(() => {
+        elements.resumeSummary.textContent = 'Couldn’t load résumés';
+      });
+      c.loadInboxSummary?.().catch(() => {});
+      c.renderSnippets?.();
+    } else if (next === 'track') {
+      c.loadSyncedPipeline?.().catch(() => {});
+      c.loadSnapshots?.().catch(() => {});
+      c.loadDailyPlan?.().catch(() => {});
+      c.renderToday?.().catch(() => {});
+    } else if (next === 'settings') {
+      c.loadOverlayPrefs?.().catch(() => {});
+      c.loadCustomRules?.().catch(() => {});
+      c.loadOutboxDetails?.().catch(() => {});
+    }
+  }
+
+  function openSettingsSection(id, { focus = false } = {}) {
+    if (!SETTINGS_SECTION_IDS.has(id)) return false;
+    const section = document.getElementById(id);
+    if (!section) return false;
+    if (state.activeTab !== 'settings') activateTab('settings');
+    section.open = true;
+    const summary = section.querySelector?.('summary');
+    summary?.scrollIntoView?.({ block: 'start' });
+    if (focus) summary?.focus({ preventScroll: true });
+    return true;
+  }
+
+  function openSection(tab, sectionId) {
+    activateTab(tab);
+    const section = elements[sectionId] || document.getElementById(sectionId);
+    if (!section) return;
+    const parent = section.parentElement?.closest('details');
+    if (parent) parent.open = true;
+    section.open = true;
+    section.querySelector?.('summary')?.focus({ preventScroll: true });
+    section.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  function showVersion() {
+    const version = extensionApi?.runtime?.getManifest?.()?.version;
+    if (elements.versionText && version)
+      elements.versionText.textContent = `Job Companion ${version}`;
+  }
+
+  function learnOrigin() {
+    try {
+      return new URL(serviceBase(state.settings.appBase)).origin;
+    } catch {
+      return defaultWorkspaceOrigin;
+    }
+  }
+
+  function learnUrlAvailable(url) {
+    let path = '';
+    try {
+      path = new URL(url).pathname;
+    } catch {
+      return false;
+    }
+    if (path.startsWith('/learn/articles')) return false; // admin-only library
+    if (path.startsWith('/learn/tech')) return getLearnFlags()?.tech === true;
+    return true;
+  }
+
+  function learnSkillUrl(skill) {
+    return `${learnOrigin()}${LEARN_SKILL_SEARCH_PATH}${encodeURIComponent(cleanText(skill, 60))}`;
+  }
+
+  // Match the Jobs app's application and posting drawer routes.
+  function appPathForJob() {
+    if (!state.job) return '';
+    if (isTrackedStatus(state.currentStatus)) {
+      return state.application?.id
+        ? `/pipeline?app=${encodeURIComponent(state.application.id)}`
+        : '/pipeline';
+    }
+    const idFn = getCatalogIdentity();
+    return state.job.catalogJobId && state.job.catalogFor === idFn(state.job)
+      ? `/search?job=${encodeURIComponent(state.job.catalogJobId)}`
+      : '';
+  }
+
+  function currentShareLink() {
+    const job = state.job;
+    if (!job) return '';
+    return kit.shareableUrl(sanitizeJobUrl(job.canonicalUrl || job.url || job.source));
+  }
+
+  function bindChromeEvents() {
+    for (const key of TAB_KEYS) {
+      elements[`tab-${key}`]?.addEventListener('click', () => activateTab(key));
+      elements[`panel-${key}`]?.addEventListener('beforematch', () => activateTab(key));
+    }
+
+    if (elements.workspaceTablist) {
+      elements.workspaceTablist.addEventListener('keydown', (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const idx = TAB_KEYS.indexOf(state.activeTab);
+        if (idx < 0) return;
+        let nextIdx = -1;
+        if (event.key === 'ArrowRight') nextIdx = (idx + 1) % TAB_KEYS.length;
+        else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + TAB_KEYS.length) % TAB_KEYS.length;
+        else if (event.key === 'Home') nextIdx = 0;
+        else if (event.key === 'End') nextIdx = TAB_KEYS.length - 1;
+        if (nextIdx >= 0) {
+          event.preventDefault();
+          activateTab(TAB_KEYS[nextIdx], { focusTab: true });
+        }
+      });
+    }
+
+    wireLightDismissDialog(elements.commandPalette);
+    wireLightDismissDialog(elements.autofillPreviewDialog);
+
+    elements.pendingPairingConnect?.addEventListener('click', () => {
+      void respondToPendingPairing(true);
+    });
+    elements.pendingPairingCancel?.addEventListener('click', () => {
+      void respondToPendingPairing(false);
+    });
+
+    document.getElementById('settingsSectionNav')?.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
+      const id = event.target.closest('a[href^="#"]')?.hash.slice(1);
+      if (!openSettingsSection(id, { focus: true })) return;
+      event.preventDefault();
+      replaceSettingsSection(id);
+    });
+
+    // Start each visit on the current role. Explicit Jobs handoffs and Settings
+    // links can still open a specific tool without replaying a previous session.
+    for (const id of INTEL_SECTION_IDS) {
+      const section = elements[id];
+      section.addEventListener('toggle', () => {
+        if (section.open && getIntelLoadedFor() !== currentJobKey()) {
+          getControllers()
+            .loadIntelAndPrep?.()
+            .catch(() => {});
+        }
+      });
+    }
+  }
+
+  return {
+    wireLightDismissDialog,
+    openModal,
+    closeModal,
+    updateConnectionIndicator,
+    renderPendingPairing,
+    refreshPendingPairing,
+    respondToPendingPairing,
+    refreshTelemetry,
+    renderTelemetry,
+    syncControls,
+    showJobTools,
+    updateQueue,
+    renderStage,
+    activateTab,
+    currentSettingsSection,
+    replaceSettingsSection,
+    openSettingsSection,
+    openSection,
+    showVersion,
+    learnOrigin,
+    learnUrlAvailable,
+    learnSkillUrl,
+    appPathForJob,
+    currentShareLink,
+    setEditorOpen,
+    syncShortcutHelp,
+    toggleShortcutHelp,
+    generatePitches,
+    togglePitchDrawer,
+    bindChromeEvents,
+  };
+};

@@ -26,7 +26,7 @@ if (
 
 const stage = mkdtempSync(join(tmpdir(), 'linear-leetcode-extension-'));
 try {
-  const files = ['manifest.json', 'content.css', 'roomCatalog.js', 'roomOverlay.js', 'content.js'];
+  const files = ['manifest.json', 'popup.html', 'content.css', 'roomCatalog.js', 'roomOverlay.js', 'content.js'];
   for (const name of files) {
     copyFileSync(join(srcDir, name), join(stage, name));
   }
