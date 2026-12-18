@@ -21,5 +21,4 @@ export const FILE_SIZE_RATCHET = {
   'extensions/job-companion/popup-format.js': 944,
   'extensions/job-companion/popup-insights.js': 722,
   'extensions/job-companion/popup.js': 1141,
-  'services/ai-apply-worker/worker.mjs': 781,
 };

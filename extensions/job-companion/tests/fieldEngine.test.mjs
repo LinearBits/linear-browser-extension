@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { fillFormFromVault, undoLastAutofill } from '../fill.js';
+import { createFieldEngine } from '../field-engine.js';
+import { createFormAssist } from '../fill-assist.js';
 import { inlineSources, syncFieldEngine } from '../scripts/field-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -468,4 +470,183 @@ test('a confirmation message is reported as success', async (t) => {
   });
   mount(t, 'https://careers.example.com/jobs/1', '<h1>Platform Engineer</h1>');
   assert.equal((await injectedFill({ probeSuccess: true })).success, false);
+});
+
+test('checkbox-group answers fill single, comma, and semicolon/newline multi-select options with undo and O(K+N) pre-indexing', async (t) => {
+  const url = 'https://careers.example.com/jobs/4/apply';
+  const { win } = mount(
+    t,
+    url,
+    `<form aria-label="Job application"><p>Apply</p>
+      <label for="email">Email</label><input id="email" type="email">
+      <fieldset><legend>Primary languages *</legend>
+        <label><input type="checkbox" name="langs" value="ts"> TypeScript</label>
+        <label><input type="checkbox" name="langs" value="py"> Python</label>
+        <label><input type="checkbox" name="langs" value="go"> Go</label>
+      </fieldset>
+      <fieldset><legend>Preferred hubs *</legend>
+        <label><input type="checkbox" name="hubs" value="atx"> Austin, TX</label>
+        <label><input type="checkbox" name="hubs" value="nyc"> New York, NY</label>
+        <label><input type="checkbox" name="hubs" value="rem"> Remote</label>
+      </fieldset>
+      <fieldset><legend>Work shift</legend>
+        <label><input type="checkbox" name="shift" value="day"> Day shift</label>
+        <label><input type="checkbox" name="shift" value="night"> Night shift</label>
+      </fieldset>
+    </form>`,
+  );
+
+  const preview = await injectedFill({ ...VAULT, dryRun: true, returnPreview: true });
+  const keyOf = (label) => preview.remaining.find((item) => item.label === label).key;
+
+  const filled = await injectedFill({
+    expectedPageUrl: url,
+    fieldAnswers: [
+      { key: keyOf('Primary languages'), answer: 'TypeScript, Go' },
+      { key: keyOf('Preferred hubs'), answer: 'Austin, TX; Remote' },
+      { key: keyOf('Work shift'), answer: 'Cobol shift' },
+    ],
+  });
+  assert.deepEqual(
+    filled.results.map((r) => r.status),
+    ['filled', 'filled', 'unmatched'],
+  );
+  const checkedValues = (name) =>
+    [...win.document.querySelectorAll(`input[name="${name}"]:checked`)].map((el) => el.value);
+  assert.deepEqual(checkedValues('langs'), ['ts', 'go']);
+  assert.deepEqual(checkedValues('hubs'), ['atx', 'rem']);
+  assert.deepEqual(checkedValues('shift'), []);
+
+  assert.equal(injectedUndo(), 4);
+  assert.deepEqual(checkedValues('langs'), []);
+  assert.deepEqual(checkedValues('hubs'), []);
+
+  // Verify pre-indexing scans fieldControls once for K connected answers, and re-scans only if disconnected.
+  const fe = createFieldEngine();
+  let scanCalls = 0;
+  const origFieldControls = fe.fieldControls;
+  const wrappedFe = {
+    ...fe,
+    fieldControls(scope) {
+      scanCalls += 1;
+      return origFieldControls(scope);
+    },
+  };
+  const formEl = win.document.querySelector('form');
+  for (let i = 0; i < 6; i += 1) {
+    const row = win.document.createElement('div');
+    row.innerHTML = `<label for="q_${i}">Question ${i}</label><input id="q_${i}" name="q_${i}">`;
+    formEl.appendChild(row);
+  }
+  const assist = createFormAssist({
+    fe: wrappedFe,
+    scopes: () => [formEl],
+    allowed: () => true,
+    previewed: () => false,
+    consent: () => false,
+    selectEmpty: (el) => !el.value,
+    highlight: () => {},
+    attached: () => {},
+    text: async (el, val) => {
+      el.value = val;
+      return true;
+    },
+    check: async (el) => {
+      el.checked = true;
+      return true;
+    },
+    radio: async () => true,
+    select: async () => true,
+    listbox: async () => true,
+  });
+  scanCalls = 0;
+  const batchAnswers = Array.from({ length: 6 }, (_, i) => ({
+    key: `name:q_${i}`,
+    answer: `ans-${i}`,
+  }));
+  const batchRes = await assist.answer(batchAnswers);
+  assert.ok(batchRes.every((r) => r.status === 'filled'));
+  assert.equal(scanCalls, 1, 'pre-indexed fields() scanned DOM controls only once for 6 answers');
+
+  // Replace q_0 with a fresh connected element after disconnecting old node during batch:
+  for (let i = 0; i < 6; i += 1) win.document.getElementById(`q_${i}`).value = '';
+  scanCalls = 0;
+  const assistReRender = createFormAssist({
+    fe: wrappedFe,
+    scopes: () => [formEl],
+    allowed: () => true,
+    previewed: () => false,
+    consent: () => false,
+    selectEmpty: (el) => !el.value,
+    highlight: () => {},
+    attached: () => {},
+    text: async (el, val) => {
+      el.value = val;
+      if (el.id === 'q_0') {
+        const old = win.document.getElementById('q_1');
+        const replacement = win.document.createElement('input');
+        replacement.id = 'q_1';
+        replacement.name = 'q_1';
+        old.replaceWith(replacement);
+      }
+      return true;
+    },
+    check: async () => true,
+    radio: async () => true,
+    select: async () => true,
+    listbox: async () => true,
+  });
+  const rerenderRes = await assistReRender.answer([
+    { key: 'name:q_0', answer: 'first' },
+    { key: 'name:q_1', answer: 'second' },
+  ]);
+  assert.deepEqual(
+    rerenderRes.map((r) => r.status),
+    ['filled', 'filled'],
+  );
+  assert.equal(win.document.getElementById('q_1').value, 'second');
+});
+
+test('field-engine preserves rootsCache on attribute settle() and incrementally updates added/removed shadow roots without document.querySelectorAll("*") storms', async (t) => {
+  const { win } = mount(
+    t,
+    'https://careers.example.com/jobs/5/apply',
+    '<form id="app"><div id="host-a"></div></form>',
+  );
+  const hostA = win.document.getElementById('host-a');
+  const shadowA = hostA.attachShadow({ mode: 'open' });
+  shadowA.innerHTML = '<input id="in-a">';
+
+  let fullDocStarScans = 0;
+  const origDocQsa = win.document.querySelectorAll.bind(win.document);
+  win.document.querySelectorAll = (selector) => {
+    if (selector === '*') fullDocStarScans += 1;
+    return origDocQsa(selector);
+  };
+
+  const fe = createFieldEngine({ idleMs: 15, maxMs: 200 });
+  assert.equal(fe.queryAll('input').length, 1);
+  assert.equal(fullDocStarScans, 1, 'initial shadow discovery performs 1 full document scan');
+
+  // 1. Attribute-only mutation during settle() must NOT wipe rootsCache or rescan document.querySelectorAll('*').
+  const settleAttr = fe.settle(15, 200);
+  win.document.getElementById('app').setAttribute('aria-busy', 'true');
+  await settleAttr;
+  assert.equal(fe.queryAll('input').length, 1);
+  assert.equal(fullDocStarScans, 1, 'attribute-only settle() preserved rootsCache without full scan');
+
+  // 2. childList mutation adding a new shadow host and removing hostA updates rootsCache incrementally.
+  const settleChild = fe.settle(15, 200);
+  const wrapper = win.document.createElement('section');
+  const hostB = win.document.createElement('div');
+  const shadowB = hostB.attachShadow({ mode: 'open' });
+  shadowB.innerHTML = '<input id="in-b">';
+  wrapper.appendChild(hostB);
+  win.document.getElementById('app').appendChild(wrapper);
+  hostA.remove();
+  await settleChild;
+
+  const inputs = fe.queryAll('input');
+  assert.deepEqual(inputs.map((el) => el.id), ['in-b']);
+  assert.equal(fullDocStarScans, 1, 'childList settle() scanned only added subtrees and pruned removed shadow host');
 });

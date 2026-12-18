@@ -278,6 +278,8 @@ export function createMessageRouter(deps) {
       }
       case 'getFollowUpQueue':
         return { ok: true, ...(await features.getFollowUpQueue()) };
+      case 'getFollowUpHistory':
+        return { ok: true, ...(await features.getFollowUpHistory(message)) };
       case 'actFollowUp':
         return { ok: true, ...(await features.actFollowUp(message)) };
       case 'getFastTrackPlaybook':

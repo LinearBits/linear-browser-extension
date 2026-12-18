@@ -29,7 +29,9 @@
       }
       if (event.key !== 'Tab') return;
       const drawer = shadowRoot.getElementById('lb-drawer');
-      const controls = drawer.querySelectorAll('button:not([disabled]), summary, a[href]');
+      const controls = Array.from(
+        drawer.querySelectorAll('button:not([disabled]), select:not([disabled]), summary, a[href]'),
+      ).filter((el) => !el.closest('[hidden]'));
       if (controls.length === 0) return;
       const first = controls[0];
       const last = controls[controls.length - 1];
@@ -327,7 +329,7 @@
           .lb-cta-btn:hover {
             background: light-dark(#075e3b, #61dca5);
           }
-          :is(.lb-trigger, .lb-close, .lb-cta-btn, summary):focus-visible {
+          :is(.lb-trigger, .lb-dock-btn, .lb-close, .lb-cta-btn, summary, select):focus-visible {
             outline: 2px solid var(--lb-accent);
             outline-offset: 2px;
           }
@@ -388,7 +390,7 @@
               <h2 class="lb-room-title" id="lb-room-title" aria-live="polite"></h2>
               <div id="lb-picker-wrap" hidden style="margin-top: 10px;">
                 <label for="lb-room-picker" class="lb-section-title" style="display:block;margin-bottom:4px;">Pick a pattern room</label>
-                <select id="lb-room-picker" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--lb-border);background:var(--lb-surface);color:var(--lb-fg);font:inherit;"></select>
+                <select id="lb-room-picker" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--lb-line);background:var(--lb-surface);color:var(--lb-text);font:inherit;"></select>
               </div>
               <dl class="lb-meta">
                 <div><dt>Guide</dt><dd id="lb-room-guide"></dd></div>
@@ -444,18 +446,22 @@
         }
         picker.onchange = () => {
           const chosen = rooms[picker.value];
-          if (chosen) updateRoom(chosen);
+          if (chosen) updateRoom(chosen, { keepPicker: true });
         };
       }
     }
 
-    function updateRoom(room) {
+    function updateRoom(room, { keepPicker = false } = {}) {
       const { roomTitle, character, district, spatialCue, invariant, roomUrl, matched } = room;
       shadowRoot.getElementById('lb-room-title').textContent = roomTitle;
       shadowRoot.getElementById('lb-room-guide').textContent = character;
       shadowRoot.getElementById('lb-room-district').textContent = district;
       const pickerWrap = shadowRoot.getElementById('lb-picker-wrap');
-      if (pickerWrap) pickerWrap.hidden = matched !== false;
+      if (pickerWrap) pickerWrap.hidden = !keepPicker && matched !== false;
+      if (!keepPicker) {
+        const picker = shadowRoot.getElementById('lb-room-picker');
+        if (picker) picker.value = '';
+      }
       if (activeRoomUrl !== roomUrl) {
         activeRoomUrl = roomUrl;
         shadowRoot.getElementById('lb-invariant-panel').open = false;

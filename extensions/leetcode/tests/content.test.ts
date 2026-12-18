@@ -204,3 +204,89 @@ it('observes <title> instead of the entire document when window.navigation is un
   expect(observed[0].target).toBe(titleEl);
   expect(observed[0].options.subtree).toBe(false);
 });
+
+it('keeps manual pattern picker visible across selections, resets stale picker value on SPA navigation, uses defined CSS tokens, and traps select focus', () => {
+  const doc = window.document.implementation.createHTMLDocument();
+  const navListeners = new Map<string, () => void>();
+  const page = {
+    location: new URL('https://leetcode.com/problems/brand-new-unmatched-puzzle/description/'),
+    navigation: {
+      addEventListener: (event: string, fn: () => void) => {
+        navListeners.set(event, fn);
+      },
+    },
+    addEventListener: vi.fn(),
+  };
+  const realm = { document: doc, window: page, URLSearchParams, MutationObserver };
+  for (const script of ['roomCatalog.js', 'roomOverlay.js', 'content.js']) {
+    runInNewContext(readScript(script), realm);
+  }
+  doc.dispatchEvent(new Event('DOMContentLoaded'));
+
+  const shadow = doc.getElementById('linearbits-extension-host')?.shadowRoot;
+  if (!shadow) throw new Error('Expected extension shadowRoot');
+
+  const pickerWrap = shadow.querySelector<HTMLDivElement>('#lb-picker-wrap')!;
+  const picker = shadow.querySelector<HTMLSelectElement>('#lb-room-picker')!;
+  const styleText = shadow.querySelector('style')?.textContent || '';
+
+  // 1. Defined CSS tokens + focus-visible ring for <select>
+  const inlineStyle = picker.getAttribute('style') || '';
+  expect(inlineStyle).toContain('var(--lb-line)');
+  expect(inlineStyle).toContain('var(--lb-text)');
+  expect(inlineStyle).not.toContain('var(--lb-border)');
+  expect(inlineStyle).not.toContain('var(--lb-fg)');
+  expect(styleText).toMatch(/:is\([^)]*\bselect\b[^)]*\):focus-visible/);
+
+  // 2. Unmatched problem shows picker and keeps it visible across multiple manual pattern selections
+  expect(pickerWrap.hidden).toBe(false);
+  expect(picker.value).toBe('');
+
+  picker.value = 'sliding-window';
+  picker.onchange?.(new Event('change'));
+  expect(pickerWrap.hidden).toBe(false);
+  expect(picker.value).toBe('sliding-window');
+  expect(shadow.querySelector('#lb-room-title')?.textContent).toBe(
+    'Conservatory of the Expanding Frame',
+  );
+
+  picker.value = 'monotonic-stack';
+  picker.onchange?.(new Event('change'));
+  expect(pickerWrap.hidden).toBe(false);
+  expect(picker.value).toBe('monotonic-stack');
+  expect(shadow.querySelector('#lb-room-title')?.textContent).toBe('The Foundry of Ordered Staves');
+
+  // 3. Focus trap includes select:not([disabled]) when visible
+  const trigger = shadow.querySelector<HTMLButtonElement>('#lb-open-btn')!;
+  const close = shadow.querySelector<HTMLButtonElement>('#lb-close-btn')!;
+  trigger.click();
+  close.disabled = true; // makes #lb-room-picker the first focusable control in the open drawer
+  const roomLink = shadow.querySelector<HTMLAnchorElement>('#lb-room-link')!;
+  roomLink.focus();
+  const tabForward = new KeyboardEvent('keydown', {
+    key: 'Tab',
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+  });
+  roomLink.dispatchEvent(tabForward);
+  expect(tabForward.defaultPrevented).toBe(true);
+  expect(shadow.activeElement).toBe(picker);
+  close.disabled = false;
+
+  // 4. SPA navigation to another unmatched problem resets stale picker value back to ''
+  page.location = new URL('https://leetcode.com/problems/second-unmatched-puzzle/description/');
+  navListeners.get('currententrychange')?.();
+  expect(pickerWrap.hidden).toBe(false);
+  expect(picker.value).toBe('');
+
+  // 5. Pick again, then SPA navigate to a matched problem: hides picker and resets value
+  picker.value = 'two-pointers';
+  picker.onchange?.(new Event('change'));
+  expect(picker.value).toBe('two-pointers');
+
+  page.location = new URL('https://leetcode.com/problems/two-sum/description/');
+  navListeners.get('currententrychange')?.();
+  expect(pickerWrap.hidden).toBe(true);
+  expect(picker.value).toBe('');
+});

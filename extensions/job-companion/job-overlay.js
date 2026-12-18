@@ -5,9 +5,7 @@
   if (globalThis.__linearJobOverlayController?.teardown) {
     try {
       globalThis.__linearJobOverlayController.teardown();
-    } catch {
-      // Cleanly replace any prior instance.
-    }
+    } catch {}
   }
 
   const extApi =
@@ -579,14 +577,17 @@
   let ratingRequest = 0;
   let lastOverlayUrl = location.href;
   let navRefreshTimer = null;
-  async function refreshOverlayState() {
+  async function refreshOverlayState({ preserve = false } = {}) {
     if (state.destroyed) return;
     const request = ++ratingRequest;
     const prefsAtStart = prefsVersion;
     const url = location.href;
+    const keepCurrent = preserve && url === lastOverlayUrl && Boolean(state.jobState);
     lastOverlayUrl = url;
-    state.jobState = null;
-    renderPill();
+    if (!keepCurrent) {
+      state.jobState = null;
+      renderPill();
+    }
     const res = await sendRuntime({ action: 'overlay:getState' });
     if (state.destroyed || request !== ratingRequest || url !== location.href || !res || !res.ok)
       return;
@@ -619,12 +620,10 @@
   if (!childFrame) {
     window.navigation?.addEventListener?.('currententrychange', onSpaNavigation);
     window.addEventListener('popstate', onSpaNavigation);
-    state.scanTimer = setTimeout(() => {
-      refreshOverlayState();
-    }, 450);
+    state.scanTimer = setTimeout(() => refreshOverlayState(), 450);
     if (typeof MutationObserver === 'function' && document.documentElement) {
       formObserver = new MutationObserver((mutations) => {
-        if (state.destroyed || state.hasApplyForm) return;
+        if (state.destroyed || state.jobState?.hasApplyForm) return;
         const addedForm = mutations.some((m) =>
           Array.from(m.addedNodes || []).some(
             (n) =>
@@ -637,7 +636,8 @@
         clearTimeout(formObserveTimer);
         formObserveTimer = setTimeout(() => {
           formObserveTimer = null;
-          if (!state.destroyed && !state.hasApplyForm) refreshOverlayState().catch(() => {});
+          if (!state.destroyed && !state.jobState?.hasApplyForm)
+            refreshOverlayState({ preserve: true }).catch(() => {});
         }, 650);
       });
       formObserver.observe(document.documentElement, { childList: true, subtree: true });

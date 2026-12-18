@@ -93,3 +93,77 @@ test('undo leaves an answer the person already edited', async (t) => {
   trustedClick(window, shadow.querySelector('.lj-toast button'));
   assert.equal(field.value, 'Draft, edited');
 });
+
+test('formObserver preserves open overlay panel during same-URL re-probe and stops re-probing once hasApplyForm is true', async (t) => {
+  const window = new Window({ url: 'https://careers.acme.example/jobs/42' });
+  const pending = [];
+  window.chrome = {
+    runtime: {
+      sendMessage: (message) => {
+        if (message.action === 'overlay:getState') {
+          return new Promise((resolve) => pending.push(resolve));
+        }
+        return Promise.resolve({ ok: true });
+      },
+      onMessage: { addListener() {}, removeListener() {} },
+    },
+  };
+  const { controller, shadow } = loadOverlay(window, source);
+  t.after(async () => {
+    controller?.teardown();
+    await window.happyDOM.close();
+  });
+
+  // Initial scan resolves with hasJob: true, hasApplyForm: false.
+  await tick(500);
+  assert.equal(pending.length, 1);
+  pending.shift()({
+    ok: true,
+    hasJob: true,
+    hasApplyForm: false,
+    pillEnabled: true,
+    postingRating: { score: 82, label: 'Verified', level: 'good' },
+  });
+  await tick(10);
+
+  const pill = shadow.querySelector('.lj-pill');
+  const toggle = shadow.getElementById('ljToggleBtn');
+  const panel = shadow.getElementById('ljPanel');
+  const fillBtn = shadow.getElementById('ljFillBtn');
+  assert.equal(pill.hidden, false);
+  assert.equal(fillBtn.hidden, true);
+
+  // User opens the overlay disclosure panel.
+  trustedClick(window, toggle);
+  assert.equal(panel.hidden, false);
+
+  // SPA mounts an application form on the same URL — triggers formObserver after 650ms.
+  const form = window.document.createElement('form');
+  form.innerHTML = '<input name="email" type="email" />';
+  window.document.body.appendChild(form);
+  await tick(720);
+
+  // While the background re-probe is in flight, the open panel and pill MUST NOT collapse!
+  assert.equal(pending.length, 1, 'formObserver triggered background state re-probe');
+  assert.equal(pill.hidden, false, 'pill stayed visible while re-probe is in flight');
+  assert.equal(panel.hidden, false, 'open panel stayed expanded while re-probe is in flight');
+
+  // Re-probe resolves with hasApplyForm: true.
+  pending.shift()({
+    ok: true,
+    hasJob: true,
+    hasApplyForm: true,
+    pillEnabled: true,
+    postingRating: { score: 82, label: 'Verified', level: 'good' },
+  });
+  await tick(10);
+  assert.equal(panel.hidden, false, 'open panel remained expanded after re-probe completed');
+  assert.equal(fillBtn.hidden, false, 'Autofill button revealed once hasApplyForm became true');
+
+  // Subsequent form control mutations must NOT trigger any further probes now that state.jobState.hasApplyForm is true.
+  const extraInput = window.document.createElement('input');
+  extraInput.name = 'phone';
+  form.appendChild(extraInput);
+  await tick(720);
+  assert.equal(pending.length, 0, 'formObserver stopped probing once state.jobState.hasApplyForm is true');
+});
