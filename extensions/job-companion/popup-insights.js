@@ -3,29 +3,11 @@
 // Composes popup-insights-catalog.js and popup-insights-leads.js.
 globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   const {
-    extensionApi,
-    kit,
-    elements,
-    state,
-    INTEL_SECTION_IDS,
-    send,
-    withBusy,
-    setStatus,
-    openApp,
-    openSection,
-    appendFact,
-    getCandidateSkills,
-    normalizeInsights,
-    statusLabel,
-    isTrackedStatus,
-    currentJobKey,
-    learnOrigin,
-    learnUrlAvailable,
-    learnSkillUrl,
-    render: renderPopup,
-    clickIfEnabled,
-    writeClipboard,
-    setIntelLoadedFor,
+    extensionApi, kit, elements, state, INTEL_SECTION_IDS, send, withBusy,
+    setStatus, openApp, openSection, appendFact, getCandidateSkills,
+    normalizeInsights, statusLabel, isTrackedStatus, currentJobKey,
+    learnOrigin, learnUrlAvailable, learnSkillUrl, render: renderPopup,
+    clickIfEnabled, writeClipboard, setIntelLoadedFor,
   } = ctx;
 
   // null = show the pay exactly as posted until the user picks a period.
@@ -345,9 +327,11 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
 
   function fitScore() {
     if (Number.isFinite(state.matchScore)) {
+      const resumeName = catalog.activeResumeDisplayName();
       return {
         value: state.matchScore,
         label: state.atsScored ? 'ATS' : 'Fit',
+        caption: resumeName ? `vs. ${resumeName}` : 'vs. active résumé',
         title:
           state.matchScoreTitle ||
           kit.fitScoreSource(state.jobFit?.matched ? state.jobFit : {}).title,
@@ -355,12 +339,13 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     }
     if (Number.isFinite(state.matchEstimate)) {
       const source = kit.fitScoreSource({ estimate: true });
-      return { value: state.matchEstimate, label: 'Est.', title: source.title, name: source.label };
+      return { value: state.matchEstimate, label: 'Est.', caption: 'Est. · profile', title: source.title, name: source.label };
     }
     if (state.skillMatch?.total) {
       return {
         value: Math.round((state.skillMatch.matched / state.skillMatch.total) * 100),
         label: 'Skills',
+        caption: 'Profile skills',
       };
     }
     return null;
@@ -409,6 +394,12 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     if (!elements.fitRing) return;
     const fit = state.job ? fitScore() : null;
     elements.fitRing.hidden = !fit;
+    if (elements.fitSourceCaption) {
+      elements.fitSourceCaption.hidden = !fit || !fit.caption;
+      elements.fitSourceCaption.textContent = fit?.caption || '';
+      elements.fitSourceCaption.title = fit?.title || fit?.caption || '';
+    }
+    catalog.renderHandoffNote();
     if (!fit) return;
     const value = Math.max(0, Math.min(100, Math.round(fit.value)));
     elements.fitRingValue.textContent = String(value);
@@ -419,7 +410,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     elements.fitRing.title = fit.title || '';
     elements.fitRing.setAttribute(
       'aria-label',
-      `${fit.name || fit.label} score ${value} of 100. Open ATS scoring.`,
+      `${fit.name || fit.label} score ${value} of 100${fit.caption ? ` (${fit.caption})` : ''}. Open ATS scoring.`,
     );
   }
 

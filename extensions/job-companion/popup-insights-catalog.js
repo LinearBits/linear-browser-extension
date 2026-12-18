@@ -430,9 +430,38 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     renderCatalogAndFit(result, job, { force });
   }
 
+  function activeResumeDisplayName() {
+    if (state.atsScored && state.matchResumeLabel) return cleanText(state.matchResumeLabel, 32);
+    if (state.jobFit?.recommendedResumeTitle) return cleanText(state.jobFit.recommendedResumeTitle, 32);
+    const activeId = state.activeResumeId || state.bootstrap?.activeResumeId || '';
+    const match = (Array.isArray(state.resumes) ? state.resumes : []).find((r) => r?.id === activeId);
+    return match ? cleanText(match.name || match.title || match.originalFilename || '', 32) : '';
+  }
+
+  function renderHandoffNote() {
+    const note = elements.handoffMatchNote;
+    if (!note) return;
+    const handoff = state.job && state.handoff && typeof state.handoff === 'object' ? state.handoff : null;
+    if (!handoff || (handoff.state !== 'matched' && handoff.state !== 'mismatch')) {
+      note.hidden = true;
+      note.textContent = '';
+      if (note.dataset) note.dataset.state = '';
+      return;
+    }
+    const label = [cleanText(handoff.title, 48), cleanText(handoff.company, 32)].filter(Boolean).join(' · ');
+    note.hidden = false;
+    if (note.dataset) note.dataset.state = handoff.state;
+    note.textContent =
+      handoff.state === 'matched'
+        ? label ? `Matched opened role (${label})` : 'Matched opened role'
+        : label ? `Different posting than opened role (${label})` : 'Different posting than opened role';
+  }
+
   return {
     plausibleJob,
     catalogIdentity,
+    activeResumeDisplayName,
+    renderHandoffNote,
     renderPostingHealth,
     checkDuplicate,
     renderPostStrip,

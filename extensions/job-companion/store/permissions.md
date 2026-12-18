@@ -6,11 +6,11 @@ Reads the tab the user is actively viewing after they open the extension. It pow
 
 ## `scripting`
 
-Injects the pure extraction/autofill functions after an explicit action and registers the origin-scoped application-completion watcher after separate user consent. The watcher recognizes native submits or explicit final-application controls, but requires a matching confirmation page before recording an application. When the user turns on AI Apply, the same API injects the self-contained AI Apply page routine and the autofill function into the one background tab the runner opened for the current queued application, and nowhere else. The extension never injects an install-time all-sites content script.
+Injects the pure extraction/autofill functions after an explicit action, injects the manual **Fill login** helper strictly when the user clicks **Fill login** on an HTTPS (or loopback HTTP dev) employer login page, and registers the origin-scoped application-completion watcher after separate user consent. The watcher recognizes native submits or explicit final-application controls, but requires a matching confirmation page before recording an application. When the user turns on AI Apply, the same API injects the self-contained AI Apply page routine and the autofill function into the one background tab the runner opened for the current queued application, and nowhere else. The extension never injects an install-time all-sites content script.
 
 ## `storage`
 
-Stores API/app settings, the bearer connection token, the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors.
+Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords, uploaded résumé bytes, and Apply Inbox message bodies are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors.
 
 ## `alarms`
 
@@ -18,7 +18,7 @@ Retries failed idempotent outbox writes every five minutes while the browser is 
 
 ## `sidePanel`
 
-Allows the extension companion to dock into Chrome's native Side Panel so candidates can view job intelligence, take private notes, and monitor pipeline status alongside active job applications.
+Allows the extension companion to dock into Chrome's native Side Panel so candidates can view job intelligence, take private notes, and monitor pipeline status alongside active job applications. Respects the optional `linearJobSidePanelDefault` toggle ("Always open in Side Panel") in Settings.
 
 ## `contextMenus`
 
@@ -46,7 +46,7 @@ Install-time `host_permissions` and the single `linearbits-bridge.js` content sc
 
 ## Optional HTTP/HTTPS host permissions
 
-The broad patterns declare which origins may be requested, but grant none at install time. For tracking and autofill, the popup requests only the configured HTTPS API origin (or loopback HTTP for development), current job-site origin, or a detected embedded ATS origin, and only from a user gesture. Persistent job-site access is needed for submit/success detection across navigation and approved embedded frames. Disabling completion detection unregisters only this extension's watcher on the active job/application origins and removes only those matching optional origin grants; unrelated API and site grants remain untouched.
+The broad patterns declare which origins may be requested, but grant none at install time. For tracking, autofill, and manual **Fill login**, the popup requests only the configured HTTPS API origin (or loopback HTTP for development), current job-site origin (on HTTPS for Fill login), or a detected embedded ATS origin, and only from a user gesture. Persistent job-site access is needed for submit/success detection across navigation and approved embedded frames. Disabling completion detection unregisters only this extension's watcher on the active job/application origins and removes only those matching optional origin grants; unrelated API and site grants remain untouched.
 
 AI Apply is off by default. Turning it on in the popup or side panel is a user gesture that requests `https://*/*`, because queued jobs live on employer career sites and applicant-tracking systems the extension cannot list in advance. The runner uses that access only in the background tab it opens for the claimed application: to read the page, fill the application, attach the user's résumé, create or sign into the employer-site account with server-issued credentials, type emailed verification codes, and click Apply, Next, and Submit. It never touches CAPTCHA widgets. Without the grant the runner does not claim work. The user can turn AI Apply off at any time and revoke the access in Chrome's extension settings.
 
@@ -56,4 +56,4 @@ AI Apply is off by default. Turning it on in the popup or side panel is a user g
 
 ## Data-use certification summary
 
-Job-page content and applicant-vault fields are used only for the extension's disclosed single purpose. Data is not sold, used for credit or advertising, or transferred to data brokers. Applicant-vault data is not retained by the extension. AI Apply's run packet (vault, saved answers, cover letter, résumé file, employer-site password) and the verification codes it receives are held in memory for that run only and are never written to extension storage or sent anywhere except into the employer's own application form.
+Job-page content, applicant-vault fields, explicitly picked résumé uploads, and on-demand Apply Inbox emails (fetched with `bodyHtml` stripped and never persisted locally) are used only for the extension's disclosed single purpose. Data is not sold, used for credit or advertising, or transferred to data brokers. Applicant-vault data and portal passwords are not retained by the extension; manual portal password reveals live strictly in memory for 30 seconds (and clear on tab switch, hiding, or closing the panel). AI Apply's run packet (vault, saved answers, cover letter, résumé file, employer-site password) and the verification codes it receives are held in memory for that run only and are never written to extension storage or sent anywhere except into the employer's own application form.

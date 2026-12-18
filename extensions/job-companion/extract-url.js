@@ -223,6 +223,7 @@ export function registerExtractUrl() {
     if (/(^|\.)(successfactors\.(com|eu)|sapsf\.(com|eu))$/.test(hostname)) return 'successfactors';
     if (/(^|\.)eightfold\.ai$/.test(hostname)) return 'eightfold';
     if (/(^|\.)oraclecloud\.com$/.test(hostname)) return 'oraclecloud';
+    if (/(^|\.)amazon\.jobs$/.test(hostname)) return 'amazon';
     if (/(^|\.)linkedin\.com$/.test(hostname)) return 'linkedin';
     if (/(^|\.)indeed\.com$/.test(hostname)) return 'indeed';
     if (/(^|\.)glassdoor\.(com|co\.[a-z]{2}|ca|co\.uk)$/.test(hostname)) return 'glassdoor';

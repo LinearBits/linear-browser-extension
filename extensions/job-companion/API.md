@@ -19,7 +19,7 @@ New behavior is gated on the `capabilities` array of `GET /bootstrap`, so an old
 - **Rotation** (`token-rotation`). Once `connection.rotateAfter` from the bootstrap has passed, maintenance calls `POST /tokens/rotate`: `201 { "token", "device" }` replaces the stored token and refreshes the bootstrap. The old token keeps working for 10 minutes after a rotation. A repeat inside that window answers `201` with a fresh replacement (the server revokes the unused one), so a lost answer is retried within minutes on its own alarm (`linear-job-token-rotation`: 1, 2, then every 4 minutes): a network error, timeout, `429`, or `5xx`, a worker that stopped before the answer arrived, or a new token that could not be stored. `409 { "code": "already_rotated" }` means the replacement was already used elsewhere and this browser lost it: the connection is marked `needsReconnect` at once and rotation is not retried. `401` (for example `connection_expired` after the grace window) is the ordinary reconnect, and `409 { "code": "rotation_not_due" }` or any other answer waits 12 hours. A replacement that arrives after the user disconnected or re-paired is revoked. Rotation never runs while AI Apply is busy, and a bootstrap older than a day is refreshed first.
 - **Reconnect.** A `401` with `code` `connection_required`, `connection_expired`, or `connection_revoked` (the body is `{ "error", "code" }`; a suspended account gets `connection_revoked`) marks the connection `needsReconnect`: the popup shows a **Reconnect** banner, the bridge's `ping` and `pair` replies carry `needsReconnect: true`, and queued updates wait (nothing is dropped). The next successful bootstrap clears it.
 
-The extension reads these bootstrap fields when present: `capabilities` (string array), `connection: { id, name, createdAt, expiresAt, rotateAfter }`, `accountFingerprint`, `accountEmail` (the sign-in email shown in the confirmation window; the profile email is the fallback), and `minExtensionVersion`. `accountFingerprint` is the first 32 lowercase hex characters of SHA-256 of `"linear-jobs-account:" + profileId`; the extension computes the same value when the server omits it.
+The extension reads these bootstrap fields when present: `capabilities` (string array), `connection: { id, name, createdAt, expiresAt, rotateAfter }`, `accountFingerprint`, `accountEmail` (the sign-in email shown in the confirmation window — never falls back to profile fields, which the account owner can edit), and `minExtensionVersion`. `accountFingerprint` is the first 32 lowercase hex characters of SHA-256 of `"linear-jobs-account:" + profileId`; the extension computes the same value when the server omits it.
 
 The token is stored encrypted: AES-GCM with a 256-bit key that is created non-extractable and kept in the service worker's IndexedDB (`linear-job-companion-vault`). Settings hold only `tokenCipher { v, iv, data }`. A plaintext token from an older version is encrypted at the next start. If the key is lost (for example the IndexedDB was cleared) the cipher cannot be read and the popup asks to reconnect. If IndexedDB itself fails, the token is treated as temporarily unavailable rather than bad: no reconnect prompt, and the cipher is kept through any settings save that does not replace or clear the token.
 
@@ -29,10 +29,10 @@ Each connection token carries scopes, and the server enforces them per route:
 
 | Scope | Routes |
 | --- | --- |
-| `apply:run` | every `/ai-apply/*` route: `status`, `import-and-queue`, `claim`, and `runs/{id}/resume`, `photo`, `answers`, `account`, `verification`, `events`, `finish` |
-| `mail:read` | `GET /inbox/summary` |
-| `vault:read` | `GET /resumes/{id}/file`, `POST /answers/suggest`, `POST /cover-letters/generate` |
-| `applications:write` | `PUT /applications/by-url`, `PATCH /applications/{id}`, `PUT /resumes/active`, `POST /answers`, `POST /contacts`, `POST /contacts/{id}/outreach`, `POST /follow-ups/act`, `PUT /goal` |
+| `apply:run` | every `/ai-apply/*` route: `status`, `import-and-queue`, `claim`, and `runs/{id}/resume`, `photo`, `answers`, `account`, `verification`, `events`, `proof`, `finish` |
+| `mail:read` | `GET /inbox/summary`, `GET /inbox/threads`, `GET /inbox/threads/{id}` |
+| `vault:read` | `GET /resumes/{id}/file`, `POST /answers/suggest`, `POST /cover-letters/generate`, `GET /credentials`, `POST /credentials/reveal` (and `POST /accounts` when `useSharedPassword: true`) |
+| `applications:write` | `PUT /applications/by-url`, `PATCH /applications/{id}`, `POST /resumes`, `PUT /resumes/active`, `POST /answers`, `POST /contacts`, `POST /contacts/{id}/outreach`, `POST /follow-ups/act`, `PUT /goal`, `POST /accounts` (plus `vault:read` when `useSharedPassword: true`), `POST /inbox/threads/{id}/read` |
 | `applications:read` | everything else (`bootstrap`, status lookups, catalog match, résumé and application lists, ATS score, intel, contacts, network overview, follow-ups, daily plan, playbook, job fit) |
 
 Unknown routes are refused. Tokens minted before scopes were enforced (stored scopes exactly `applications:read`, `applications:write`, `vault:read`) keep all five. The web app mints a token with `apply:run` when `POST /tokens` carries `"aiApply": true`; the server also grants it on pairing when the profile is Pro-entitled and AI Apply is on.
@@ -53,29 +53,47 @@ Returns the API version, connection state, stable `profile.profileId`, applicant
 {
   "apiVersion": "2026-11-11",
   "connected": true,
-  "profile": { "profileId": "profile-1", "fullName": "Sam Rivera", "email": "person@example.com" },
-  "profileSummary": {
-    "fullName": "Sam Rivera",
-    "headline": "Staff Engineer",
-    "skills": ["Go", "TypeScript", "PostgreSQL"],
-    "requiresSponsorship": false
+  "scopes": ["applications:read", "applications:write", "vault:read", "mail:read", "apply:run"],
+  "connection": {
+    "id": "conn-1",
+    "name": "Chrome on macOS",
+    "createdAt": "2026-12-01T00:00:00Z",
+    "expiresAt": "2027-03-01T00:00:00Z",
+    "rotateAfter": "2027-01-15T00:00:00Z"
   },
-  "answers": [{ "question": "Why this role?", "answer": "Saved answer" }],
-  "resumes": [{ "id": "res-1", "title": "Platform Resume", "isDefault": true }],
+  "accountEmail": "person@example.com",
+  "accountFingerprint": "0123456789abcdef0123456789abcdef",
+  "profile": { "profileId": "profile-1", "fullName": "Sam Rivera", "email": "sam@careers.linearbits.com" },
+  "answers": [{ "id": "ans-1", "question": "Why this role?", "answer": "Saved answer", "category": "motivation" }],
+  "applyInboxAddress": "sam@careers.linearbits.com",
+  "preferences": { "weeklyGoal": 10 },
+  "unreadMailCount": 1,
+  "applicationCounts": { "saved": 4, "applied": 7, "interviewing": 2 },
   "activeResumeId": "res-1",
-  "pipelineCounts": { "saved": 4, "applied": 7, "interviewing": 2 },
-  "inboxSummary": { "address": "sam@careers.linearbits.com", "unreadCount": 1 },
-  "scopes": ["applications:read", "applications:write", "vault:read", "mail:read", "apply:run"]
+  "activeResumeVariantId": "var-1",
+  "weeklyGoal": 10,
+  "searchRoles": [{ "id": "role-1", "name": "Staff Backend", "query": "Go Staff", "employmentType": "full_time" }],
+  "followUpsDueCount": 2,
+  "dailyPlanSummary": {
+    "weeklyGoal": 10,
+    "appliedThisWeek": 3,
+    "appliedToday": 1,
+    "followUpsDueCount": 2,
+    "needsContactCount": 1,
+    "staleSavedCount": 0,
+    "topTask": { "title": "Follow up with Acme", "detail": "Sent 3 days ago" }
+  }
 }
 ```
 
-`scopes` lists the token's effective scopes in canonical order. The extension keeps them with the cached profile summary: when they omit `apply:run`, the AI Apply toggle explains how to re-pair instead of turning on. Saved `answers` are kept only in the browser's session storage (cleared when the browser closes) and refetched when needed; they are never written to disk.
+The extension derives `profileSummary` client-side from `profile` and `preferences` and stores `scopes` alongside the cached summary: when they omit `apply:run`, the AI Apply toggle explains how to re-pair instead of turning on. Saved `answers` are kept only in the browser's session storage (cleared when the browser closes) and refetched when needed; they are never written to disk.
 
 ## Companion Workspace Endpoints (`v0.5.0`)
 
 All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer authentication:
 
-- `GET /resumes` — lists the user's uploaded résumés, tailored variants, `activeResumeId`, and `activeResumeVariantId`.
+- `GET /resumes` — lists the user's uploaded résumés, tailored variants (with `label`, `title`, `targetRole`, `jobCompany`/`targetCompany`), `activeResumeId`, and `activeResumeVariantId`.
+- `POST /resumes` (`applications:write`, `multipart/form-data`) — uploads a PDF, DOCX, or TXT résumé file (`file`, up to 25 MiB) plus optional `title`, returning `{ id, resume }`. Job Companion sends the request from the service worker so the bearer token stays out of the popup/side panel.
 - `PUT /resumes/active` — `{ "resumeId": "…", "variantId": "…" }` persists the preferred active résumé (and optional tailored variant) in `ApplicantProfile.Extra` for scoring, downloads, and autofill.
 - `POST /resumes/recommend` — `{ "title", "company", "description", "skills" }` ranks all of the candidate's résumé versions (including Search Role affinity) against the current posting and returns `recommendedResumeId` plus per-résumé match scores.
 - `POST /ai-apply/import-and-queue` — Pro-only (`auto_apply`). Atomically imports the captured external job into the pipeline (attaching the chosen or best-matching résumé version), auto-enables AI Apply if paused, and queues an AI Apply run in one request. When the run is not queued, the response carries `skipped: { "id", "title", "reason" }`. `reason` `job-board` means the link is a job board's own page (the popup asks for the employer's apply page); `possible-previous-submit` means an earlier run may already have submitted it. The popup then offers "Not submitted — queue", which repeats the request with `"confirmNotSubmitted": true`.
@@ -86,7 +104,7 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `POST /answers/suggest` — `{ "question", "jobTitle", "company", "jobDescription" }` uses matching saved answers or verified profile facts first, then the active personal or entitled platform AI for safe free text. It returns `{ "answer": "", "source": "none" }` when a personal fact is unknown; neutral motivation templates are the only non-AI fallback.
 - `POST /answers` — `{ "question", "answer", "category" }` saves a reusable answer back to the Answer Library.
 - Unfinished `[[detail]]` or `{{field}}` tokens are rejected when saving answers and cover letters and are ignored in older saved answers.
-- `GET /intel?title=…&company=…&location=…` — returns P25/Median/P75 market salary benchmark, employer dossier, open Linear Job roles at the company, and prior user applications at that employer.
+- `GET /intel?title=…&company=…&location=…` — returns `{ salary, company, relatedApplications }`. Currently `salary` and `company` are always `null` on the server; only `relatedApplications` (prior user applications matching `company`) is populated.
 - `GET /contacts?company=…&q=…` and `POST /contacts` — lists or clips recruiter/hiring contacts (including `relationship`, `source` `manual|extension|linkedin`, `leadStatus`, `nextFollowUpAt`/`followUpDays`, `tags`, and `applicationId`) into the Linear Job CRM and optionally logs outreach touches.
 - `GET /network/overview?q=&limit=&offset=` — paged CRM contacts (`limit` 50 by default, at most 200) with `{ contacts, total, limit, offset, contactCount, companies, warmReferralCount, needsOutreachCount, truncated? }`. For one company the extension sends `q=<company>&limit=200` once; otherwise it pages with `limit=200` until `total`, stopping at 1,000 contacts (`truncated: true`). Counts always come from the server's fields, never from the contacts read.
 - `POST /contacts/{id}/outreach` — logs an outreach touch and advances the contact's `leadStatus` / `nextFollowUpAt`.
@@ -100,6 +118,12 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `POST /applications/batch-status` — `{ "items": [{ "key", "url", "ats?", "externalJobId?" }] }` (or legacy `{ "urls": ["…"] }`) batch-checks up to 80 job URLs/identities for feed duplicate badges and scanner hits. Responds `{ "matches": { "<key>": { "tracked": true, "status", "applicationId", "updatedAt", "notes", "tags" } } }`.
 - `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Job catalog already lists the posting; see [below](#post-catalogmatch).
 - `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and the latest extracted verification as `verification: { "found", "code", "link", "from", "subject", "receivedAt", "senderVerified" }`. When `senderVerified` is `false` the server omits `link`. The extension keeps a link only when `senderVerified` is exactly `true`; anything else (`false`, missing, or another value) is an unverified sender, and the popup shows the code with an "Unverified sender — check before using" label and no Verify button. A verified `link` may be `""` (the server drops `http:` and off-domain links); the popup opens only `https:` links.
+- `GET /inbox/threads?q=&folder=inbox&label=&unread=&application=&limit=20&offset=0` (`mail:read`) — returns `{ address, unreadCount, total, limit, offset, threads }` so Job Companion can browse recent Apply Inbox mail and filter threads linked to the active application.
+- `GET /inbox/threads/{id}` (`mail:read`) — returns `{ thread, messages }` with `bodyHtml` cleared so the extension renders untrusted employer email strictly as plain text.
+- `POST /inbox/threads/{id}/read` (`applications:write`) — marks a thread read and returns `{ ok, updated, unreadCount }`.
+- `GET /credentials?url=&ats=&company=&applicationId=` (`vault:read`, `Cache-Control: no-store`) — returns `{ identity, siteKey, siteLabel, portalUrl, atsProvider, portalAccount, accountsCount, accountSites }` without passwords or the personal forwarding email.
+- `POST /credentials/reveal` (`vault:read`, `Cache-Control: no-store`) — `{ "target": "shared" | "account", "accountId"?: "…" }` returns the decrypted password, email, and username on explicit user gesture; rate-limited and audited identically to web reveals.
+- `POST /accounts` (`applications:write`; also requires `vault:read` when `useSharedPassword: true`, `Cache-Control: no-store`) — saves or updates a per-site employer portal login (`{ loginUrl, siteKey?, siteLabel?, username, loginEmail?, password?, useSharedPassword? }`) and never returns the stored password. `portalAccount.loginEmail` records the login email separately from `username` (if omitted, the server uses `username` when it contains `@`, otherwise the provisioned `applyInboxAddress`). Note: in Job Companion `0.9.0`, the client sends `loginUrl`, `siteKey` (when matching the current `portalUrl`), and `loginEmail` separately; server-side `vault:read` enforcement for `useSharedPassword: true` is required alongside deployment.
 
 ## `POST /applications/status`
 

@@ -80,9 +80,18 @@ export function registerBackgroundLifecycle(deps) {
     extensionApi.notifications?.clear?.(`${REMINDER_ALARM_PREFIX}${key}`);
   }
 
+  async function applySidePanelBehavior() {
+    if (!extensionApi.sidePanel?.setPanelBehavior) return;
+    const stored = await extensionApi.storage.local.get('linearJobSidePanelDefault').catch(() => ({}));
+    await extensionApi.sidePanel
+      .setPanelBehavior({ openPanelOnActionClick: stored?.linearJobSidePanelDefault === true })
+      .catch(() => {});
+  }
+
   extensionApi.runtime.onInstalled.addListener((details) => {
     rememberInstallVersion(details).catch(() => {});
     setupContextMenus();
+    applySidePanelBehavior().catch(() => {});
     runMaintenance(false).catch(() => {});
     aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
     restoreReminderAlarms().catch(() => {});
@@ -91,6 +100,7 @@ export function registerBackgroundLifecycle(deps) {
 
   extensionApi.runtime.onStartup.addListener(() => {
     setupContextMenus();
+    applySidePanelBehavior().catch(() => {});
     runMaintenance(false).catch(() => {});
     aiApplyRunner.resume().catch(() => {});
     restoreReminderAlarms().catch(() => {});

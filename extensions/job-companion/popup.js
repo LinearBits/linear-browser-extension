@@ -85,6 +85,9 @@ let state = {
   matchScore: null,
   matchEstimate: null,
   matchScoreTitle: '',
+  matchResumeLabel: '',
+  handoff: null,
+  inboxBadgeSeq: 0,
   telemetryEnabled: false,
   matchVerdict: '',
   outboxCount: 0,
@@ -396,6 +399,7 @@ async function loadBestResumeRecommendation(job) {
       elements.resumeSelect.value = top.resumeId;
       if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(top.title, 28);
     }
+    controllers.setResumeRecommendation?.(top);
   } catch {
     if (seq === resumeRecommendSeq && elements.resumeFitHint) {
       elements.resumeFitHint.hidden = true;
@@ -433,6 +437,7 @@ const {
     intelLoadedFor = null;
     resumeRecommendSeq += 1;
     resumeRecommendKey = '';
+    controllers.clearResumeRecommendation?.();
   },
 });
 
@@ -568,6 +573,7 @@ const {
   writeClipboard,
   serviceBase,
   requestOrigins,
+  render: (...args) => render(...args),
   renderInsights: (...args) => renderInsights(...args),
   renderCatalogAndFit: (...args) => renderCatalogAndFit(...args),
   loadCatalogMatch: (...args) => loadCatalogMatch(...args),
@@ -577,6 +583,7 @@ const {
   setSnippets: (next) => {
     snippets = next;
   },
+  onRefreshInboxThreads: () => controllers.loadInboxThreads?.({ updateBadge: false }),
 });
 
 const {
@@ -738,38 +745,15 @@ const {
 });
 
 Object.assign(controllers, {
-  updateNextAction,
-  loadIntelAndPrep,
-  loadResumes,
-  loadInboxSummary,
-  renderSnippets,
-  loadSyncedPipeline,
-  loadSnapshots,
-  loadDailyPlan,
-  renderToday,
-  loadOverlayPrefs,
-  loadCustomRules,
-  loadOutboxDetails,
-  refreshProfile,
-  togglePitchDrawer,
-  setEditorOpen,
-  showJobTools,
-  renderStage,
-  updateQueue,
-  renderInsights,
-  syncControls,
-  renderPostStrip,
-  renderLeadOrganizer,
-  checkDuplicate,
-  loadCatalogMatch,
-  loadBestResumeRecommendation,
-  loadJobNotesTags,
-  loadActiveReminder,
-  loadFastTrackPlaybook,
-  hideCatalog,
-  changedLeadOrganizerFields,
-  recordRecentJob,
-  celebrate,
+  ...(globalThis.LinearJobPopupPortal?.({ extensionApi, state, send: (...args) => send(...args), setStatus, openApp, writeClipboard, openSection, requestOrigins }) || {}),
+  ...((globalThis.__applyStudio = globalThis.LinearJobPopupApplyStudio?.({ extensionApi, state, elements, send: (...args) => send(...args), setStatus, openApp, openSection, loadResumes, markAppliedWithFollowUp: (...args) => globalThis.__applyFinish?.markAppliedWithFollowUp?.(...args) })) || {}),
+  updateNextAction, loadIntelAndPrep, loadResumes, loadInboxSummary, renderSnippets,
+  loadSyncedPipeline, loadSnapshots, loadDailyPlan, renderToday, loadOverlayPrefs,
+  loadCustomRules, loadOutboxDetails, refreshProfile, togglePitchDrawer, setEditorOpen,
+  showJobTools, renderStage, updateQueue, renderInsights, syncControls, renderPostStrip,
+  renderLeadOrganizer, checkDuplicate, loadCatalogMatch, loadBestResumeRecommendation,
+  loadJobNotesTags, loadActiveReminder, loadFastTrackPlaybook, hideCatalog,
+  changedLeadOrganizerFields, recordRecentJob, celebrate,
 });
 
 bindChromeEvents();
@@ -1043,6 +1027,7 @@ function refreshForActiveTab() {
     return;
   }
   tabRefreshPending = false;
+  controllers.clearPortalSecret?.();
   renderPersonLead(null);
   if (elements.autofillPreviewDialog.open) closeModal(elements.autofillPreviewDialog);
   state.autofillPreview = null;
@@ -1061,7 +1046,14 @@ function refreshForActiveTab() {
       detectActivePersonLead().catch(() => {});
       applyPendingHandoff().catch(() => {});
       if (state.activeTab === 'job' && intelSectionOpen()) loadIntelAndPrep().catch(() => {});
-      else if (state.activeTab === 'track' && state.settings?.connected) {
+      else if (state.activeTab === 'apply' && state.settings?.connected) {
+        loadResumes().catch(() => {});
+        controllers.syncApplyStudio?.();
+        controllers.clearPortalSecret?.();
+        controllers.loadPortalCredentials?.().catch(() => {});
+        controllers.loadInboxSummary?.().catch(() => {});
+        controllers.loadInboxThreads?.({ updateBadge: false }).catch(() => {});
+      } else if (state.activeTab === 'track' && state.settings?.connected) {
         loadSyncedPipeline().catch(() => {});
         loadDailyPlan().catch(() => {});
         renderToday().catch(() => {});
@@ -1069,6 +1061,8 @@ function refreshForActiveTab() {
     })
     .catch((error) => {
       if (sequence !== inspectSequence) return;
+      controllers.clearPortalSecret?.();
+      controllers.loadPortalCredentials?.().catch(() => {});
       // Never leave the previous tab's job armed behind Save / Applied.
       showInspectionFailure(error);
     });

@@ -218,6 +218,26 @@ export function createLiveSync(deps) {
     });
   }
 
+  // Non-destructive view of whether this tab's active Linear Jobs handoff
+  // matches the inspected posting (or has moved on to another posting).
+  function peekHandoffForTab(tabId, job, now = Date.now()) {
+    if (!Number.isInteger(tabId) || tabId <= 0 || !isRecord(job)) return Promise.resolve(null);
+    return withHandoffs((map) => {
+      const entry = map[tabId];
+      if (!isRecord(entry) || now - Number(entry.at || 0) > TAB_HANDOFF_TTL_MS) return { value: null };
+      const matched = handoffMatchesJob(entry, job);
+      return {
+        value: {
+          state: matched ? 'matched' : 'mismatch',
+          ...(entry.applicationId ? { applicationId: entry.applicationId } : {}),
+          ...(entry.catalogJobId ? { catalogJobId: entry.catalogJobId } : {}),
+          ...(entry.title ? { title: entry.title } : {}),
+          ...(entry.company ? { company: entry.company } : {}),
+        },
+      };
+    });
+  }
+
   return {
     noteDelivered,
     announceChanges,
@@ -227,5 +247,6 @@ export function createLiveSync(deps) {
     handleTabCreated,
     handleTabRemoved,
     handoffForTab,
+    peekHandoffForTab,
   };
 }

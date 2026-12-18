@@ -296,7 +296,7 @@ const POPUP_ELEMENT_IDS = [
   'fitRing',
   'fitRingArc',
   'fitRingValue',
-  'fitRingLabel',
+  'fitRingLabel', 'fitSourceCaption', 'handoffMatchNote',
   'heroChips',
   'tab-track',
   'panel-track',

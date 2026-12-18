@@ -19,16 +19,19 @@ Job Companion brings your job-search pipeline, résumé vault, ATS intelligence,
 - Update missing details on saved jobs, preserving your application stage; optionally refresh tracked jobs while Companion is open on supported employer ATS pages.
 - See whether a job is already in the LinearBits Jobs database before you save it, and link your application to it.
 - Review posting-health and ghost-job risk flags, plus visa sponsorship, work authorization, and security-clearance signals.
-- Switch résumé variants, download PDF/DOCX copies, check ATS keyword gaps, generate tailored cover letters, and draft screening answers.
+- Switch résumé variants right in Apply Studio with role chips, search, best-fit switching, and direct PDF/DOCX/TXT résumé uploads (sent only when you pick a file).
+- Download PDF/DOCX copies, check ATS keyword gaps, see which résumé produced your fit score, generate tailored cover letters, and draft screening answers.
+- Manually view, copy, or fill your Linear Job portal login on HTTPS pages (two-click confirmation for shared passwords, 30-second memory-only reveal, never auto-filled or stored locally).
 - Preview fields before autofilling, skip any field, and undo the autofill.
-- View salary benchmarks, company information, recruiter contacts, Apply-Inbox verification codes, and LinearBits Learn interview prep.
+- View salary benchmarks, company information, recruiter contacts, on-demand plain-text Apply Inbox threads and verification codes, and LinearBits Learn interview prep.
+- Choose "Always open in Side Panel" in Settings for a persistent docked workspace beside the job posting.
 - Optionally enable an in-page companion, job-description highlights, duplicate badges, and submit detection on sites you approve.
 - Keep working offline with saved job-description snapshots and queued sync; search your pipeline from Chrome's address bar with lj.
 - Stay on pace with a weekly application goal, a day streak, and follow-ups that are due today.
 - Save quick-copy snippets for the answers you paste into every form, such as your portfolio link or notice period. They stay in your browser.
 - Optionally turn on AI Apply. It works through jobs you queued in Linear Job, fills and submits applications, and hands the tab back to you for CAPTCHAs, unapproved consent boxes, and verifications it cannot complete.
 
-Autofill and submit detection never click Submit. Only AI Apply submits applications, after you turn it on and grant HTTPS site access. It never solves CAPTCHAs. Job-site access for other features is requested only when you choose an action.
+Autofill, manual **Fill login**, and submit detection never click Submit. Only AI Apply submits applications, after you turn it on and grant HTTPS site access. It never solves CAPTCHAs. Job-site access for other features is requested only when you choose an action.
 
 A Linear Job account and connection token are required for cloud sync. Basic extraction and locally cached status remain available when the service is temporarily offline.
 

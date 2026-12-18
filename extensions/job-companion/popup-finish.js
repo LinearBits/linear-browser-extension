@@ -58,8 +58,11 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     enumerable: true,
     get: () => currentJob,
     set(next) {
+      const prevKey = jobKey(currentJob);
       currentJob = next;
       if (ui.quickApplyBar) ui.quickApplyBar.hidden = !next;
+      if (!next || (prevKey && jobKey(next) !== prevKey)) state.lastAttachedResume = null;
+      globalThis.__applyStudio?.renderAppliedState?.();
       if (!next || !coverLetterJob || jobKey(next) === coverLetterJob) return;
       coverLetterJob = '';
       if (elements.coverLetterOutput) elements.coverLetterOutput.value = '';
@@ -237,17 +240,28 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
   const smartFillAndAttach = () =>
     withBusy('Running Smart Fill & Attach…', async () => {
       await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
-      const fillRes = await send('fill').catch(() => ({ count: 0 }));
+      let fillErr = '';
+      const fillRes = await send('fill').catch((err) => {
+        fillErr = err?.message || 'Autofill failed.';
+        return { count: 0 };
+      });
       const filled = Number(fillRes?.count || 0);
 
       const { resumeId = '', resumeVariantId = '' } = selectedResumeBody();
       const combinedResume = resumeVariantId ? `${resumeId}::${resumeVariantId}` : resumeId;
+      let attachErr = '';
       const attachRes = await send('formAssist', {
         op: 'attach',
         resumeId: combinedResume,
         coverLetter: coverLetterForJob(),
-      }).catch(() => ({ fields: [], report: null }));
+      }).catch((err) => {
+        attachErr = err?.message || '';
+        return { fields: [], report: null };
+      });
       const attached = Array.isArray(attachRes?.fields) ? attachRes.fields : [];
+      if (attached.some((f) => f.role === 'resume') && resumeId) {
+        globalThis.__applyStudio?.markAttached?.({ resumeId, resumeVariantId });
+      }
 
       let nextReport = attachRes?.report || (await send('formAssist', { op: 'report', refresh: true }).catch(() => null))?.report || report;
       let drafted = 0;
@@ -267,28 +281,36 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       if (attached.length > 0) parts.push(`attached ${attached.map((f) => f.role || 'file').join(' + ')}`);
       if (drafted > 0) parts.push(`drafted ${drafted} answer${drafted === 1 ? '' : 's'}`);
       if (!parts.length) {
-        return { message: 'No matching fields or upload slots found on this page.', kind: 'warn' };
+        const detail = [fillErr, attachErr].filter(Boolean).join(' · ');
+        return { message: detail || 'No matching fields or upload slots found on this page.', kind: 'warn' };
       }
+      const caveat = attachErr && !attached.length ? ` (couldn't attach: ${attachErr})` : '';
       return {
-        message: `${parts.join(' · ')}. Review and click Submit on the page.`,
-        kind: 'ok',
+        message: `${parts.join(' · ')}${caveat}. Review and click Submit on the page.`,
+        kind: caveat ? 'warn' : 'ok',
       };
     });
 
-  const markAppliedWithFollowUp = (days) =>
-    withBusy(`Marking applied & scheduling +${days}d follow-up…`, async () => {
+  const markAppliedWithFollowUp = (days, customIso = '') =>
+    withBusy(days ? `Marking applied & scheduling +${days}d follow-up…` : 'Marking applied & scheduling follow-up…', async () => {
       if (!state.job) throw new Error('Inspect a role page first.');
       await requestOrigins([state.settings.apiBase]);
-      const targetAt = new Date(Date.now() + days * 86_400_000);
-      targetAt.setHours(9, 0, 0, 0);
+      const targetAt = customIso ? new Date(customIso) : new Date(Date.now() + (days || 3) * 86_400_000);
+      if (!customIso) targetAt.setHours(9, 0, 0, 0);
       const nextFollowUpAt = targetAt.toISOString();
       const nextAction =
-        elements.leadNextActionInput?.value?.trim() || `Follow up ${days} days after applying`;
+        elements.leadNextActionInput?.value?.trim() ||
+        (days ? `Follow up ${days} days after applying` : `Follow up on ${formatShort(nextFollowUpAt)}`);
       const notes = elements.candidateNotes?.value?.trim() || '';
+      const chosen = selectedResumeBody();
+      const attached = state.lastAttachedResume;
+      const resumeSelection = attached?.resumeId
+        ? { resumeId: attached.resumeId, ...(attached.resumeVariantId ? { resumeVariantId: attached.resumeVariantId } : {}) }
+        : chosen;
       const result = await send('markApplied', {
         job: state.job,
         verifyActiveTab: true,
-        ...selectedResumeBody(),
+        ...resumeSelection,
         ...(elements.leadPrioritySelect?.value ? { priority: elements.leadPrioritySelect.value } : {}),
         ...(elements.leadSourceSelect?.value ? { leadSource: elements.leadSourceSelect.value } : {}),
         ...(elements.leadEmpTypeSelect?.value ? { employmentType: elements.leadEmpTypeSelect.value } : {}),
@@ -300,13 +322,31 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       await send('setFollowUpReminder', {
         job: state.job,
         targetDate: nextFollowUpAt,
-        applicationId: result?.application?.id || '',
+        applicationId: result?.application?.id || result?.applicationId || '',
       }).catch(() => {});
       syncFollowUpDateUi(nextFollowUpAt);
       if (elements.leadNextActionInput && !elements.leadNextActionInput.value) {
         elements.leadNextActionInput.value = nextAction;
       }
-      ctx.render?.({ ...result, job: state.job, settings: state.settings });
+      const mergedApp = {
+        ...(state.application || {}),
+        ...(result?.application || {}),
+        id: result?.application?.id || result?.applicationId || state.application?.id || '',
+        status: result?.status || 'applied',
+        appliedAt: result?.application?.appliedAt || new Date().toISOString(),
+        nextFollowUpAt,
+        nextAction,
+        ...resumeSelection,
+      };
+      ctx.render?.({
+        ...result,
+        status: result?.status || 'applied',
+        application: mergedApp,
+        job: state.job,
+        settings: state.settings,
+      });
+      syncFollowUpDateUi(nextFollowUpAt);
+      globalThis.__applyStudio?.renderAppliedState?.();
       await loadFollowUpHistory().catch(() => {});
       return {
         message: `Marked Applied · follow-up set for ${formatShort(nextFollowUpAt)}.`,
@@ -389,13 +429,19 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
       const written = elements.coverLetterOutput?.value?.trim();
       const coverLetter = target ? '' : coverLetterForJob();
+      const sel = selectedResumeBody();
+      const combinedResume = sel.resumeVariantId ? `${sel.resumeId}::${sel.resumeVariantId}` : sel.resumeId || '';
       const res = await send('formAssist', {
         op: 'attach',
-        resumeId: elements.resumeSelect?.value || state.activeResumeId || '',
+        resumeId: combinedResume,
         coverLetter,
         ...(target ? { key: target.key, documentId: target.documentId, pageUrl: target.pageUrl } : {}),
       });
       render(res.report);
+      const attachedResume = (res.fields || []).some((field) => field.role === 'resume');
+      if (attachedResume && sel.resumeId) {
+        globalThis.__applyStudio?.markAttached?.(sel);
+      }
       const names = { resume: 'résumé', cover: 'cover letter' };
       const parts = (res.fields || []).map(
         (field) => `your ${names[field.role] || 'file'} to “${clip(field.label, 60) || 'the upload'}”`,
@@ -425,18 +471,6 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       const raw = elements.leadFollowUpDate.value;
       syncFollowUpDateUi(raw ? `${raw}T09:00:00` : '');
     });
-    for (const [id, days] of [
-      ['remind1d', 1],
-      ['remind3d', 3],
-      ['remind7d', 7],
-      ['remind14d', 14],
-    ]) {
-      elements[id]?.addEventListener?.('click', () => {
-        const target = new Date(Date.now() + days * 86_400_000);
-        syncFollowUpDateUi(target.toISOString());
-      });
-    }
-    elements.cancelReminder?.addEventListener?.('click', () => syncFollowUpDateUi(''));
     document?.addEventListener?.('companion:todayRendered', () => {
       loadFollowUpHistory().catch(() => {});
     });
@@ -515,5 +549,5 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     load();
   }
 
-  return { bind, render, load, attach, coverLetterWritten };
+  return (globalThis.__applyFinish = { bind, render, load, attach, coverLetterWritten, markAppliedWithFollowUp });
 };

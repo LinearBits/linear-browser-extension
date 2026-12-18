@@ -18,11 +18,9 @@ highlight skills, draft outreach or archive the posting.
 - **Role** shows the company, job title, key facts and fit. Expand **Fit & skills** or
   **Credibility** for evidence. **More insights** groups pay, company, people and interview
   prep. An eligibility conflict moves **Visa & eligibility** up to the main list.
-- **Apply** starts with a preview and manual fill controls. Expand **Résumé** to choose or
-  edit a variant, or **AI Apply** to manage the optional runner and queue a role.
+- **Apply** starts with **Assisted Apply** (an inline **Résumé version** switcher showing all base résumés and tailored variants with role filtering, best-fit recommendation, live attached-version badge, **Open Apply page** when a posting links out, **Smart Fill & Attach**, and **Applied +3d / +7d / custom follow-up** logging back to LinearJob with an **Open in LinearJob** card), **LinearJob login & portal** (copy your apply email, username, and shared or saved site password; explicit **Fill login** on HTTPS pages with hostname confirmation; **Save for this site** back to LinearJob), **Résumé**, **AI Apply**, writing kits, and **Apply inbox & codes** (verification codes plus searchable **All | This job** email thread reader rendered strictly as plain text, with **Reply in LinearJob** deep-links).
 - **Track** shows activity and follow-ups, with notes, pipeline, history and archives on demand.
-- **Settings** holds the connection, appearance, on-page helpers, weekly goal, autofill rules
-  and offline queue.
+- **Settings** holds the connection, appearance, **Always open in Side Panel** & on-page helpers, weekly goal, autofill rules and offline queue.
 
 Changing browser tabs clears actions and any open autofill preview while the next page loads.
 The panel follows pairing, queue and stage changes from the other surfaces. On sites where

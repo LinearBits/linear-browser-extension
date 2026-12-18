@@ -269,14 +269,16 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     }
   }
 
-  function renderStage(status, applicationId) {
+  function renderStage(status, applicationId, explicitApp) {
     state.currentStatus = status.status || 'untracked';
     state.queued = Boolean(status.queued);
-    const id = status.application?.id || status.applicationId || status.server?.id || applicationId;
+    const nextApp = status.application || explicitApp;
+    const id = nextApp?.id || status.applicationId || status.server?.id || applicationId;
     if (!state.job || !isTrackedStatus(state.currentStatus)) state.application = null;
-    else if (status.application) state.application = status.application;
+    else if (nextApp) state.application = nextApp;
     else if (id && id !== state.application?.id) state.application = { id };
     else if (status.application === null && !id) state.application = null;
+    getControllers().renderAppliedState?.();
     elements.jobStatus.textContent = statusLabel(state.currentStatus, state.queued);
     elements.jobStatus.className = `pill ${state.queued ? 'queued' : state.currentStatus}`;
   }
@@ -370,13 +372,17 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       }
     }
     const c = getControllers();
+    if (next !== 'apply') c.clearPortalSecret?.();
     if (next === 'job') {
       if (intelSectionOpen()) c.loadIntelAndPrep?.().catch(() => {});
     } else if (next === 'apply') {
       c.loadResumes?.().catch(() => {
         elements.resumeSummary.textContent = 'Couldn’t load résumés';
       });
+      c.syncApplyStudio?.();
+      c.loadPortalCredentials?.().catch(() => {});
       c.loadInboxSummary?.().catch(() => {});
+      c.loadInboxThreads?.({ updateBadge: false }).catch(() => {});
       c.renderSnippets?.();
     } else if (next === 'track') {
       c.loadSyncedPipeline?.().catch(() => {});
@@ -384,6 +390,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       c.loadDailyPlan?.().catch(() => {});
       c.renderToday?.().catch(() => {});
     } else if (next === 'settings') {
+      c.syncSidePanelPref?.();
       c.loadOverlayPrefs?.().catch(() => {});
       c.loadCustomRules?.().catch(() => {});
       c.loadOutboxDetails?.().catch(() => {});
@@ -402,13 +409,16 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     return true;
   }
 
-  function openSection(tab, sectionId) {
+  function openSection(tab, sectionId = '') {
     activateTab(tab);
+    if (!sectionId) return;
     const section = elements[sectionId] || document.getElementById(sectionId);
     if (!section) return;
-    const parent = section.parentElement?.closest('details');
+    const parent = section.parentElement?.closest?.('details');
     if (parent) parent.open = true;
-    section.open = true;
+    if (String(section.tagName || '').toUpperCase() === 'DETAILS') {
+      section.open = true;
+    }
     section.querySelector?.('summary')?.focus({ preventScroll: true });
     section.scrollIntoView?.({ block: 'nearest' });
   }

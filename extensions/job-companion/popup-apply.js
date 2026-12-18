@@ -1,28 +1,10 @@
 globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   const {
-    extensionApi,
-    kit,
-    elements,
-    state,
-    AI_APPLY_ORIGIN,
-    aiApplySetupPage,
-    AI_APPLY_POLL_MS,
-    SNIPPETS_KEY,
-    MAX_SNIPPETS,
-    send,
-    withBusy,
-    setStatus,
-    openApp,
-    writeClipboard,
-    serviceBase,
-    requestOrigins,
-    renderInsights,
-    renderCatalogAndFit,
-    loadCatalogMatch,
-    storageGet,
-    storageSet,
-    getSnippets,
-    setSnippets,
+    extensionApi, kit, elements, state, AI_APPLY_ORIGIN, aiApplySetupPage,
+    AI_APPLY_POLL_MS, SNIPPETS_KEY, MAX_SNIPPETS, send, withBusy, setStatus,
+    openApp, writeClipboard, serviceBase, requestOrigins, renderInsights,
+    renderCatalogAndFit, loadCatalogMatch, storageGet, storageSet,
+    getSnippets, setSnippets, onRefreshInboxThreads,
   } = ctx;
 
   const finish = globalThis.LinearJobPopupFinish?.(ctx) || null;
@@ -84,7 +66,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         vOpt.value = `${item.id}::${v.id}`;
         const vAct = item.id === state.activeResumeId && v.id === activeVariantId;
         const vTitle = cleanText(
-          v.title || v.targetRole || v.targetCompany || 'Tailored Variant',
+          v.label || v.title || v.targetRole || v.jobCompany || v.targetCompany || 'Tailored Variant',
           68,
         );
         vOpt.textContent = `↳ ${vTitle}${vAct ? ' (Active)' : ''}`;
@@ -101,10 +83,9 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       if (option) {
         elements.resumeSelect.value = option.value;
         elements.resumeSummary.textContent = cleanText(option.textContent, 28);
-      } else {
-        state.resumeChoice = '';
-      }
+      } else { state.resumeChoice = ''; }
     }
+    globalThis.__applyStudio?.syncResumes?.();
   }
 
   async function triggerResumeDownload(format) {
@@ -165,6 +146,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   async function loadInboxSummary() {
     if (!elements.inboxItemsList) return;
     const sequence = ++inboxLoadSequence;
+    const badgeSeq = (state.inboxBadgeSeq = (state.inboxBadgeSeq || 0) + 1);
     try {
       const res = await send('getInboxSummary');
       if (sequence !== inboxLoadSequence) return;
@@ -175,7 +157,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           ? 'Connect Linear Jobs to see your apply address.'
           : res.address || 'Set up your apply address in Linear Jobs.';
       }
-      if (elements.inboxUnreadBadge) {
+      if (elements.inboxUnreadBadge && badgeSeq === state.inboxBadgeSeq) {
         elements.inboxUnreadBadge.textContent = disconnected ? 'Unpaired' : `${res.unreadCount || 0} unread`;
         elements.inboxUnreadBadge.className = `pill ${res.unreadCount > 0 ? 'saved' : ''}`;
       }
@@ -237,8 +219,10 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       if (sequence !== inboxLoadSequence) return;
       elements.inboxItemsList.replaceChildren();
       elements.copyInboxAddressBtn.disabled = true;
-      elements.inboxUnreadBadge.textContent = 'Unavailable';
-      elements.inboxUnreadBadge.className = 'pill';
+      if (elements.inboxUnreadBadge && badgeSeq === state.inboxBadgeSeq) {
+        elements.inboxUnreadBadge.textContent = 'Unavailable';
+        elements.inboxUnreadBadge.className = 'pill';
+      }
       elements.inboxAddressText.textContent = 'Couldn’t load your inbox. Refresh to try again.';
     }
   }
@@ -524,6 +508,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.resumeSelect.addEventListener('change', () => {
       state.resumeChoice = elements.resumeSelect.value;
       elements.resumeSummary.textContent = cleanText(elements.resumeSelect.selectedOptions?.[0]?.textContent, 28);
+      globalThis.__applyStudio?.syncResumes?.();
     });
     elements.setActiveResumeBtn?.addEventListener('click', () =>
       withBusy('Switching active résumé…', async () => {
@@ -571,6 +556,14 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           state.matchVerdict = cleanText(res.verdict, 24);
           state.matchEstimate = null;
           state.atsScored = true;
+          const optText = cleanText(
+            elements.resumeSelect?.selectedOptions?.[0]?.textContent || '',
+            64,
+          )
+            .replace(/^↳\s*/, '')
+            .replace(/\s*\((Active|Default)\)\s*$/i, '')
+            .trim();
+          state.matchResumeLabel = optText || 'Selected résumé';
         }
         state.atsEstimate = estimate;
         elements.atsScoreBadge.textContent = estimate
@@ -687,7 +680,10 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       }),
     );
 
-    elements.refreshInboxBtn?.addEventListener('click', () => loadInboxSummary());
+    elements.refreshInboxBtn?.addEventListener('click', () => {
+      void loadInboxSummary();
+      void onRefreshInboxThreads?.();
+    });
     elements.copyInboxAddressBtn?.addEventListener('click', async () => {
       const addr = elements.inboxAddressText?.textContent?.trim();
       if (addr && addr.includes('@')) {
