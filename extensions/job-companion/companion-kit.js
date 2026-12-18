@@ -20,12 +20,13 @@
   const ACCENT_IDS = new Set(ACCENTS.map((accent) => accent.id));
 
   const WHATS_NEW = Object.freeze({
-    version: '0.8.0',
+    version: '0.9.0',
     items: Object.freeze([
-      'Clip hiring posts from your LinkedIn feed: role, company, author and apply link',
-      'See whether a job is already in the LinearBits Jobs database before you save',
-      'Saves link to the matching catalog job and carry visa, on-site and posting-health signals',
-      'A calmer, brighter workspace background',
+      'Apply Studio in the Side Panel: switch base résumés and tailored variants with search and best-fit picks',
+      'Upload a PDF, DOCX, or TXT résumé directly from Apply Studio and attach it right away',
+      'Manual Portal login card: copy your apply email or reveal/fill passwords on HTTPS sites with a 30s auto-clear',
+      'Plain-text Apply Inbox thread reader filtered by all mail or the active application',
+      'Always open in Side Panel toggle in Settings for a persistent docked workspace',
     ]),
   });
 

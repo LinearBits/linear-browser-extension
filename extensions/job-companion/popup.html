@@ -7,6 +7,8 @@
     <title>Job Companion</title>
     <script src="theme-init.js"></script>
     <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="popup-portal.css" />
+    <link rel="stylesheet" href="popup-apply-studio.css" />
     <style>
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
@@ -206,13 +208,16 @@
                 <strong id="company"></strong>
                 <p id="location"></p>
               </div>
-              <button id="fitRing" type="button" class="fit-ring" hidden title="Run the ATS fit score" aria-label="Fit score">
-                <svg viewBox="0 0 36 36" aria-hidden="true">
-                  <circle class="fit-track" cx="18" cy="18" r="15.5"/>
-                  <circle id="fitRingArc" class="fit-arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/>
-                </svg>
-                <span class="fit-copy"><strong id="fitRingValue">--</strong><span id="fitRingLabel">Fit</span></span>
-              </button>
+              <div class="fit-wrap">
+                <button id="fitRing" type="button" class="fit-ring" hidden title="Run the ATS fit score" aria-label="Fit score">
+                  <svg viewBox="0 0 36 36" aria-hidden="true">
+                    <circle class="fit-track" cx="18" cy="18" r="15.5"/>
+                    <circle id="fitRingArc" class="fit-arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/>
+                  </svg>
+                  <span class="fit-copy"><strong id="fitRingValue">--</strong><span id="fitRingLabel">Fit</span></span>
+                </button>
+                <span id="fitSourceCaption" class="fit-source" hidden></span>
+              </div>
             </div>
             <h2 id="role" aria-live="polite"></h2>
             <div id="heroChips" class="chip-list"></div>
@@ -234,6 +239,7 @@
                 </select>
               </label>
             </div>
+            <p id="handoffMatchNote" class="handoff-note" role="status" aria-live="polite" hidden></p>
           </div>
           <div id="postStrip" class="post-strip" hidden>
             <span id="postAvatar" class="post-avatar" aria-hidden="true">in</span>
@@ -252,6 +258,7 @@
           <p id="nextHint" class="next-hint"></p>
           <div class="action-grid">
             <button id="findJobs" type="button" class="btn btn-primary" hidden>Find jobs <svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button>
+            <button id="roleOpenApplyBtn" type="button" class="btn btn-primary btn-sm" hidden>Open Apply <svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button>
             <button id="nextAction" type="button" class="btn">Rescan</button>
             <div id="primaryAction" hidden>
               <button id="save" type="button" class="btn" aria-keyshortcuts="S">Save to pipeline</button>
@@ -790,21 +797,130 @@
           </details>
 
           <section class="apply-start span-full" aria-label="Autofill">
-            <h2 id="applyTitle">Assisted Apply</h2>
+            <div class="row-between">
+              <h2 id="applyTitle">Assisted Apply</h2>
+              <button id="openApplyUrlBtn" type="button" class="btn btn-xs" hidden>Open Apply page <svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button>
+            </div>
             <p id="applyCompany" class="muted"></p>
+            <div id="applyResumeStudio" class="resume-studio" aria-label="Résumé version picker">
+              <div class="resume-studio-head">
+                <span class="eyebrow">Résumé version</span>
+                <div class="resume-studio-actions">
+                  <button id="applyResumeUploadBtn" type="button" class="btn btn-xs">Upload résumé</button>
+                  <button id="applyResumeManageBtn" type="button" class="btn btn-xs btn-ghost">Manage</button>
+                </div>
+                <input id="applyResumeFileInput" type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden />
+              </div>
+              <div id="applyResumeUploadNotice" class="resume-upload-notice" role="alert" hidden>
+                <span id="applyResumeUploadMsg"></span>
+                <button id="applyResumeAiKeysBtn" type="button" class="btn btn-xs" hidden>Open AI keys</button>
+              </div>
+              <div class="resume-studio-controls">
+                <label for="applyResumeSelect" class="sr-only">Choose résumé version to attach</label>
+                <select id="applyResumeSelect" aria-label="Résumé version to attach">
+                  <option value="">Connect Linear Job to pick a résumé</option>
+                </select>
+                <input id="applyResumeSearch" type="search" placeholder="Filter versions by role…" aria-label="Filter résumé versions" hidden />
+              </div>
+              <div id="applyResumeChips" class="resume-chips" role="group" aria-label="Quick-switch résumé versions" hidden></div>
+              <span id="applyResumeAttachedPill" class="pill saved resume-attached-pill" hidden></span>
+              <button id="applyResumeBestFitBtn" type="button" class="btn btn-xs resume-best-btn" hidden></button>
+            </div>
             <div class="btn-row">
               <button id="smartFillAttachBtn" type="button" class="btn btn-primary" title="Autofill profile, attach selected résumé PDF, and draft required answers">Smart Fill &amp; Attach</button>
               <button id="previewFillBtn" type="button" class="btn btn-sm"><svg class="i"><use href="#i-eye"/></svg>Preview</button>
               <button id="fill" type="button" class="btn btn-sm" aria-keyshortcuts="F">Fill only</button>
               <button id="undoFillBtn" type="button" class="icon-btn" title="Undo last autofill" aria-label="Undo autofill"><svg class="i"><use href="#i-undo"/></svg></button>
             </div>
-            <div id="quickApplyFollowUpBar" class="btn-row" hidden>
-              <span class="eyebrow inline">Submitted?</span>
-              <button id="markAppliedFollow3dBtn" type="button" class="btn btn-xs">Applied + Follow up 3d</button>
-              <button id="markAppliedFollow7dBtn" type="button" class="btn btn-xs">+7d</button>
+            <p id="smartFillResumeHint" class="apply-resume-hint">Pair with Linear Job to autofill your profile and attach your résumé.</p>
+            <div id="quickApplyFollowUpBar" class="followup-bar" hidden>
+              <div id="quickAppliedCard" class="applied-card" hidden>
+                <strong id="quickAppliedSummary">Applied</strong>
+                <button id="quickOpenLinearJobBtn" type="button" class="btn btn-xs">Open in LinearJob</button>
+              </div>
+              <div id="quickApplyLogRow" class="followup-rows">
+                <div class="btn-row">
+                  <span id="quickApplyLogLabel" class="eyebrow inline">Submitted?</span>
+                  <button id="markAppliedFollow3dBtn" type="button" class="btn btn-xs">Applied +3d</button>
+                  <button id="markAppliedFollow7dBtn" type="button" class="btn btn-xs">+7d</button>
+                </div>
+                <div class="followup-custom">
+                  <label for="quickFollowUpDate" class="muted">Custom date</label>
+                  <input id="quickFollowUpDate" type="date" aria-label="Custom follow-up date" />
+                  <button id="markAppliedCustomBtn" type="button" class="btn btn-xs">Log</button>
+                </div>
+              </div>
             </div>
             <p class="note">Review filled fields, uploaded résumé, and answers before you submit.</p>
           </section>
+
+          <details id="portalLoginPanel" class="sec span-full" data-sec="portalLogin" name="apply-sections" open>
+            <summary>
+              <svg class="i sec-icon"><use href="#i-shield"/></svg>
+              <span class="sec-title">LinearJob login &amp; portal</span>
+              <span id="portalStatusBadge" class="pill">Unpaired</span>
+              <svg class="i chev"><use href="#i-chev"/></svg>
+            </summary>
+            <div class="sec-body">
+              <div class="portal-rows">
+                <div class="portal-field">
+                  <span class="portal-field-label">Email</span>
+                  <span class="portal-field-val">
+                    <code id="portalEmailText">Connect Linear Job to view</code>
+                    <button id="portalCopyEmailBtn" type="button" class="btn btn-xs" disabled>Copy</button>
+                  </span>
+                </div>
+                <div class="portal-field">
+                  <span class="portal-field-label">Username</span>
+                  <span class="portal-field-val">
+                    <code id="portalUsernameText">—</code>
+                    <button id="portalCopyUsernameBtn" type="button" class="btn btn-xs" disabled>Copy</button>
+                  </span>
+                </div>
+                <div class="portal-field">
+                  <span class="portal-field-label">Password</span>
+                  <span class="portal-field-val">
+                    <code id="portalPasswordText">••••••••••••</code>
+                    <button id="portalRevealPasswordBtn" type="button" class="btn btn-xs" disabled>Reveal</button>
+                    <button id="portalCopyPasswordBtn" type="button" class="btn btn-xs" disabled>Copy</button>
+                  </span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="portalFillLoginBtn" type="button" class="btn btn-primary btn-sm" disabled>Fill login</button>
+                <button id="portalToggleSaveBtn" type="button" class="btn btn-sm" disabled>Save for this site</button>
+                <button id="portalRefreshBtn" type="button" class="btn btn-xs btn-ghost">Refresh</button>
+                <button id="portalOpenSettingsBtn" type="button" class="btn btn-xs btn-ghost">Manage</button>
+              </div>
+              <p id="portalHint" class="note">Use your LinearJob email &amp; password on every employer portal so replies stay centralized.</p>
+              <div id="portalSaveForm" class="portal-save-form" hidden>
+                <div class="field">
+                  <label for="portalSaveUrlInput">Portal URL</label>
+                  <input id="portalSaveUrlInput" type="url" placeholder="https://company.wd5.myworkdayjobs.com/…" />
+                </div>
+                <div class="field">
+                  <label for="portalSaveLabelInput">Portal name</label>
+                  <input id="portalSaveLabelInput" type="text" placeholder="e.g. Stripe (Workday)" />
+                </div>
+                <div class="field">
+                  <label for="portalSaveUsernameInput">Username or email</label>
+                  <input id="portalSaveUsernameInput" type="text" autocomplete="off" />
+                </div>
+                <label id="portalUseSharedWrap" class="portal-check" hidden>
+                  <input id="portalUseSharedCheck" type="checkbox" />
+                  Use my shared LinearJob portal password
+                </label>
+                <div class="field">
+                  <label for="portalSavePasswordInput">Password</label>
+                  <input id="portalSavePasswordInput" type="password" autocomplete="new-password" placeholder="6–200 characters" />
+                </div>
+                <div class="btn-row">
+                  <button id="portalSaveSubmitBtn" type="button" class="btn btn-primary btn-sm">Save login</button>
+                  <button id="portalCancelSaveBtn" type="button" class="btn btn-sm">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </details>
           <details id="finishFormPanel" class="sec span-full" data-sec="finish" open hidden>
             <summary>
               <svg class="i sec-icon"><use href="#i-check"/></svg>
@@ -956,9 +1072,26 @@
                 <span class="btn-row tight">
                   <button id="copyInboxAddressBtn" type="button" class="btn btn-xs">Copy</button>
                   <button id="refreshInboxBtn" type="button" class="btn btn-xs">Refresh</button>
+                  <button id="inboxOpenWebBtn" type="button" class="btn btn-xs">Open</button>
                 </span>
               </div>
               <ul id="inboxItemsList" class="rows"></ul>
+              <div class="inbox-toolbar">
+                <button id="inboxScopeAllBtn" type="button" class="btn btn-xs" aria-pressed="true">All</button>
+                <button id="inboxScopeJobBtn" type="button" class="btn btn-xs" aria-pressed="false" disabled>This job</button>
+                <input id="inboxSearchInput" class="inbox-search" type="search" placeholder="Search emails…" aria-label="Search Apply Inbox emails" />
+              </div>
+              <div id="inboxThreadViewer" class="inbox-viewer" hidden>
+                <div class="row-between">
+                  <strong id="inboxThreadSubject" class="inbox-thread-sub"></strong>
+                  <span class="btn-row tight">
+                    <button id="inboxOpenThreadWebBtn" type="button" class="btn btn-xs">Reply in LinearJob</button>
+                    <button id="inboxCloseViewerBtn" type="button" class="btn btn-xs">Close</button>
+                  </span>
+                </div>
+                <div id="inboxThreadMessages"></div>
+              </div>
+              <ul id="inboxThreadsList" class="rows"></ul>
             </div>
           </details>
         </div>
@@ -989,6 +1122,10 @@
               <span class="eyebrow">Today’s top sprint move</span>
               <strong id="dailySprintTitle"></strong>
               <span id="dailySprintDetail" class="muted"></span>
+            </div>
+            <div id="trackInboxStrip" class="row-between span-full" hidden>
+              <span class="eyebrow">Apply Inbox</span>
+              <button id="trackOpenInboxBtn" type="button" class="btn btn-xs btn-ghost">Open inbox <span id="trackInboxUnreadBadge" class="pill saved" hidden>0</span></button>
             </div>
             <div id="dueFollowUps" class="due span-full" hidden>
               <div class="row-between">
@@ -1264,6 +1401,10 @@
             </summary>
             <div class="sec-body">
               <div class="setting-row">
+                <div><strong>Always open in Side Panel</strong><span class="muted">Clicking the toolbar icon docks Job Companion on the right-hand side instead of a popup.</span></div>
+                <button id="sidePanelDefaultToggle" aria-label="Always open in Side Panel" type="button" class="switch" role="switch" aria-checked="false">Off</button>
+              </div>
+              <div class="setting-row">
                 <div><strong>Floating companion</strong><span class="muted">A small pill on job sites you have allowed.</span></div>
                 <button id="overlayPillToggle" aria-label="Floating companion" type="button" class="switch" role="switch" aria-checked="true">On</button>
               </div>
@@ -1455,7 +1596,9 @@
     <script src="popup-insights-leads.js"></script>
     <script src="popup-insights.js"></script>
     <script src="popup-finish.js"></script>
+    <script src="popup-apply-studio.js"></script>
     <script src="popup-apply.js"></script>
+    <script src="popup-portal.js"></script>
     <script src="popup-track-notes.js"></script>
     <script src="popup-track-today.js"></script>
     <script src="popup-track-palette.js"></script>

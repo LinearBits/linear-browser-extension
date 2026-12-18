@@ -10,8 +10,8 @@ Source of truth for the store entry. Upload the package from
 
 **Summary** (the manifest `description`, 132 characters at most):
 
-> Record websites with off-camera controls: draw and highlight on the page from a dock, and
-> read a floating teleprompter.
+> Annotate websites with off-camera drawing controls, highlights and a floating teleprompter for
+> your screen recordings.
 
 **Category:** Productivity › Tools · **Language:** English
 

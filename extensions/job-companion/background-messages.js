@@ -34,6 +34,7 @@ export function createMessageRouter(deps) {
     applicationSync,
     tracking,
     features,
+    portal,
   } = deps;
 
   return async function handleMessage(message, sender) {
@@ -222,6 +223,8 @@ export function createMessageRouter(deps) {
         };
       case 'listResumes':
         return { ok: true, ...(await features.listResumes()) };
+      case 'uploadResume':
+        return { ok: true, ...(await portal.uploadResume(message)) };
       case 'setActiveResume':
         return { ok: true, ...(await features.setActiveResume(message.resumeId)) };
       case 'recommendResumes':
@@ -298,6 +301,32 @@ export function createMessageRouter(deps) {
         return { ok: true, ...(await features.consumePendingHandoff()) };
       case 'getInboxSummary':
         return { ok: true, ...(await features.getInboxSummary()) };
+      case 'getPortalCredentials':
+        return { ok: true, ...(await portal.getPortalCredentials(message)) };
+      case 'revealPortalPassword':
+        return { ok: true, ...(await portal.revealPortalPassword(message)) };
+      case 'savePortalAccount':
+        return { ok: true, ...(await portal.savePortalAccount(message)) };
+      case 'fillPortalLogin':
+        return { ok: true, ...(await portal.fillPortalLogin(message)) };
+      case 'listInboxThreads':
+        return { ok: true, ...(await portal.listInboxThreads(message)) };
+      case 'getInboxThread':
+        return { ok: true, ...(await portal.getInboxThread(message)) };
+      case 'markInboxThreadRead':
+        return { ok: true, ...(await portal.markInboxThreadRead(message)) };
+      case 'getSidePanelPref': {
+        const stored = await extensionApi.storage.local.get('linearJobSidePanelDefault');
+        return { ok: true, enabled: stored?.linearJobSidePanelDefault === true };
+      }
+      case 'setSidePanelPref': {
+        const enabled = message.enabled === true;
+        await extensionApi.storage.local.set({ linearJobSidePanelDefault: enabled });
+        if (extensionApi.sidePanel?.setPanelBehavior) {
+          await extensionApi.sidePanel.setPanelBehavior({ openPanelOnActionClick: enabled });
+        }
+        return { ok: true, enabled };
+      }
       case 'getOverlayPrefs':
         return { ok: true, prefs: await features.readOverlayPrefs() };
       case 'setOverlayPrefs':

@@ -48,6 +48,7 @@ import { createSettingsManager } from './background-settings.js';
 import { createCatalogAndStatusHelpers } from './background-catalog.js';
 import { createUpsertAndSubmissionHandlers } from './background-upsert.js';
 import { createMessageRouter } from './background-messages.js';
+import { createPortalController } from './background-portal.js';
 import { registerBackgroundLifecycle } from './background-lifecycle.js';
 import './companion-kit-policy.js';
 import './companion-kit-rating.js';
@@ -655,6 +656,7 @@ async function inspectActiveTab() {
         tracking: false,
         outboxCount: outbox.length,
         tabId: tab.id,
+        handoff: null,
       };
     }
   }
@@ -674,6 +676,7 @@ async function inspectActiveTab() {
     connected: Boolean(settings.connectionToken),
     tracking: trackingOn,
   });
+  const handoff = await liveSync.peekHandoffForTab(tab.id, job).catch(() => null);
   return {
     job,
     status,
@@ -681,6 +684,7 @@ async function inspectActiveTab() {
     tracking: trackingOn,
     tabId: tab.id,
     tabUrl: tab.url || '',
+    handoff,
     canDisableTracking: true,
     capabilities: { disableTracking: true, diagnostics: true },
   };
@@ -946,36 +950,26 @@ extensionApi.storage?.onChanged?.addListener?.((changes, area) => {
   }
 });
 
-const handleMessage = createMessageRouter({
-  extensionApi,
-  authorizeMessage,
-  handleBridgeMessage,
-  handleOverlayMessage,
-  inspectActiveTab,
-  publicSettings,
-  saveSettings,
-  testConnectionSettings,
-  upsertFromPopup,
-  refreshJobOverlay,
-  getActiveTab,
-  cachedStatus,
-  catalogMatch,
-  fetchExtensionJobFit,
-  getDiagnostics,
-  flushOutbox,
-  retryDeadLetters,
-  handleWatcher,
+const portal = createPortalController({
+  apiRequest,
   getSettings,
-  localDataSummary,
-  eraseLocalData,
-  pairing,
-  tabImport,
-  telemetry,
-  dailyPlan,
-  aiApplyRunner,
-  applicationSync,
-  tracking,
-  features,
+  getActiveTab,
+  executeWithDeps,
+  boundedText,
+  isRecord,
+  API_PREFIX,
+  API_FETCH_TIMEOUT_MS,
+  companionHeaders,
+  requireCurrentConnection,
+  onAuthFailure: (settings, code) => connectionLifecycle.noteAuthFailure(settings, code),
+});
+const handleMessage = createMessageRouter({
+  extensionApi, authorizeMessage, handleBridgeMessage, handleOverlayMessage,
+  inspectActiveTab, publicSettings, saveSettings, testConnectionSettings,
+  upsertFromPopup, refreshJobOverlay, getActiveTab, cachedStatus, catalogMatch,
+  fetchExtensionJobFit, getDiagnostics, flushOutbox, retryDeadLetters, handleWatcher,
+  getSettings, localDataSummary, eraseLocalData, pairing, tabImport, telemetry,
+  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal,
 });
 
 extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {

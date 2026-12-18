@@ -143,7 +143,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       const res = await send('consumePendingHandoff');
       const handoff = res?.handoff;
       if (!handoff || sequence !== getInspectSequence()) return false;
-      if (handoff.resumeId) state.resumeChoice = handoff.resumeId;
+      if (handoff.resumeId && state.handoff?.state !== 'mismatch') state.resumeChoice = handoff.resumeId;
       if (handoff.openFastTrack) {
         openSection('job', 'fastTrackCard');
         if (state.job) loadFastTrackPlaybook(state.job, { force: true }).catch(() => {});

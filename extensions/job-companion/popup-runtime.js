@@ -133,13 +133,18 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
     if (Object.prototype.hasOwnProperty.call(result, 'settings') && result.settings)
       state.settings = result.settings;
     if (Object.prototype.hasOwnProperty.call(result, 'job')) state.job = result.job;
+    const changedJob = previousKey !== currentJobKey();
+    if (Object.prototype.hasOwnProperty.call(result, 'handoff')) {
+      state.handoff = state.job ? result.handoff || null : null;
+    } else if (changedJob || !state.job) {
+      state.handoff = null;
+    }
     if (typeof result.tracking === 'boolean') state.tracking = result.tracking;
     if (result.capabilities && typeof result.capabilities.disableTracking === 'boolean') {
       state.canDisableTracking = result.capabilities.disableTracking;
     } else if (typeof result.canDisableTracking === 'boolean') {
       state.canDisableTracking = result.canDisableTracking;
     }
-    const changedJob = previousKey !== currentJobKey();
     const hasStatus = Object.prototype.hasOwnProperty.call(result, 'status');
     const status = hasStatus
       ? typeof result.status === 'string'
@@ -177,7 +182,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
         section.open = false;
       }
     }
-    c.renderStage(status, result.applicationId || result.application?.id);
+    c.renderStage(status, result.applicationId || result.application?.id, result.application);
     // Saves can return only a stage. Keep this role’s fit until a new score
     // (or an explicit null from a fresh lookup) replaces it.
     if (
@@ -189,6 +194,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
       state.atsEstimate = false;
       state.matchEstimate = null;
       state.matchScoreTitle = '';
+      state.matchResumeLabel = '';
       const score = status.matchScore == null ? NaN : Number(status.matchScore);
       state.matchScore = Number.isFinite(score) ? Math.round(score) : null;
       state.matchVerdict = typeof status.matchVerdict === 'string' ? status.matchVerdict : '';

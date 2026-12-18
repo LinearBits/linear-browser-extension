@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+inheritance: false
+
+reviews:
+  high_level_summary: false
+  path_filters:
+    - '!**/node_modules/**'
+    - '!**/dist/**'
+    - '!package-lock.json'
+
+  path_instructions:
+    - path: 'extensions/**'
+      instructions: |
+        Keep manifest permissions minimal, validate external URLs and postMessage
+        origins strictly, and keep job-companion API.md synchronized with
+        ../linear-job/backend/jobs/.
+    - path: 'services/**'
+      instructions: |
+        Never log credentials, cookies, or applicant PII. Enforce strict timeouts
+        on outbound browser and HTTP operations.

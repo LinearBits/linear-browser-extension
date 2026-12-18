@@ -69,7 +69,8 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
         ((job.fingerprint && item.fingerprint === job.fingerprint) ||
           (url && item.canonicalUrl === url)),
     );
-    const when = match ? new Date(match.targetDate) : null;
+    const fallback = state.application?.nextFollowUpAt ? new Date(state.application.nextFollowUpAt) : null;
+    const when = match ? new Date(match.targetDate) : fallback;
     if (!when || Number.isNaN(when.getTime())) {
       elements.activeReminder.hidden = true;
       return;

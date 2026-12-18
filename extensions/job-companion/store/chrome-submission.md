@@ -1,34 +1,31 @@
 # Chrome Web Store submission sheet
 
-Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.8.2**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
+Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.9.0**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
 
-## Preflight result (0.8.0)
+## Preflight result (0.9.0)
 
-`npm run release:check` passes (2026-11-16): JavaScript and JSON files checked, 192 Node + Vitest tests green (126 Node, 66 Vitest), Chrome MV3 archive packaged, 7 marketplace PNGs validated (the five screenshots were recaptured from the 0.8.0 popup). `npm run test:chrome` and the local end-to-end run were not repeated for 0.8.0. 0.8.0 adds no permissions. It reads LinkedIn hiring posts on pages the user opens the popup on, and before a save it asks the configured Linear Job API whether the job is already in the LinearBits Jobs catalog (`POST /api/extension/v1/catalog/match`, not stored); both are disclosed in `privacy-policy.md`. The catalog card stays hidden until the API that serves the endpoint is deployed. See `release-notes-0.8.0.md`.
+`npm run check && npm test && npm run build && npm run package && npm run media:check` runs for `0.9.0` (2026-12-18). `0.9.0` adds no manifest permissions. It adds the Side Panel Apply Studio, explicit **Upload résumé** (PDF/DOCX/TXT ≤ 25 MB), manual **Portal login fill** (HTTPS only, 30s memory-only reveal, never auto-filled), the on-demand plain-text **Apply Inbox** thread reader (`bodyHtml` stripped), and the `linearJobSidePanelDefault` preference. See `release-notes-0.9.0.md`.
 
 | Verified | Result |
 |----------|--------|
-| Version consistency | `0.8.0` in `package.json` and `manifest.json` |
-| Upload artifact | `artifacts/linear-job-chrome-v0.8.0.zip` |
-| Archive contents | manifest, popup HTML/CSS/JS, `companion-kit.js`, theme-init, background bundle, bridge, overlay, watcher, and 5 icons only — no tests, `dist/`, or source maps |
-| Name / summary length | 20 and 109 characters, both within limits |
-| Screenshots | five at exactly 1280x800, recaptured from the 0.8.0 popup |
-| Promo tiles | 440x280 and 1400x560 |
+| Version consistency | `0.9.0` in `package.json`, `manifest.json`, and `WHATS_NEW.version` |
+| Upload artifact | `artifacts/linear-job-chrome-v0.9.0.zip` |
+| Archive contents | manifest, popup HTML/CSS/JS (including `popup-portal.{css,js}` and `popup-apply-studio.{css,js}`), `companion-kit.js`, theme-init, background bundle (including `background-portal.js` and `portal-fill.js`), bridge, overlay, watcher, and 5 icons only — no tests, `dist/`, or source maps |
 | Remote code | none; only `https://linearbits.com` (API under `/api/extension/v1/*`, app under `/jobs`) referenced, no `eval` or `new Function` |
 | Hardcoded secrets | none found in the packaged bundle |
-| Privacy and support pages | Both routes return HTTP 200; the privacy page's catalog-lookup and LinkedIn-post wording goes live with the next Learn deploy |
+| Reviewer credentials | **Required before submit** — maintainer must provide a dedicated test account and pre-generated token in the Developer Dashboard reviewer notes |
 
-Only one version can be in review. If 0.6.0 or 0.7.0 is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the 0.8.0 ZIP and submit. The published version stays 0.3.0 until a review passes. Reviewer test instructions have no account credentials yet.
+Only one version can be in review. If an older draft is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the `0.9.0` ZIP and submit. The published version stays live until a review passes. **Reviewer screenshots need refreshing before submit** if you want the store gallery to showcase the new 0.9.0 Apply Studio, Portal login card, and Apply Inbox reader (current `store/media/` screenshots pass dimension checks via `media:check`).
 
 ## Current package
 
-Version 0.8.2 retains the extension ID and permissions, renames the extension to Job Companion, and adds 50 compact UI refinements. The package includes `compact.css`. The focused suite covers 126 Node tests and 66 Vitest tests; the Chrome harness covers pairing, extraction, preview/undo, pipeline sync, and synthetic AI Apply flows.
+Version `0.9.0` retains the extension ID and permissions, keeps `compact.css`, and adds Side Panel Apply Studio, explicit **Upload résumé**, manual **Portal login fill**, on-demand plain-text **Apply Inbox** reader, **Always open in Side Panel** (`linearJobSidePanelDefault`), and `amazon.jobs` detection.
 
 ## Package tab
 
-Upload `artifacts/linear-job-chrome-v0.8.2.zip`.
+Upload `artifacts/linear-job-chrome-v0.9.0.zip`.
 
-SHA-256: `991c8b76f75b128f7c72dfa895b2a14d63042f4fbc7928fff794b075977e846b`
+SHA-256: `4d917ecf36226dfdd3b88fa2c59a7d5c6c86a580b656cc362769e00e4922ffaa`
 
 ## Store listing tab
 
@@ -43,7 +40,7 @@ SHA-256: `991c8b76f75b128f7c72dfa895b2a14d63042f4fbc7928fff794b075977e846b`
 | Screenshots | `store/media/01-detected-job.png`, `02-saved-applied.png`, `03-autofill-review.png`, `04-apply-kit.png`, `05-offline-queue.png`, in that order |
 | Small promo tile | `store/media/promo-small.png` |
 | Marquee promo tile | `store/media/promo-marquee.png` |
-| Homepage URL | `https://linearbits.com/jobs` |
+| Homepage URL | `https://linearbits.com/jobs` (Note: `manifest.json` `homepage_url` is `https://linearbits.com/` to match the workspace origin; the Chrome Web Store listing Homepage URL points to the product page `https://linearbits.com/jobs`) |
 | Support URL | `https://linearbits.com/jobs/support/browser-extension` |
 | Official URL | pick `linearbits.com` from the dropdown once it is verified, otherwise leave blank |
 | Mature content | No |
@@ -78,12 +75,13 @@ Remote code: **No, I am not using remote code.** All logic ships in the package;
 
 Data usage — collected:
 
-- Personally identifiable information (applicant-vault name, email, and saved answers, only when Autofill is pressed or while AI Apply runs; the résumé file while AI Apply runs)
-- Authentication information (the revocable Linear Job connection token; employer-site credentials and email verification codes issued by Linear Job, held in memory during an AI Apply run)
+- Personally identifiable information (applicant-vault name, email, and saved answers, only when Autofill is pressed or while AI Apply runs; résumé files explicitly picked via **Upload résumé** or attached while AI Apply runs)
+- Authentication information (the revocable Linear Job connection token, encrypted at rest; employer-site credentials and email verification codes issued by Linear Job, held strictly in memory for 30 seconds on manual reveal/fill or during an AI Apply run)
+- Personal communications (Apply Inbox email threads and plain-text message bodies fetched strictly on demand when the user opens the Apply Inbox panel; `bodyHtml` is stripped and nothing is stored locally)
 - Website content (job-post text and structured job metadata on the page the user acts on; on a LinkedIn hiring post, the post's author name, headline, and profile link)
 - User activity (submit and confirmation signals on origins the user explicitly approves)
 
-Data usage — not collected: health, financial and payment information, personal communications, location, and web history. The extension never builds a list of visited pages; it handles only the page the user acts on.
+Data usage — not collected: health, financial and payment information, location, and web history. The extension never builds a list of visited pages; it handles only the page the user acts on.
 
 Certifications, all three of which apply:
 
@@ -93,7 +91,7 @@ Certifications, all three of which apply:
 
 ## Notes for reviewers
 
-The extension needs a Linear Job account and a connection token, so the reviewer cannot evaluate it without credentials. Before submitting, create a dedicated review account, generate a token from **Auto Apply → Extension**, and paste this into the reviewer notes field with the placeholders filled in:
+**Required before submit:** the extension needs a Linear Job account and a connection token, so the reviewer cannot evaluate it without credentials. Before submitting, create a dedicated review account, generate a token from **Auto Apply → Extension**, and paste this into the reviewer notes field with the placeholders filled in (never commit real passwords or tokens to this repository):
 
 > Job Companion requires a free Linear Job account for cloud sync. Test account: `<email>` / `<password>` at https://linearbits.com. A connection token is pre-generated for this account: `<token>`. Paste it into the extension popup under Connection & privacy settings.
 >

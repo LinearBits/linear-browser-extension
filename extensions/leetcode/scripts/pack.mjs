@@ -26,7 +26,19 @@ if (
 
 const stage = mkdtempSync(join(tmpdir(), 'linear-leetcode-extension-'));
 try {
-  const files = ['manifest.json', 'popup.html', 'content.css', 'roomCatalog.js', 'roomOverlay.js', 'content.js'];
+  const files = [
+    'manifest.json',
+    'popup.html',
+    'content.css',
+    'roomCatalog.js',
+    'roomOverlay.js',
+    'content.js',
+    'icons/icon16.png',
+    'icons/icon32.png',
+    'icons/icon48.png',
+    'icons/icon128.png',
+  ];
+  mkdirSync(join(stage, 'icons'), { recursive: true });
   for (const name of files) {
     copyFileSync(join(srcDir, name), join(stage, name));
   }
