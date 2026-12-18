@@ -16,6 +16,16 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     fillAnswers: $('finishFillAnswersBtn'),
     save: $('finishSaveAnswersBtn'),
     previewAttach: $('attachDocsBtn'),
+    smartFill: $('smartFillAttachBtn'),
+    quickApplyBar: $('quickApplyFollowUpBar'),
+    applied3d: $('markAppliedFollow3dBtn'),
+    applied7d: $('markAppliedFollow7dBtn'),
+    historyPanel: $('followUpHistoryPanel'),
+    historyCounts: $('followUpHistoryCounts'),
+    upcomingList: $('upcomingFollowUpsList'),
+    historyList: $('followUpHistoryList'),
+    refreshHistory: $('refreshHistoryBtn'),
+    openWebHistory: $('openWebFollowUpsBtn'),
   };
   const FILE_TARGETS = { resume: 'Your résumé goes here', cover: 'Your cover letter goes here' };
   const KIND_LABELS = { question: 'Question', file: 'File to attach', consent: 'Consent', eeo: 'EEO' };
@@ -49,6 +59,7 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     get: () => currentJob,
     set(next) {
       currentJob = next;
+      if (ui.quickApplyBar) ui.quickApplyBar.hidden = !next;
       if (!next || !coverLetterJob || jobKey(next) === coverLetterJob) return;
       coverLetterJob = '';
       if (elements.coverLetterOutput) elements.coverLetterOutput.value = '';
@@ -184,6 +195,193 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     };
   }
 
+  function syncFollowUpDateUi(iso) {
+    const at = iso ? new Date(iso) : null;
+    const valid = at && !Number.isNaN(at.getTime());
+    if (elements.leadFollowUpDate) {
+      const pad = (n) => String(n).padStart(2, '0');
+      elements.leadFollowUpDate.value = valid
+        ? `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+        : '';
+    }
+    if (elements.activeReminder && elements.reminderDateText) {
+      elements.activeReminder.hidden = !valid;
+      elements.reminderDateText.textContent = valid
+        ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(at)
+        : '';
+    }
+  }
+
+  const formatShort = (iso) => {
+    const at = iso ? new Date(iso) : null;
+    if (!at || Number.isNaN(at.getTime())) return '';
+    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(at);
+  };
+
+  function selectedResumeBody() {
+    const raw = String(
+      state.resumeChoice ||
+        elements.resumeSelect?.value ||
+        state.activeResumeId ||
+        state.bootstrap?.activeResumeId ||
+        '',
+    ).trim();
+    if (!raw) return {};
+    const [resumeId, resumeVariantId] = raw.includes('::') ? raw.split('::', 2) : [raw, ''];
+    return {
+      ...(resumeId ? { resumeId } : {}),
+      ...(resumeVariantId ? { resumeVariantId } : {}),
+    };
+  }
+
+  const smartFillAndAttach = () =>
+    withBusy('Running Smart Fill & Attach…', async () => {
+      await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
+      const fillRes = await send('fill').catch(() => ({ count: 0 }));
+      const filled = Number(fillRes?.count || 0);
+
+      const { resumeId = '', resumeVariantId = '' } = selectedResumeBody();
+      const combinedResume = resumeVariantId ? `${resumeId}::${resumeVariantId}` : resumeId;
+      const attachRes = await send('formAssist', {
+        op: 'attach',
+        resumeId: combinedResume,
+        coverLetter: coverLetterForJob(),
+      }).catch(() => ({ fields: [], report: null }));
+      const attached = Array.isArray(attachRes?.fields) ? attachRes.fields : [];
+
+      let nextReport = attachRes?.report || (await send('formAssist', { op: 'report', refresh: true }).catch(() => null))?.report || report;
+      let drafted = 0;
+      if (nextReport?.remaining?.some((item) => item.kind === 'question') && state.job) {
+        const sugRes = await send('formAssist', { op: 'suggest', job: jobContext() }).catch(() => null);
+        for (const item of sugRes?.suggestions || []) {
+          suggestions.set(idOf(item), item);
+          if (item.answer) drafted += 1;
+        }
+      }
+      if (nextReport) {
+        if (ui.panel) ui.panel.open = true;
+        render(nextReport);
+      }
+      const parts = [];
+      if (filled > 0) parts.push(`Filled ${filled} field${filled === 1 ? '' : 's'}`);
+      if (attached.length > 0) parts.push(`attached ${attached.map((f) => f.role || 'file').join(' + ')}`);
+      if (drafted > 0) parts.push(`drafted ${drafted} answer${drafted === 1 ? '' : 's'}`);
+      if (!parts.length) {
+        return { message: 'No matching fields or upload slots found on this page.', kind: 'warn' };
+      }
+      return {
+        message: `${parts.join(' · ')}. Review and click Submit on the page.`,
+        kind: 'ok',
+      };
+    });
+
+  const markAppliedWithFollowUp = (days) =>
+    withBusy(`Marking applied & scheduling +${days}d follow-up…`, async () => {
+      if (!state.job) throw new Error('Inspect a role page first.');
+      await requestOrigins([state.settings.apiBase]);
+      const targetAt = new Date(Date.now() + days * 86_400_000);
+      targetAt.setHours(9, 0, 0, 0);
+      const nextFollowUpAt = targetAt.toISOString();
+      const nextAction =
+        elements.leadNextActionInput?.value?.trim() || `Follow up ${days} days after applying`;
+      const notes = elements.candidateNotes?.value?.trim() || '';
+      const result = await send('markApplied', {
+        job: state.job,
+        verifyActiveTab: true,
+        ...selectedResumeBody(),
+        ...(elements.leadPrioritySelect?.value ? { priority: elements.leadPrioritySelect.value } : {}),
+        ...(elements.leadSourceSelect?.value ? { leadSource: elements.leadSourceSelect.value } : {}),
+        ...(elements.leadEmpTypeSelect?.value ? { employmentType: elements.leadEmpTypeSelect.value } : {}),
+        ...(elements.leadContractTypeSelect?.value ? { contractType: elements.leadContractTypeSelect.value } : {}),
+        ...(notes ? { notes } : {}),
+        nextFollowUpAt,
+        nextAction,
+      });
+      await send('setFollowUpReminder', {
+        job: state.job,
+        targetDate: nextFollowUpAt,
+        applicationId: result?.application?.id || '',
+      }).catch(() => {});
+      syncFollowUpDateUi(nextFollowUpAt);
+      if (elements.leadNextActionInput && !elements.leadNextActionInput.value) {
+        elements.leadNextActionInput.value = nextAction;
+      }
+      ctx.render?.({ ...result, job: state.job, settings: state.settings });
+      await loadFollowUpHistory().catch(() => {});
+      return {
+        message: `Marked Applied · follow-up set for ${formatShort(nextFollowUpAt)}.`,
+        kind: result?.queued ? 'warn' : 'ok',
+      };
+    });
+
+  async function loadFollowUpHistory() {
+    if (!ui.historyPanel || !ui.upcomingList || !ui.historyList) return;
+    if (!state.settings?.connected) {
+      ui.historyPanel.hidden = true;
+      return;
+    }
+    const res = await send('getFollowUpHistory', { limit: 25 }).catch(() => null);
+    const upcoming = Array.isArray(res?.upcoming) ? res.upcoming : [];
+    const history = Array.isArray(res?.history) ? res.history : [];
+    ui.historyPanel.hidden = upcoming.length === 0 && history.length === 0;
+    if (ui.historyCounts) {
+      ui.historyCounts.textContent = `${upcoming.length} upcoming · ${history.length} logged`;
+    }
+    ui.upcomingList.replaceChildren();
+    for (const item of upcoming.slice(0, 6)) {
+      const li = document.createElement('li');
+      li.className = 'list-row';
+      const label = document.createElement('span');
+      label.textContent = `${clip(item.jobTitle || item.company, 38)} · ${formatShort(item.dueAt)}`;
+      const act = document.createElement('button');
+      act.type = 'button';
+      act.className = 'btn btn-xs';
+      act.textContent = 'Done';
+      act.addEventListener('click', () =>
+        withBusy('Completing follow-up…', async () => {
+          await send('actFollowUp', {
+            followUpAction: 'done',
+            targetType: item.targetType || 'application',
+            applicationId: item.applicationId || '',
+            contactId: item.contactId || '',
+          });
+          await loadFollowUpHistory();
+          return { message: 'Follow-up moved to Completed History.', kind: 'ok' };
+        }),
+      );
+      li.append(label, act);
+      ui.upcomingList.append(li);
+    }
+    ui.historyList.replaceChildren();
+    for (const item of history.slice(0, 8)) {
+      const li = document.createElement('li');
+      li.className = 'list-row';
+      const copy = document.createElement('span');
+      const tag = clip(item.channel || item.kind || 'log', 14);
+      copy.textContent = `[${tag}] ${clip(item.jobTitle || item.company || item.note, 42)} · ${formatShort(item.occurredAt)}`;
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'btn btn-xs';
+      again.textContent = '+3d';
+      again.title = 'Schedule follow-up in 3 days';
+      again.addEventListener('click', () =>
+        withBusy('Scheduling +3d follow-up…', async () => {
+          await send('actFollowUp', {
+            followUpAction: 'snooze',
+            targetType: item.targetType || 'application',
+            applicationId: item.applicationId || '',
+            contactId: item.contactId || '',
+            snoozeDays: 3,
+          });
+          await loadFollowUpHistory();
+          return { message: 'Scheduled follow-up for +3 days.', kind: 'ok' };
+        }),
+      );
+      li.append(copy, again);
+      ui.historyList.append(li);
+    }
+  }
+
   // The résumé (and this job's cover letter) go to the upload slots of the
   // document the person is working in, or the résumé to an upload they picked.
   const attach = (target = null) =>
@@ -215,6 +413,33 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
 
   function bind() {
     elements.coverLetterOutput?.addEventListener?.('input', coverLetterWritten);
+    if (ui.quickApplyBar) ui.quickApplyBar.hidden = !state.job;
+    ui.smartFill?.addEventListener('click', () => smartFillAndAttach());
+    ui.applied3d?.addEventListener('click', () => markAppliedWithFollowUp(3));
+    ui.applied7d?.addEventListener('click', () => markAppliedWithFollowUp(7));
+    ui.refreshHistory?.addEventListener('click', () => loadFollowUpHistory().catch(() => {}));
+    ui.openWebHistory?.addEventListener('click', () =>
+      ctx.openApp?.('/pipeline/follow-ups')?.catch?.(() => {}),
+    );
+    elements.leadFollowUpDate?.addEventListener?.('change', () => {
+      const raw = elements.leadFollowUpDate.value;
+      syncFollowUpDateUi(raw ? `${raw}T09:00:00` : '');
+    });
+    for (const [id, days] of [
+      ['remind1d', 1],
+      ['remind3d', 3],
+      ['remind7d', 7],
+      ['remind14d', 14],
+    ]) {
+      elements[id]?.addEventListener?.('click', () => {
+        const target = new Date(Date.now() + days * 86_400_000);
+        syncFollowUpDateUi(target.toISOString());
+      });
+    }
+    elements.cancelReminder?.addEventListener?.('click', () => syncFollowUpDateUi(''));
+    document?.addEventListener?.('companion:todayRendered', () => {
+      loadFollowUpHistory().catch(() => {});
+    });
     ui.attach?.addEventListener('click', () => attach());
     ui.previewAttach?.addEventListener('click', () => attach());
     ui.refresh?.addEventListener('click', () =>

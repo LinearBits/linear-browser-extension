@@ -246,6 +246,10 @@ Optional enrichment fields:
 
 `GET /bootstrap` also includes `weeklyGoal`, `searchRoles`, `followUpsDueCount`, and `dailyPlanSummary` so the popup and side panel stay synced on load.
 
+## `GET /follow-ups/history?limit=40`
+
+Requires `applications:read` (`scopeApplicationsRead`). Returns `{ "due": [...], "upcoming": [...], "history": [...], "counts": { "due": N, "upcoming": N, "history": N } }` so the Track tab and `Pipeline › Follow-ups` stay synchronized across scheduled follow-ups and completed outreach/reminder history.
+
 The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
 
 `status` here is `saved` or `applied` only; every other stage goes through `PATCH /applications/{id}`. `appliedAt` must be a plausible past date, otherwise the server answers `400` and the update lands in Failed updates.

@@ -18,23 +18,36 @@ export function registerFormAssist() {
       return out;
     };
 
-    // One entry per question: radio groups and same-name checkbox groups collapse.
+    // One entry per question: radio groups and same-name checkbox groups collapse in O(C).
     const fields = () => {
       const list = controls();
+      const kinds = new Map();
+      const byRoot = new WeakMap();
+      for (const el of list) {
+        const kind = fe.kindOf(el);
+        kinds.set(el, kind);
+        if ((kind === 'radio' || kind === 'checkbox') && el.name) {
+          const root = el.form || el.getRootNode?.() || document;
+          let rootMap = byRoot.get(root);
+          if (!rootMap) {
+            rootMap = new Map();
+            byRoot.set(root, rootMap);
+          }
+          const groupKey = `${kind}:${el.name}`;
+          const bucket = rootMap.get(groupKey);
+          if (bucket) bucket.push(el);
+          else rootMap.set(groupKey, [el]);
+        }
+      }
       const out = [];
       const grouped = new Set();
       for (const el of list) {
         if (grouped.has(el)) continue;
-        const kind = fe.kindOf(el);
+        const kind = kinds.get(el);
         let els = [el];
         if ((kind === 'radio' || kind === 'checkbox') && el.name) {
           const root = el.form || el.getRootNode?.() || document;
-          els = list.filter(
-            (other) =>
-              other.name === el.name &&
-              fe.kindOf(other) === kind &&
-              (other.form || other.getRootNode?.() || document) === root,
-          );
+          els = byRoot.get(root)?.get(`${kind}:${el.name}`) || [el];
         }
         for (const item of els) grouped.add(item);
         const group = els.length > 1 || kind === 'radio';
@@ -112,6 +125,14 @@ export function registerFormAssist() {
       return out;
     };
 
+    const indexFields = () => {
+      const map = new Map();
+      for (const field of fields()) {
+        if (!map.has(field.key)) map.set(field.key, field);
+      }
+      return map;
+    };
+
     const find = (key) => fields().find((field) => field.key === key) || null;
 
     const focus = (key) => {
@@ -131,11 +152,28 @@ export function registerFormAssist() {
     // Answers the person approved in the popup. Each lands only in an empty
     // field of its own key; EEO, consent and file fields are always refused.
     const answer = async (list) => {
+      const items = Array.isArray(list) ? list.slice(0, 40) : [];
       const results = [];
-      for (const item of Array.isArray(list) ? list.slice(0, 40) : []) {
+      let byKey = items.length ? indexFields() : null;
+      let mutated = false;
+      for (const item of items) {
         const key = String(item?.key || '');
         const value = String(item?.answer ?? '').trim();
-        const field = key && value ? find(key) : null;
+        let field = key && value ? byKey.get(key) || null : null;
+        if (
+          key &&
+          value &&
+          field &&
+          (field.el?.isConnected === false || field.els.some((c) => c?.isConnected === false))
+        ) {
+          field = find(key);
+          if (field) byKey.set(key, field);
+          else byKey.delete(key);
+        } else if (key && value && !field && mutated) {
+          byKey = indexFields();
+          mutated = false;
+          field = byKey.get(key) || null;
+        }
         if (!field) {
           results.push({ key, status: 'not-found' });
           continue;
@@ -163,6 +201,46 @@ export function registerFormAssist() {
           const labels = els.map((option) => fe.optionLabel(option));
           const index = fe.pickOption(labels, value);
           done = index >= 0 && (await ctx.radio(els, els[index], labels[index], meta));
+        } else if (type === 'checkbox-group') {
+          const labels = els.map((option) => fe.optionLabel(option));
+          const normLabels = labels.map((label) => fe.norm(label));
+          const normValues = els.map((option) => fe.norm(option.value));
+          const matchOne = (part) => {
+            const idx = fe.pickOption(labels, part);
+            if (idx >= 0) return idx;
+            const target = fe.norm(part);
+            if (!target) return -1;
+            return els.findIndex(
+              (_opt, i) => normLabels[i] === target || normValues[i] === target,
+            );
+          };
+          const indices = new Set();
+          const wholeNorm = fe.norm(value);
+          const exactWhole = wholeNorm
+            ? els.findIndex((_opt, i) => normLabels[i] === wholeNorm || normValues[i] === wholeNorm)
+            : -1;
+          if (exactWhole >= 0) {
+            indices.add(exactWhole);
+          } else {
+            const parts = /[;\n]/.test(value)
+              ? value.split(/[;\n]+/)
+              : value.includes(',')
+                ? value.split(/,+/)
+                : [value];
+            for (const rawPart of parts) {
+              const part = rawPart.trim();
+              if (!part) continue;
+              const idx = matchOne(part);
+              if (idx >= 0) indices.add(idx);
+            }
+            if (!indices.size) {
+              const single = matchOne(value);
+              if (single >= 0) indices.add(single);
+            }
+          }
+          for (const idx of indices) {
+            if (await ctx.check(els[idx], meta)) done = true;
+          }
         } else if (type === 'checkbox') {
           done = /^(yes|y|true|agree|checked)\b/i.test(value) && (await ctx.check(el, meta));
         } else if (type === 'listbox') {
@@ -170,6 +248,7 @@ export function registerFormAssist() {
         } else if (type === 'text' || type === 'textarea') {
           done = await ctx.text(el, value, meta);
         }
+        if (done) mutated = true;
         results.push({ key, status: done ? 'filled' : 'unmatched' });
       }
       return results;

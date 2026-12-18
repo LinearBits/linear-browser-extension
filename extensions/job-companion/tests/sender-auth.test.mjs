@@ -759,7 +759,7 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
   assert.equal(consumed.handoff.openFastTrack, true);
   const secondConsume = await send({ action: 'consumePendingHandoff' }, popupSender);
   assert.equal(secondConsume.handoff, null);
-  for (const privAction of ['getFollowUpQueue', 'actFollowUp', 'getFastTrackPlaybook', 'setWeeklyGoal', 'extractPersonLead']) {
+  for (const privAction of ['getFollowUpQueue', 'getFollowUpHistory', 'actFollowUp', 'getFastTrackPlaybook', 'setWeeklyGoal', 'extractPersonLead']) {
     const denied = await send({ action: privAction }, page);
     assert.equal(denied.ok, false, `${privAction} must be denied from web content scripts`);
   }

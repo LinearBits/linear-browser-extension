@@ -90,6 +90,7 @@ const PRIVILEGED_ACTIONS = new Set([
   'getTelemetrySettings',
   'setTelemetryEnabled',
   'getFollowUpQueue',
+  'getFollowUpHistory',
   'actFollowUp',
   'getFastTrackPlaybook',
   'getDailyPlan',

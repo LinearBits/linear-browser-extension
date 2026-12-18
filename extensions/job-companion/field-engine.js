@@ -48,6 +48,27 @@ export function registerFieldEngine() {
     // ---------------------------------------------------------------- caches
     let styleCache = new WeakMap();
     let rootsCache = null;
+    const collectShadows = (scope, out, seen, depth = 0) => {
+      if (!scope || depth > 6) return;
+      if (scope.nodeType === 1 && scope.shadowRoot && !seen.has(scope.shadowRoot)) {
+        seen.add(scope.shadowRoot);
+        out.push(scope.shadowRoot);
+        collectShadows(scope.shadowRoot, out, seen, depth + 1);
+      }
+      let all = [];
+      try {
+        all = scope.querySelectorAll ? scope.querySelectorAll('*') : [];
+      } catch {
+        return;
+      }
+      for (const node of all) {
+        if (node.shadowRoot && !seen.has(node.shadowRoot)) {
+          seen.add(node.shadowRoot);
+          out.push(node.shadowRoot);
+          collectShadows(node.shadowRoot, out, seen, depth + 1);
+        }
+      }
+    };
     const resetCaches = () => {
       rootsCache = null;
       styleCache = new WeakMap();
@@ -61,40 +82,55 @@ export function registerFieldEngine() {
         let idleTimer = 0;
         let observer = null;
         let maxTimer = 0;
+        let hadRemovals = false;
+        const added = new Set();
         const done = () => {
           clearTimeout(idleTimer);
           clearTimeout(maxTimer);
           try {
             observer?.disconnect();
-          } catch {
-            // Already gone with the document.
+          } catch {}
+          styleCache = new WeakMap();
+          if (rootsCache) {
+            if (hadRemovals) rootsCache = rootsCache.filter((sr) => sr.host?.isConnected !== false);
+            if (added.size) {
+              const seen = new Set(rootsCache);
+              for (const el of added) {
+                if (el.isConnected !== false) collectShadows(el, rootsCache, seen, 0);
+              }
+            }
           }
-          resetCaches();
+          onReset?.();
           resolve();
         };
         maxTimer = setTimeout(done, max);
         try {
-          observer = new MutationObserver(() => {
+          observer = new MutationObserver((mutations) => {
+            for (const m of mutations) {
+              if (m.type !== 'childList') continue;
+              if (m.removedNodes?.length) hadRemovals = true;
+              for (const node of m.addedNodes || []) {
+                if (node.nodeType === 1) added.add(node);
+                else if (node.nodeType === 11) {
+                  for (const child of node.children || []) added.add(child);
+                }
+              }
+            }
             clearTimeout(idleTimer);
             idleTimer = setTimeout(done, idle);
           });
-          observer.observe(document.documentElement || document, {
+          const obsOpts = {
             childList: true,
             subtree: true,
             characterData: true,
             attributes: true,
-            attributeFilter: [
-              'hidden',
-              'aria-hidden',
-              'disabled',
-              'aria-invalid',
-              'aria-busy',
-              'aria-expanded',
-            ],
-          });
-        } catch {
-          // No observer available: the fixed idle wait below still applies.
-        }
+            attributeFilter: ['hidden', 'aria-hidden', 'disabled', 'aria-invalid', 'aria-busy', 'aria-expanded'],
+          };
+          observer.observe(document.documentElement || document, obsOpts);
+          for (const sr of rootsCache || []) {
+            if (sr.host?.isConnected !== false) observer.observe(sr, obsOpts);
+          }
+        } catch {}
         idleTimer = setTimeout(done, idle);
       });
 
@@ -151,24 +187,12 @@ export function registerFieldEngine() {
 
     // ---------------------------------------------------------------- queries
     const shadowRoots = () => {
-      if (rootsCache) return rootsCache;
+      if (rootsCache) {
+        rootsCache = rootsCache.filter((sr) => sr.host?.isConnected !== false);
+        return rootsCache;
+      }
       rootsCache = [];
-      const walk = (scope, depth) => {
-        if (depth > 6) return;
-        let all = [];
-        try {
-          all = scope.querySelectorAll('*');
-        } catch {
-          return;
-        }
-        for (const node of all) {
-          if (node.shadowRoot) {
-            rootsCache.push(node.shadowRoot);
-            walk(node.shadowRoot, depth + 1);
-          }
-        }
-      };
-      walk(document, 0);
+      collectShadows(document, rootsCache, new Set(), 0);
       return rootsCache;
     };
     // True when `node` sits under `root`, looking through the shadow roots between them.
@@ -202,15 +226,7 @@ export function registerFieldEngine() {
       return local || document.getElementById(id);
     };
     const textOf = (node, max = 300) => clip(node ? (node.innerText ?? node.textContent) : '', max);
-    const OWN_TEXT_SKIP_TAGS = new Set([
-      'SELECT',
-      'OPTION',
-      'TEXTAREA',
-      'INPUT',
-      'BUTTON',
-      'SCRIPT',
-      'STYLE',
-    ]);
+    const OWN_TEXT_SKIP_TAGS = new Set(['SELECT', 'OPTION', 'TEXTAREA', 'INPUT', 'BUTTON', 'SCRIPT', 'STYLE']);
     const isExcludedOwnTextEl = (el) =>
       OWN_TEXT_SKIP_TAGS.has(el.tagName) ||
       el.getAttribute?.('aria-hidden') === 'true' ||
@@ -401,17 +417,7 @@ export function registerFieldEngine() {
 
     // ---------------------------------------------------------------- field model
     const TEXT_TYPES = new Set([
-      '',
-      'text',
-      'email',
-      'tel',
-      'url',
-      'number',
-      'date',
-      'month',
-      'week',
-      'time',
-      'datetime-local',
+      '', 'text', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
     ]);
     const kindOf = (el) => {
       const tag = el.tagName;
@@ -549,44 +555,11 @@ export function registerFieldEngine() {
         : fieldControls(el);
 
     const core = {
-      clip,
-      norm,
-      hash,
-      escapeCss,
-      sleep,
-      settle,
-      resetCaches,
-      visible,
-      present,
-      enabled,
-      shadowRoots,
-      queryAll,
-      byId,
-      textOf,
-      ownText,
-      controlText,
-      before,
-      FIELD_BOX,
-      cleanLabel,
-      labelText,
-      rawLabel,
-      groupContainer,
-      groupQuestion,
-      optionLabel,
-      markedRequired,
-      requiredBox,
-      kindOf,
-      signatureOf,
-      searchish,
-      FIELD_SELECTOR,
-      fieldControls,
-      keyFor,
-      insideForm,
-      findScopes,
-      findScope,
-      scopeFields,
-      NEWSLETTER,
-      ...questionKinds(),
+      clip, norm, hash, escapeCss, sleep, settle, resetCaches, visible, present, enabled,
+      shadowRoots, queryAll, byId, textOf, ownText, controlText, before, FIELD_BOX, cleanLabel,
+      labelText, rawLabel, groupContainer, groupQuestion, optionLabel, markedRequired, requiredBox,
+      kindOf, signatureOf, searchish, FIELD_SELECTOR, fieldControls, keyFor, insideForm,
+      findScopes, findScope, scopeFields, NEWSLETTER, ...questionKinds(),
     };
     return { ...core, ...ns.createFieldWidgets(core, { idleMs, maxMs }) };
   }

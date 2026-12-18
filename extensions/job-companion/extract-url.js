@@ -71,9 +71,34 @@ export function registerExtractUrl() {
     'handshake',
   ]);
 
+  const HTML_ENTITIES = {
+    amp: '&',
+    apos: "'",
+    gt: '>',
+    lt: '<',
+    mdash: '—',
+    nbsp: ' ',
+    ndash: '–',
+    quot: '"',
+    rsquo: '’',
+  };
+
+  const decodeEntities = (raw) =>
+    raw.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, ref) => {
+      if (ref[0] === '#') {
+        const code =
+          ref[1] === 'x' || ref[1] === 'X'
+            ? Number.parseInt(ref.slice(2), 16)
+            : Number.parseInt(ref.slice(1), 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      return HTML_ENTITIES[ref.toLowerCase()] ?? match;
+    });
+
   const text = (value, limit = 20000) =>
-    String(value || '')
-      .replace(/<[^>]+>/g, ' ')
+    decodeEntities(String(value || '').replace(/<[^>]+>/g, ' '))
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, limit);

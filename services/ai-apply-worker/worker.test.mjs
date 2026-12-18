@@ -334,6 +334,169 @@ test('egress proxy allows loopback CONNECT only to the configured dev API host:p
   assert.match(await connectStatus('rebind.attacker.test:443'), /^HTTP\/1\.1 403/);
 });
 
+test('egress proxy falls back from unroutable/timed-out IPv6 to reachable IPv4, fails closed on [publicIPv6, privateIPv4], and falls back on loopback HTTP', async (t) => {
+  // Real TCP upstream echoing payload on 127.0.0.1
+  const upstreamEcho = net.createServer((socket) => {
+    socket.on('data', (chunk) => socket.write(`echo:${chunk.toString('utf8')}`));
+  });
+  await new Promise((resolve) => upstreamEcho.listen(0, '127.0.0.1', resolve));
+  t.after(() => upstreamEcho.close());
+  const echoPort = upstreamEcho.address().port;
+
+  const attemptedTargets = [];
+  const proxy = await createEgressProxy({
+    apiBase: 'https://linearbits.com',
+    allowLoopback: false,
+    connectTimeoutMs: 40,
+    lookup: async (hostname) => {
+      if (hostname === 'dualstack.careers.test') {
+        return [
+          { address: '2606:2800:220:1:248:1893:25c8:1946', family: 6 },
+          { address: '93.184.216.34', family: 4 },
+        ];
+      }
+      if (hostname === 'timeout-v6.careers.test') {
+        return [
+          { address: '2606:2800:220:1::dead', family: 6 },
+          { address: '93.184.216.34', family: 4 },
+        ];
+      }
+      if (hostname === 'rebinding-v6-v4.attacker.test') {
+        return [
+          { address: '2606:2800:220:1:248:1893:25c8:1946', family: 6 },
+          { address: '10.0.0.42', family: 4 },
+        ];
+      }
+      return [];
+    },
+    createConnection: ({ host, port, family }) => {
+      attemptedTargets.push(`${family}:${host}:${port}`);
+      if (host === '2606:2800:220:1:248:1893:25c8:1946') {
+        const s = new net.Socket();
+        queueMicrotask(() => {
+          const err = new Error('connect ENETUNREACH');
+          err.code = 'ENETUNREACH';
+          s.destroy(err);
+        });
+        return s;
+      }
+      if (host === '2606:2800:220:1::dead') {
+        // Blackhole socket that never emits 'connect' — exercises connectTimeoutMs fallback!
+        return new net.Socket();
+      }
+      // Route validated public IPv4 93.184.216.34 to our local test echo server
+      return net.connect({ host: '127.0.0.1', port: echoPort, family: 4 });
+    },
+  });
+  t.after(() => proxy.close());
+
+  const tunnelRoundtrip = (authority, payload) =>
+    new Promise((resolve, reject) => {
+      const sock = net.connect(proxy.port, '127.0.0.1', () => {
+        sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);
+      });
+      let stage = 'headers';
+      let buf = '';
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        if (stage === 'headers' && buf.includes('\r\n\r\n')) {
+          const [head, rest] = buf.split('\r\n\r\n');
+          const statusLine = head.split('\r\n')[0];
+          if (!statusLine.includes(' 200 ')) {
+            sock.destroy();
+            resolve({ statusLine, body: '' });
+            return;
+          }
+          stage = 'tunnel';
+          buf = rest;
+          sock.write(payload);
+        }
+        if (stage === 'tunnel' && buf.startsWith(`echo:${payload}`)) {
+          const body = buf;
+          sock.destroy();
+          resolve({ statusLine: 'HTTP/1.1 200 Connection Established', body });
+        }
+      });
+      sock.on('error', reject);
+    });
+
+  // 1. [unroutablePublicIPv6 (ENETUNREACH), reachablePublicIPv4] falls back and tunnels cleanly.
+  const res1 = await tunnelRoundtrip('dualstack.careers.test:443', 'ping-v4');
+  assert.match(res1.statusLine, /^HTTP\/1\.1 200/);
+  assert.equal(res1.body, 'echo:ping-v4');
+  assert.deepEqual(attemptedTargets, [
+    '6:2606:2800:220:1:248:1893:25c8:1946:443',
+    '4:93.184.216.34:443',
+  ]);
+
+  // 2. [blackholedPublicIPv6 (connect timeout), reachablePublicIPv4] times out IPv6 and falls back to IPv4.
+  attemptedTargets.length = 0;
+  const res2 = await tunnelRoundtrip('timeout-v6.careers.test:443', 'after-timeout');
+  assert.match(res2.statusLine, /^HTTP\/1\.1 200/);
+  assert.equal(res2.body, 'echo:after-timeout');
+  assert.deepEqual(attemptedTargets, ['6:2606:2800:220:1::dead:443', '4:93.184.216.34:443']);
+
+  // 3. [publicIPv6, privateIPv4] fails closed with 403 and makes ZERO socket connection attempts.
+  attemptedTargets.length = 0;
+  const res3 = await tunnelRoundtrip('rebinding-v6-v4.attacker.test:443', 'blocked');
+  assert.match(res3.statusLine, /^HTTP\/1\.1 403/);
+  assert.deepEqual(attemptedTargets, []);
+
+  // 4. Plain HTTP proxy forwarding for dev loopback API (`http://localhost:<port>`) falls back from ::1 ECONNREFUSED to 127.0.0.1.
+  const devHttp = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end(`dev:${req.url}:${body}`);
+  });
+  await new Promise((resolve) => devHttp.listen(0, '127.0.0.1', resolve));
+  t.after(() => devHttp.close());
+  const devPort = devHttp.address().port;
+
+  const devProxy = await createEgressProxy({
+    apiBase: `http://localhost:${devPort}`,
+    allowLoopback: true,
+    lookup: async () => [
+      { address: '::1', family: 6 },
+      { address: '127.0.0.1', family: 4 },
+    ],
+    createConnection: ({ host, port, family }) => {
+      if (family === 6) {
+        const s = new net.Socket();
+        queueMicrotask(() => {
+          const err = new Error('connect ECONNREFUSED ::1');
+          err.code = 'ECONNREFUSED';
+          s.destroy(err);
+        });
+        return s;
+      }
+      return net.connect({ host, port, family });
+    },
+  });
+  t.after(() => devProxy.close());
+
+  const httpReply = await new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: devProxy.port,
+        method: 'POST',
+        path: `http://localhost:${devPort}/api/status`,
+        agent: false,
+      },
+      async (res) => {
+        let out = '';
+        for await (const c of res) out += c;
+        resolve({ status: res.statusCode, body: out });
+      },
+    );
+    req.on('error', reject);
+    req.end('payload-intact');
+  });
+  assert.equal(httpReply.status, 200);
+  assert.equal(httpReply.body, 'dev:/api/status:payload-intact');
+});
+
 test('F092 & F093 & F095: route errors are swallowed, unrouteAll runs on close, dialogs auto-dismiss, evaluate times out, and setup failure closes context', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'apply-worker-resilience-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -485,6 +648,65 @@ test('F095 & F101: runWorkerLoop recovers from transient SW disconnects, races s
   );
   assert.equal(prunedHalted, 0);
   assert.equal(haltedClosed, 0);
+
+  // pruneStalePages closes chrome-error://, blob:, data:, and surplus about:blank pages while keeping 1 about:blank and extension pages.
+  const closedUrls = [];
+  let extraBlankCreated = 0;
+  const makePage = (url) => ({
+    url: () => url,
+    isClosed: () => false,
+    close: async () => {
+      closedUrls.push(url);
+    },
+  });
+  const prunedMixed = await pruneStalePages(
+    {
+      pages: () => [
+        makePage('about:blank'),
+        makePage('about:blank'),
+        makePage('chrome-error://chromewebdata/'),
+        makePage('blob:https://acme.test/123'),
+        makePage('data:text/html,hi'),
+        makePage('chrome-extension://ext-id/options.html'),
+      ],
+      newPage: async () => {
+        extraBlankCreated += 1;
+      },
+    },
+    { busy: false, halted: false },
+  );
+  assert.equal(prunedMixed, 4);
+  assert.equal(extraBlankCreated, 0, 'reused existing single about:blank keeper tab');
+  assert.deepEqual(closedUrls, [
+    'about:blank',
+    'chrome-error://chromewebdata/',
+    'blob:https://acme.test/123',
+    'data:text/html,hi',
+  ]);
+
+  // When only a chrome-error:// tab is open, pruneStalePages opens one keeper blank tab first before closing it.
+  let keeperCreatedForErrorOnly = 0;
+  let errorTabClosed = 0;
+  const prunedErrorOnly = await pruneStalePages(
+    {
+      pages: () => [
+        {
+          url: () => 'chrome-error://chromewebdata/',
+          isClosed: () => false,
+          close: async () => {
+            errorTabClosed += 1;
+          },
+        },
+      ],
+      newPage: async () => {
+        keeperCreatedForErrorOnly += 1;
+      },
+    },
+    { busy: false, halted: false },
+  );
+  assert.equal(prunedErrorOnly, 1);
+  assert.equal(keeperCreatedForErrorOnly, 1);
+  assert.equal(errorTabClosed, 1);
 });
 
 test('F094 & F101: extension-worker flushes submitted/failed pendingFinish, halts only unreviewed needs_user, respects pausedUntil, catches setEnabled errors, and closes reviewed tabs on resume', async (t) => {

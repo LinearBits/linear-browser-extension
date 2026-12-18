@@ -475,6 +475,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
       elements.trackTabBadge.textContent = String(due.length);
       elements.trackTabBadge.title = `${due.length} follow-up${due.length === 1 ? '' : 's'} due`;
     }
+    document?.dispatchEvent?.(new CustomEvent('companion:todayRendered'));
   }
 
   async function setWeeklyGoal(value) {

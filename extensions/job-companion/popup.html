@@ -790,14 +790,20 @@
           </details>
 
           <section class="apply-start span-full" aria-label="Autofill">
-            <h2 id="applyTitle">Application form</h2>
+            <h2 id="applyTitle">Assisted Apply</h2>
             <p id="applyCompany" class="muted"></p>
             <div class="btn-row">
-              <button id="previewFillBtn" type="button" class="btn btn-primary"><svg class="i"><use href="#i-eye"/></svg>Preview autofill</button>
-              <button id="fill" type="button" class="btn" aria-keyshortcuts="F">Autofill form</button>
+              <button id="smartFillAttachBtn" type="button" class="btn btn-primary" title="Autofill profile, attach selected résumé PDF, and draft required answers">Smart Fill &amp; Attach</button>
+              <button id="previewFillBtn" type="button" class="btn btn-sm"><svg class="i"><use href="#i-eye"/></svg>Preview</button>
+              <button id="fill" type="button" class="btn btn-sm" aria-keyshortcuts="F">Fill only</button>
               <button id="undoFillBtn" type="button" class="icon-btn" title="Undo last autofill" aria-label="Undo autofill"><svg class="i"><use href="#i-undo"/></svg></button>
             </div>
-            <p class="note">Review the fields before you submit.</p>
+            <div id="quickApplyFollowUpBar" class="btn-row" hidden>
+              <span class="eyebrow inline">Submitted?</span>
+              <button id="markAppliedFollow3dBtn" type="button" class="btn btn-xs">Applied + Follow up 3d</button>
+              <button id="markAppliedFollow7dBtn" type="button" class="btn btn-xs">+7d</button>
+            </div>
+            <p class="note">Review filled fields, uploaded résumé, and answers before you submit.</p>
           </section>
           <details id="finishFormPanel" class="sec span-full" data-sec="finish" open hidden>
             <summary>
@@ -991,6 +997,24 @@
               </div>
               <ul id="dueFollowUpsList" class="rows"></ul>
             </div>
+            <details id="followUpHistoryPanel" class="due span-full" hidden>
+              <summary class="row-between">
+                <span class="eyebrow">Upcoming &amp; Follow-up History</span>
+                <span id="followUpHistoryCounts" class="sec-meta"></span>
+              </summary>
+              <div class="stack" style="margin-top:6px">
+                <div class="row-between">
+                  <span class="eyebrow">Upcoming scheduled</span>
+                  <div class="btn-row">
+                    <button id="refreshHistoryBtn" type="button" class="btn btn-xs btn-ghost">Refresh</button>
+                    <button id="openWebFollowUpsBtn" type="button" class="btn btn-xs btn-ghost">Open full page</button>
+                  </div>
+                </div>
+                <ul id="upcomingFollowUpsList" class="rows"></ul>
+                <span class="eyebrow">Recent completed history</span>
+                <ul id="followUpHistoryList" class="rows"></ul>
+              </div>
+            </details>
           </section>
 
           <details class="sec span-full" id="weeklyActivity" data-sec="week" name="track-sections">

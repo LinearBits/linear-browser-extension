@@ -199,6 +199,26 @@ export function createBackgroundPipelineFeatures(deps) {
     }
   }
 
+  async function getFollowUpHistory(payload = {}) {
+    const settings = await getSettings();
+    const limit = Math.max(10, Math.min(250, Number(payload.limit) || 40));
+    if (!settings.connectionToken) {
+      const q = await getFollowUpQueue();
+      return { connected: false, due: q.items || [], upcoming: [], history: [], counts: { due: (q.items || []).length, upcoming: 0, history: 0 } };
+    }
+    try {
+      const res = await apiRequest(`/follow-ups/history?limit=${limit}`, { method: 'GET' }, settings);
+      const due = Array.isArray(res?.due) ? res.due : [];
+      const upcoming = Array.isArray(res?.upcoming) ? res.upcoming : [];
+      const history = Array.isArray(res?.history) ? res.history : [];
+      return { connected: true, due, upcoming, history, counts: isRecord(res?.counts) ? res.counts : { due: due.length, upcoming: upcoming.length, history: history.length } };
+    } catch (error) {
+      if (error?.code === 'connection_changed') throw error;
+      const q = await getFollowUpQueue().catch(() => ({ items: [] }));
+      return { connected: true, offline: true, due: q.items || [], upcoming: [], history: [], counts: { due: (q.items || []).length, upcoming: 0, history: 0 }, error: error?.message || '' };
+    }
+  }
+
   async function actFollowUp(payload = {}) {
     const action = boundedText(payload.followUpAction, 32).toLowerCase();
     if (!['done', 'snooze', 'log_outreach', 'send_email', 'polish_ai'].includes(action)) {
@@ -549,6 +569,7 @@ export function createBackgroundPipelineFeatures(deps) {
     listPipelineItems,
     patchPipelineApplication,
     getFollowUpQueue,
+    getFollowUpHistory,
     actFollowUp,
     getFastTrackPlaybook,
     getDailyPlan,
