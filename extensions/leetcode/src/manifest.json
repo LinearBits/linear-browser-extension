@@ -3,6 +3,7 @@
   "name": "LinearBits - Spatial Memory Rooms for LeetCode",
   "version": "1.0.2",
   "description": "Unlock instant spatial algorithm retention: overlays 1:12 miniature memory rooms and invariant landmarks on LeetCode problems.",
+  "homepage_url": "https://linearbits.com/learn/memory/rooms",
   "action": {
     "default_title": "LinearBits for LeetCode",
     "default_popup": "popup.html"

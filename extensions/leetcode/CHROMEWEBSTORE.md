@@ -9,7 +9,7 @@
 ## 1. Store Metadata & Descriptions
 
 ### Short Description (up to 132 chars)
-Visualizes LeetCode algorithm invariants using 1:12 spatial memory rooms and cognitive cues for instant interview day recall.
+Unlock instant spatial algorithm retention: overlays 1:12 miniature memory rooms and invariant landmarks on LeetCode problems.
 
 ### Detailed Description
 Tired of solving 300+ LeetCode problems only to freeze and blank on basic invariants when screen-sharing during high-stakes technical interviews?
