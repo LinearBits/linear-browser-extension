@@ -25,6 +25,7 @@ const PRIVILEGED_ACTIONS = new Set([
   'setSettings',
   'testConnection',
   'save',
+  'markInProgress',
   'markApplied',
   'fill',
   'fillSelected',
@@ -93,7 +94,12 @@ const PRIVILEGED_ACTIONS = new Set([
   'confirmPairing',
 ]);
 
-const CONTENT_SCRIPT_ACTIONS = new Set(['watcher:submission', 'watcher:page', 'watcher:ready']);
+const CONTENT_SCRIPT_ACTIONS = new Set([
+  'watcher:submission',
+  'watcher:inProgress',
+  'watcher:page',
+  'watcher:ready',
+]);
 const BRIDGE_ACTIONS = new Set([
   'bridge:ping',
   'bridge:pair',

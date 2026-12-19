@@ -247,10 +247,29 @@ export function createUpsertAndSubmissionHandlers(deps) {
     return { detected: true, applied: true, ...result };
   }
 
+  const IN_PROGRESS_ELIGIBLE = new Set(['', 'untracked', 'saved']);
+
+  async function markTabInProgressIfEligible(tabUrl, evidence, tabId = 0, frameId = 0) {
+    try {
+      const targetTab = tabId ? { id: tabId } : await getActiveTab().catch(() => null);
+      const job = targetTab?.id ? await extractFromTab(targetTab.id, tabUrl, frameId).catch(() => null) : null;
+      if (!job) return { detected: false };
+      const existing = await cachedStatus(job).catch(() => null);
+      const current = String(existing?.status || 'untracked');
+      if (!IN_PROGRESS_ELIGIBLE.has(current)) return { detected: false, skipped: current };
+      await upsertFromPopup(job, 'in_progress', evidence, targetTab.id || 0);
+      if (tabId) await refreshJobOverlay(tabId);
+      return { detected: true, status: 'in_progress' };
+    } catch {
+      return { detected: false };
+    }
+  }
+
   return {
     refreshJobOverlay,
     upsertFromPopup,
     storePendingSubmission,
     resolveSubmission,
+    markTabInProgressIfEligible,
   };
 }

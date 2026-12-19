@@ -89,6 +89,9 @@ export function createBackgroundResumeFeatures(deps) {
     const profile = isRecord(body.profile) ? body.profile : {};
     const rawSummary = isRecord(body.profileSummary) ? body.profileSummary : {};
     const prefs = isRecord(body.preferences) ? body.preferences : {};
+    const mainResume = isRecord(body.mainResume)
+      ? globalThis.LinearJobKit?.normalizeMainResume?.(body.mainResume) || null
+      : null;
     const rawSkillsSource =
       Array.isArray(profile.skills) && profile.skills.length
         ? profile.skills
@@ -96,7 +99,9 @@ export function createBackgroundResumeFeatures(deps) {
           ? rawSummary.skills
           : typeof profile.skills === 'string'
             ? profile.skills.split(/[,;\n]+/)
-            : [];
+            : mainResume?.skills?.length
+              ? mainResume.skills
+              : [];
     const skills = boundedStringList(rawSkillsSource, 60, 60);
     const resolvedRequiresSponsorship =
       typeof profile.requiresSponsorship === 'boolean'
@@ -113,6 +118,7 @@ export function createBackgroundResumeFeatures(deps) {
       updatedAt: new Date().toISOString(),
       activeResumeId: boundedText(body.activeResumeId, 80),
       activeResumeVariantId: boundedText(body.activeResumeVariantId, 80),
+      ...(mainResume ? { mainResume } : {}),
       applyInboxAddress: boundedText(
         body.applyInboxAddress || inboxSummary.address || profile.applyInboxAddress,
         180,
@@ -366,6 +372,9 @@ export function createBackgroundResumeFeatures(deps) {
         );
       }
       invalidateJobFitCache();
+      const mainResume = isRecord(data?.mainResume)
+        ? globalThis.LinearJobKit?.normalizeMainResume?.(data.mainResume) || null
+        : null;
       const cached = await readBootstrapCache();
       if (cached) {
         const { answers: _sessionOnly, ...summary } = cached;
@@ -374,14 +383,19 @@ export function createBackgroundResumeFeatures(deps) {
             ...summary,
             activeResumeId: id,
             activeResumeVariantId: vId,
+            ...(mainResume ? { mainResume } : {}),
             updatedAt: new Date().toISOString(),
           },
         });
       }
     });
+    const mainResume = isRecord(data?.mainResume)
+      ? globalThis.LinearJobKit?.normalizeMainResume?.(data.mainResume) || null
+      : null;
     return {
       activeResumeId: boundedText(data?.activeResumeId || id, 80),
       activeResumeVariantId: boundedText(data?.activeResumeVariantId || vId, 80),
+      ...(mainResume ? { mainResume } : {}),
       resume: data?.resume || null,
     };
   }

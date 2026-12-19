@@ -41,6 +41,8 @@
   let lastSuccessSignature = '';
   let lastSubmissionSignature = '';
   let lastSubmissionAt = 0;
+  let lastInProgressUrl = '';
+  let inProgressTimer = 0;
   let scanTimer = 0;
   let scanQueuedAt = 0;
   let active = true;
@@ -349,6 +351,66 @@
     }, 250);
   };
 
+  // Privacy-safe in-progress detection: inspects ONLY element metadata and
+  // form structure — never reads field values — and reports once per page URL.
+  const reportInProgress = (scope, evidence) => {
+    if (!active || !scope || !likelyApplicationForm(scope)) return false;
+    const pageUrl = safePageUrl();
+    if (!pageUrl || pageUrl === lastInProgressUrl) return false;
+    if (submittedAt && Date.now() - submittedAt < 30 * 60 * 1000) return false;
+    lastInProgressUrl = pageUrl;
+    send({
+      action: 'watcher:inProgress',
+      url: pageUrl,
+      evidence,
+      likelyApplication: true,
+    });
+    return true;
+  };
+
+  const isEligibleFormControl = (target) => {
+    if (!target || typeof target.matches !== 'function') return false;
+    if (!target.matches('input, textarea, select')) return false;
+    const type = String(target.type || '').toLowerCase();
+    if (
+      type === 'password' ||
+      type === 'search' ||
+      type === 'hidden' ||
+      type === 'submit' ||
+      type === 'button' ||
+      type === 'reset'
+    ) {
+      return false;
+    }
+    if (target.readOnly || target.disabled) return false;
+    return true;
+  };
+
+  const findApplicationScope = (node) => {
+    let scope = node?.form || node?.closest?.('form') || null;
+    if (!scope) {
+      try {
+        scope = node?.closest?.(applicationScopeSelector) || null;
+      } catch {
+        scope = null;
+      }
+    }
+    return scope;
+  };
+
+  const onFormInteraction = (event) => {
+    if (!active) return;
+    const target = event.target;
+    if (!isEligibleFormControl(target)) return;
+    const scope = findApplicationScope(target);
+    if (!scope || !likelyApplicationForm(scope)) return;
+    clearTimeout(inProgressTimer);
+    inProgressTimer = setTimeout(() => {
+      inProgressTimer = 0;
+      reportInProgress(scope, event.type === 'change' ? 'form-change' : 'form-input');
+    }, 600);
+  };
+
   const onSubmit = (event) => {
     reportSubmission(event.target, 'native-submit');
   };
@@ -360,20 +422,24 @@
       .filter((part) => part)
       .join(' ')
       .trim();
+    const stepAdvance =
+      /^(next|continue|save\s*(?:&|and)\s*continue|review(?:\s+application)?|next\s+step)$/i.test(
+        label,
+      );
     const explicitApplication =
       /\b(apply|submit|send|complete)\s+(my\s+|the\s+|this\s+)?(application|candidacy)\b/i.test(label) ||
       /\b(application|candidacy)\s+(submit|send|complete)\b/i.test(label);
-    if (!explicitApplication && !/^(apply( now)?|submit|send|complete)$/i.test(label)) return;
-    if (!visible(control)) return;
-    let scope = control.form || control.closest?.('form');
-    if (!scope) {
-      try {
-        scope = control.closest?.(applicationScopeSelector) || null;
-      } catch {
-        scope = null;
-      }
+    if (!stepAdvance && !explicitApplication && !/^(apply( now)?|submit|send|complete)$/i.test(label)) {
+      return;
     }
-    if (scope) reportSubmission(scope, 'application-control-click');
+    if (!visible(control)) return;
+    const scope = findApplicationScope(control);
+    if (!scope) return;
+    if (stepAdvance) {
+      reportInProgress(scope, 'step-advance');
+      return;
+    }
+    reportSubmission(scope, 'application-control-click');
   };
 
   const onNavigation = () => scan();
@@ -382,8 +448,11 @@
     if (!active) return false;
     active = false;
     clearTimeout(scanTimer);
+    clearTimeout(inProgressTimer);
     document.removeEventListener?.('submit', onSubmit, true);
     document.removeEventListener?.('click', onClick, true);
+    document.removeEventListener?.('input', onFormInteraction, true);
+    document.removeEventListener?.('change', onFormInteraction, true);
     globalThis.navigation?.removeEventListener?.('currententrychange', onNavigation);
     removeEventListener?.('popstate', onNavigation);
     removeEventListener?.('hashchange', onNavigation);
@@ -407,6 +476,8 @@
   extensionApi.runtime.onMessage?.addListener?.(onRuntimeMessage);
   document.addEventListener('submit', onSubmit, true);
   document.addEventListener('click', onClick, true);
+  document.addEventListener('input', onFormInteraction, true);
+  document.addEventListener('change', onFormInteraction, true);
 
   globalThis.navigation?.addEventListener?.('currententrychange', onNavigation);
   addEventListener('popstate', onNavigation);

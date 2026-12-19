@@ -465,6 +465,14 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
         button: 'Mark applied',
       };
     }
+    if (state.currentStatus === 'in_progress') {
+      return {
+        action: 'applied',
+        label: 'Finish this application',
+        hint: `Detected in progress — mark applied when submitted.${deadlineHint}`,
+        button: 'Mark applied',
+      };
+    }
     return {
       action: 'openApp',
       label: 'Review your application pipeline',

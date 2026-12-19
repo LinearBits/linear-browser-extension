@@ -61,6 +61,7 @@ const workerSources = [
   'companion-kit-policy.js',
   'companion-kit-rating.js',
   'companion-kit-outreach.js',
+  'companion-kit-match.js',
   'companion-kit.js',
   'fill-ats-maps-primary.js',
   'fill-ats-maps-extended.js',
@@ -217,6 +218,10 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     cp(
       path.join(root, 'companion-kit-outreach.js'),
       path.join(targetDir, 'companion-kit-outreach.js'),
+    ),
+    cp(
+      path.join(root, 'companion-kit-match.js'),
+      path.join(targetDir, 'companion-kit-match.js'),
     ),
     cp(path.join(root, 'companion-kit.js'), path.join(targetDir, 'companion-kit.js')),
     cp(path.join(root, 'theme-init.js'), path.join(targetDir, 'theme-init.js')),

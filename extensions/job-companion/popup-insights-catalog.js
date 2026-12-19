@@ -361,7 +361,9 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     }
     const requestId = ++jobFitRequestId;
     jobFitKey = key;
-    state.jobFit = null;
+    // Instant local match from the synced Main Résumé snapshot before the server refines it.
+    const localMainMatch = kit.matchJobToMainResume?.(job, state.bootstrap?.mainResume) || null;
+    state.jobFit = localMainMatch;
     renderCatalog(result, job);
     void send('jobFit', { job, force })
       .then((fit) => {

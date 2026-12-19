@@ -67,6 +67,18 @@ export function createMessageRouter(deps) {
             ...sanitizeLeadFields(message),
           })),
         };
+      case 'markInProgress':
+        return {
+          ok: true,
+          ...(await upsertFromPopup(message.job, 'in_progress', 'popup-in-progress', 0, {
+            verifyActiveTab: message.verifyActiveTab === true,
+            notes: message.notes,
+            tags: message.tags,
+            resumeId: message.resumeId,
+            resumeVariantId: message.resumeVariantId,
+            ...sanitizeLeadFields(message),
+          })),
+        };
       case 'markApplied':
         return {
           ok: true,
@@ -303,6 +315,7 @@ export function createMessageRouter(deps) {
       case 'exportDeadLetters':
         return { ok: true, ...(await applicationSync.exportDeadLetters()) };
       case 'watcher:submission':
+      case 'watcher:inProgress':
       case 'watcher:page':
       case 'watcher:ready':
         return handleWatcher(message, sender);

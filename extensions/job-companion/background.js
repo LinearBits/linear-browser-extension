@@ -19,12 +19,7 @@ import {
   validLifecycleStatus,
 } from './background-helpers.js';
 import { createOutboxController } from './background-outbox.js';
-import {
-  PATCH_KIND,
-  fitPayloadBudget,
-  parseRetryAfter,
-  shrinkPayloadForRetry,
-} from './background-sync-model.js';
+import { PATCH_KIND, fitPayloadBudget, parseRetryAfter, shrinkPayloadForRetry } from './background-sync-model.js';
 import { createApplicationSync } from './background-sync.js';
 import { createTrackingAndAutofill } from './background-tracking.js';
 import { createBackgroundFeatures } from './background-features.js';
@@ -53,6 +48,7 @@ import { registerBackgroundLifecycle } from './background-lifecycle.js';
 import './companion-kit-policy.js';
 import './companion-kit-rating.js';
 import './companion-kit-outreach.js';
+import './companion-kit-match.js';
 import './companion-kit.js';
 
 const extensionApi = globalThis.browser || globalThis.chrome;
@@ -126,7 +122,7 @@ const RETRY_BASE_MS = 15 * 1000;
 const RETRY_MAX_MS = 60 * 60 * 1000;
 const MAX_RETRY_ATTEMPTS = 12;
 const RETRY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const BY_URL_STATUSES = new Set(['saved', 'applied']);
+const BY_URL_STATUSES = new Set(['saved', 'in_progress', 'applied']);
 const API_FETCH_TIMEOUT_MS = 30_000;
 const OUTBOX_LOCK_TTL_MS = 30_000;
 const OUTBOX_LOCK_WAIT_MS = 5_000;
@@ -727,11 +723,10 @@ const tracking = createTrackingAndAutofill({
   downloadResumeFile: (...args) => features.downloadResumeFile(...args),
   suggestFieldAnswer: (...args) => features.suggestFieldAnswer(...args),
   saveLibraryAnswer: (...args) => features.saveLibraryAnswer(...args),
-  onFilled: (tabUrl, results) => telemetry.recordFill(tabUrl, results),
+  onFilled: (tabUrl, results) => { telemetry.recordFill(tabUrl, results); if (tabUrl && (results || []).some((e) => (e?.result?.count ?? e?.result) > 0)) void markTabInProgressIfEligible(tabUrl, 'autofill'); },
 });
 
-const { refreshJobOverlay, upsertFromPopup, storePendingSubmission, resolveSubmission } =
-  createUpsertAndSubmissionHandlers({
+const { refreshJobOverlay, upsertFromPopup, storePendingSubmission, resolveSubmission, markTabInProgressIfEligible } = createUpsertAndSubmissionHandlers({
     extensionApi,
     PENDING_KEY,
     PENDING_TTL_MS,
@@ -761,6 +756,7 @@ async function handleWatcher(message, sender) {
   if (!tabId) return { ok: false };
   if (aiApplyRunner.isRunnerTab(tabId)) return { ok: true, detected: false, aiApply: true };
   const frameId = Number.isInteger(sender.frameId) ? sender.frameId : 0;
+  if (message.action === 'watcher:inProgress') return message.likelyApplication ? { ok: true, ...(await markTabInProgressIfEligible(message.url || sender.tab?.url || '', boundedText(message.evidence || 'form-input', 40), tabId, frameId)) } : { ok: true, detected: false };
   if (message.action === 'watcher:submission') {
     if (!message.likelyApplication) return { ok: true, detected: false };
     const job = await extractFromTab(tabId, message.url, frameId).catch(() => null);

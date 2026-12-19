@@ -378,11 +378,11 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       withBusy('Switching active résumé…', async () => {
         const resumeId = state.resumeChoice || elements.applyResumeSelect?.value;
         if (!resumeId) throw new Error('Choose a résumé variant first.');
-        const res = await send('setActiveResume', { resumeId });
-        state.activeResumeId = res.activeResumeId || resumeId;
+        const res = await send('setActiveResume', { resumeId }); state.activeResumeId = res.activeResumeId || resumeId;
+        if (res.mainResume && state.bootstrap) state.bootstrap.mainResume = res.mainResume;
         if (state.job && state.catalog) renderCatalogAndFit(state.catalog, state.job, { force: true });
         await loadResumes().catch(() => {});
-        return { message: 'Active résumé updated across autofill and AI Apply.', kind: 'ok' };
+        return { message: 'Main résumé updated and synced across Job Companion and Linear Jobs.', kind: 'ok' };
       }),
     );
 

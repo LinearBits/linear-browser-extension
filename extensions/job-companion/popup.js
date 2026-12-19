@@ -111,15 +111,9 @@ const ACTIVITY_KEY = 'linearJobActivityV1';
 const REMINDERS_KEY = 'linearJobReminders';
 const WEEKLY_GOAL_KEY = 'linearJobWeeklyGoal';
 const STATUS_LABELS = {
-  tentative: 'Tentative',
-  saved: 'Saved',
-  applied: 'Applied',
-  interviewing: 'Interviewing',
-  offer: 'Offer',
-  accepted: 'Offer accepted',
-  rejected: 'Rejected',
-  withdrawn: 'Withdrawn',
-  no_response: 'No response',
+  tentative: 'Tentative', saved: 'Saved', in_progress: 'In progress', applied: 'Applied',
+  interviewing: 'Interviewing', offer: 'Offer', accepted: 'Offer accepted',
+  rejected: 'Rejected', withdrawn: 'Withdrawn', no_response: 'No response',
 };
 const TAB_KEYS = ['job', 'apply', 'track', 'settings'];
 const SETTINGS_SECTION_IDS = new Set([
