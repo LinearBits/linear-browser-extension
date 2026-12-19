@@ -72,7 +72,7 @@ test('settings navigation opens a collapsed section and focuses its disclosure',
   const settingsNavigation = html.match(/<nav id="settingsSectionNav"[^>]*>(.*?)<\/nav>/s)?.[1];
   assert.ok(settingsNavigation);
   const targets = [...settingsNavigation.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(targets.length, 6);
+  assert.equal(targets.length, 5);
   for (const id of targets) assert.match(html, new RegExp(`<details id="${id}"`));
 
   const { context, nodes } = popupRuntime(
@@ -459,62 +459,6 @@ test('popup generates RFC 5545 iCalendar (.ics) exports', async () => {
   assert.match(escapedIcs, /Notes:\\nLine 1 Line 2\\; comma\\, here/);
 });
 
-test('popup generates quick outreach and elevator pitches', async () => {
-  const source = await readFile(popupScriptUrl, 'utf8');
-  const { context } = popupRuntime(source);
-
-  const pitches = JSON.parse(
-    vm.runInContext(
-      `JSON.stringify(generatePitches({ title: 'Product Lead', company: 'Linear', insights: { skills: ['Roadmapping', 'TypeScript', 'Design Systems'] } }))`,
-      context,
-    ),
-  );
-  assert.match(pitches.inMail, /Linear/);
-  assert.match(pitches.inMail, /Product Lead/);
-  assert.match(pitches.elevator, /Roadmapping/);
-  assert.match(pitches.salary, /Linear/);
-});
-
-test('popup filters recent jobs by search keywords and status pills', async () => {
-  const source = await readFile(popupScriptUrl, 'utf8');
-  const { context } = popupRuntime(source);
-
-  vm.runInContext(
-    `state.recentJobs = [
-      { title: 'Frontend Engineer', company: 'Linear', location: 'Remote', status: 'saved', url: 'https://linear.app/1' },
-      { title: 'Backend Engineer', company: 'Stripe', location: 'San Francisco', status: 'applied', url: 'https://stripe.com/1' },
-      { title: 'Fullstack Dev', company: 'Vercel', location: 'Remote', status: 'interviewing', url: 'https://vercel.com/1' },
-    ];`,
-    context,
-  );
-
-  let filtered = JSON.parse(
-    vm.runInContext(
-      `(recentSearchTerm = 'stripe', recentStatusFilter = 'all', JSON.stringify(filterRecentJobs()))`,
-      context,
-    ),
-  );
-  assert.equal(filtered.length, 1);
-  assert.equal(filtered[0].company, 'Stripe');
-
-  filtered = JSON.parse(
-    vm.runInContext(
-      `(recentSearchTerm = '', recentStatusFilter = 'applied', JSON.stringify(filterRecentJobs()))`,
-      context,
-    ),
-  );
-  assert.equal(filtered.length, 1);
-  assert.equal(filtered[0].status, 'applied');
-
-  filtered = JSON.parse(
-    vm.runInContext(
-      `(recentSearchTerm = 'remote', recentStatusFilter = 'all', JSON.stringify(filterRecentJobs()))`,
-      context,
-    ),
-  );
-  assert.equal(filtered.length, 2);
-});
-
 test('the panel follows popup appearance changes and clears a removed app theme', async () => {
   let onChanged;
   const { context } = popupRuntime(await readFile(popupScriptUrl, 'utf8'), {
@@ -762,7 +706,6 @@ test('popup hero chips summarize pay, workplace, level, and deadline compactly',
   );
   const chips = nodes.get('heroChips').children.map((chip) => chip.textContent);
   assert.deepEqual(chips, ['Remote', '$165K–$205K/yr', 'Senior', 'Full-time']);
-  assert.equal(nodes.get('paySummary').textContent, '$165K–$205K/yr');
 });
 
 test('popup highlights the next action button instead of duplicating it', async () => {
@@ -777,45 +720,6 @@ test('popup highlights the next action button instead of duplicating it', async 
   vm.runInContext(`render({ job: null, status: { status: 'untracked' } })`, context);
   assert.equal(vm.runInContext(`state.nextAction`, context), 'rescan');
   assert.equal(nodes.get('nextAction').hidden, false);
-});
-
-test('popup quick-copy snippets are stored locally, deduplicated by name, and copied in one click', async () => {
-  const source = await readFile(popupScriptUrl, 'utf8');
-  const { context, nodes, storageValues } = popupRuntime(source);
-  const copied = [];
-  vm.runInContext(
-    `navigator.clipboard.writeText = async (text) => { globalThis.__copied.push(text); }`,
-    Object.assign(context, { __copied: copied }),
-  );
-  for (const [label, value] of [
-    ['Portfolio', 'https://taylor.example'],
-    ['Notice period', '2 weeks'],
-    ['portfolio', 'https://taylor.example/work'],
-  ]) {
-    nodes.get('snippetLabelInput').value = label;
-    nodes.get('snippetValueInput').value = value;
-    await vm.runInContext(`addSnippet()`, context);
-  }
-  const stored = storageValues.linearJobSnippetsV1;
-  assert.equal(stored.length, 2);
-  assert.equal(stored[0].value, 'https://taylor.example/work');
-  assert.equal(nodes.get('snippetsList').children.length, 2);
-  assert.equal(nodes.get('snippetsCount').textContent, '2');
-  assert.equal(nodes.get('snippetsEmpty').hidden, true);
-
-  nodes.get('snippetLabelInput').value = '';
-  nodes.get('snippetValueInput').value = 'orphan';
-  await vm.runInContext(`addSnippet()`, context);
-  assert.equal(storageValues.linearJobSnippetsV1.length, 2, 'a snippet needs a name');
-
-  nodes.get('snippetsList').children[1].children[0].click();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(copied, ['2 weeks']);
-  assert.match(nodes.get('status').textContent, /Copied “Notice period”/);
-
-  nodes.get('commandPaletteInput').value = 'snippet';
-  vm.runInContext(`renderCommandPalette()`, context);
-  assert.equal(nodes.get('commandPaletteList').children.length >= 2, true);
 });
 
 test('popup weekly goal counts applied days, streaks, and due follow-ups', async () => {
@@ -862,10 +766,6 @@ test('popup weekly goal counts applied days, streaks, and due follow-ups', async
   assert.equal(nodes.get('dueFollowUps').hidden, false);
   assert.equal(nodes.get('dueFollowUpsList').children.length, 1);
   assert.equal(nodes.get('trackTabBadge').textContent, '1');
-
-  await vm.runInContext(`setWeeklyGoal(4)`, context);
-  assert.equal(storageValues.linearJobWeeklyGoal, 4);
-  assert.equal(nodes.get('goalSummary').textContent, '4 / week');
 });
 
 test('popup shows what is new once after an upgrade and never on a fresh install', async () => {
@@ -1073,87 +973,6 @@ test('popup checks the jobs database: a confident match links the save, a possib
   context.__job = { ...job, title: 'Weak', detection: { confidence: 0.3 } };
   vm.runInContext(`state.job = __job; render({ job: __job });`, context);
   assert.equal(nodes.get('catalogMatch').hidden, true, 'pages that are not jobs are not looked up');
-});
-
-test('pipeline filters reset together and preserve long job titles and partial counts', async () => {
-  const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
-  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
-  const requests = [];
-  const title =
-    'Principal software engineer, data platforms and distributed infrastructure, observability tooling';
-  chrome.runtime.sendMessage = async (message) => {
-    requests.push(message);
-    return { ok: true, total: 60, items: Array.from({ length: 25 }, () => ({ title })) };
-  };
-  const search = nodes.get('pipelineSearchInput');
-  const stage = nodes.get('pipelineStatusFilter');
-  const reset = nodes.get('pipelineClearFilters');
-  const types = nodes.get('pipelineTypeFilter');
-  const all = context.document.createElement('button');
-  const contract = context.document.createElement('button');
-  all.dataset.empType = 'all';
-  contract.dataset.empType = 'contract';
-  types.append(all, contract);
-  search.value = 'infra';
-  stage.value = 'applied';
-  vm.runInContext("state.pipelineEmpType = 'contract'", context);
-  await vm.runInContext('loadSyncedPipeline()', context);
-  assert.equal(reset.hidden, false);
-  assert.equal(nodes.get('pipelineCountBadge').textContent, '25 of 60');
-  assert.equal(nodes.get('pipelineList').children[0].children[0].children[0].textContent, title);
-  const pendingSearch = {};
-  let canceled;
-  context.setTimeout = () => pendingSearch;
-  context.clearTimeout = (handle) => {
-    canceled = handle;
-  };
-  search.value = 'new query';
-  search.dispatch('input');
-  reset.click();
-  await new Promise(setImmediate);
-  assert.equal(canceled, pendingSearch);
-  assert.equal(search.value, '');
-  assert.equal(stage.value, 'all');
-  assert.equal(context.document.activeElement, search);
-  assert.equal(all.getAttribute('aria-pressed'), 'true');
-  assert.equal(contract.getAttribute('aria-pressed'), 'false');
-  assert.equal(reset.hidden, true);
-  assert.deepEqual(
-    { ...requests.at(-1) },
-    {
-      action: 'listPipeline',
-      q: '',
-      status: 'all',
-      employmentType: 'all',
-      limit: 25,
-    },
-  );
-});
-
-test('pipeline keeps the newest search results and reports a retryable failure', async () => {
-  const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
-  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
-  const requests = [];
-  chrome.runtime.sendMessage = (message) =>
-    new Promise((resolve) => requests.push({ message, resolve }));
-  nodes.get('pipelineSearchInput').value = 'old';
-  const older = vm.runInContext('loadSyncedPipeline()', context);
-  nodes.get('pipelineSearchInput').value = 'new';
-  const newer = vm.runInContext('loadSyncedPipeline()', context);
-  requests[1].resolve({ ok: true, items: [{ title: 'Newest role' }] });
-  await newer;
-  requests[0].resolve({ ok: true, items: [{ title: 'Stale role' }] });
-  await older;
-  const list = nodes.get('pipelineList');
-  assert.equal(list.children[0].children[0].children[0].textContent, 'Newest role');
-  assert.equal(list.children[0].children[0].disabled, true, 'missing links are not clickable');
-  assert.equal(list.attributes['aria-busy'], 'false');
-  const failed = vm.runInContext('loadSyncedPipeline()', context);
-  requests[2].resolve({ ok: false, error: 'Connection expired.' });
-  await failed;
-  assert.match(list.children[0].textContent, /Connection expired.*Refresh/);
-  assert.equal(nodes.get('pipelineCountBadge').textContent, '—');
-  assert.equal(list.attributes['aria-busy'], 'false');
 });
 
 test('rechecks fit when a posting expands and ignores the older fit response', async () => {
@@ -1421,10 +1240,9 @@ test('resume selection ignores a late response and labels the active variant', a
   `,
     context,
   );
-  assert.equal(nodes.get('resumeSummary').textContent, 'Platform engineer');
-  assert.equal(nodes.get('resumeSelect').children.length, 2);
-  assert.equal(nodes.get('resumeSelect').children[0].textContent, 'Main');
-  assert.equal(nodes.get('resumeSelect').children[1].selected, true);
+  assert.equal(nodes.get('applyResumeSelect').children.length, 2);
+  assert.equal(nodes.get('applyResumeSelect').children[0].textContent, 'Main');
+  assert.equal(nodes.get('applyResumeSelect').children[1].selected, true);
 });
 
 test('editing a selected variant opens its owning resume in the app', async () => {
@@ -1438,7 +1256,7 @@ test('editing a selected variant opens its owning resume in the app', async () =
     },
   });
   await new Promise((resolve) => setImmediate(resolve));
-  nodes.get('resumeSelect').value = 'resume-one::variant-two';
+  nodes.get('applyResumeSelect').value = 'resume-one::variant-two';
   nodes.get('tailorResumeBtn').click();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(opened.at(-1), 'https://linearbits.com/jobs/resumes?view=editor&resume=resume-one');
@@ -1530,98 +1348,6 @@ test('loadLearnFlags bounds /api/config/site requests with AbortController and c
   assert.deepEqual(abortEvents, ['hang']);
 });
 
-test('popup renders Lead Organizer, Fast-Track Playbook, LinkedIn person lead clipper, and synced follow-ups', async () => {
-  const source = await readFile(popupScriptUrl, 'utf8');
-  const { context, nodes, chrome } = popupRuntime(source);
-  await new Promise((resolve) => setImmediate(resolve));
-
-  const sentActions = [];
-  chrome.runtime.sendMessage = async (message) => {
-    sentActions.push(message);
-    if (message.action === 'getFastTrackPlaybook') {
-      return {
-        ok: true,
-        playbook: {
-          title: 'Staff Go Engineer',
-          company: 'Stripe',
-          speedScore: 84,
-          speedLabel: 'Fast-moving track',
-          speedReasons: ['Contract roles respond 2x faster to direct outreach.'],
-          peopleSearchLinks: [
-            {
-              id: 'hm',
-              label: 'Hiring managers',
-              url: 'https://www.linkedin.com/search/results/people/?keywords=Stripe',
-            },
-          ],
-          warmContacts: [
-            {
-              fullName: 'Alex Kim',
-              role: 'Staff Engineer',
-              linkedinUrl: 'https://www.linkedin.com/in/alexkim',
-            },
-          ],
-          scripts: [
-            {
-              id: 'hiring_manager',
-              label: 'Hiring manager',
-              body: 'Hi Alex, just applied to Stripe!',
-            },
-          ],
-        },
-      };
-    }
-    if (message.action === 'getFollowUpQueue') {
-      return {
-        ok: true,
-        items: [
-          {
-            targetType: 'application',
-            applicationId: 'app-1',
-            jobTitle: 'Staff Go Engineer',
-            company: 'Stripe',
-            reason: 'Fast-track 3d follow-up',
-            dueAt: new Date(Date.now() - 86_400_000).toISOString(),
-            suggestedBody: 'Checking in on Staff Go Engineer',
-          },
-        ],
-      };
-    }
-    return { ok: true };
-  };
-
-  vm.runInContext(
-    `state.settings.connected = true;
-     render({
-       job: { title: 'Staff Go Engineer', company: 'Stripe', url: 'https://stripe.com/jobs/1', contractType: 'w2', insights: { normalizedEmploymentType: 'contract', contractType: 'w2' } },
-       status: { status: 'saved', application: { id: 'app-1', priority: 'high', employmentType: 'contract', contractType: 'w2', leadSource: 'recruiter_inbound' } }
-     });`,
-    context,
-  );
-  assert.equal(nodes.get('leadOrganizerCard').hidden, false);
-  assert.equal(nodes.get('leadPrioritySelect').value, 'high');
-  assert.equal(nodes.get('leadContractTypeSelect').value, 'w2');
-  assert.equal(nodes.get('leadOrgSummary').textContent, 'P1 · Contract · W2');
-
-  await vm.runInContext(`loadFastTrackPlaybook(state.job, { force: true })`, context);
-  assert.match(nodes.get('fastTrackSpeedBadge').textContent, /84/);
-  assert.equal(nodes.get('fastTrackLinks').children.length, 1);
-  assert.equal(nodes.get('fastTrackWarmList').children.length, 1);
-  assert.equal(nodes.get('fastTrackScriptBody').value, 'Hi Alex, just applied to Stripe!');
-
-  vm.runInContext(
-    `renderPersonLead({ fullName: 'Jordan Lee', role: 'Technical Recruiter', companyName: 'Stripe', relationship: 'recruiter', linkedinUrl: 'https://www.linkedin.com/in/jordanlee', source: 'linkedin' })`,
-    context,
-  );
-  assert.equal(nodes.get('personLeadCard').hidden, false);
-  assert.equal(nodes.get('personLeadName').value, 'Jordan Lee');
-
-  await vm.runInContext(`renderToday()`, context);
-  assert.equal(nodes.get('dueFollowUps').hidden, false);
-  assert.equal(nodes.get('dueFollowUpsList').children.length, 1);
-  assert.equal(nodes.get('trackTabBadge').textContent, '1');
-});
-
 test('follow-up controls route actions through the background and only report confirmed changes', async () => {
   const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
   const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -1634,7 +1360,7 @@ test('follow-up controls route actions through the background and only report co
       assert.equal(path, '/follow-ups/act');
       requests.push(body);
       if (failure) throw new Error('Reconnect to update reminders.');
-      return { ok: true, polished: false };
+      return { ok: true };
     },
   });
   chrome.runtime.sendMessage = async (message) => {
@@ -1649,8 +1375,6 @@ test('follow-up controls route actions through the background and only report co
                 contactId: 'person-1',
                 company: 'Example',
                 jobTitle: 'Engineer',
-                suggestedSubject: 'Following up',
-                suggestedBody: 'Hello',
               },
             ],
           };
@@ -1668,8 +1392,6 @@ test('follow-up controls route actions through the background and only report co
   assert.equal(nodes.get('status').textContent, 'Reconnect to update reminders.');
   assert.equal(button('Done').disabled, false);
   failure = false;
-  button('Polish').click();
-  await settle();
   button('+3d').click();
   await settle();
   assert.equal(nodes.get('status').textContent, 'Snoozed 3 days.');
@@ -1678,11 +1400,10 @@ test('follow-up controls route actions through the background and only report co
   assert.equal(nodes.get('status').textContent, 'Follow-up marked done.');
   assert.deepEqual(
     requests.map(({ action }) => action),
-    ['done', 'polish_ai', 'snooze', 'done'],
+    ['done', 'snooze', 'done'],
   );
-  assert.equal(requests[1].body, 'Hello');
-  assert.equal(requests[2].contactId, 'person-1');
-  assert.equal(requests[2].snoozeDays, 3);
+  assert.equal(requests[1].contactId, 'person-1');
+  assert.equal(requests[1].snoozeDays, 3);
   offline = true;
   await vm.runInContext('renderToday()', context);
   assert.equal(nodes.get('dueFollowUps').hidden, false);
@@ -1872,55 +1593,6 @@ test('a revoked connection shows Reconnect, and an outdated build shows Update J
     runtime.nodes.get('aiApplyState').textContent,
     /^Update Job Companion to 0\.9\.4 or later/,
   );
-});
-
-test('a stage change sends only the lead fields the user changed, never the UI defaults (Phase 1 review #3)', async () => {
-  const source = await readFile(popupScriptUrl, 'utf8');
-  const { context, nodes, chrome } = popupRuntime(source);
-  await new Promise((resolve) => setImmediate(resolve));
-  const sent = [];
-  chrome.runtime.sendMessage = async (message) => {
-    sent.push(message);
-    return { ok: true, status: { status: message.status || 'saved' } };
-  };
-  vm.runInContext(
-    `state.settings.connected = true;
-     state.settings.apiBase = 'https://linearbits.com';
-     render({
-       job: { title: 'Staff Go Engineer', company: 'Stripe', url: 'https://stripe.com/jobs/1', description: 'Contract role' },
-       status: { status: 'saved', application: { id: 'app-1', nextFollowUpAt: '2030-01-09T17:30:00.000Z' } }
-     });`,
-    context,
-  );
-  assert.equal(nodes.get('leadPrioritySelect').value, 'medium', 'a UI default, not a server value');
-  const changeStage = async (status) => {
-    nodes.get('statusSelect').value = status;
-    nodes.get('statusSelect').dispatch('change');
-    for (
-      let i = 0;
-      i < 20 && !sent.some((m) => m.action === 'setStatus' && m.status === status);
-      i += 1
-    ) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    return sent.find((m) => m.action === 'setStatus' && m.status === status);
-  };
-  const untouched = await changeStage('interview');
-  for (const field of [
-    'priority',
-    'leadSource',
-    'employmentType',
-    'contractType',
-    'nextFollowUpAt',
-    'nextAction',
-  ]) {
-    assert.equal(field in untouched, false, field);
-  }
-  nodes.get('leadPrioritySelect').value = 'high';
-  vm.runInContext('state.currentStatus = "interview"', context);
-  const edited = await changeStage('offer');
-  assert.equal(edited.priority, 'high');
-  assert.equal('leadSource' in edited, false);
 });
 
 test('proof screenshots are opt-in: the switch asks Chrome for all sites from the click and stays off when declined', async () => {

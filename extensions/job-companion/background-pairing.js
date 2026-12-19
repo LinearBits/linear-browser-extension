@@ -15,8 +15,6 @@ export const COMPANION_BRIDGE_CAPABILITIES = Object.freeze([
   'companionStats',
   'themeSync',
   'followUpSync',
-  'fastTrack',
-  'personClipper',
   'pairing-codes',
   'connectionInfo',
   'accountFingerprint',

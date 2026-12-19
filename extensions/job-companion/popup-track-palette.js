@@ -19,8 +19,6 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
     openModal,
     closeModal,
     appPathForJob,
-    copySnippet,
-    getSnippets,
   } = ctx;
 
   let commandActiveIndex = 0;
@@ -255,64 +253,10 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
         },
       },
       {
-        label: 'Generate tailored cover letter',
-        kbd: 'Letter',
-        run: () => {
-          openSection('apply', 'coverLetterPanel');
-          elements.generateCoverLetterBtn?.click();
-        },
-      },
-      {
-        label: 'Draft screening question answer',
-        kbd: 'Copilot',
-        run: () => {
-          openSection('apply', 'answersPanel');
-          elements.answerQuestionInput?.focus();
-        },
-      },
-      {
-        label: 'View pay benchmark and company',
-        kbd: 'Intel',
-        run: () => openSection('job', 'payPanel'),
-      },
-      {
-        label: 'Open interview prep plan',
-        kbd: 'Prep',
-        run: () => openSection('job', 'learnPrepCard'),
-      },
-      {
-        label: 'Archive this job description offline',
-        kbd: 'MD',
-        run: () => clickIfEnabled(elements.saveSnapshotBtn),
-      },
-      {
-        label: 'Scan this job board for new roles',
-        kbd: 'Feed',
-        run: () => {
-          openSection('track', 'feedScannerCard');
-          elements.scanFeedBtn?.click();
-        },
-      },
-      {
-        label: 'Add a quick-copy snippet',
-        kbd: 'Snip',
-        run: () => {
-          openSection('apply', 'snippetsPanel');
-          elements.snippetLabelInput?.focus();
-        },
-      },
-      {
         label: 'This week: goal, streak, follow-ups',
         kbd: 'Week',
         run: () => activateTab('track'),
       },
-      { label: 'Open outreach plan', kbd: 'Fast', run: () => openSection('job', 'fastTrackCard') },
-      {
-        label: 'Open Lead organizer (priority, type, follow-up)',
-        kbd: 'Lead',
-        run: () => openSection('job', 'leadOrganizerCard'),
-      },
-      { label: 'Open Daily Battle Plan in Linear Job', kbd: 'Plan', run: () => openApp('') },
       { label: 'Go to Role', kbd: '1', run: () => activateTab('job') },
       { label: 'Go to Apply', kbd: '2', run: () => activateTab('apply') },
       { label: 'Go to Track', kbd: '3', run: () => activateTab('track') },
@@ -324,18 +268,23 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
         kbd: 'N',
         run: () => openSection('track', 'notesPanel'),
       },
-      { label: 'Copy weekly recap', kbd: 'Recap', run: () => elements.copyRecapBtn?.click() },
-      {
-        label: 'Export job-search log (CSV)',
-        kbd: 'Log',
-        run: () => elements.exportActivityBtn?.click(),
-      },
       {
         label: 'Change accent color',
         kbd: 'Color',
         run: () => openSection('settings', 'appearancePanel'),
       },
-      { label: 'Open in Linear Jobs', kbd: 'O', run: () => openApp(appPathForJob()) },
+      { label: 'Open in Linear Job', kbd: 'O', run: () => openApp(appPathForJob()) },
+      { label: 'Linear Job: Pipeline', kbd: 'App', run: () => openApp('/pipeline') },
+      { label: 'Linear Job: Follow-ups', kbd: 'App', run: () => openApp('/pipeline/follow-ups') },
+      { label: 'Linear Job: Network CRM', kbd: 'App', run: () => openApp('/pipeline/network') },
+      { label: 'Linear Job: Interviews', kbd: 'App', run: () => openApp('/pipeline/interviews') },
+      { label: 'Linear Job: Inbox', kbd: 'App', run: () => openApp('/pipeline/inbox') },
+      { label: 'Linear Job: Cover letters', kbd: 'App', run: () => openApp('/apply/cover-letters') },
+      { label: 'Linear Job: Answer library', kbd: 'App', run: () => openApp('/apply/profile#answers') },
+      { label: 'Linear Job: Outreach templates', kbd: 'App', run: () => openApp('/apply/templates') },
+      { label: 'Linear Job: Companies', kbd: 'App', run: () => openApp('/companies') },
+      { label: 'Linear Job: Comp Bands', kbd: 'App', run: () => openApp('/market/salaries') },
+      { label: 'Linear Job: Work Search Log', kbd: 'App', run: () => openApp('/work-search') },
     ];
   }
 
@@ -356,33 +305,11 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
   function renderCommandPalette() {
     if (!elements.commandPaletteList) return;
     const q = cleanText(elements.commandPaletteInput?.value || '', 80).toLowerCase();
-    const roleOnly = [
-      'S',
-      'A',
-      'F',
-      'Undo',
-      'Lens',
-      'ATS',
-      'Letter',
-      'Intel',
-      'Prep',
-      'MD',
-      'Fast',
-      'Lead',
-      'L',
-      'N',
-    ];
+    const roleOnly = ['S', 'A', 'F', 'Undo', 'Lens', 'ATS', 'L', 'N'];
     const base = buildCommands().filter(
       ({ kbd }) =>
         (state.job || !roleOnly.includes(kbd)) && (kbd !== 'A' || !elements.applied.disabled),
     );
-    for (const snippet of getSnippets()) {
-      base.push({
-        label: `Copy snippet: ${snippet.label}`,
-        kbd: 'Copy',
-        run: () => copySnippet(snippet),
-      });
-    }
     for (const r of state.recentJobs) {
       base.push({
         label: `Revisit: ${r.title} at ${r.company}`,

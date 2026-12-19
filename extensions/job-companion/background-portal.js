@@ -1,7 +1,6 @@
-// Portal credentials, saved site accounts, explicit login fill, and full
-// Apply Inbox thread reader for Job Companion. Passwords are NEVER written
-// to chrome.storage.local or chrome.storage.session and are kept in memory
-// strictly for the active user gesture.
+// Portal credentials, saved site accounts, explicit login fill, and résumé upload
+// for Job Companion. Passwords are NEVER written to chrome.storage.local or
+// chrome.storage.session and are kept in memory strictly for the active user gesture.
 import { fillPortalCredentials } from './portal-fill.js';
 
 function cleanPortalUrl(raw) {
@@ -231,84 +230,6 @@ export function createPortalController({
     return { filled: Array.isArray(out.filled) ? out.filled : [], host: tabHost };
   }
 
-  async function listInboxThreads(message = {}) {
-    const settings = await getSettings();
-    if (!settings.connectionToken) {
-      return { connected: false, address: '', unreadCount: 0, total: 0, threads: [] };
-    }
-    const params = new URLSearchParams();
-    params.set('folder', boundedText(message.folder || 'inbox', 20) || 'inbox');
-    params.set('limit', String(Math.min(50, Math.max(1, Number(message.limit) || 15))));
-    if (message.q) params.set('q', boundedText(message.q, 160));
-    if (message.unread) params.set('unread', '1');
-    if (message.applicationId) params.set('application', boundedText(message.applicationId, 80));
-    const res = await apiRequest(`/inbox/threads?${params.toString()}`, { method: 'GET' }, settings);
-    const threads = (Array.isArray(res?.threads) ? res.threads : [])
-      .filter(isRecord)
-      .map((t) => ({
-        id: boundedText(t.id, 80),
-        applicationId: boundedText(t.applicationId, 80),
-        subject: boundedText(t.subject, 240),
-        counterpart: boundedText(t.counterpart, 180),
-        counterpartName: boundedText(t.counterpartName, 120),
-        preview: boundedText(t.preview, 240),
-        label: boundedText(t.label, 40),
-        unreadCount: Math.max(0, Number(t.unreadCount || 0)),
-        lastDirection: boundedText(t.lastDirection, 20),
-        lastMessageAt: t.lastMessageAt || null,
-        jobTitle: boundedText(t.jobTitle, 140),
-        jobCompany: boundedText(t.jobCompany, 120),
-      }));
-    return {
-      connected: true,
-      address: boundedText(res?.address, 180),
-      unreadCount: Math.max(0, Number(res?.unreadCount || 0)),
-      total: Math.max(0, Number(res?.total || threads.length)),
-      threads,
-    };
-  }
-
-  async function getInboxThread(message = {}) {
-    const settings = await getSettings();
-    if (!settings.connectionToken) throw new Error('Connect Linear Job first.');
-    const id = boundedText(message.id, 80);
-    if (!id) throw new Error('Missing thread id.');
-    const res = await apiRequest(`/inbox/threads/${encodeURIComponent(id)}`, { method: 'GET' }, settings);
-    const messages = (Array.isArray(res?.messages) ? res.messages : [])
-      .filter(isRecord)
-      .map((m) => ({
-        id: m.id,
-        direction: boundedText(m.direction, 20),
-        fromAddress: boundedText(m.fromAddress, 180),
-        fromName: boundedText(m.fromName, 120),
-        subject: boundedText(m.subject, 240),
-        bodyText: String(m.bodyText || '').slice(0, 20_000),
-        receivedAt: m.receivedAt || null,
-        senderVerified: m.senderVerified === true,
-      }));
-    const t = isRecord(res?.thread) ? res.thread : {};
-    return {
-      thread: {
-        id: boundedText(t.id, 80),
-        applicationId: boundedText(t.applicationId, 80),
-        subject: boundedText(t.subject, 240),
-        counterpart: boundedText(t.counterpart, 180),
-        label: boundedText(t.label, 40),
-        unreadCount: Math.max(0, Number(t.unreadCount || 0)),
-      },
-      messages,
-    };
-  }
-
-  async function markInboxThreadRead(message = {}) {
-    const settings = await getSettings();
-    if (!settings.connectionToken) throw new Error('Connect Linear Job first.');
-    const id = boundedText(message.id, 80);
-    if (!id) throw new Error('Missing thread id.');
-    const res = await apiRequest(`/inbox/threads/${encodeURIComponent(id)}/read`, { method: 'POST' }, settings);
-    return { ok: true, updated: Number(res?.updated || 0), unreadCount: Math.max(0, Number(res?.unreadCount || 0)) };
-  }
-
   async function uploadResume(message = {}) {
     const settings = await getSettings();
     if (!settings.connectionToken) throw new Error('Connect Linear Job first.');
@@ -386,8 +307,5 @@ export function createPortalController({
     savePortalAccount,
     fillPortalLogin,
     uploadResume,
-    listInboxThreads,
-    getInboxThread,
-    markInboxThreadRead,
   };
 }

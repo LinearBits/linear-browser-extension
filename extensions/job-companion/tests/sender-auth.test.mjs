@@ -713,8 +713,8 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
     'companionStats',
     'themeSync',
     'followUpSync',
-    'fastTrack',
-    'personClipper',
+    'pairing-codes',
+    'connectionInfo',
   ]);
   assert.ok(ping.capabilities.includes('pairing-codes'));
   assert.equal(ping.companion.weekApplied, 1);
@@ -735,7 +735,6 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
         company: 'Acme',
         employmentType: 'contract',
         contractType: 'w2',
-        openFastTrack: true,
       },
     },
     page,
@@ -756,10 +755,9 @@ test('bridge 0.7: ping reports capabilities, week counts, and stores the app the
   const consumed = await send({ action: 'consumePendingHandoff' }, popupSender);
   assert.equal(consumed.ok, true);
   assert.equal(consumed.handoff.jobId, 'job-123');
-  assert.equal(consumed.handoff.openFastTrack, true);
   const secondConsume = await send({ action: 'consumePendingHandoff' }, popupSender);
   assert.equal(secondConsume.handoff, null);
-  for (const privAction of ['getFollowUpQueue', 'getFollowUpHistory', 'actFollowUp', 'getFastTrackPlaybook', 'setWeeklyGoal', 'extractPersonLead']) {
+  for (const privAction of ['getFollowUpQueue', 'actFollowUp', 'getTodayCounts']) {
     const denied = await send({ action: privAction }, page);
     assert.equal(denied.ok, false, `${privAction} must be denied from web content scripts`);
   }

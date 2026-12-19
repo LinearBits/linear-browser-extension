@@ -1,5 +1,5 @@
-// Cover letters, screening Q&A suggestions, market/company intel, contacts,
-// overlay preferences, feed scanning, JD highlight, and offline snapshots.
+// Screening Q&A suggestions, context-menu contact clip, overlay preferences,
+// feed scanning (used by tab-import bridge), and JD skill highlighter.
 import { executeScriptWithDeps } from './page-deps.js';
 import { canonicalizeJobUrl, deriveAtsIdentity } from './extract.js';
 import {
@@ -7,25 +7,20 @@ import {
   boundedStringList,
   boundedText,
   deriveSkillBuckets,
-  deterministicCoverLetter,
   isRecord,
   isoTimestamp,
-  shortHash,
   withSentUrlKeys,
 } from './background-helpers.js';
 
 export function createBackgroundIntelFeatures(deps) {
   const {
     extensionApi,
-    SNAPSHOTS_KEY,
     OVERLAY_PREFS_KEY,
-    MAX_SNAPSHOTS,
     extractFeedJobCards,
     getSettings,
     connectionIsCurrent,
     apiRequest,
     readStatusCache,
-    withOutboxLock,
     withStorageKeyLock,
     getActiveTab,
     extractFromTab,
@@ -33,70 +28,6 @@ export function createBackgroundIntelFeatures(deps) {
     savedAnswersForLookup,
     overlayFiles = ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'],
   } = deps;
-
-  async function listCoverLetters() {
-    const res = await apiRequest('/cover-letters');
-    const items = Array.isArray(res?.items)
-      ? res.items
-      : Array.isArray(res?.coverLetters)
-        ? res.coverLetters
-        : [];
-    return { items };
-  }
-
-  async function generateCoverLetterForJob(payload = {}) {
-    const job = isRecord(payload.job) ? payload.job : {};
-    const title = boundedText(payload.jobTitle || job.title, 240);
-    const company = boundedText(payload.company || job.company, 200);
-    const description = boundedText(payload.jobDescription || job.description, 20000);
-    const tone = boundedText(payload.tone || 'confident', 40);
-    const settings = await getSettings();
-    if (settings.connectionToken && (description || title)) {
-      try {
-        const rawResume = boundedText(payload.resumeId, 170);
-        const [resumeIdPart, variantIdPart] = rawResume.includes('::')
-          ? rawResume.split('::', 2)
-          : [rawResume, boundedText(payload.variantId, 80)];
-        const res = await apiRequest(
-          '/cover-letters/generate',
-          {
-            method: 'POST',
-            body: {
-              jobTitle: title,
-              company,
-              jobDescription: description,
-              tone,
-              save: payload.saveToVault !== false,
-              ...(resumeIdPart ? { resumeId: resumeIdPart } : {}),
-              ...(variantIdPart ? { variantId: variantIdPart } : {}),
-            },
-          },
-          settings,
-        );
-        const resolvedContent =
-          res?.content ||
-          res?.body ||
-          res?.letter?.content ||
-          res?.coverLetter?.body ||
-          res?.coverLetter?.content ||
-          '';
-        if (resolvedContent) {
-          return {
-            content: resolvedContent,
-            letter: res?.letter || res?.coverLetter || null,
-            source: res?.source || 'server',
-          };
-        }
-      } catch {
-        // Fall back to deterministic vault template.
-      }
-    }
-    return {
-      content: deterministicCoverLetter({ ...job, title, company }, tone),
-      letter: null,
-      source: 'template-fallback',
-    };
-  }
 
   const suggestCache = new Map();
   const SUGGEST_CACHE_TTL_MS = 10 * 60_000;
@@ -235,84 +166,6 @@ export function createBackgroundIntelFeatures(deps) {
       },
     });
     return { item: res?.item || res?.answer || { question, answer } };
-  }
-
-  async function getMarketAndCompanyIntel(payload = {}) {
-    const job = isRecord(payload.job) ? payload.job : {};
-    const title = boundedText(payload.title || job.title, 200);
-    const company = boundedText(payload.company || job.company, 200);
-    const location = boundedText(payload.location || job.location, 160);
-
-    const settings = await getSettings();
-    const cache = await readStatusCache();
-    const companyLower = company.toLowerCase();
-    const localMatches = [];
-    const seenUrls = new Set();
-    if (companyLower) {
-      for (const item of Object.values(cache)) {
-        if (!isRecord(item) || !item.canonicalUrl || seenUrls.has(item.canonicalUrl)) continue;
-        if (String(item.company || '').toLowerCase() === companyLower) {
-          seenUrls.add(item.canonicalUrl);
-          localMatches.push({
-            title: item.title || 'Tracked Role',
-            status: item.status || 'saved',
-            canonicalUrl: item.canonicalUrl,
-            updatedAt: item.updatedAt || null,
-          });
-        }
-      }
-    }
-
-    if (!(await connectionIsCurrent(settings))) {
-      throw new Error(
-        'The connection changed while loading company insights. Refresh and try again.',
-      );
-    }
-    if (!settings.connectionToken) {
-      return { connected: false, salaryBenchmark: null, companyIntel: null, localMatches };
-    }
-    const params = new URLSearchParams();
-    if (title) params.set('title', title);
-    if (company) params.set('company', company);
-    if (location) params.set('location', location);
-    try {
-      const res = await apiRequest(`/intel?${params.toString()}`, { method: 'GET' }, settings);
-      return {
-        connected: true,
-        salaryBenchmark: res?.salaryBenchmark || res?.salary || null,
-        companyIntel: res?.companyIntel || res?.company || null,
-        priorApplications: Array.isArray(res?.priorApplications)
-          ? res.priorApplications
-          : Array.isArray(res?.relatedApplications)
-            ? res.relatedApplications
-            : [],
-        localMatches,
-      };
-    } catch (error) {
-      if (error?.code === 'connection_changed') throw error;
-      return {
-        connected: true,
-        offline: true,
-        salaryBenchmark: null,
-        companyIntel: null,
-        localMatches,
-        error: error?.message || '',
-      };
-    }
-  }
-
-  async function listContacts(payload = {}) {
-    const params = new URLSearchParams();
-    if (payload.company) params.set('company', boundedText(payload.company, 160));
-    if (payload.q) params.set('q', boundedText(payload.q, 160));
-    const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await apiRequest(`/contacts${qs}`);
-    const items = Array.isArray(res?.items)
-      ? res.items
-      : Array.isArray(res?.contacts)
-        ? res.contacts
-        : [];
-    return { items };
   }
 
   async function clipContact(payload = {}) {
@@ -504,77 +357,14 @@ export function createBackgroundIntelFeatures(deps) {
     return { highlighted: false, count: 0 };
   }
 
-  async function readSnapshots() {
-    const stored = await extensionApi.storage.local.get(SNAPSHOTS_KEY);
-    return Array.isArray(stored?.[SNAPSHOTS_KEY]) ? stored[SNAPSHOTS_KEY] : [];
-  }
-
-  async function saveJobSnapshot(job = {}) {
-    const canonicalUrl = canonicalizeJobUrl(job.canonicalUrl || job.url || '');
-    if (!canonicalUrl || !job.title)
-      throw new Error('Inspect a valid job page before saving a snapshot.');
-    const markdown = boundedText(
-      job.snapshotMarkdown ||
-        `# ${job.title}\n\n**Company:** ${job.company || 'Unknown'}  \n**Location:** ${job.location || 'Unspecified'}  \n**URL:** ${canonicalUrl}\n\n---\n\n${job.description || ''}`,
-      30000,
-    );
-    const settings = await getSettings();
-    return withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) {
-        throw new Error('The connection changed while saving snapshot. Refresh and try again.');
-      }
-      return withStorageKeyLock(SNAPSHOTS_KEY, async () => {
-        const snapshots = await readSnapshots();
-        const id = job.fingerprint || shortHash(canonicalUrl);
-        const entry = {
-          id,
-          title: boundedText(job.title, 240),
-          company: boundedText(job.company, 200),
-          location: boundedText(job.location, 160),
-          canonicalUrl,
-          markdown,
-          savedAt: new Date().toISOString(),
-        };
-        const next = [
-          entry,
-          ...snapshots.filter((item) => item?.id !== id && item?.canonicalUrl !== canonicalUrl),
-        ].slice(0, MAX_SNAPSHOTS);
-        await extensionApi.storage.local.set({ [SNAPSHOTS_KEY]: next });
-        return { snapshot: entry, count: next.length };
-      });
-    });
-  }
-
-  async function deleteJobSnapshot(id) {
-    const settings = await getSettings();
-    return withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) {
-        throw new Error('The connection changed while deleting snapshot. Refresh and try again.');
-      }
-      return withStorageKeyLock(SNAPSHOTS_KEY, async () => {
-        const snapshots = await readSnapshots();
-        const next = snapshots.filter((item) => item?.id !== id && item?.canonicalUrl !== id);
-        await extensionApi.storage.local.set({ [SNAPSHOTS_KEY]: next });
-        return { count: next.length };
-      });
-    });
-  }
-
   return {
-    listCoverLetters,
-    generateCoverLetterForJob,
     suggestFieldAnswer,
     saveLibraryAnswer,
-    getMarketAndCompanyIntel,
-    listContacts,
     clipContact,
     readOverlayPrefs,
     writeOverlayPrefs,
     batchStatusLookup,
     scanFeedCardsInActiveTab,
     toggleHighlightInActiveTab,
-    readSnapshots,
-    saveJobSnapshot,
-    deleteJobSnapshot,
   };
 }

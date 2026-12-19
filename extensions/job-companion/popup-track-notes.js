@@ -20,10 +20,6 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     pendingNotesSaves,
     getNotesEditRevision,
     bumpNotesEditRevision,
-    getRecentSearchTerm,
-    setRecentSearchTerm,
-    getRecentStatusFilter,
-    setRecentStatusFilter,
   } = ctx;
 
   let notesLoadRevision = 0;
@@ -254,17 +250,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
   }
 
   function filterRecentJobs() {
-    const term = getRecentSearchTerm().toLowerCase();
-    const filter = getRecentStatusFilter().toLowerCase();
-    return state.recentJobs.filter((job) => {
-      const matchSearch =
-        !term ||
-        job.title.toLowerCase().includes(term) ||
-        job.company.toLowerCase().includes(term) ||
-        (job.location && job.location.toLowerCase().includes(term));
-      const matchStatus = filter === 'all' || (job.status || 'untracked').toLowerCase() === filter;
-      return matchSearch && matchStatus;
-    });
+    return state.recentJobs;
   }
 
   function renderRecentJobs() {
@@ -502,27 +488,6 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
         renderTags();
         queueSaveNotesTags();
       }
-    });
-
-    elements.recentSearch.addEventListener('input', () => {
-      setRecentSearchTerm(elements.recentSearch.value.trim());
-      renderRecentJobs();
-    });
-
-    const filterButtons = [
-      { id: 'filterAll', val: 'all' },
-      { id: 'filterSaved', val: 'saved' },
-      { id: 'filterApplied', val: 'applied' },
-      { id: 'filterInterview', val: 'interviewing' },
-      { id: 'filterOffer', val: 'offer' },
-    ];
-    filterButtons.forEach(({ id, val }) => {
-      elements[id]?.addEventListener('click', () => {
-        setRecentStatusFilter(val);
-        filterButtons.forEach((b) => elements[b.id]?.classList.remove('active'));
-        elements[id]?.classList.add('active');
-        renderRecentJobs();
-      });
     });
 
     elements.recentJobs.addEventListener('click', async (event) => {

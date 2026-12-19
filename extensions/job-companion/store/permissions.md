@@ -10,7 +10,7 @@ Injects the pure extraction/autofill functions after an explicit action, injects
 
 ## `storage`
 
-Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords, uploaded résumé bytes, and Apply Inbox message bodies are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors.
+Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords and uploaded résumé bytes are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors.
 
 ## `alarms`
 
@@ -30,7 +30,7 @@ Delivers local system notifications when a candidate's scheduled follow-up remin
 
 ## `tabs`
 
-Allows the docked Chrome Side Panel to refresh current-job context when the user switches tabs or navigates within an active tab, and opens selected pipeline jobs or LinearBits Learn practice modules in a tab when clicked. It is never used to record or transmit browsing history.
+Allows the docked Chrome Side Panel to refresh current-job context when the user switches tabs or navigates within an active tab, and opens selected pipeline jobs or Linear Job pages in a tab when clicked. It is never used to record or transmit browsing history.
 
 ## `favicon`
 
@@ -56,4 +56,4 @@ AI Apply is off by default. Turning it on in the popup or side panel is a user g
 
 ## Data-use certification summary
 
-Job-page content, applicant-vault fields, explicitly picked résumé uploads, and on-demand Apply Inbox emails (fetched with `bodyHtml` stripped and never persisted locally) are used only for the extension's disclosed single purpose. Data is not sold, used for credit or advertising, or transferred to data brokers. Applicant-vault data and portal passwords are not retained by the extension; manual portal password reveals live strictly in memory for 30 seconds (and clear on tab switch, hiding, or closing the panel). AI Apply's run packet (vault, saved answers, cover letter, résumé file, employer-site password) and the verification codes it receives are held in memory for that run only and are never written to extension storage or sent anywhere except into the employer's own application form.
+Job-page content, applicant-vault fields, and explicitly picked résumé uploads are used only for the extension's disclosed single purpose. Data is not sold, used for credit or advertising, or transferred to data brokers. Applicant-vault data and portal passwords are not retained by the extension; manual portal password reveals live strictly in memory for 30 seconds (and clear on tab switch, hiding, or closing the panel). AI Apply's run packet (vault, saved answers, cover letter, résumé file, employer-site password) and the verification codes it receives are held in memory for that run only and are never written to extension storage or sent anywhere except into the employer's own application form.

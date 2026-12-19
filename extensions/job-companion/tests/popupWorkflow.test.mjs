@@ -93,11 +93,11 @@ test('profile latency never blocks the role and only relevant eligibility confli
   const { $ } = await mount(t, { getCompanionBootstrap: () => profile.promise });
   assert.equal($('scanProgress').hidden, true);
   assert.equal($('role').textContent, job.title);
-  assert.equal($('roleMore').contains($('policyRadarCard')), true);
+  assert.equal($('policyRadarCard').nextElementSibling === $('insightsPanel'), false);
   profile.resolve({ profileSummary: { requiresSponsorship: true, skills: ['React'] } });
   await tick();
   assert.equal($('insightsSummary').textContent, '1/2 skills');
-  assert.equal($('roleMore').contains($('policyRadarCard')), false);
+  assert.equal($('policyRadarCard').nextElementSibling, $('insightsPanel'));
   assert.equal($('policyRadarBadge').textContent, 'Mismatch Alert');
 });
 
@@ -191,30 +191,28 @@ test('Jobs résumé handoff survives a slow list and subsequent tab visits', asy
     listResumes: () => list.promise,
   });
   assert.equal($('tab-apply').getAttribute('aria-selected'), 'true');
-  assert.equal($('resumePanel').open, true);
   list.resolve({
     activeResumeId: 'main',
     items: [{ id: 'main', title: 'General' }, { id: 'pick', title: 'Focused' }],
   });
   await tick();
-  assert.equal($('resumeSelect').value, 'pick');
+  assert.equal($('applyResumeSelect').value, 'pick');
   $('tab-job').click();
   $('tab-apply').click();
   await tick();
-  assert.equal($('resumeSummary').textContent, 'Focused');
+  assert.equal($('applyResumeSelect').value, 'pick');
 });
 
 test('a Jobs setup link and palette actions reveal their controls inside collapsed sections', async (t) => {
   const { $, window, document } = await mount(t, {}, '?setup=ai-apply');
   assert.equal($('aiApplyRunnerBar').open, true);
   $('openCommandPalette').click();
-  $('commandPaletteInput').value = 'interview prep';
+  $('commandPaletteInput').value = 'open notes';
   $('commandPaletteInput').dispatchEvent(new window.Event('input'));
   $('commandPaletteList').querySelector('button').click();
-  assert.equal($('tab-job').getAttribute('aria-selected'), 'true');
-  assert.equal($('roleMore').open, true);
-  assert.equal($('learnPrepCard').open, true);
-  assert.equal(document.activeElement, $('learnPrepCard').querySelector('summary'));
+  assert.equal($('tab-track').getAttribute('aria-selected'), 'true');
+  assert.equal($('notesPanel').open, true);
+  assert.equal(document.activeElement, $('notesPanel').querySelector('summary'));
 });
 
 test('inline pairing banner confirms pending connection when confirmation window did not open', async (t) => {

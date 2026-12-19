@@ -280,10 +280,4 @@ test('feed status lookups send the job id and drop LinkedIn eBP', async (t) => {
       externalJobId: '4012345678',
     },
   ]);
-
-  const popup = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
-  const scan = await send({ action: 'scanFeedCards', tabId: 42 }, popup);
-  assert.equal(scan.ok, true);
-  assert.equal(batchBodies.at(-1).items[0].ats, 'lever');
-  assert.equal(batchBodies.at(-1).items[0].externalJobId, '0f1e2d3c-aaaa-bbbb-cccc-111122223333');
 });

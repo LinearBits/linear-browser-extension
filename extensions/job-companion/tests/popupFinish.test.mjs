@@ -30,8 +30,7 @@ function mount(t, handlers = {}) {
   const ctx = {
     extensionApi: { runtime: { onMessage: { addListener: (listener) => (onMessage = listener) } } },
     elements: {
-      resumeSelect: { value: 'resume-7' },
-      coverLetterOutput: { value: '  Dear Acme team  ' },
+      applyResumeSelect: { value: 'resume-7' },
     },
     state: {
       settings: { apiBase: 'https://api.example.com' },
@@ -138,11 +137,8 @@ test('drafted answers show their source and fill only the checked ones, marking 
 });
 
 const ATTACHED = {
-  attached: ['resume', 'cover'],
-  fields: [
-    { role: 'resume', label: 'Resume/CV' },
-    { role: 'cover', label: 'Cover letter' },
-  ],
+  attached: ['resume'],
+  fields: [{ role: 'resume', label: 'Resume/CV' }],
 };
 
 test('attach names the target fields and the job, after asking for access (C9)', async (t) => {
@@ -155,38 +151,15 @@ test('attach names the target fields and the job, after asking for access (C9)',
   const resumeRow = [...$('finishFormList').querySelectorAll('li')][3];
   assert.ok([...resumeRow.querySelectorAll('.pill')].some((pill) => pill.textContent === 'Your résumé goes here'));
   assert.equal($('attachDocsBtn').title, 'Attaches to “Resume/CV”');
-  finish.coverLetterWritten();
   $('attachDocsBtn').click();
   await tick();
   assert.deepEqual(origins, ['https://api.example.com', 'https://boards.greenhouse.io']);
-  assert.deepEqual(sent.at(-1), { action: 'formAssist', op: 'attach', resumeId: 'resume-7', coverLetter: 'Dear Acme team' });
+  assert.deepEqual(sent.at(-1), { action: 'formAssist', op: 'attach', resumeId: 'resume-7' });
   assert.deepEqual(statuses.at(-1), {
-    message: 'Attached your résumé to “Resume/CV” and your cover letter to “Cover letter” for Engineer at Acme.',
+    message: 'Attached your résumé to “Resume/CV” for Engineer at Acme.',
     kind: 'ok',
   });
   assert.equal($('finishAttachBtn').hidden, true);
-});
-
-test('a cover letter written for another job is cleared and never attached', async (t) => {
-  const { finish, sent, $, statuses, ctx } = mount(t, {
-    report: () => ({ report: REPORT }),
-    attach: () => ({ ...ATTACHED, attached: ['resume'], fields: ATTACHED.fields.slice(0, 1), report: REPORT }),
-  });
-  finish.bind();
-  await tick();
-  ctx.state.job = null;
-  finish.coverLetterWritten();
-  $('finishAttachBtn').click();
-  await tick();
-  assert.equal(sent.at(-1).coverLetter, '', 'typed with no job inspected: bound to none');
-  assert.match(statuses.at(-1).message, /isn't for this job, so it was left out/);
-
-  ctx.state.job = { title: 'Engineer', company: 'Acme', url: 'https://boards.greenhouse.io/acme/jobs/1' };
-  finish.coverLetterWritten();
-  ctx.state.job = { ...ctx.state.job, title: 'Senior Engineer' };
-  assert.equal(ctx.elements.coverLetterOutput.value, '  Dear Acme team  ', 'editing the same job keeps it');
-  ctx.state.job = { title: 'Designer', company: 'Globex', url: 'https://jobs.globex.example/2' };
-  assert.equal(ctx.elements.coverLetterOutput.value, '', 'another job clears it');
 });
 
 test('another upload is listed for the person to pick, never filled on its own', async (t) => {
@@ -209,7 +182,6 @@ test('another upload is listed for the person to pick, never filled on its own',
     action: 'formAssist',
     op: 'attach',
     resumeId: 'resume-7',
-    coverLetter: '',
     key: 'name:transcript',
     ...DOC,
   });

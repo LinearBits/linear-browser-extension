@@ -138,37 +138,11 @@ test('Smart Fill & Attach runs fill, attach, and suggests answers in one click',
   assert.match($('status').textContent, /drafted 1 answer/);
 });
 
-test('Mark Applied +3d sets nextFollowUpAt, syncs Role/Track date controls, and refreshes Track history', async (t) => {
-  const { $, sent, opened } = await mount(t, {
+test('Mark Applied +3d sets nextFollowUpAt and shows active reminder', async (t) => {
+  const { $, sent } = await mount(t, {
     markApplied: (msg) => ({
       status: 'applied',
       application: { id: 'app-new-1', status: 'applied', nextFollowUpAt: msg.nextFollowUpAt },
-    }),
-    getFollowUpHistory: () => ({
-      due: [],
-      upcoming: [
-        {
-          id: 'upcoming:app:app-new-1',
-          targetType: 'application',
-          applicationId: 'app-new-1',
-          jobTitle: 'Senior Databricks Engineer',
-          company: 'UST',
-          dueAt: '2026-12-20T09:00:00Z',
-        },
-      ],
-      history: [
-        {
-          id: 'app_event:ev-9',
-          targetType: 'application',
-          applicationId: 'app-old',
-          jobTitle: 'Java Engineer',
-          company: 'Acme',
-          kind: 'outreach',
-          channel: 'linkedin',
-          note: 'Messaged recruiter',
-          occurredAt: '2026-12-16T12:00:00Z',
-        },
-      ],
     }),
   });
 
@@ -178,12 +152,5 @@ test('Mark Applied +3d sets nextFollowUpAt, syncs Role/Track date controls, and 
 
   const appliedCall = sent.find((m) => m.action === 'markApplied');
   assert.ok(appliedCall?.nextFollowUpAt);
-  assert.ok($('leadFollowUpDate').value);
   assert.equal($('activeReminder').hidden, false);
-  assert.equal($('followUpHistoryPanel').hidden, false);
-  assert.equal($('upcomingFollowUpsList').children.length, 1);
-  assert.equal($('followUpHistoryList').children.length, 1);
-
-  $('openWebFollowUpsBtn').click();
-  assert.deepEqual(opened, ['https://linearbits.test/jobs/pipeline/follow-ups']);
 });

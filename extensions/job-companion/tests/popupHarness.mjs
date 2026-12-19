@@ -19,10 +19,6 @@ const popupInsightsCatalogSource = readFileSync(
   new URL('../popup-insights-catalog.js', import.meta.url),
   'utf8',
 );
-const popupInsightsLeadsSource = readFileSync(
-  new URL('../popup-insights-leads.js', import.meta.url),
-  'utf8',
-);
 const popupInsightsSource = readFileSync(new URL('../popup-insights.js', import.meta.url), 'utf8');
 const popupApplySource = readFileSync(new URL('../popup-apply.js', import.meta.url), 'utf8');
 const popupTrackNotesSource = readFileSync(
@@ -198,9 +194,6 @@ export function popupRuntime(source, overrides = {}, pageUrl) {
   new vm.Script(kitSource, { filename: 'companion-kit.js' }).runInContext(context);
   new vm.Script(popupFormatSource, { filename: 'popup-format.js' }).runInContext(context);
   new vm.Script(popupInsightsCatalogSource, { filename: 'popup-insights-catalog.js' }).runInContext(
-    context,
-  );
-  new vm.Script(popupInsightsLeadsSource, { filename: 'popup-insights-leads.js' }).runInContext(
     context,
   );
   new vm.Script(popupInsightsSource, { filename: 'popup-insights.js' }).runInContext(context);

@@ -179,10 +179,25 @@ export async function runReliabilityAccountTests(harness, { operation, clone }) 
     }
     return saveStorage(values);
   };
-  const batchSave = send({ action: 'batchSaveJobs', jobs: [
-    { url: firstFeedUrl, title: 'Account A first role' },
-    { url: secondFeedUrl, title: 'Account A second role' },
-  ] });
+  await send({
+    action: 'setSettings',
+    settings: {
+      apiBase: 'https://api.example.com',
+      appBase: 'https://linearbits.com/jobs',
+      connectionToken: 'replacement-token',
+    },
+  });
+  const batchSave = send(
+    {
+      action: 'bridge:importJobs',
+      userActivation: true,
+      jobs: [
+        { url: firstFeedUrl, title: 'Account A first role' },
+        { url: secondFeedUrl, title: 'Account A second role' },
+      ],
+    },
+    { id: 'linear-job-extension', frameId: 0, url: 'https://linearbits.com/jobs', tab: { id: 3, url: 'https://linearbits.com/jobs' } },
+  );
   await firstFeedWriteStarted;
   const switchDuringBatch = send({ action: 'setSettings', settings: { connectionToken: 'other-account-token' } });
   await new Promise((resolve) => setImmediate(resolve));

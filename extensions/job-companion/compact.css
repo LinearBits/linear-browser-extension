@@ -12,9 +12,19 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
 .sec > summary .chev { margin-inline-start: auto; }
 .sec-meta, .pill, .fit-copy strong, .tab-badge { font-variant-numeric: tabular-nums; }
 .stage-select select { cursor: pointer; field-sizing: content; height: 26px; padding-inline: 8px 24px; }
-#roleMore > .panel-grid { padding: 0 10px 10px; }
-#roleMore .sec { background: var(--bg); }
-#roleMore .note:empty, .btn-row:empty, .btn-row:not(:has(> :not([hidden]))) { display: none; }
+.btn-row:empty, .btn-row:not(:has(> :not([hidden]))) { display: none; }
+.app-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.app-links .eyebrow {
+  margin-inline-end: 2px;
+  color: var(--muted);
+}
 #todayCard { margin-bottom: 16px; }
 .today-actions { margin: 0; }
 .today > .span-full { grid-column: 1 / -1; }
@@ -61,99 +71,6 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
 }
 @media (pointer: coarse) {
   :root { --nav-control: 40px; --nav-row: 44px; }
-}
-
-#pipelinePanel .sec-body {
-  container: pipeline / inline-size;
-  min-width: 0;
-}
-
-.pipeline-controls {
-  flex-wrap: wrap;
-}
-
-.pipeline-controls input {
-  flex: 1 1 132px;
-}
-
-#pipelineTypeFilter {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 3px;
-}
-
-#pipelineTypeFilter .seg-btn {
-  height: auto;
-  min-height: 28px;
-  border: 1px solid transparent;
-  padding: 3px;
-  line-height: 1.3;
-}
-
-#pipelineTypeFilter .seg-btn[aria-pressed='true'] {
-  border-color: var(--line);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--ink);
-}
-
-#pipelineClearFilters {
-  align-self: flex-start;
-}
-
-#pipelineList:not(:empty) {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-}
-
-#pipelineList > .note {
-  padding: 10px;
-}
-
-#pipelineList .list-row {
-  gap: 6px;
-  border-radius: 0;
-  padding: 9px;
-  background: var(--surface);
-}
-
-#pipelineList .list-row + .list-row {
-  border-top: 1px solid var(--line);
-}
-
-#pipelineList .list-row:is(:hover, :focus-within) {
-  background: var(--surface-2);
-  box-shadow: inset 3px 0 var(--a);
-}
-
-#pipelineList .recent-open {
-  gap: 3px;
-}
-
-#pipelineList .row-select {
-  height: 30px;
-}
-
-@container pipeline (max-width: 300px) {
-  .pipeline-controls input {
-    flex-basis: 100%;
-  }
-  .pipeline-controls select {
-    flex: 1;
-  }
-  #pipelineTypeFilter {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  #pipelineList .list-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  #pipelineList .pill {
-    align-self: flex-start;
-  }
 }
 
 .rating-factors {
@@ -211,88 +128,6 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
   color: var(--ink-2, var(--muted));
 }
 
-.person-lead {
-  padding: 10px;
-  display: grid;
-  gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
-}
-.person-lead-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.person-lead-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  flex-shrink: 0;
-}
-.person-lead-copy {
-  min-width: 0;
-  flex: 1;
-  display: grid;
-  gap: 1px;
-}
-.person-lead-copy strong {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.fast-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.sprint-strip {
-  padding: 8px 10px;
-  border-radius: var(--r-sm, 8px);
-  background: var(--surface-2);
-  display: grid;
-  gap: 2px;
-}
-.sprint-strip strong {
-  font-size: 12px;
-  line-height: 1.3;
-}
-.lead-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
-}
-.lead-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  background: var(--surface-2);
-  color: var(--ink-2);
-}
-.lead-badge.bad {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-.lead-badge.warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.lead-badge.good {
-  background: var(--good-soft);
-  color: var(--good);
-}
-.lead-badge.info {
-  background: var(--info-soft);
-  color: var(--info);
-}
 .followup-row {
   display: grid;
   gap: 5px;

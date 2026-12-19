@@ -1119,11 +1119,6 @@ async function runE2E(testDir) {
     assert.equal(tracked.status, 'interviewing');
     tracked.status = 'saved';
     await cdp.evalInSession(popupSession, `state.currentStatus = 'saved'; syncControls()`);
-    await cdp.evalInSession(popupSession, `document.getElementById('saveSnapshotBtn').click()`);
-    await waitFor(
-      () => cdp.evalInSession(popupSession, `document.getElementById('snapshotsList').children.length >= 1`),
-      { label: 'F16 offline Markdown snapshot saved' },
-    );
     await captureScreenshotIfRequested(cdp, popupSession, '01-sidepanel-job-tab.png');
 
     // --- F13: Dry-Run Autofill Preview Dialog -> Selective Fill -> 1-Click Undo ---
@@ -1227,19 +1222,20 @@ async function runE2E(testDir) {
     );
     console.log('   -> F13 Dry-Run Preview, Selective Fill & 1-Click Undo verified on live DOM!');
 
-    // --- Apply Tab: F2, F3, F4, F5, F19, F20 --------------------------------
-    console.log('7. Testing Apply Tab (F2 Résumé, F3 ATS Score, F4 Cover Letter, F5 Copilot, F19 OTP HUD, F20 AI Apply)...');
+    // --- Apply Tab: F2, F3, F19, F20 ---------------------------------------
+    console.log('7. Testing Apply Tab (F2 Résumé, F3 ATS Score, F19 OTP HUD, F20 AI Apply)...');
     await cdp.evalInSession(popupSession, `activateTab('apply')`);
     await waitFor(
-      () => cdp.evalInSession(popupSession, `document.getElementById('resumeSelect').options.length >= 2`),
+      () => cdp.evalInSession(popupSession, `document.getElementById('applyResumeSelect').options.length >= 2`),
       { label: 'F2 résumé variants loaded' },
     );
     // Switch active résumé variant (F2)
     await cdp.evalInSession(
       popupSession,
       `(() => {
-        const sel = document.getElementById('resumeSelect');
+        const sel = document.getElementById('applyResumeSelect');
         sel.value = 'res-fullstack';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
         document.getElementById('setActiveResumeBtn').click();
       })()`,
     );
@@ -1270,42 +1266,6 @@ async function runE2E(testDir) {
     );
     assert.match(atsBadge, /88%/);
 
-    // F4 Tailored Cover Letter
-    await cdp.evalInSession(popupSession, `document.getElementById('generateCoverLetterBtn').click()`);
-    const coverText = await waitFor(
-      async () => {
-        const val = await cdp.evalInSession(
-          popupSession,
-          `document.getElementById('coverLetterOutput').value`,
-        );
-        return val.includes('Northstar Cloud') ? val : '';
-      },
-      { label: 'F4 tailored cover letter generated' },
-    );
-    assert.match(coverText, /Ada Lovelace/);
-
-    // F5 Screening Answer Copilot + Save to Vault
-    await cdp.evalInSession(
-      popupSession,
-      `(() => {
-        document.getElementById('answerQuestionInput').value = 'Why do you want to join Northstar Cloud?';
-        document.getElementById('suggestAnswerBtn').click();
-      })()`,
-    );
-    const draftedAnswer = await waitFor(
-      async () => {
-        const val = await cdp.evalInSession(
-          popupSession,
-          `document.getElementById('answerDraftOutput').value`,
-        );
-        return val.includes('Northstar Cloud') ? val : '';
-      },
-      { label: 'F5 screening answer drafted' },
-    );
-    assert.ok(draftedAnswer.length > 20);
-    await cdp.evalInSession(popupSession, `document.getElementById('saveAnswerLibraryBtn').click()`);
-    await waitFor(() => fixture.state.answers.length >= 2, { label: 'F5 answer saved to library' });
-
     // F19 Apply-Inbox OTP HUD
     const inboxHud = await waitFor(
       async () => {
@@ -1334,65 +1294,10 @@ async function runE2E(testDir) {
     await cdp.send('Emulation.setDeviceMetricsOverride',
       { width: 680, height: 860, deviceScaleFactor: 2, mobile: false }, popupSession);
     await captureScreenshotIfRequested(cdp, popupSession, '02-sidepanel-apply-tab.png');
-    console.log('   -> F2, F3, F4, F5 & F19 verified!');
+    console.log('   -> F2, F3 & F19 verified!');
 
-    // --- Role Tab: F7 Salary, F8 Company Dossier, F9 Contact Clipper, F17 Learn Prep ---
-    console.log('8. Testing Intel inside the Role tab (F7 Salary Benchmark, F8 Company Dossier, F9 Contact Clipper, F17 Learn Prep)...');
-    // Intel loads lazily the first time one of its sections is expanded.
-    await cdp.evalInSession(
-      popupSession,
-      `(openSection('job', 'contactsPanel'), true)`,
-    );
-    const intelSummary = await waitFor(
-      async () => {
-        const median = await cdp.evalInSession(
-          popupSession,
-          `document.getElementById('benchMedian').textContent`,
-        );
-        const openRoles = await cdp.evalInSession(
-          popupSession,
-          `document.getElementById('companyOpenRolesBadge').textContent`,
-        );
-        const dossierFacts = await cdp.evalInSession(
-          popupSession,
-          `document.getElementById('companyDossierFacts').textContent`,
-        );
-        const learnPatterns = await cdp.evalInSession(
-          popupSession,
-          `document.getElementById('learnPatternsList').children.length`,
-        );
-        return median.includes('215,000') &&
-          openRoles.includes('6 open roles') &&
-          dossierFacts.includes('Northstar Cloud') &&
-          learnPatterns >= 1
-          ? { median, openRoles, dossierFacts, learnPatterns }
-          : null;
-      },
-      { label: 'F7, F8, and F17 Intel cards populated' },
-    );
-    assert.match(intelSummary.median, /215,000/);
-    assert.match(intelSummary.openRoles, /6 open roles/);
-    assert.ok(intelSummary.learnPatterns >= 1);
-
-    // F9 Recruiter & Hiring Contact Clipper
-    await cdp.evalInSession(
-      popupSession,
-      `(() => {
-        const clipBtn = document.querySelector('#detectedContactsList button');
-        if (clipBtn) clipBtn.click();
-      })()`,
-    );
-    await waitFor(
-      () => fixture.state.contacts.length >= 1,
-      { label: 'F9 detected hiring contact clipped to CRM with touch log' },
-    );
-    assert.equal(fixture.state.contacts[0].companyName, 'Northstar Cloud');
-    assert.equal(fixture.state.contacts[0].touches.length, 1);
-    await captureScreenshotIfRequested(cdp, popupSession, '03-sidepanel-intel-tab.png');
-    console.log('   -> F7, F8, F9 & F17 verified!');
-
-    // --- Track Tab: weekly goal from the real activity log + F18 Two-Way Server-Synced Pipeline ---
-    console.log('9. Testing the Track tab (weekly goal from the activity log, F18 Two-Way Server-Synced Pipeline)...');
+    // --- Track Tab: weekly goal from the real activity log ---
+    console.log('8. Testing the Track tab (weekly goal from the activity log)...');
     await cdp.evalInSession(popupSession, `activateTab('track')`);
     const weekly = await waitFor(
       async () => {
@@ -1409,32 +1314,21 @@ async function runE2E(testDir) {
       { label: 'Track tab weekly goal rendered from the background activity log' },
     );
     assert.match(weekly.text, /of 10 applications this week/);
-    const pipelineCount = await waitFor(
-      () =>
-        cdp.evalInSession(
-          popupSession,
-          `(() => {
-            const rows = document.getElementById('pipelineList')?.querySelectorAll('select').length || 0;
-            return rows >= 2 ? rows : 0;
-          })()`,
-        ),
-      { label: 'F18 synced pipeline applications rendered' },
-    );
-    assert.ok(pipelineCount >= 2);
-    // Change status of first pipeline item to 'interviewing' via dropdown
+    // Update the tracked role's stage to 'interviewing' from the Role tab selector
     await cdp.evalInSession(
       popupSession,
       `(() => {
-        const sel = document.querySelector('#pipelineList select');
+        activateTab('job');
+        const sel = document.getElementById('statusSelect');
         sel.value = 'interviewing';
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       })()`,
     );
     await waitFor(
       () => fixture.state.applications.some((a) => a.status === 'interviewing'),
-      { label: 'F18 PATCH /applications/{id} synced status=interviewing' },
+      { label: 'Stage selector synced status=interviewing' },
     );
-    console.log('   -> F18 Two-Way Pipeline Sync verified!');
+    console.log('   -> Track goal and stage sync verified!');
 
     // --- In-Page Companion Overlay: F11 Pill, F14 JD Lens, F5 In-Page Chip, F12 Feed Badges ---
     console.log('10. Testing In-Page Overlay (F11 Shadow-DOM Pill, F14 JD Highlighter, F5 Field Chip, F12 Feed Scanner)...');
@@ -1565,19 +1459,6 @@ async function runE2E(testDir) {
           `document.querySelectorAll('[data-lj-feed-badge]').length >= 1`,
         ),
       { label: 'F12 job-overlay painted duplicate status badges on feed cards' },
-    );
-    await cdp.send('Target.activateTarget', { targetId: jobTabTargetId });
-    await cdp.evalInSession(popupSession, `activateTab('job'); document.getElementById('scanFeedBtn').click()`);
-    const scannedCardsCount = await waitFor(
-      () => cdp.evalInSession(popupSession, `state.feedCards.length`),
-      { label: 'F12 popup Feed Scanner listed 3 job cards' },
-    );
-    assert.equal(scannedCardsCount, 3);
-    const appsBeforeBatch = fixture.state.applications.length;
-    await cdp.evalInSession(popupSession, `document.getElementById('batchSaveFeedBtn').click()`);
-    await waitFor(
-      () => fixture.state.applications.length > appsBeforeBatch,
-      { label: 'F12 Batch Save synced untracked feed roles to pipeline' },
     );
 
     // --- F15: Command Palette (<dialog closedby="any">) ---------------------

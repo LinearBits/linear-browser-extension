@@ -426,7 +426,7 @@ test('F084: flushOutbox and saveNotesTags release OUTBOX_LOCK_KEY across slow ne
   assert.equal(storage.linearJobOutbox.length, 0);
 });
 
-test('F085: account switch during in-flight feature writes prevents Account A data leaking into Account B, and patchPipelineApplication serializes NOTES_TAGS_KEY', async (t) => {
+test('F085: account switch during in-flight feature writes prevents Account A data leaking into Account B, and saveNotesTags serializes NOTES_TAGS_KEY', async (t) => {
   const storage = {
     linearJobSettings: {
       apiBase: 'https://api-a.example.com',
@@ -504,7 +504,7 @@ test('F085: account switch during in-flight feature writes prevents Account A da
   assert.match(remRes.error, /connection changed/i);
   assert.equal(storage.linearJobReminders?.['fp-a'], undefined);
 
-  // Same check for saveCustomFieldRule and saveJobSnapshot.
+  // Same check for saveCustomFieldRule.
   flipAccountOnNextSettingsRead = true;
   storage.linearJobSettings = {
     apiBase: 'https://api-a.example.com',
@@ -519,21 +519,12 @@ test('F085: account switch during in-flight feature writes prevents Account A da
   assert.match(ruleRes.error, /connection changed/i);
   assert.equal(storage.linearJobCustomRules, undefined);
 
-  flipAccountOnNextSettingsRead = true;
+  // Restore Account A and verify concurrent saveNotesTags writes serialize cleanly on NOTES_TAGS_KEY.
   storage.linearJobSettings = {
     apiBase: 'https://api-a.example.com',
     appBase: 'https://app-a.example.com',
     connectionToken: 'token-account-a',
   };
-  const snapRes = await send({
-    action: 'saveSnapshot',
-    job: { canonicalUrl: 'https://jobs.example.com/job/snap', title: 'Snap Role', company: 'Co A', description: 'Desc' },
-  });
-  assert.equal(snapRes.ok, false);
-  assert.match(snapRes.error, /connection changed/i);
-  assert.equal(storage.linearJobSnapshotsV1, undefined);
-
-  // Verify concurrent patchApplication + saveNotesTags serialize cleanly on NOTES_TAGS_KEY without lost updates.
   globalThis.chrome.storage.local.get = async (key) => {
     const res = await baseGet(key);
     if (key === 'linearJobNotesTags') {
@@ -542,10 +533,10 @@ test('F085: account switch during in-flight feature writes prevents Account A da
     }
     return res;
   };
-  const [patchRes, notesRes] = await Promise.all([
+  const [noteARes, noteBRes] = await Promise.all([
     send({
-      action: 'patchApplication',
-      id: 'app-b1',
+      action: 'saveNotesTags',
+      key: 'https://jobs.example.com/job/patch-1',
       notes: 'Pipeline note',
       tags: ['remote'],
     }),
@@ -556,8 +547,8 @@ test('F085: account switch during in-flight feature writes prevents Account A da
       tags: ['onsite'],
     }),
   ]);
-  assert.equal(patchRes.ok, true);
-  assert.equal(notesRes.ok, true);
+  assert.equal(noteARes.ok, true);
+  assert.equal(noteBRes.ok, true);
   assert.equal(storage.linearJobNotesTags['https://jobs.example.com/job/patch-1']?.notes, 'Pipeline note');
   assert.equal(storage.linearJobNotesTags['fp-direct']?.notes, 'Direct note');
 });
@@ -634,29 +625,4 @@ test('F089: omnibox onInputChanged uses lightweight search without reading notes
   assert.equal(flatReads.includes('linearJobNotesTags'), false);
   assert.equal(flatReads.includes('linearJobReminders'), false);
   assert.equal(flatReads.includes('linearJobOutbox'), false);
-});
-
-test('F090: getFastTrackPlaybook offline fallback exposes both peopleLinks and peopleSearchLinks', async (t) => {
-  const send = await startBackground(t, {
-    storage: {
-      linearJobSettings: {
-        apiBase: 'https://api.example.com',
-        appBase: 'https://app.example.com',
-        connectionToken: '',
-      },
-    },
-    tabUrl: JOB_URL,
-    executeResult: null,
-    fetch: async () => { throw new Error('offline'); },
-  });
-
-  const res = await send({
-    action: 'getFastTrackPlaybook',
-    title: 'Staff Contract Engineer',
-    company: 'Acme',
-    employmentType: 'contract',
-  });
-  assert.equal(res.ok, true);
-  assert.ok(Array.isArray(res.playbook.peopleLinks) && res.playbook.peopleLinks.length > 0);
-  assert.deepEqual(res.playbook.peopleSearchLinks, res.playbook.peopleLinks);
 });

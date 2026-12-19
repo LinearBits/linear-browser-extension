@@ -1,7 +1,6 @@
 // Runtime message dispatch for popup, side panel, bridge, overlay, and submit watcher.
 import { canonicalizeJobUrl } from './extract.js';
-import { buildLearnPrepPlan } from './learn-prep.js';
-import { boundedText, sanitizeLeadFields, validLifecycleStatus } from './background-helpers.js';
+import { boundedText, sanitizeLeadFields } from './background-helpers.js';
 
 export function createMessageRouter(deps) {
   const {
@@ -236,67 +235,18 @@ export function createMessageRouter(deps) {
         };
       case 'scoreAts':
         return { ok: true, ...(await features.scoreAtsForJob(message)) };
-      case 'listCoverLetters':
-        return { ok: true, ...(await features.listCoverLetters()) };
-      case 'generateCoverLetter':
-        return { ok: true, ...(await features.generateCoverLetterForJob(message)) };
       case 'suggestAnswer':
         return { ok: true, ...(await features.suggestFieldAnswer(message)) };
       case 'saveAnswer':
         return { ok: true, ...(await features.saveLibraryAnswer(message)) };
-      case 'getIntel':
-        return { ok: true, ...(await features.getMarketAndCompanyIntel(message)) };
-      case 'listContacts':
-        return { ok: true, ...(await features.listContacts(message)) };
-      case 'clipContact':
-        return { ok: true, ...(await features.clipContact(message)) };
       case 'toggleHighlightKeywords':
         return { ok: true, ...(await features.toggleHighlightInActiveTab(message)) };
-      case 'scanFeedCards':
-        return { ok: true, ...(await features.scanFeedCardsInActiveTab()) };
-      case 'batchSaveJobs':
-        return { ok: true, ...(await tabImport.importJobs(message.jobs)) };
-      case 'saveSnapshot':
-        return { ok: true, ...(await features.saveJobSnapshot(message.job)) };
-      case 'getSnapshots':
-        return { ok: true, items: await features.readSnapshots() };
-      case 'deleteSnapshot':
-        return { ok: true, ...(await features.deleteJobSnapshot(message.id)) };
-      case 'getLearnPrep': {
-        const settings = await getSettings();
-        return { ok: true, plan: buildLearnPrepPlan(message.job || {}, settings.appBase) };
-      }
-      case 'listPipeline':
-        return { ok: true, ...(await features.listPipelineItems(message)) };
-      case 'patchApplication': {
-        const result = await features.patchPipelineApplication(message);
-        if (!validLifecycleStatus(message.status)) return { ok: true, ...result };
-        const applicationId = boundedText(result.application?.id || message.id, 80);
-        const tab = await getActiveTab().catch(() => null);
-        const canonicalUrl = canonicalizeJobUrl(tab?.url);
-        const active = canonicalUrl ? await cachedStatus({ canonicalUrl }).catch(() => null) : null;
-        if (applicationId && active?.applicationId === applicationId)
-          void refreshJobOverlay(tab.id);
-        return { ok: true, ...result, applicationId };
-      }
       case 'getFollowUpQueue':
         return { ok: true, ...(await features.getFollowUpQueue()) };
-      case 'getFollowUpHistory':
-        return { ok: true, ...(await features.getFollowUpHistory(message)) };
       case 'actFollowUp':
         return { ok: true, ...(await features.actFollowUp(message)) };
-      case 'getFastTrackPlaybook':
-        return { ok: true, ...(await features.getFastTrackPlaybook(message)) };
-      case 'getDailyPlan':
-        return { ok: true, ...(await features.getDailyPlan()) };
       case 'getTodayCounts':
         return { ok: true, ...(await dailyPlan.todayCounts()) };
-      case 'setWeeklyGoal':
-        return await features.syncWeeklyGoal(message.weeklyGoal);
-      case 'extractPersonLead':
-        return { ok: true, ...(await features.extractPersonLeadFromActiveTab()) };
-      case 'getNetworkOverview':
-        return { ok: true, ...(await features.getNetworkOverview({ company: message.company })) };
       case 'consumePendingHandoff':
         return { ok: true, ...(await features.consumePendingHandoff()) };
       case 'getInboxSummary':
@@ -309,12 +259,6 @@ export function createMessageRouter(deps) {
         return { ok: true, ...(await portal.savePortalAccount(message)) };
       case 'fillPortalLogin':
         return { ok: true, ...(await portal.fillPortalLogin(message)) };
-      case 'listInboxThreads':
-        return { ok: true, ...(await portal.listInboxThreads(message)) };
-      case 'getInboxThread':
-        return { ok: true, ...(await portal.getInboxThread(message)) };
-      case 'markInboxThreadRead':
-        return { ok: true, ...(await portal.markInboxThreadRead(message)) };
       case 'getSidePanelPref': {
         const stored = await extensionApi.storage.local.get('linearJobSidePanelDefault');
         return { ok: true, enabled: stored?.linearJobSidePanelDefault === true };

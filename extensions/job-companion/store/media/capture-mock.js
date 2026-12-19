@@ -11,20 +11,6 @@
   const storage = {
     linearJobSeenVersion: version,
     linearJobLearnFlags: { at: Date.now(), flags: {} },
-    linearJobSnippetsV1: [
-      { id: 's1', label: 'Portfolio', value: 'https://taylormorgan.example/work' },
-      { id: 's2', label: 'LinkedIn', value: 'https://linkedin.example/in/taylor-morgan' },
-      {
-        id: 's3',
-        label: 'Notice period',
-        value: 'Available to start in two weeks.',
-      },
-      {
-        id: 's4',
-        label: 'Work authorization',
-        value: 'Authorized to work in the US without sponsorship.',
-      },
-    ],
     linearJobWeeklyGoal: 15,
     // Applications on each of the last nine days, newest first.
     linearJobActivityV1: [1, 2, 1, 3, 2, 1, 2, 1, 1].flatMap((count, back) =>
@@ -238,42 +224,6 @@
             },
           ],
         };
-      case 'getIntel':
-        return {
-          ok: true,
-          salaryBenchmark: {
-            p25: 158000,
-            median: 182000,
-            p75: 210000,
-            currency: 'USD',
-            sampleSize: 48,
-            source: 'Linear Job market index',
-          },
-          companyIntel: {
-            name: 'Northstar Labs',
-            industry: 'Workflow software',
-            remoteShare: 0.7,
-            openRolesCount: 14,
-          },
-          priorApplications: [],
-        };
-      case 'getLearnPrep':
-        return { ok: true, plan: null };
-      case 'listPipeline': {
-        const roles = storage.linearJobRecentJobsV1;
-        return {
-          ok: true,
-          total: roles.length,
-          items: roles.map((item, index) => ({
-            id: `app-${index}`,
-            jobTitle: item.title,
-            jobCompany: item.company,
-            location: item.location,
-            status: item.status,
-            canonicalUrl: item.url,
-          })),
-        };
-      }
       case 'scoreAts':
         return {
           ok: true,
@@ -283,18 +233,6 @@
           missingKeywords: ['PostgreSQL', 'GraphQL'],
           suggestions: ['Mention the PostgreSQL work from your Cobalt Freight role.'],
           source: 'server',
-        };
-      case 'getSnapshots':
-        return {
-          ok: true,
-          items: [
-            {
-              id: 'snap-1',
-              title: 'Design Engineer',
-              company: 'Brightline Studio',
-              markdown: '# Design Engineer',
-            },
-          ],
         };
       case 'getNotesTags':
         return {

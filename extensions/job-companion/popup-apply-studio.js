@@ -86,7 +86,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   }
 
   function currentValue() {
-    return String(state.resumeChoice || elements.resumeSelect?.value || state.activeResumeId || '').trim();
+    return String(state.resumeChoice || elements.applyResumeSelect?.value || $('applyResumeSelect')?.value || state.activeResumeId || '').trim();
   }
 
   function currentEntry() {
@@ -97,11 +97,8 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   function selectResume(value) {
     if (!value) return;
     state.resumeChoice = value;
-    if (elements.resumeSelect) elements.resumeSelect.value = value;
-    const quickSelect = $('applyResumeSelect');
+    const quickSelect = elements.applyResumeSelect || $('applyResumeSelect');
     if (quickSelect) quickSelect.value = value;
-    const entry = versionEntries.find((e) => e.value === value);
-    if (elements.resumeSummary && entry) elements.resumeSummary.textContent = clip(entry.label, 28);
     if (state.lastAttachedResume && state.lastAttachedResume.value !== value) {
       state.lastAttachedResume = null;
     }
@@ -410,7 +407,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   }
 
   function bindEvents() {
-    $('applyResumeSelect')?.addEventListener('change', (e) => selectResume(e.target.value));
+    (elements.applyResumeSelect || $('applyResumeSelect'))?.addEventListener('change', (e) => selectResume(e.target.value));
     $('applyResumeSearch')?.addEventListener('input', () => renderResumeStudio());
     $('applyResumeUploadBtn')?.addEventListener('click', () => {
       const input = $('applyResumeFileInput');

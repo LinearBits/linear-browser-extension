@@ -1,17 +1,14 @@
-// Role analysis, skills & gap chips, policy radar, salary period converter,
-// hero chips, fit ring, and next-action orchestration for the popup Role tab.
-// Composes popup-insights-catalog.js and popup-insights-leads.js.
+// Role analysis, skills & gap chips, policy radar, hero chips, fit ring,
+// and next-action orchestration for the popup Role tab.
+// Composes popup-insights-catalog.js.
 globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   const {
-    extensionApi, kit, elements, state, INTEL_SECTION_IDS, send, withBusy,
-    setStatus, openApp, openSection, appendFact, getCandidateSkills,
-    normalizeInsights, statusLabel, isTrackedStatus, currentJobKey,
-    learnOrigin, learnUrlAvailable, learnSkillUrl, render: renderPopup,
-    clickIfEnabled, writeClipboard, setIntelLoadedFor,
+    extensionApi, kit, elements, state, send,
+    openSection, appendFact, getCandidateSkills,
+    normalizeInsights, statusLabel, isTrackedStatus,
+    learnUrlAvailable, learnSkillUrl, render: renderPopup,
+    clickIfEnabled, openApp, setStatus,
   } = ctx;
-
-  // null = show the pay exactly as posted until the user picks a period.
-  let salaryPeriod = null;
 
   const catalog = globalThis.LinearJobPopupInsightsCatalog({
     extensionApi,
@@ -141,12 +138,16 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     const dealbreaker =
       (needsVisa && policy.sponsorship === 'no') ||
       (policy.clearance && policy.clearance !== 'none' && policy.citizenshipRequired);
-    // Eligibility is a detail unless it conflicts with the candidate's profile.
-    const before = dealbreaker ? elements.roleMore : elements.payPanel;
+    // Eligibility conflicts promote above fit details so dealbreakers are hard to miss.
     const panel = elements.policyRadarCard;
-    if (before.parentElement && panel.parentElement !== before.parentElement) {
-      panel.name = before.name;
-      before.parentElement.insertBefore(panel, before);
+    const anchor = dealbreaker ? elements.insightsPanel : elements.postingHealthCard?.nextElementSibling;
+    const container = elements.insightsPanel?.parentElement;
+    if (container && panel.parentElement === container) {
+      if (dealbreaker && elements.insightsPanel && panel.nextElementSibling !== elements.insightsPanel) {
+        container.insertBefore(panel, elements.insightsPanel);
+      } else if (!dealbreaker && elements.postingHealthCard && elements.postingHealthCard.nextElementSibling !== panel && anchor !== panel) {
+        container.insertBefore(panel, anchor || null);
+      }
     }
     elements.policyRadarBadge.textContent = dealbreaker ? 'Mismatch Alert' : 'Clear';
     elements.policyRadarBadge.className = `pill ${dealbreaker ? 'danger' : 'good'}`;
@@ -156,42 +157,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
         ? 'This posting conflicts with your sponsorship or citizenship eligibility settings in Linear Job.'
         : '';
     }
-  }
-
-  function renderSalaryPeriod(job) {
-    const salary = job?.insights?.salary || job?.salary;
-    const postedUnit = ['year', 'month', 'hour'].includes(String(salary?.unit || '').toLowerCase())
-      ? String(salary.unit).toLowerCase()
-      : 'year';
-    const shownPeriod = salaryPeriod || postedUnit;
-    const group = elements.salaryCard?.querySelector?.('.seg-mini');
-    if (group) group.hidden = !kit.salaryInPeriod(salary, 'year');
-    for (const button of group?.children || []) {
-      const active = button.dataset?.period === shownPeriod;
-      button.classList?.toggle('active', active);
-      button.setAttribute?.('aria-pressed', String(active));
-    }
-    if (!salaryPeriod) return;
-    const converted = kit.salaryInPeriod(salary, salaryPeriod);
-    if (!converted) return;
-    const currency = converted.currency || 'USD';
-    const min = converted.min === null ? '' : compactMoney(converted.min, currency);
-    const max = converted.max === null ? '' : compactMoney(converted.max, currency);
-    const range = min && max && min !== max ? `${min}–${max}` : min || max;
-    if (range) elements.salaryDisplay.textContent = `${range}${converted.suffix}`;
-  }
-
-  function renderSalaryCard(job) {
-    const breakdown = normalizeSalaryBreakdown(job?.insights?.salary || job?.salary);
-    if (!breakdown || (!breakdown.raw && !breakdown.annual && !breakdown.hourly)) {
-      elements.salaryCard.hidden = true;
-      return;
-    }
-    elements.salaryCard.hidden = false;
-    elements.salaryDisplay.textContent = breakdown.raw || breakdown.annual || breakdown.hourly;
-    elements.salaryNormalized.textContent = breakdown.normalizedDetail || '';
-    elements.salaryTransparency.textContent = breakdown.isDisclosed ? 'Disclosed' : 'Estimated';
-    renderSalaryPeriod(job);
   }
 
   function updateCompanyFavicon(job) {
@@ -254,31 +219,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     };
   }
 
-  function renderDetectedContacts(job) {
-    if (!elements.detectedContactsList) return;
-    elements.detectedContactsList.replaceChildren();
-    const contacts = Array.isArray(job?.contacts) ? job.contacts : [];
-    for (const c of contacts) {
-      const row = document.createElement('div');
-      row.className = 'list-row';
-      const copy = document.createElement('span');
-      copy.textContent = [c.name, c.role, c.email].filter(Boolean).join(' · ');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-soft btn-sm';
-      btn.textContent = 'Clip';
-      btn.addEventListener('click', () => {
-        elements.contactNameInput.value = c.name || '';
-        elements.contactRoleInput.value = c.role || '';
-        elements.contactEmailInput.value = c.email || '';
-        elements.contactLinkedinInput.value = c.linkedinUrl || '';
-        elements.clipContactBtn.click();
-      });
-      row.append(copy, btn);
-      elements.detectedContactsList.append(row);
-    }
-  }
-
   function renderHeroChips(job, insights, deadline) {
     if (!elements.heroChips) return;
     elements.heroChips.replaceChildren();
@@ -322,7 +262,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       if (chip.title) el.title = chip.title;
       elements.heroChips.append(el);
     }
-    if (elements.paySummary) elements.paySummary.textContent = pay;
   }
 
   function fitScore() {
@@ -353,42 +292,17 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
 
   function renderRoleEmptyState() {
     const hasJob = Boolean(state.job);
-    const hasPerson = Boolean(state.personLead?.fullName);
     elements.scanProgress.hidden = true;
-    elements['panel-job'].dataset.view = hasJob ? 'job' : hasPerson ? 'person' : 'empty';
-    elements.roleOverview.hidden = !hasJob && hasPerson;
+    elements['panel-job'].dataset.view = hasJob ? 'job' : 'empty';
+    elements.roleOverview.hidden = false;
     elements.roleIdentity.hidden = !hasJob;
-    elements.roleMore.hidden = !hasJob;
-    elements.roleEmpty.hidden = hasJob || hasPerson;
-    elements.rescan.hidden = !hasJob && !hasPerson;
+    elements.roleEmpty.hidden = hasJob;
+    elements.rescan.hidden = !hasJob;
     elements.notesPanel.hidden = !hasJob;
-    for (const id of INTEL_SECTION_IDS) {
-      if (elements[id]) elements[id].hidden = !hasJob;
-    }
-    if (elements.leadOrganizerCard) elements.leadOrganizerCard.hidden = !hasJob;
-    if (elements.fastTrackCard) elements.fastTrackCard.hidden = !hasJob;
     if (!hasJob && elements.insightsPanel) elements.insightsPanel.hidden = true;
+    if (!hasJob && elements.postingHealthCard) elements.postingHealthCard.hidden = true;
+    if (!hasJob && elements.policyRadarCard) elements.policyRadarCard.hidden = true;
   }
-
-  const leads = globalThis.LinearJobPopupInsightsLeads({
-    extensionApi,
-    kit,
-    elements,
-    state,
-    send,
-    withBusy,
-    setStatus,
-    openApp,
-    appendFact,
-    statusLabel,
-    isTrackedStatus,
-    currentJobKey,
-    learnUrlAvailable,
-    renderPopup,
-    writeClipboard,
-    renderRoleEmptyState,
-    setIntelLoadedFor,
-  });
 
   function renderFitRing() {
     if (!elements.fitRing) return;
@@ -412,22 +326,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       'aria-label',
       `${fit.name || fit.label} score ${value} of 100${fit.caption ? ` (${fit.caption})` : ''}. Open ATS scoring.`,
     );
-  }
-
-  function renderCompanyResearch(job) {
-    if (!elements.companyResearchLinks) return;
-    const links = kit.researchLinks(job?.company);
-    elements.companyResearch.hidden = links.length === 0;
-    elements.companyResearchLinks.replaceChildren();
-    for (const link of links) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn btn-xs';
-      button.textContent = link.label;
-      button.title = `Search ${link.label} for ${cleanText(job?.company, 60)}`;
-      button.addEventListener('click', () => extensionApi.tabs.create({ url: link.url }));
-      elements.companyResearchLinks.append(button);
-    }
   }
 
   function renderInsights(job) {
@@ -466,7 +364,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     renderSkillsAndGaps(insights.skills);
     catalog.renderPostingHealth(job);
     renderPolicyRadar(job);
-    renderDetectedContacts(job);
 
     elements.signalsGroup.hidden = insights.signals.length === 0;
     for (const signal of insights.signals) {
@@ -492,10 +389,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     renderHeroChips(job, insights, deadline);
     renderFitRing();
     renderRoleEmptyState();
-    if (elements.contactsSummary) {
-      const count = Array.isArray(job?.contacts) ? job.contacts.length : 0;
-      elements.contactsSummary.textContent = count ? `${count} found` : '';
-    }
 
     // Upcoming deadlines live in the hero chips; the banner is kept for the last three days.
     elements.deadlineAlert.hidden = !(deadline?.warning && deadline.days <= 3);
@@ -519,8 +412,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       elements.complexityBadge.hidden = true;
     }
 
-    renderSalaryCard(job);
-    renderCompanyResearch(job);
     updateCompanyFavicon(job);
 
     return deadline;
@@ -619,61 +510,8 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   }
 
   function bindInsightsEvents() {
-    for (const button of elements.salaryCard?.querySelector?.('.seg-mini')?.children || []) {
-      button.addEventListener('click', () => {
-        salaryPeriod = button.dataset?.period || 'year';
-        renderSalaryPeriod(state.job);
-      });
-    }
-
     elements.refreshPostingRating?.addEventListener('click', () => {
       if (state.job) catalog.loadCatalogMatch(state.job, { force: true }).catch(() => {});
-    });
-
-    elements.clipContactBtn?.addEventListener('click', () =>
-      withBusy('Saving contact to Linear Job CRM…', async () => {
-        const name = elements.contactNameInput?.value?.trim();
-        if (!name) throw new Error('Enter a contact name first.');
-        const followUpDays = Number(elements.contactFollowUpInput?.value || 0);
-        await send('clipContact', {
-          name,
-          role: elements.contactRoleInput?.value?.trim(),
-          company: state.job?.company || '',
-          email: elements.contactEmailInput?.value?.trim(),
-          linkedinUrl: elements.contactLinkedinInput?.value?.trim(),
-          relationship: elements.contactRelationshipInput?.value || 'recruiter',
-          source: 'extension',
-          followUpDays: followUpDays > 0 ? followUpDays : undefined,
-          applicationId: state.application?.id || undefined,
-          touchChannel: 'extension',
-          touchSummary: state.job?.title
-            ? `Clipped from ${state.job.title} posting`
-            : 'Clipped via Chrome Companion',
-        });
-        elements.contactNameInput.value = '';
-        elements.contactRoleInput.value = '';
-        elements.contactEmailInput.value = '';
-        elements.contactLinkedinInput.value = '';
-        await leads.loadIntelAndPrep();
-        return { message: 'Contact saved & touch logged in CRM.', kind: 'ok' };
-      }),
-    );
-
-    leads.bindLeadAndPlaybookEvents();
-
-    elements.refreshIntelBtn?.addEventListener('click', () => leads.loadIntelAndPrep());
-
-    elements.openLearnMockBtn?.addEventListener('click', () => {
-      const url = state.learnPlan?.links?.mockInterview || `${learnOrigin()}/interview`;
-      extensionApi.tabs.create({ url });
-    });
-    elements.openLearnDojoBtn?.addEventListener('click', () => {
-      const url = state.learnPlan?.links?.dojo || `${learnOrigin()}/learn/dojo`;
-      extensionApi.tabs.create({ url });
-    });
-    elements.openLearnCompanyBtn?.addEventListener('click', () => {
-      const url = state.learnPlan?.links?.companyPrep || `${learnOrigin()}/company-prep`;
-      extensionApi.tabs.create({ url });
     });
 
     elements.fitRing?.addEventListener('click', () => {
@@ -694,19 +532,10 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     renderCatalogAndFit: catalog.renderCatalogAndFit,
     loadCatalogMatch: catalog.loadCatalogMatch,
     renderCatalog: catalog.renderCatalog,
-    loadIntelAndPrep: leads.loadIntelAndPrep,
-    renderSavedContacts: leads.renderSavedContacts,
-    renderLearnPrep: leads.renderLearnPrep,
     renderHeroChips,
     fitScore,
     renderRoleEmptyState,
-    renderPersonLead: leads.renderPersonLead,
-    renderLeadOrganizer: leads.renderLeadOrganizer,
-    collectLeadOrganizerFields: leads.collectLeadOrganizerFields,
-    changedLeadOrganizerFields: leads.changedLeadOrganizerFields,
-    loadFastTrackPlaybook: leads.loadFastTrackPlaybook,
     renderFitRing,
-    renderCompanyResearch,
     bindInsightsEvents,
   };
 };

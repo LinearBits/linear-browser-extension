@@ -45,12 +45,8 @@ const busyControlIds = [
   'nextAction',
   'editJob',
   'copySummary',
-  'openPitch',
   'rescan',
   'clearRecent',
-  'exportCsv',
-  'exportJson',
-  'saveSnapshotBtn',
   'applyEdits',
   'connect',
   'clearToken',
@@ -63,9 +59,6 @@ let state = {
   resumeChoice: '',
   job: null,
   application: null,
-  personLead: null,
-  fastTrackPlaybook: null,
-  pipelineEmpType: 'all',
   settings: {
     apiBase: defaultWorkspaceOrigin,
     appBase: `${defaultWorkspaceOrigin}/jobs`,
@@ -74,9 +67,7 @@ let state = {
   bootstrap: null,
   resumes: [],
   activeResumeId: '',
-  feedCards: [],
   autofillPreview: null,
-  learnPlan: null,
   overlayPrefs: { pillEnabled: true, snoozedDomains: [] },
   tracking: false,
   canDisableTracking: false,
@@ -95,7 +86,6 @@ let state = {
   recentJobs: [],
   nextAction: '',
   editorOpen: false,
-  pitchOpen: false,
   busy: false,
   aiApply: null,
 };
@@ -108,24 +98,18 @@ const AI_APPLY_POLL_MS = 3000;
 
 let currentTags = [];
 let notesEditRevision = 0;
-let recentSearchTerm = '';
-let recentStatusFilter = 'all';
 const pendingNotesSaves = new Map();
-let snippets = [];
 let weeklyGoal = 10;
 let learnFlags = null;
-let intelLoadedFor = null;
 let resumeRecommendSeq = 0;
 let resumeRecommendKey = '';
 let inspectSequence = 0;
 let tabRefreshPending = false;
 let staleJobNotice = '';
 
-const SNIPPETS_KEY = 'linearJobSnippetsV1';
 const ACTIVITY_KEY = 'linearJobActivityV1';
 const REMINDERS_KEY = 'linearJobReminders';
 const WEEKLY_GOAL_KEY = 'linearJobWeeklyGoal';
-const MAX_SNIPPETS = 30;
 const STATUS_LABELS = {
   tentative: 'Tentative',
   saved: 'Saved',
@@ -142,11 +126,9 @@ const SETTINGS_SECTION_IDS = new Set([
   'settingsPanel',
   'appearancePanel',
   'onPagePanel',
-  'goalPanel',
   'customRulesPanel',
   'outboxInspectorPanel',
 ]);
-const INTEL_SECTION_IDS = ['payPanel', 'companyDossierCard', 'contactsPanel', 'learnPrepCard'];
 
 function normalizeInsights(job) {
   const raw = job?.insights && typeof job.insights === 'object' ? job.insights : {};
@@ -207,10 +189,6 @@ function getCandidateSkills() {
 
 function currentJobKey() {
   return state.job ? state.job.canonicalUrl || state.job.url || state.job.title || '' : '';
-}
-
-function intelSectionOpen() {
-  return INTEL_SECTION_IDS.some((id) => Boolean(elements[id]?.open));
 }
 
 async function send(action, payload = {}) {
@@ -374,7 +352,7 @@ async function loadLearnFlags() {
 }
 
 async function loadBestResumeRecommendation(job) {
-  if (!state.settings.connected || !job || !elements.resumeFitHint) return;
+  if (!state.settings.connected || !job) return;
   const key = catalogIdentity(job);
   if (!key || key === resumeRecommendKey) return;
   resumeRecommendKey = key;
@@ -384,25 +362,20 @@ async function loadBestResumeRecommendation(job) {
     if (seq !== resumeRecommendSeq || !res?.recommendedResumeId) return;
     const top = Array.isArray(res.recommendations) ? res.recommendations[0] : null;
     if (!top) {
-      elements.resumeFitHint.hidden = true;
+      controllers.clearResumeRecommendation?.();
       return;
     }
-    const roleLabel = top.roleName ? ` (${cleanText(top.roleName, 36)})` : '';
-    const scoreLabel = typeof top.score === 'number' && top.score > 0 ? ` · ${top.score}% fit` : '';
-    elements.resumeFitHint.textContent = `Best fit: ${cleanText(top.title, 48)}${roleLabel}${scoreLabel}`;
-    elements.resumeFitHint.hidden = false;
     if (
       !state.resumeChoice &&
-      elements.resumeSelect &&
-      Array.from(elements.resumeSelect.options || []).some((o) => o.value === top.resumeId)
+      elements.applyResumeSelect &&
+      Array.from(elements.applyResumeSelect.options || []).some((o) => o.value === top.resumeId)
     ) {
-      elements.resumeSelect.value = top.resumeId;
-      if (elements.resumeSummary) elements.resumeSummary.textContent = cleanText(top.title, 28);
+      elements.applyResumeSelect.value = top.resumeId;
     }
     controllers.setResumeRecommendation?.(top);
   } catch {
-    if (seq === resumeRecommendSeq && elements.resumeFitHint) {
-      elements.resumeFitHint.hidden = true;
+    if (seq === resumeRecommendSeq) {
+      controllers.clearResumeRecommendation?.();
     }
   }
 }
@@ -434,7 +407,6 @@ const {
   getCurrentTags: () => currentTags,
   getControllers: () => controllers,
   resetJobTransientState: () => {
-    intelLoadedFor = null;
     resumeRecommendSeq += 1;
     resumeRecommendKey = '';
     controllers.clearResumeRecommendation?.();
@@ -468,8 +440,6 @@ const {
   setEditorOpen,
   syncShortcutHelp,
   toggleShortcutHelp,
-  generatePitches,
-  togglePitchDrawer,
   bindChromeEvents,
 } = globalThis.LinearJobPopupChrome({
   extensionApi,
@@ -479,17 +449,14 @@ const {
   defaultWorkspaceOrigin,
   TAB_KEYS,
   SETTINGS_SECTION_IDS,
-  INTEL_SECTION_IDS,
   LEARN_SKILL_SEARCH_PATH,
   send: (...args) => send(...args),
   setStatus,
+  openApp,
   serviceBase,
   statusLabel,
   isTrackedStatus,
-  getCandidateSkills,
   currentJobKey,
-  intelSectionOpen,
-  getIntelLoadedFor: () => intelLoadedFor,
   getLearnFlags: () => learnFlags,
   getCatalogIdentity: () => catalogIdentity,
   getControllers: () => controllers,
@@ -505,22 +472,14 @@ const {
   hideCatalog,
   renderCatalogAndFit,
   loadCatalogMatch,
-  loadIntelAndPrep,
   renderRoleEmptyState,
-  renderPersonLead,
-  renderLeadOrganizer,
-  collectLeadOrganizerFields,
-  changedLeadOrganizerFields,
-  loadFastTrackPlaybook,
   bindInsightsEvents,
 } = globalThis.LinearJobPopupInsights({
   extensionApi,
   kit,
   elements,
   state,
-  INTEL_SECTION_IDS,
   send: (...args) => send(...args),
-  withBusy,
   setStatus,
   openApp,
   openSection,
@@ -529,26 +488,16 @@ const {
   normalizeInsights,
   statusLabel,
   isTrackedStatus,
-  currentJobKey,
-  learnOrigin,
   learnUrlAvailable,
   learnSkillUrl,
   render: (...args) => render(...args),
   clickIfEnabled,
-  writeClipboard,
-  setIntelLoadedFor: (next) => {
-    intelLoadedFor = next;
-  },
 });
 
 const {
   selectedResumeSelection,
   loadResumes,
   loadInboxSummary,
-  copySnippet,
-  renderSnippets,
-  loadSnippets,
-  addSnippet,
   renderAiApply,
   refreshAiApply,
   stopAiApplyPoll,
@@ -562,8 +511,6 @@ const {
   AI_APPLY_ORIGIN,
   aiApplySetupPage,
   AI_APPLY_POLL_MS,
-  SNIPPETS_KEY,
-  MAX_SNIPPETS,
   send: (...args) => send(...args),
   withBusy,
   setStatus,
@@ -577,13 +524,6 @@ const {
   renderInsights: (...args) => renderInsights(...args),
   renderCatalogAndFit: (...args) => renderCatalogAndFit(...args),
   loadCatalogMatch: (...args) => loadCatalogMatch(...args),
-  storageGet,
-  storageSet,
-  getSnippets: () => snippets,
-  setSnippets: (next) => {
-    snippets = next;
-  },
-  onRefreshInboxThreads: () => controllers.loadInboxThreads?.({ updateBadge: false }),
 });
 
 const {
@@ -600,16 +540,12 @@ const {
   applyTheme,
   applyAccent,
   handleAppThemeChange,
-  loadSnapshots,
-  loadSyncedPipeline,
   loadOverlayPrefs,
   renderCommandPalette,
   openCommandPaletteModal,
   loadActiveReminder,
   celebrate,
   loadWeeklyGoal,
-  setWeeklyGoal,
-  loadDailyPlan,
   renderToday,
   maybeShowWhatsNew,
   bindTrackEvents,
@@ -647,8 +583,6 @@ const {
   closeModal,
   learnOrigin,
   appPathForJob,
-  copySnippet: (...args) => copySnippet(...args),
-  getSnippets: () => snippets,
   getCurrentTags: () => currentTags,
   setCurrentTags: (next) => {
     currentTags = next;
@@ -664,14 +598,6 @@ const {
     weeklyGoal = next;
   },
   getToastActionCurrent,
-  getRecentSearchTerm: () => recentSearchTerm,
-  setRecentSearchTerm: (next) => {
-    recentSearchTerm = next;
-  },
-  getRecentStatusFilter: () => recentStatusFilter,
-  setRecentStatusFilter: (next) => {
-    recentStatusFilter = next;
-  },
 });
 
 const {
@@ -679,7 +605,6 @@ const {
   refreshConnection,
   followStageChange,
   applyPendingHandoff,
-  detectActivePersonLead,
   showInspectionFailure,
   bindSettingsAndToolEvents,
 } = globalThis.LinearJobPopupSettingsActions({
@@ -688,7 +613,6 @@ const {
   state,
   ACCENT_KEY,
   APP_THEME_KEY,
-  SNIPPETS_KEY,
   ACTIVITY_KEY,
   WEEKLY_GOAL_KEY,
   TAB_KEYS,
@@ -707,7 +631,6 @@ const {
   appPathForJob,
   showJobTools,
   setEditorOpen,
-  togglePitchDrawer,
   toggleShortcutHelp,
   syncShortcutHelp,
   openSettingsSection,
@@ -722,15 +645,10 @@ const {
   render: (...args) => render(...args),
   renderInsights,
   updateNextAction,
-  renderPersonLead,
-  loadFastTrackPlaybook,
   loadRecentJobs,
   recordRecentJob,
-  loadSnapshots,
-  loadSnippets,
   loadOutboxDetails,
   loadOverlayPrefs,
-  loadSyncedPipeline,
   loadWeeklyGoal,
   renderToday,
   applyTheme,
@@ -745,15 +663,15 @@ const {
 });
 
 Object.assign(controllers, {
-  ...(globalThis.LinearJobPopupPortal?.({ extensionApi, state, send: (...args) => send(...args), setStatus, openApp, writeClipboard, openSection, requestOrigins }) || {}),
+  ...(globalThis.LinearJobPopupPortal?.({ extensionApi, state, send: (...args) => send(...args), setStatus, openApp, writeClipboard, requestOrigins }) || {}),
   ...((globalThis.__applyStudio = globalThis.LinearJobPopupApplyStudio?.({ extensionApi, state, elements, send: (...args) => send(...args), setStatus, openApp, openSection, loadResumes, markAppliedWithFollowUp: (...args) => globalThis.__applyFinish?.markAppliedWithFollowUp?.(...args) })) || {}),
-  updateNextAction, loadIntelAndPrep, loadResumes, loadInboxSummary, renderSnippets,
-  loadSyncedPipeline, loadSnapshots, loadDailyPlan, renderToday, loadOverlayPrefs,
-  loadCustomRules, loadOutboxDetails, refreshProfile, togglePitchDrawer, setEditorOpen,
+  updateNextAction, loadResumes, loadInboxSummary,
+  renderToday, loadOverlayPrefs,
+  loadCustomRules, loadOutboxDetails, refreshProfile, setEditorOpen,
   showJobTools, renderStage, updateQueue, renderInsights, syncControls, renderPostStrip,
-  renderLeadOrganizer, checkDuplicate, loadCatalogMatch, loadBestResumeRecommendation,
-  loadJobNotesTags, loadActiveReminder, loadFastTrackPlaybook, hideCatalog,
-  changedLeadOrganizerFields, recordRecentJob, celebrate,
+  checkDuplicate, loadCatalogMatch, loadBestResumeRecommendation,
+  loadJobNotesTags, loadActiveReminder, hideCatalog,
+  recordRecentJob, celebrate,
 });
 
 bindChromeEvents();
@@ -829,7 +747,6 @@ elements.save.addEventListener('click', () =>
       verifyActiveTab: true,
       refreshOnly: refreshing,
       ...selectedResumeSelection(),
-      ...(refreshing ? {} : collectLeadOrganizerFields()),
       ...(!refreshing && (notes || currentTags.length) ? { notes, tags: currentTags } : {}),
     }).catch(rescanIfStale);
     render({ ...result, job: state.job, settings: state.settings });
@@ -857,7 +774,6 @@ elements.applied.addEventListener('click', () =>
     const details = {
       verifyActiveTab: true,
       ...selectedResumeSelection(),
-      ...(isTrackedStatus(previous) ? changedLeadOrganizerFields() : collectLeadOrganizerFields()),
       ...(notes || currentTags.length ? { notes, tags: currentTags } : {}),
     };
     const result = await send('markApplied', { job: state.job, ...details }).catch(rescanIfStale);
@@ -920,14 +836,9 @@ elements.rescan.addEventListener('click', () =>
     setEditorOpen(false);
     render(result);
     await recordRecentJob(result.job);
-    await detectActivePersonLead().catch(() => {});
     return {
-      message: result.job
-        ? 'Job details refreshed from the page.'
-        : state.personLead?.fullName
-          ? `Detected LinkedIn lead: ${state.personLead.fullName}.`
-          : 'No job details were detected.',
-      kind: result.job || state.personLead?.fullName ? 'ok' : 'warn',
+      message: result.job ? 'Job details refreshed from the page.' : 'No job details were detected.',
+      kind: result.job ? 'ok' : 'warn',
     };
   }),
 );
@@ -937,18 +848,6 @@ document.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && String(event.key || '').toLowerCase() === 'k') {
     event.preventDefault();
     openCommandPaletteModal();
-    return;
-  }
-  // Alt+1…9 copies a snippet; event.code survives layouts where Alt changes the key.
-  const digit = /^Digit([1-9])$/.exec(String(event.code || ''));
-  // Option+digit types characters (• [ ] | { }) on Mac and German layouts.
-  const typing = isTypingTarget(event.target) || isTypingTarget(document.activeElement);
-  if (event.altKey && !event.ctrlKey && !event.metaKey && digit && !typing) {
-    const snippet = snippets[Number(digit[1]) - 1];
-    if (snippet) {
-      event.preventDefault();
-      copySnippet(snippet).catch(() => {});
-    }
     return;
   }
   if (
@@ -969,7 +868,6 @@ document.addEventListener('keydown', (event) => {
   }
   if (key === 'escape' && state.activeTab === 'job' && !elements.jobTools.hidden) {
     event.preventDefault();
-    if (state.pitchOpen) togglePitchDrawer();
     setEditorOpen(false);
     showJobTools(false);
     elements.toggleJobTools.focus();
@@ -992,7 +890,6 @@ document.addEventListener('keydown', (event) => {
     e: elements.editJob,
     c: elements.copySummary,
     l: elements.copyLinkBtn,
-    p: elements.openPitch,
     r:
       elements.rescan.hidden && state.nextAction === 'rescan'
         ? elements.nextAction
@@ -1028,7 +925,6 @@ function refreshForActiveTab() {
   }
   tabRefreshPending = false;
   controllers.clearPortalSecret?.();
-  renderPersonLead(null);
   if (elements.autofillPreviewDialog.open) closeModal(elements.autofillPreviewDialog);
   state.autofillPreview = null;
   render({ job: null, settings: state.settings, status: { status: 'untracked' } });
@@ -1043,20 +939,16 @@ function refreshForActiveTab() {
       recordRecentJob(res.job).catch(() => {});
       if (staleJobNotice) setStatus(staleJobNotice, 'warn');
       staleJobNotice = '';
-      detectActivePersonLead().catch(() => {});
       applyPendingHandoff().catch(() => {});
-      if (state.activeTab === 'job' && intelSectionOpen()) loadIntelAndPrep().catch(() => {});
-      else if (state.activeTab === 'apply' && state.settings?.connected) {
+      if (state.activeTab === 'apply' && state.settings?.connected) {
         loadResumes().catch(() => {});
         controllers.syncApplyStudio?.();
         controllers.clearPortalSecret?.();
         controllers.loadPortalCredentials?.().catch(() => {});
         controllers.loadInboxSummary?.().catch(() => {});
-        controllers.loadInboxThreads?.({ updateBadge: false }).catch(() => {});
       } else if (state.activeTab === 'track' && state.settings?.connected) {
-        loadSyncedPipeline().catch(() => {});
-        loadDailyPlan().catch(() => {});
         renderToday().catch(() => {});
+        controllers.loadInboxSummary?.().catch(() => {});
       }
     })
     .catch((error) => {
@@ -1090,8 +982,6 @@ async function initialize() {
     refreshPendingPairing().catch(() => {});
     await loadRecentJobs().catch(() => renderRecentJobs());
     maybeShowWhatsNew().catch(() => {});
-    loadSnapshots().catch(() => {});
-    loadSnippets().catch(() => {});
     refreshTelemetry().catch(() => {});
     loadWeeklyGoal()
       .then(() => renderToday())
@@ -1115,13 +1005,12 @@ async function initialize() {
     if (sequence !== inspectSequence) return;
     render(result);
     recordRecentJob(result.job).catch(() => {});
-    detectActivePersonLead().catch(() => {});
     await applyPendingHandoff();
     if (openSettingsSection(currentSettingsSection())) return;
     if (aiApplySetupPage) {
       openSection('apply', 'aiApplyRunnerBar');
       setStatus('Turn on AI Apply to allow HTTPS access and start your queued applications.', 'ok');
-    } else if (intelSectionOpen()) loadIntelAndPrep().catch(() => {});
+    }
   } catch (error) {
     if (sequence !== inspectSequence) return;
     showInspectionFailure(error);

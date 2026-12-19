@@ -135,26 +135,7 @@ test('batchStatusLookup, dead-letter pruning on delivery, and composite variantI
     ['other-dead'],
   );
 
-  // 2. scanFeedCards runs batchStatusLookup using detectAts without ReferenceError
-  const scanRes = await send({ action: 'scanFeedCards', tabId: 42 });
-  assert.equal(scanRes.ok, true);
-  const batchCall = fetchCalls.find((call) => call.url.includes('/batch-status'));
-  assert.ok(batchCall, 'batchStatusLookup called /batch-status');
-
-  // 3. generateCoverLetter splits composite "resumeId::variantId"
-  const coverRes = await send({
-    action: 'generateCoverLetter',
-    tone: 'concise',
-    resumeId: 'res_123::var_456',
-    job: { title: 'Staff Engineer', company: 'Acme', description: 'Build Go services.' },
-  });
-  assert.equal(coverRes.ok, true);
-  const coverCall = fetchCalls.find((call) => call.url.includes('/cover-letters/generate'));
-  assert.ok(coverCall);
-  assert.equal(coverCall.body.resumeId, 'res_123');
-  assert.equal(coverCall.body.variantId, 'var_456');
-
-  // 4. The in-page feed badges only look up the page's own links: a page that plants links to
+  // 2. The in-page feed badges only look up the page's own links: a page that plants links to
   // other boards must not learn the user's application history there.
   fetchCalls.length = 0;
   const overlayStatus = await new Promise((resolve) => {
