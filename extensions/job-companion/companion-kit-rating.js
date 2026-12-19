@@ -147,6 +147,13 @@
   // an estimate and never reads as a Linear Job score.
   function fitScoreSource(result) {
     const value = result && typeof result === 'object' ? result : {};
+    if (value.source === 'main-resume-local') {
+      return {
+        estimate: true,
+        label: 'Main résumé',
+        title: 'Instant on-the-fly match against your synced Main Résumé in this browser; refining with Linear Job.',
+      };
+    }
     if (value.source === 'local-fallback' || value.estimate === true) {
       return {
         estimate: true,

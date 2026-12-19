@@ -378,16 +378,9 @@ export function createSurfaceHandlers(deps) {
           riskSummary += ' Eligibility: posting states visa sponsorship is not offered.';
         }
         const statusLabels = {
-          untracked: 'Untracked',
-          tentative: 'Tentative',
-          saved: 'Saved',
-          applied: 'Applied',
-          interviewing: 'Interviewing',
-          offer: 'Offer',
-          accepted: 'Offer accepted',
-          rejected: 'Rejected',
-          withdrawn: 'Withdrawn',
-          no_response: 'No response',
+          untracked: 'Untracked', tentative: 'Tentative', saved: 'Saved', in_progress: 'In progress',
+          applied: 'Applied', interviewing: 'Interviewing', offer: 'Offer',
+          accepted: 'Offer accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', no_response: 'No response',
         };
         // A Linear Job score and this browser's estimate are never shown as one.
         const serverMatch =
@@ -396,10 +389,13 @@ export function createSurfaceHandlers(deps) {
             : typeof statusInfo.matchScore === 'number'
               ? statusInfo.matchScore
               : null;
+        const localMainMatch =
+          serverMatch === null && job && cachedBoot?.mainResume
+            ? companionKit.matchJobToMainResume?.(job, cachedBoot.mainResume) : null;
         const estimate =
-          serverMatch === null && job ? localAtsFallback(job, cachedBoot).overallScore : null;
+          serverMatch === null && job ? (localMainMatch?.score ?? localAtsFallback(job, cachedBoot).overallScore) : null;
         const matchSource = companionKit.fitScoreSource(
-          serverMatch === null ? { source: 'local-fallback' } : fit?.matched ? fit : {},
+          serverMatch === null ? { source: localMainMatch ? 'main-resume-local' : 'local-fallback' } : fit?.matched ? fit : {},
         );
         const aiApplySummary = aiApplyRunner?.getState
           ? await aiApplyRunner.getState({ refresh: false }).catch(() => null)
@@ -433,6 +429,8 @@ export function createSurfaceHandlers(deps) {
           matchedSkills:
             Array.isArray(fit?.matchedSkills) && fit.matchedSkills.length
               ? fit.matchedSkills
+              : Array.isArray(localMainMatch?.matchedSkills) && localMainMatch.matchedSkills.length
+                ? localMainMatch.matchedSkills
               : buckets.matched,
           missingSkills:
             Array.isArray(fit?.missingSkills) && fit.missingSkills.length

@@ -7,26 +7,12 @@ export const KNOWN_ATS_HOST =
 // applicationStatuses). A tracked application the extension does not
 // recognise reads as untracked, and deliver() then rejects the server's answer.
 export const KNOWN_STATUSES = [
-  'tentative',
-  'saved',
-  'applied',
-  'interviewing',
-  'offer',
-  'accepted',
-  'rejected',
-  'withdrawn',
-  'no_response',
+  'tentative', 'saved', 'in_progress', 'applied', 'interviewing',
+  'offer', 'accepted', 'rejected', 'withdrawn', 'no_response',
 ];
 export const STATUS_RANK = {
-  tentative: -1,
-  saved: 0,
-  applied: 1,
-  interviewing: 2,
-  offer: 3,
-  accepted: 4,
-  rejected: 4,
-  withdrawn: 4,
-  no_response: 4,
+  tentative: -1, saved: 0, in_progress: 1, applied: 2, interviewing: 3,
+  offer: 4, accepted: 5, rejected: 5, withdrawn: 5, no_response: 5,
 };
 
 const DETECTION_BUDGET_BYTES = 7600;

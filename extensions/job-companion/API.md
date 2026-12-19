@@ -71,6 +71,18 @@ Returns the API version, connection state, stable `profile.profileId`, applicant
   "applicationCounts": { "saved": 4, "applied": 7, "interviewing": 2 },
   "activeResumeId": "res-1",
   "activeResumeVariantId": "var-1",
+  "mainResume": {
+    "id": "res-1",
+    "variantId": "var-1",
+    "title": "Main Backend SWE",
+    "headline": "Senior Backend Engineer",
+    "seniority": "senior",
+    "yearsExperience": 6,
+    "skills": ["go", "postgresql", "kubernetes", "aws"],
+    "targetRoles": ["Senior Software Engineer"],
+    "keywords": ["backend", "distributed", "microservices"],
+    "versionHash": "0123456789abcdef"
+  },
   "weeklyGoal": 10,
   "searchRoles": [{ "id": "role-1", "name": "Staff Backend", "query": "Go Staff", "employmentType": "full_time" }],
   "followUpsDueCount": 2,
@@ -94,7 +106,7 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 
 - `GET /resumes` — lists the user's uploaded résumés, tailored variants (with `label`, `title`, `targetRole`, `jobCompany`/`targetCompany`), `activeResumeId`, and `activeResumeVariantId`.
 - `POST /resumes` (`applications:write`, `multipart/form-data`) — uploads a PDF, DOCX, or TXT résumé file (`file`, up to 25 MiB) plus optional `title`, returning `{ id, resume }`. Job Companion sends the request from the service worker so the bearer token stays out of the popup/side panel.
-- `PUT /resumes/active` — `{ "resumeId": "…", "variantId": "…" }` persists the preferred active résumé (and optional tailored variant) in `ApplicantProfile.Extra` for scoring, downloads, and autofill.
+- `PUT /resumes/active` — `{ "resumeId": "…", "variantId": "…" }` persists the preferred active ("main") résumé (and optional tailored variant) in `ApplicantProfile.Extra` for scoring, downloads, and autofill, and returns the updated `mainResume` snapshot. (The signed-in web app uses `PUT /api/jobs/resumes/active` with the same contract.)
 - `POST /resumes/recommend` — `{ "title", "company", "description", "skills" }` ranks all of the candidate's résumé versions (including Search Role affinity) against the current posting and returns `recommendedResumeId` plus per-résumé match scores.
 - `POST /ai-apply/import-and-queue` — Pro-only (`auto_apply`). Atomically imports the captured external job into the pipeline (attaching the chosen or best-matching résumé version), auto-enables AI Apply if paused, and queues an AI Apply run in one request. When the run is not queued, the response carries `skipped: { "id", "title", "reason" }`. `reason` `job-board` means the link is a job board's own page (the popup asks for the employer's apply page); `possible-previous-submit` means an earlier run may already have submitted it. The popup then offers "Not submitted — queue", which repeats the request with `"confirmNotSubmitted": true`.
 - `GET /resumes/{id}/file?format=pdf|docx&variantId=…` — downloads the active or selected résumé/variant binary (`id` may be `"latest"`) for 1-click upload attachment.
@@ -154,7 +166,7 @@ Accepts the sanitized canonical identity in JSON so sensitive URLs never enter a
 
 The extension loads `notes` and `tags` into the Notes panel (unless this browser has an edit for that field that has not synced yet, or a conflict waiting for the user) and keeps `updatedAt`, byte for byte, as the version its next edit builds on.
 
-`status` is one of `tentative`, `saved`, `applied`, `interviewing`, `offer`, `accepted`, `rejected`, `withdrawn`, or `no_response` for tracked jobs, or `untracked` when no application matches.
+`status` is one of `tentative`, `saved`, `in_progress`, `applied`, `interviewing`, `offer`, `accepted`, `rejected`, `withdrawn`, or `no_response` for tracked jobs, or `untracked` when no application matches.
 
 ## `POST /catalog/match`
 
@@ -276,7 +288,7 @@ Requires `applications:read` (`scopeApplicationsRead`). Returns `{ "due": [...],
 
 The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
 
-`status` here is `saved` or `applied` only; every other stage goes through `PATCH /applications/{id}`. `appliedAt` must be a plausible past date, otherwise the server answers `400` and the update lands in Failed updates.
+`status` here is `saved`, `in_progress`, or `applied` only (and only ever advances forward: `saved` → `in_progress` → `applied`); every other stage goes through `PATCH /applications/{id}`. `appliedAt` must be a plausible past date, otherwise the server answers `400` and the update lands in Failed updates.
 
 - `observedUpdatedAt` — the application's `updatedAt` as the extension last saw it (from a status lookup or an earlier write), passed back unparsed. When the row is newer, or the `clientEventId` was already applied, the server keeps its own notes, tags, and lead fields and lists them next to `application`: `"conflicts": ["notes", "tags"]`. The extension then keeps the local notes and tags and asks the user in the Track tab which version to keep.
 
