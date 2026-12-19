@@ -48,7 +48,7 @@ test('Apply Studio syncs all résumé versions + tailored variants, filters, rec
     const openedApp = [];
     const customCalls = [];
     const sent = [];
-    const elements = { resumeSelect: makeEl('select'), resumeSummary: makeEl('span') };
+    const elements = { applyResumeSelect: ids.applyResumeSelect };
     const state = {
       settings: { connected: true },
       currentStatus: 'saved',
@@ -111,7 +111,7 @@ test('Apply Studio syncs all résumé versions + tailored variants, filters, rec
     assert.equal(ids.applyResumeBestFitBtn.hidden, false);
     ids.applyResumeBestFitBtn.onclick();
     assert.equal(state.resumeChoice, 'res-1::var-acme');
-    assert.equal(elements.resumeSelect.value, 'res-1::var-acme');
+    assert.equal(ids.applyResumeSelect.value, 'res-1::var-acme');
     assert.match(ids.smartFillResumeHint.textContent, /Acme Distributed Variant/);
 
     // Mark attached -> shows green pill, and applied card displays date + follow-up + version.
@@ -185,7 +185,7 @@ test('Apply Studio handles upload from 0 résumés, selects new ID, shows AI-key
     const statuses = [];
     const openedApp = [];
     let uploadMode = 'ok';
-    const elements = { resumeSelect: makeEl('select'), resumeSummary: makeEl('span') };
+    const elements = { applyResumeSelect: ids.applyResumeSelect };
     const state = {
       settings: { connected: true },
       currentStatus: 'saved',
@@ -242,7 +242,7 @@ test('Apply Studio handles upload from 0 résumés, selects new ID, shows AI-key
     await ids.applyResumeFileInput.dispatch('change', { target: { files: [pdfFile] } });
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(state.resumeChoice, 'res-uploaded');
-    assert.equal(elements.resumeSelect.value, 'res-uploaded');
+    assert.equal(ids.applyResumeSelect.value, 'res-uploaded');
     assert.equal(statuses.at(-1).msg, 'Uploaded & ready to attach.');
     assert.equal(ids.applyResumeChips.children.some((c) => c.textContent.includes('Staff Backend Label')), true);
 

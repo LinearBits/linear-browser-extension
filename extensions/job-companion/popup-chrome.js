@@ -1,5 +1,5 @@
 // Popup chrome, navigation tabs, section routing, modals, pairing banner,
-// telemetry toggle, control synchronization, queue/stage rendering, and editor/pitch drawers.
+// telemetry toggle, control synchronization, queue/stage rendering, and job editor.
 globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
   const {
     extensionApi,
@@ -9,17 +9,14 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     defaultWorkspaceOrigin,
     TAB_KEYS,
     SETTINGS_SECTION_IDS,
-    INTEL_SECTION_IDS,
     LEARN_SKILL_SEARCH_PATH,
     send,
     setStatus,
+    openApp,
     serviceBase,
     statusLabel,
     isTrackedStatus,
-    getCandidateSkills,
     currentJobKey,
-    intelSectionOpen,
-    getIntelLoadedFor,
     getLearnFlags,
     getCatalogIdentity,
     getControllers,
@@ -190,7 +187,6 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       elements.applied.dataset.done = String(state.currentStatus === 'applied');
       elements.save.dataset.done = String(tracked);
     }
-    if (elements.saveSnapshotBtn) elements.saveSnapshotBtn.disabled = !hasJob || state.busy;
     if (elements.undoFillBtn) elements.undoFillBtn.disabled = !hasJob || state.busy;
     if (elements.highlightJdBtn) elements.highlightJdBtn.disabled = !hasJob || state.busy;
     if (elements.copyLinkBtn) elements.copyLinkBtn.disabled = !hasJob || state.busy;
@@ -202,11 +198,9 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     elements.applyCompany.textContent = hasJob ? cleanText(state.job.company, 160) : '';
     elements.notesCompany.textContent = elements.applyCompany.textContent;
     elements.atsPanel.hidden = !hasJob;
-    elements.coverLetterPanel.hidden = !hasJob;
     if (elements.previewFillBtn) elements.previewFillBtn.disabled = state.busy;
     elements.editJob.disabled = !hasJob || state.busy;
     elements.copySummary.disabled = !hasJob || state.busy;
-    if (elements.openPitch) elements.openPitch.disabled = !hasJob || state.busy;
     elements.rescan.disabled = state.busy;
     elements.clearRecent.disabled = state.busy || state.recentJobs.length === 0;
     elements.tracking.disabled =
@@ -326,24 +320,6 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     if (elements.shortcutHelp.open) elements.shortcutHelpSummary.focus();
   }
 
-  function generatePitches(job) {
-    const profileSkills = getCandidateSkills();
-    return kit.generatePitches(job, { profileSkills: profileSkills.length ? profileSkills : null });
-  }
-
-  function togglePitchDrawer() {
-    state.pitchOpen = !state.pitchOpen;
-    elements.pitchDrawer.hidden = !state.pitchOpen;
-    elements.openPitch.setAttribute('aria-expanded', String(state.pitchOpen));
-    if (!state.pitchOpen || !state.job) return;
-    const pitches = generatePitches(state.job);
-    elements.pitchInMail.textContent = pitches.inMail;
-    elements.pitchElevator.textContent = pitches.elevator;
-    elements.pitchSalary.textContent = pitches.salary;
-    if (elements.pitchReferral) elements.pitchReferral.textContent = pitches.referral;
-    if (elements.pitchThanks) elements.pitchThanks.textContent = pitches.thanks;
-  }
-
   function activateTab(tabKey, { focusTab = false } = {}) {
     const next = TAB_KEYS.includes(tabKey) ? tabKey : 'job';
     if (next !== 'settings' && currentSettingsSection()) replaceSettingsSection('');
@@ -373,22 +349,14 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     }
     const c = getControllers();
     if (next !== 'apply') c.clearPortalSecret?.();
-    if (next === 'job') {
-      if (intelSectionOpen()) c.loadIntelAndPrep?.().catch(() => {});
-    } else if (next === 'apply') {
-      c.loadResumes?.().catch(() => {
-        elements.resumeSummary.textContent = 'Couldn’t load résumés';
-      });
+    if (next === 'apply') {
+      c.loadResumes?.().catch(() => {});
       c.syncApplyStudio?.();
       c.loadPortalCredentials?.().catch(() => {});
       c.loadInboxSummary?.().catch(() => {});
-      c.loadInboxThreads?.({ updateBadge: false }).catch(() => {});
-      c.renderSnippets?.();
     } else if (next === 'track') {
-      c.loadSyncedPipeline?.().catch(() => {});
-      c.loadSnapshots?.().catch(() => {});
-      c.loadDailyPlan?.().catch(() => {});
       c.renderToday?.().catch(() => {});
+      c.loadInboxSummary?.().catch(() => {});
     } else if (next === 'settings') {
       c.syncSidePanelPref?.();
       c.loadOverlayPrefs?.().catch(() => {});
@@ -515,18 +483,14 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       replaceSettingsSection(id);
     });
 
-    // Start each visit on the current role. Explicit Jobs handoffs and Settings
-    // links can still open a specific tool without replaying a previous session.
-    for (const id of INTEL_SECTION_IDS) {
-      const section = elements[id];
-      section.addEventListener('toggle', () => {
-        if (section.open && getIntelLoadedFor() !== currentJobKey()) {
-          getControllers()
-            .loadIntelAndPrep?.()
-            .catch(() => {});
-        }
-      });
-    }
+    document.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('[data-open-app]');
+      if (!button) return;
+      const subpath = button.dataset?.openApp;
+      if (!subpath) return;
+      event.preventDefault?.();
+      openApp?.(subpath).catch((error) => setStatus(error?.message || String(error), 'err'));
+    });
   }
 
   return {
@@ -557,8 +521,6 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     setEditorOpen,
     syncShortcutHelp,
     toggleShortcutHelp,
-    generatePitches,
-    togglePitchDrawer,
     bindChromeEvents,
   };
 };

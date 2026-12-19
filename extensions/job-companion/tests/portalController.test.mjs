@@ -217,28 +217,7 @@ test('fillPortalLogin enforces host confirmation for shared password and host ma
   );
 });
 
-test('getInboxThread defensively clears bodyHtml and listInboxThreads passes applicationId', async () => {
-  const { ctrl, calls } = makeController({
-    api: async (path) => {
-      if (path.startsWith('/inbox/threads?')) {
-        return { address: 'ada@careers.linearbits.com', unreadCount: 1, total: 1, threads: [{ id: 't-1', subject: 'Hi', unreadCount: 1 }] };
-      }
-      return {
-        thread: { id: 't-1', subject: 'Hi', unreadCount: 1 },
-        messages: [{ id: 1, direction: 'inbound', bodyText: 'Hello', bodyHtml: '<script>x</script>' }],
-      };
-    },
-  });
-  const list = await ctrl.listInboxThreads({ applicationId: 'app-1' });
-  assert.match(calls[0].path, /application=app-1/);
-  assert.equal(list.threads.length, 1);
-
-  const detail = await ctrl.getInboxThread({ id: 't-1' });
-  assert.equal(detail.messages[0].bodyText, 'Hello');
-  assert.equal('bodyHtml' in detail.messages[0], false);
-});
-
-test('authorizeMessage keeps all portal and inbox actions strictly privileged', () => {
+test('authorizeMessage keeps all portal actions strictly privileged', () => {
   const auth = createMessageAuthorizer({
     extensionApi: { runtime: { id: 'ext-id', getURL: () => 'chrome-extension://ext-id/' } },
     isTrustedWorkspaceSenderUrl: () => true,
@@ -248,9 +227,6 @@ test('authorizeMessage keeps all portal and inbox actions strictly privileged', 
     'revealPortalPassword',
     'savePortalAccount',
     'fillPortalLogin',
-    'listInboxThreads',
-    'getInboxThread',
-    'markInboxThreadRead',
     'uploadResume',
   ];
   for (const action of actions) {
@@ -410,9 +386,7 @@ test('popup-portal resets stale save form, clears unread row dot, renders plain 
     'portalOpenSettingsBtn', 'portalHint', 'portalUseSharedWrap', 'portalUseSharedCheck', 'portalSaveForm',
     'portalSaveUrlInput', 'portalSaveLabelInput', 'portalSaveUsernameInput', 'portalSavePasswordInput',
     'inboxUnreadBadge', 'trackInboxStrip', 'trackInboxUnreadBadge', 'trackOpenInboxBtn',
-    'inboxScopeAllBtn', 'inboxScopeJobBtn', 'inboxSearchInput', 'inboxThreadsList',
-    'inboxThreadViewer', 'inboxThreadSubject', 'inboxThreadMessages', 'inboxOpenThreadWebBtn',
-    'inboxCloseViewerBtn', 'inboxOpenWebBtn', 'refreshInboxBtn',
+    'inboxOpenWebBtn', 'refreshInboxBtn',
   ]) need(id);
   ids.portalSaveForm.hidden = true;
     const winListeners = {};
@@ -458,13 +432,6 @@ test('popup-portal resets stale save form, clears unread row dot, renders plain 
             return { password: 'SharedStrongPassword!9' };
           }
           if (action === 'fillPortalLogin') return { filled: ['Email', 'Password'], host: payload.confirmHost };
-          if (action === 'listInboxThreads') {
-            return { unreadCount: 1, threads: [{ id: 't-1', subject: 'Hello', counterpart: 'hr@acme.com', unreadCount: 1, lastMessageAt: new Date().toISOString() }] };
-          }
-          if (action === 'getInboxThread') {
-            return { thread: { id: 't-1', subject: 'Hello', unreadCount: 1 }, messages: [{ id: 1, direction: 'inbound', fromAddress: 'hr@acme.com', bodyText: '<img src=x onerror=alert(1)>' }] };
-          }
-          if (action === 'markInboxThreadRead') return { ok: true, updated: 1, unreadCount: 0 };
           return {};
         },
         setStatus: (msg, kind) => statuses.push({ msg, kind }),
@@ -531,18 +498,6 @@ test('popup-portal resets stale save form, clears unread row dot, renders plain 
       await revealPromise;
       resolveDelayedReveal = null;
       assert.equal(ids.portalPasswordText.textContent, '••••••••••••');
-
-      // Inbox renders thread safely via textContent and clears unread dot/strip on open.
-      await portal.loadInboxThreads();
-      assert.equal(ids.trackInboxStrip.hidden, false);
-      const rowBtn = ids.inboxThreadsList.children[0].children[0];
-      assert.equal(rowBtn.dataset.unread, 'true');
-      await rowBtn.dispatch('click');
-      await new Promise((r) => setTimeout(r, 10));
-      assert.equal(ids.inboxThreadMessages.children[0].children[1].textContent, '<img src=x onerror=alert(1)>');
-      assert.equal(rowBtn.dataset.unread, 'false');
-      assert.equal(rowBtn.querySelector('.inbox-thread-dot'), null);
-      assert.equal(ids.trackInboxStrip.hidden, true);
     } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

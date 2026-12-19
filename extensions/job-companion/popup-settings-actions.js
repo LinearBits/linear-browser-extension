@@ -1,5 +1,5 @@
 // Popup connection lifecycle, storage sync, settings controls, job-tool buttons,
-// side-panel docking, handoff consumption, and person-lead detection.
+// side-panel docking, and handoff consumption.
 globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(ctx) {
   const {
     extensionApi,
@@ -7,7 +7,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     state,
     ACCENT_KEY,
     APP_THEME_KEY,
-    SNIPPETS_KEY,
     ACTIVITY_KEY,
     WEEKLY_GOAL_KEY,
     TAB_KEYS,
@@ -26,7 +25,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     appPathForJob,
     showJobTools,
     setEditorOpen,
-    togglePitchDrawer,
     toggleShortcutHelp,
     syncShortcutHelp,
     openSettingsSection,
@@ -41,15 +39,10 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     render,
     renderInsights,
     updateNextAction,
-    renderPersonLead,
-    loadFastTrackPlaybook,
     loadRecentJobs,
     recordRecentJob,
-    loadSnapshots,
-    loadSnippets,
     loadOutboxDetails,
     loadOverlayPrefs,
-    loadSyncedPipeline,
     loadWeeklyGoal,
     renderToday,
     applyTheme,
@@ -107,8 +100,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     state.bootstrap = null;
     state.activeResumeId = '';
     state.resumeChoice = '';
-    elements.resumeSelect.replaceChildren();
-    elements.resumeSummary.textContent = '';
+    if (elements.applyResumeSelect) elements.applyResumeSelect.replaceChildren();
     refreshAiApply(true);
     if (settings.connected && !settings.needsReconnect) refreshProfile(true).catch(() => {});
     refreshForActiveTab();
@@ -134,7 +126,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       return;
     renderStage(after);
     syncControls();
-    if (state.activeTab === 'track') loadSyncedPipeline().catch(() => {});
+    if (state.activeTab === 'track') renderToday().catch(() => {});
   }
 
   async function applyPendingHandoff() {
@@ -144,28 +136,14 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       const handoff = res?.handoff;
       if (!handoff || sequence !== getInspectSequence()) return false;
       if (handoff.resumeId && state.handoff?.state !== 'mismatch') state.resumeChoice = handoff.resumeId;
-      if (handoff.openFastTrack) {
-        openSection('job', 'fastTrackCard');
-        if (state.job) loadFastTrackPlaybook(state.job, { force: true }).catch(() => {});
-        return true;
-      }
       if (handoff.tab && TAB_KEYS.includes(handoff.tab)) {
-        if (handoff.tab === 'apply' && handoff.resumeId) openSection('apply', 'resumePanel');
+        if (handoff.tab === 'apply' && handoff.resumeId) openSection('apply', 'applyResumeStudio');
         else activateTab(handoff.tab);
         return true;
       }
       return false;
     } catch {
       return false;
-    }
-  }
-
-  async function detectActivePersonLead(sequence = getInspectSequence()) {
-    try {
-      const res = await send('extractPersonLead');
-      if (sequence === getInspectSequence()) renderPersonLead(res?.person || null);
-    } catch {
-      if (sequence === getInspectSequence()) renderPersonLead(null);
     }
   }
 
@@ -180,7 +158,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       status: 'untracked',
       scanError: empty || !state.settings.connected ? '' : friendlyInspectError(error),
     });
-    detectActivePersonLead().catch(() => {});
   }
 
   function bindSettingsAndToolEvents() {
@@ -207,7 +184,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       if (changes[APP_THEME_KEY]) handleAppThemeChange(changes[APP_THEME_KEY].newValue);
       if (changes.linearJobTheme) applyTheme(changes.linearJobTheme.newValue);
       if (changes[ACCENT_KEY]) applyAccent(changes[ACCENT_KEY].newValue);
-      if (changes[SNIPPETS_KEY]) loadSnippets().catch(() => {});
       if (changes[ACTIVITY_KEY] || changes[WEEKLY_GOAL_KEY] || changes.linearJobReminders) {
         loadWeeklyGoal()
           .then(() => renderToday())
@@ -262,7 +238,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
 
     elements.toggleJobTools.addEventListener('click', () => {
       showJobTools(elements.jobTools.hidden);
-      if (elements.jobTools.hidden && state.pitchOpen) togglePitchDrawer();
     });
     elements.connectionBadge.addEventListener('click', () =>
       openSettingsSection('settingsPanel', { focus: true }),
@@ -271,7 +246,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     elements.findJobs.addEventListener('click', () => openApp('/search'));
     elements.editJob.addEventListener('click', () => {
       if (state.activeTab !== 'job') activateTab('job');
-      if (state.pitchOpen) togglePitchDrawer();
       showJobTools(true);
       setEditorOpen(!state.editorOpen);
     });
@@ -307,37 +281,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       }),
     );
 
-    elements.openPitch.addEventListener('click', () => {
-      if (state.activeTab !== 'job') activateTab('job');
-      showJobTools(true);
-      togglePitchDrawer();
-      if (state.pitchOpen) elements.copyInMailPitch.focus();
-    });
-
-    elements.copyInMailPitch.addEventListener('click', async () => {
-      const text = elements.pitchInMail.textContent;
-      if (text) {
-        await writeClipboard(text);
-        setStatus('InMail pitch copied to clipboard.', 'ok');
-      }
-    });
-
-    elements.copyElevatorPitch.addEventListener('click', async () => {
-      const text = elements.pitchElevator.textContent;
-      if (text) {
-        await writeClipboard(text);
-        setStatus('Elevator pitch copied to clipboard.', 'ok');
-      }
-    });
-
-    elements.copySalaryPitch.addEventListener('click', async () => {
-      const text = elements.pitchSalary.textContent;
-      if (text) {
-        await writeClipboard(text);
-        setStatus('Salary note copied to clipboard.', 'ok');
-      }
-    });
-
     elements.copyMissingSkills.addEventListener('click', async () => {
       const skills = Array.from(elements.missingSkills.children)
         .map((c) => c.textContent)
@@ -361,18 +304,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
         setStatus(error?.message || 'Copy failed.', 'err');
       }
     });
-
-    for (const [buttonId, textId, label] of [
-      ['copyReferralPitch', 'pitchReferral', 'Referral ask'],
-      ['copyThanksPitch', 'pitchThanks', 'Thank-you note'],
-    ]) {
-      elements[buttonId]?.addEventListener('click', async () => {
-        const text = elements[textId]?.textContent;
-        if (!text) return;
-        await writeClipboard(text);
-        setStatus(`${label} copied.`, 'ok');
-      });
-    }
 
     if (extensionApi.windows?.getCurrent) {
       extensionApi.windows.getCurrent().then(
@@ -441,7 +372,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
         refreshPendingPairing().catch(() => {});
         updateNextAction();
         await loadRecentJobs();
-        loadSnapshots().catch(() => {});
         loadOutboxDetails().catch(() => {});
         refreshAiApply(true);
         refreshProfile(true).catch(() => {});
@@ -488,7 +418,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
               queued
                 ? `${queued} queued update${queued === 1 ? '' : 's'} not yet synced will be lost. `
                 : ''
-            }Erase notes, snippets, activity, and every saved account in this browser? This cannot be undone.`,
+            }Erase notes, activity, and every saved account in this browser? This cannot be undone.`,
             kind: 'warn',
           };
         }
@@ -562,7 +492,6 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     refreshConnection,
     followStageChange,
     applyPendingHandoff,
-    detectActivePersonLead,
     showInspectionFailure,
     bindSettingsAndToolEvents,
   };

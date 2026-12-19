@@ -1,5 +1,5 @@
-// Weekly goal, Today card, follow-up reminders queue, daily sprint card,
-// celebration confetti, and What's New banner for the Job Companion Track tab.
+// Weekly goal ring, Today card, follow-up reminders queue, celebration confetti,
+// and What's New banner for the Job Companion Track tab.
 globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
   const {
     extensionApi,
@@ -18,7 +18,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     withBusy,
     setStatus,
     openApp,
-    writeClipboard,
     storageGet,
     storageSet,
     getWeeklyGoal,
@@ -82,11 +81,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     }).format(when);
   }
 
-  async function readActivity() {
-    const stored = await storageGet(ACTIVITY_KEY);
-    return Array.isArray(stored?.[ACTIVITY_KEY]) ? stored[ACTIVITY_KEY] : [];
-  }
-
   function celebrate() {
     const layer = elements.confettiLayer;
     if (!layer || prefersReducedMotion() || typeof setTimeout !== 'function') return;
@@ -131,34 +125,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
           ? storedVal
           : 10;
     setWeeklyGoalValue(nextGoal);
-    if (elements.goalInput) elements.goalInput.value = String(nextGoal);
-    if (elements.goalSummary) elements.goalSummary.textContent = `${nextGoal} / week`;
-  }
-
-  async function loadDailyPlan() {
-    if (!elements.dailySprintCard) return;
-    if (!state.settings?.connected) {
-      elements.dailySprintCard.hidden = true;
-      return;
-    }
-    try {
-      const res = await send('getDailyPlan');
-      const plan = res?.plan;
-      const top = Array.isArray(plan?.sprintTasks)
-        ? plan.sprintTasks.find((t) => !t.completed) || plan.sprintTasks[0]
-        : null;
-      if (!top) {
-        elements.dailySprintCard.hidden = true;
-        return;
-      }
-      elements.dailySprintCard.hidden = false;
-      if (elements.dailySprintTitle)
-        elements.dailySprintTitle.textContent = cleanText(top.title, 100);
-      if (elements.dailySprintDetail)
-        elements.dailySprintDetail.textContent = cleanText(top.detail, 140);
-    } catch {
-      elements.dailySprintCard.hidden = true;
-    }
   }
 
   function followUpUrlKey(value) {
@@ -370,65 +336,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
         const actions = document.createElement('div');
         actions.className = 'followup-actions';
 
-        if (item.suggestedBody) {
-          const copyBtn = document.createElement('button');
-          copyBtn.type = 'button';
-          copyBtn.className = 'btn btn-xs';
-          copyBtn.textContent = 'Copy & LinkedIn';
-          copyBtn.addEventListener('click', async () => {
-            try {
-              await writeClipboard(item.suggestedBody);
-            } catch {
-              setStatus('Could not copy the follow-up draft.', 'err');
-              return;
-            }
-            const liUrl =
-              sanitizeJobUrl(item.linkedinUrl) ||
-              kit.buildPeopleSearchLinks(item.company, item.jobTitle)[0]?.url;
-            if (liUrl) {
-              try {
-                await extensionApi.tabs.create({ url: liUrl });
-              } catch {
-                setStatus('Message copied. Could not open LinkedIn.', 'err');
-                return;
-              }
-            }
-            setStatus('Follow-up message copied.', 'ok');
-          });
-          actions.append(copyBtn);
-
-          const polishBtn = document.createElement('button');
-          polishBtn.type = 'button';
-          polishBtn.className = 'btn btn-xs';
-          polishBtn.textContent = 'Polish';
-          polishBtn.addEventListener('click', async () => {
-            polishBtn.disabled = true;
-            try {
-              const res = await send('actFollowUp', {
-                followUpAction: 'polish_ai',
-                subject: item.suggestedSubject || '',
-                body: item.suggestedBody,
-                jobTitle: item.jobTitle || '',
-                company: item.company || '',
-              });
-              const polished = res?.body || item.suggestedBody;
-              item.suggestedBody = polished;
-              await writeClipboard(polished);
-              setStatus(
-                res.polished
-                  ? 'Polished draft copied.'
-                  : 'Original draft copied. AI polish unavailable.',
-                'ok',
-              );
-            } catch (err) {
-              setStatus(err?.message || 'Polish failed.', 'err');
-            } finally {
-              polishBtn.disabled = false;
-            }
-          });
-          actions.append(polishBtn);
-        }
-
         const snoozeBtn = document.createElement('button');
         snoozeBtn.type = 'button';
         snoozeBtn.className = 'btn btn-xs';
@@ -479,18 +386,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     document?.dispatchEvent?.(new CustomEvent('companion:todayRendered'));
   }
 
-  async function setWeeklyGoal(value) {
-    const next = Math.max(1, Math.min(100, Math.round(Number(value)) || getWeeklyGoal()));
-    setWeeklyGoalValue(next);
-    if (elements.goalInput) elements.goalInput.value = String(next);
-    if (elements.goalSummary) elements.goalSummary.textContent = `${next} / week`;
-    await storageSet({ [WEEKLY_GOAL_KEY]: next });
-    if (state.settings?.connected) {
-      send('setWeeklyGoal', { weeklyGoal: next }).catch(() => {});
-    }
-    await renderToday();
-  }
-
   // The service worker records the version an update came from (a fresh install
   // records the current one), so the card shows once, and only after an update.
   async function maybeShowWhatsNew() {
@@ -519,7 +414,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
         .then(() => setStatus('Follow-ups synced.', 'ok'))
         .catch(() => {}),
     );
-    elements.openBattlePlanBtn?.addEventListener('click', () => openApp('').catch(() => {}));
 
     elements.remind1d?.addEventListener('click', () => setReminder(1));
     elements.remind3d.addEventListener('click', () => setReminder(3));
@@ -539,37 +433,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
       }),
     );
 
-    elements.goalMinus?.addEventListener('click', () =>
-      setWeeklyGoal(getWeeklyGoal() - 1).catch(() => {}),
-    );
-    elements.goalPlus?.addEventListener('click', () =>
-      setWeeklyGoal(getWeeklyGoal() + 1).catch(() => {}),
-    );
-    elements.goalInput?.addEventListener('change', () =>
-      setWeeklyGoal(elements.goalInput.value).catch(() => {}),
-    );
-
-    elements.copyRecapBtn?.addEventListener('click', async () => {
-      try {
-        await writeClipboard(kit.weeklyRecap(await readActivity(), getWeeklyGoal()));
-        setStatus('Weekly recap copied.', 'ok');
-      } catch (error) {
-        setStatus(error?.message || 'Copy failed.', 'err');
-      }
-    });
-
-    elements.exportActivityBtn?.addEventListener('click', async () => {
-      const activity = await readActivity().catch(() => []);
-      if (!activity.length) {
-        setStatus('Save or apply to a role to start your job-search log.', 'warn');
-        return;
-      }
-      const stamp = new Date().toISOString().slice(0, 10);
-      // The BOM keeps Excel from garbling accented names (Société, Zürich).
-      downloadFile(`job-search-log-${stamp}.csv`, `\uFEFF${kit.activityCsv(activity)}`, 'text/csv');
-      setStatus(`Exported ${activity.length} entr${activity.length === 1 ? 'y' : 'ies'}.`, 'ok');
-    });
-
     elements.dismissWhatsNew?.addEventListener('click', () => {
       elements.whatsNewCard.hidden = true;
       const current = extensionApi?.runtime?.getManifest?.()?.version || kit.WHATS_NEW.version;
@@ -581,8 +444,6 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     loadActiveReminder,
     celebrate,
     loadWeeklyGoal,
-    setWeeklyGoal,
-    loadDailyPlan,
     renderToday,
     maybeShowWhatsNew,
     bindTodayEvents,

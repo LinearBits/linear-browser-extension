@@ -10,7 +10,7 @@ Capture jobs, check ATS fit, autofill forms, track applications, and optionally 
 
 ## Full description
 
-Job Companion brings your job-search pipeline, résumé vault, ATS intelligence, and interview prep to the application page you are already viewing, in a compact four-tab workspace: Role, Apply, Track, and Settings.
+Job Companion brings your job capture, résumé switching, ATS fit scoring, portal logins, and autofill directly to the application page you are viewing, in a compact four-tab companion (Role, Apply, Track, Settings) paired with the full Linear Job web app.
 
 - See fit at a glance: a match ring, pay range, workplace type, seniority, and days left to apply, plus the next best action for the role.
 - Pair in 1 click from Linear Job on linearbits.com or connect with a revocable token, in both popup and Chrome Side Panel modes.
@@ -19,16 +19,14 @@ Job Companion brings your job-search pipeline, résumé vault, ATS intelligence,
 - Update missing details on saved jobs, preserving your application stage; optionally refresh tracked jobs while Companion is open on supported employer ATS pages.
 - See whether a job is already in the LinearBits Jobs database before you save it, and link your application to it.
 - Review posting-health and ghost-job risk flags, plus visa sponsorship, work authorization, and security-clearance signals.
-- Switch résumé variants right in Apply Studio with role chips, search, best-fit switching, and direct PDF/DOCX/TXT résumé uploads (sent only when you pick a file).
-- Download PDF/DOCX copies, check ATS keyword gaps, see which résumé produced your fit score, generate tailored cover letters, and draft screening answers.
+- Switch résumé variants right in Apply Studio with role chips, search, best-fit switching, PDF/DOCX download, set-default, and direct PDF/DOCX/TXT résumé uploads (sent only when you pick a file).
+- Check ATS keyword gaps against your selected résumé, copy your Apply-Inbox address and verification OTP codes, and open Linear Job for full recruiter email threads, cover letters, answer library, and outreach templates.
 - Manually view, copy, or fill your Linear Job portal login on HTTPS pages (two-click confirmation for shared passwords, 30-second memory-only reveal, never auto-filled or stored locally).
-- Preview fields before autofilling, skip any field, and undo the autofill.
-- View salary benchmarks, company information, recruiter contacts, on-demand plain-text Apply Inbox threads and verification codes, and LinearBits Learn interview prep.
+- Preview fields before autofilling, skip any field, undo the autofill, and draft required form answers inline via Finish this form.
 - Choose "Always open in Side Panel" in Settings for a persistent docked workspace beside the job posting.
 - Optionally enable an in-page companion, job-description highlights, duplicate badges, and submit detection on sites you approve.
-- Keep working offline with saved job-description snapshots and queued sync; search your pipeline from Chrome's address bar with lj.
-- Stay on pace with a weekly application goal, a day streak, and follow-ups that are due today.
-- Save quick-copy snippets for the answers you paste into every form, such as your portfolio link or notice period. They stay in your browser.
+- Keep working offline with queued sync; search your pipeline from Chrome's address bar with lj.
+- Stay on pace with a weekly application goal ring, day streak, follow-ups due today, notes/tags with conflict resolution, and recent roles—with one-click links into Linear Job for Pipeline, Follow-ups, Network CRM, Interviews, Companies, Comp Bands, and Work Search Log.
 - Optionally turn on AI Apply. It works through jobs you queued in Linear Job, fills and submits applications, and hands the tab back to you for CAPTCHAs, unapproved consent boxes, and verifications it cannot complete.
 
 Autofill, manual **Fill login**, and submit detection never click Submit. Only AI Apply submits applications, after you turn it on and grant HTTPS site access. It never solves CAPTCHAs. Job-site access for other features is requested only when you choose an action.
@@ -52,7 +50,7 @@ job tracker, application tracker, job search, job insights, salary, deadline, au
 1. Role tab: detected job with the fit ring, pay and deadline chips, the next best action, the LinearBits Jobs database match, and skill match.
 2. Track tab: applied role with the weekly goal, day streak, follow-ups due, and notes.
 3. Autofill preview: every field and value listed for review before anything is filled; the user submits.
-4. Apply tab: AI Apply runner, active résumé, ATS fit, and quick-copy snippets.
+4. Apply tab: AI Apply runner, Apply Studio résumé picker, portal login, ATS fit, and Apply codes.
 5. Settings tab: connection, on-page helpers, and the offline queue.
 
 Final filenames, dimensions, privacy rules, and promotional-tile requirements are machine-readable in `media/spec.json`; placeholders are not accepted by `npm run media:check`.

@@ -482,39 +482,6 @@ test('background preserves lifecycle statuses across coalescing/dead-letters and
   const parsedJson = JSON.parse(exported.json);
   assert.equal(parsedJson.length, 2);
 
-  // F17 LinearBits Learn prep bridge maps extracted skills & seniority to real /learn routes
-  const prepRes = await send({
-    action: 'getLearnPrep',
-    job: {
-      title: 'Staff Distributed Systems Engineer',
-      company: 'Stripe',
-      description: 'Design distributed systems in Go, Kubernetes, Kafka, and PostgreSQL.',
-      insights: { seniority: 'Staff', skills: ['Go', 'Kubernetes', 'Kafka', 'PostgreSQL', 'Graph'] },
-    },
-  });
-  assert.equal(prepRes.ok, true);
-  assert.ok(prepRes.plan);
-  assert.ok(Array.isArray(prepRes.plan.dsaPatterns) && prepRes.plan.dsaPatterns.length > 0);
-  assert.ok(Array.isArray(prepRes.plan.techModules) && prepRes.plan.techModules.length > 0);
-  assert.ok(Array.isArray(prepRes.plan.memoryRooms) && prepRes.plan.memoryRooms.length > 0);
-  assert.match(prepRes.plan.links.mockInterview, /\/interview/);
-  assert.match(prepRes.plan.links.dojo, /\/learn\/dojo/);
-
-  // F16 Offline Markdown Snapshot Vault saves, deduplicates, lists, and deletes snapshots
-  const snapSave = await send({
-    action: 'saveSnapshot',
-    job: {
-      ...job,
-      snapshotMarkdown: '# Senior Backend Engineer — Acme Corp\n\nBuild distributed systems at scale.',
-    },
-  });
-  assert.equal(snapSave.ok, true);
-  assert.ok(snapSave.snapshot?.id);
-  const snapList = await send({ action: 'getSnapshots' });
-  assert.equal(snapList.ok, true);
-  assert.equal(snapList.items.length, 1);
-  assert.match(snapList.items[0].markdown, /Senior Backend Engineer/);
-
   // F3, F4, F5 offline-resilient fallbacks when backend is unreachable
   const atsRes = await send({
     action: 'scoreAts',
@@ -529,23 +496,6 @@ test('background preserves lifecycle statuses across coalescing/dead-letters and
   // No profile skills to compare: no invented score, and a reason to show.
   assert.equal(atsRes.overallScore, null);
   assert.match(atsRes.reason, /add skills to your profile/);
-
-  storage.linearJobBootstrapCache = {
-    profileSummary: { fullName: 'Previous User', currentTitle: 'VP', skills: ['Rust'] },
-  };
-  const coverRes = await send({
-    action: 'generateCoverLetter',
-    tone: 'concise',
-    job: {
-      title: 'Senior Backend Engineer',
-      company: 'Acme Corp',
-      description: 'Build distributed systems in Go.',
-      insights: { skills: ['Go', 'Distributed Systems'] },
-    },
-  });
-  assert.equal(coverRes.ok, true);
-  assert.match(coverRes.content || coverRes.body || coverRes.letter?.content || '', /Acme Corp/);
-  assert.doesNotMatch(coverRes.content, /Previous User|Rust|VP|hands-on experience|owned end-to-end/);
 
   storage.linearJobBootstrapCache = {
     answers: [{ question: 'Why do you want to work at Acme Corp?', answer: 'I led [[project]].' }],

@@ -105,7 +105,6 @@ test('popup writes return the pipeline ID and refresh just the affected job over
     { action: 'save', job },
     { action: 'markApplied', job },
     { action: 'setStatus', job, status: 'interviewing' },
-    { action: 'patchApplication', id: 'app-1', status: 'offer' },
     { action: 'importAndAiApply', job },
   ]) {
     const result = await send(message);
@@ -114,8 +113,6 @@ test('popup writes return the pipeline ID and refresh just the affected job over
     assert.deepEqual(sent.splice(0), [{ tabId: tab.id, message: { action: 'overlay:refreshState' } }]);
   }
 
-  const other = await send({ action: 'patchApplication', id: 'other', status: 'interviewing' });
-  assert.equal(other.applicationId, 'other');
   const inspected = await send({ action: 'inspect' });
   assert.equal(inspected.status.applicationId, 'app-1');
   const overlay = await send({ action: 'overlay:save' }, { id: PAGE.id, tab, url: tab.url, frameId: 0 });

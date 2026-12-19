@@ -1,9 +1,6 @@
-// Pipeline listing/patching, follow-up queue, fast-track playbook, daily plan,
-// weekly goal, person lead clipping, network overview, handoff, inbox, and summary.
-import { executeScriptWithDeps } from './page-deps.js';
+// Pipeline helpers, follow-up queue, handoff, inbox summary, theme sync, and companion summary.
 import { canonicalizeJobUrl } from './extract.js';
 import {
-  boundedStringList,
   boundedText,
   isRecord,
   sanitizeLeadFields,
@@ -22,22 +19,17 @@ export function createBackgroundPipelineFeatures(deps) {
     APP_THEME_KEY,
     WEEKLY_GOAL_KEY,
     ExtensionStateError,
-    extractPersonLead,
     getSettings,
     apiRequest,
-    getActiveTab,
     applicationSync = null,
     dailyPlan,
     exportApplicationData,
     setFollowUpReminder,
     clearFollowUpReminder,
-    readBootstrapCache,
   } = deps;
 
   const PENDING_HANDOFF_KEY = 'linearJobPendingHandoffV1';
   const PENDING_HANDOFF_TTL_MS = 2 * 60_000;
-  const NETWORK_PAGE_LIMIT = 200;
-  const NETWORK_MAX_CONTACTS = 1000;
 
   async function listPipelineItems(payload = {}) {
     const statusFilter = boundedText(payload.status, 32).toLowerCase();
@@ -199,26 +191,6 @@ export function createBackgroundPipelineFeatures(deps) {
     }
   }
 
-  async function getFollowUpHistory(payload = {}) {
-    const settings = await getSettings();
-    const limit = Math.max(10, Math.min(250, Number(payload.limit) || 40));
-    if (!settings.connectionToken) {
-      const q = await getFollowUpQueue();
-      return { connected: false, due: q.items || [], upcoming: [], history: [], counts: { due: (q.items || []).length, upcoming: 0, history: 0 } };
-    }
-    try {
-      const res = await apiRequest(`/follow-ups/history?limit=${limit}`, { method: 'GET' }, settings);
-      const due = Array.isArray(res?.due) ? res.due : [];
-      const upcoming = Array.isArray(res?.upcoming) ? res.upcoming : [];
-      const history = Array.isArray(res?.history) ? res.history : [];
-      return { connected: true, due, upcoming, history, counts: isRecord(res?.counts) ? res.counts : { due: due.length, upcoming: upcoming.length, history: history.length } };
-    } catch (error) {
-      if (error?.code === 'connection_changed') throw error;
-      const q = await getFollowUpQueue().catch(() => ({ items: [] }));
-      return { connected: true, offline: true, due: q.items || [], upcoming: [], history: [], counts: { due: (q.items || []).length, upcoming: 0, history: 0 }, error: error?.message || '' };
-    }
-  }
-
   async function actFollowUp(payload = {}) {
     const action = boundedText(payload.followUpAction, 32).toLowerCase();
     if (!['done', 'snooze', 'log_outreach', 'send_email', 'polish_ai'].includes(action)) {
@@ -279,185 +251,6 @@ export function createBackgroundPipelineFeatures(deps) {
     return { ...res, ok: true };
   }
 
-  async function getFastTrackPlaybook(payload = {}) {
-    const job = isRecord(payload.job) ? payload.job : {};
-    const title = boundedText(payload.title || job.title, 200);
-    const company = boundedText(payload.company || job.company, 160);
-    const location = boundedText(payload.location || job.location, 120);
-    const employmentType = boundedText(
-      payload.employmentType ||
-        job.insights?.normalizedEmploymentType ||
-        companionKit.normalizeEmploymentType(
-          job.employmentType,
-          `${title} ${job.description || ''}`,
-        ),
-      40,
-    );
-    const contractType = boundedText(
-      payload.contractType ||
-        job.contractType ||
-        job.insights?.contractType ||
-        companionKit.deriveContractType(`${title} ${job.description || ''}`),
-      40,
-    );
-    const skills = Array.isArray(payload.skills)
-      ? payload.skills
-      : Array.isArray(job.insights?.skills)
-        ? job.insights.skills
-        : [];
-    const settings = await getSettings();
-    if (settings.connectionToken && (title || company || payload.jobId || payload.applicationId)) {
-      try {
-        const res = await apiRequest(
-          '/fast-track/playbook',
-          {
-            method: 'POST',
-            body: {
-              ...(payload.jobId ? { jobId: boundedText(payload.jobId, 80) } : {}),
-              ...(payload.applicationId
-                ? { applicationId: boundedText(payload.applicationId, 80) }
-                : {}),
-              title,
-              company,
-              location,
-              employmentType,
-              contractType,
-              workMode: boundedText(
-                payload.workMode || job.insights?.workplaceType,
-                40,
-              ).toLowerCase(),
-              description: boundedText(payload.description || job.description, 8000),
-              skills: boundedStringList(skills, 15, 60),
-              applyUrl: boundedText(payload.applyUrl || job.applyUrl || job.canonicalUrl, 1000),
-              status: boundedText(payload.status, 32),
-              polishWithAi: payload.polishWithAi === true,
-              ...(payload.scriptId ? { scriptId: boundedText(payload.scriptId, 40) } : {}),
-            },
-          },
-          settings,
-        );
-        return { connected: true, source: 'server', playbook: res?.playbook || res };
-      } catch (error) {
-        if (error?.code === 'connection_changed') throw error;
-        // Fall back to deterministic local playbook below.
-      }
-    }
-    const cachedBoot = await readBootstrapCache().catch(() => null);
-    const senderName = cachedBoot?.profileSummary?.fullName || '';
-    const isFast =
-      ['contract', 'part_time', 'temporary'].includes(employmentType) || Boolean(contractType);
-    const peopleLinks = companionKit.buildPeopleSearchLinks(company, title, employmentType);
-    const localPlaybook = {
-      title,
-      company,
-      employmentType: employmentType || 'full_time',
-      contractType,
-      speedScore: isFast ? 78 : 62,
-      speedLabel: isFast ? 'Fast-moving track' : 'Direct outreach boost',
-      speedReasons: [
-        isFast
-          ? 'Contract & part-time hiring loops move faster when you message decision-makers directly.'
-          : 'Pairing your application with a direct note to the hiring manager lifts reply rates.',
-      ],
-      peopleLinks,
-      peopleSearchLinks: peopleLinks,
-      warmContacts: [],
-      scripts: companionKit.buildFastTrackScripts({
-        title,
-        company,
-        employmentType,
-        contractType,
-        skills,
-        senderName,
-      }),
-      checklist: [
-        'Submit the application cleanly with your best-fit résumé.',
-        'Open Hiring managers or Recruiters below and send a concise 3-line note.',
-        'Set a 3-day follow-up reminder so the lead never goes cold.',
-      ],
-    };
-    return {
-      connected: Boolean(settings.connectionToken),
-      source: 'local',
-      playbook: localPlaybook,
-    };
-  }
-
-  function getDailyPlan() {
-    return dailyPlan.getDailyPlan();
-  }
-
-  async function syncWeeklyGoal(goal) {
-    const next = companionKit.normalizeGoal(goal);
-    await extensionApi.storage.local.set({ [WEEKLY_GOAL_KEY]: next });
-    const settings = await getSettings();
-    if (settings.connectionToken) {
-      try {
-        await apiRequest('/goal', { method: 'PUT', body: { weeklyGoal: next } }, settings);
-        return { ok: true, weeklyGoal: next, synced: true };
-      } catch {
-        // Local storage already persisted.
-      }
-    }
-    return { ok: true, weeklyGoal: next, synced: false };
-  }
-
-  async function extractPersonLeadFromActiveTab() {
-    if (typeof extractPersonLead !== 'function') return { person: null };
-    const tab = await getActiveTab().catch(() => null);
-    if (!tab?.id || !/^https?:\/\//i.test(tab.url || '')) return { person: null };
-    try {
-      const results = await executeScriptWithDeps(extensionApi.scripting, {
-        target: { tabId: tab.id },
-        func: extractPersonLead,
-        args: [tab.url || ''],
-      });
-      const person = results?.[0]?.result || null;
-      return { person, tabUrl: tab.url || '' };
-    } catch {
-      return { person: null, tabUrl: tab.url || '' };
-    }
-  }
-
-  async function getNetworkOverview(options = {}) {
-    const settings = await getSettings();
-    if (!settings.connectionToken) return { connected: false, overview: null };
-    const company = boundedText(options?.company, 160).trim();
-    const page = (offset) => {
-      const query = new URLSearchParams({
-        limit: String(NETWORK_PAGE_LIMIT),
-        offset: String(offset),
-      });
-      if (company) query.set('q', company);
-      return apiRequest(`/network/overview?${query}`, { method: 'GET' }, settings);
-    };
-    const first = await page(0);
-    const contacts = Array.isArray(first?.contacts) ? [...first.contacts] : [];
-    const total = Math.max(0, Number(first?.total) || 0);
-    while (!company && contacts.length < Math.min(total, NETWORK_MAX_CONTACTS)) {
-      const next = await page(contacts.length);
-      const more = Array.isArray(next?.contacts) ? next.contacts : [];
-      if (!more.length) break;
-      contacts.push(...more.slice(0, NETWORK_MAX_CONTACTS - contacts.length));
-    }
-    const count = (field) =>
-      Number.isFinite(Number(first?.[field])) ? Number(first[field]) : undefined;
-    return {
-      connected: true,
-      overview: {
-        ...(isRecord(first) ? first : {}),
-        contacts,
-        total,
-        limit: contacts.length,
-        offset: 0,
-        contactCount: count('contactCount') ?? total,
-        warmReferralCount: count('warmReferralCount') ?? 0,
-        needsOutreachCount: count('needsOutreachCount') ?? 0,
-        truncated: first?.truncated === true || contacts.length < total,
-      },
-    };
-  }
-
   function handoffStorage() {
     return extensionApi.storage?.session || extensionApi.storage?.local;
   }
@@ -475,7 +268,6 @@ export function createBackgroundPipelineFeatures(deps) {
       contractType: boundedText(raw.contractType, 40),
       resumeId: boundedText(raw.resumeId, 120),
       tab: ['job', 'apply', 'track', 'settings'].includes(raw.tab) ? raw.tab : '',
-      openFastTrack: raw.openFastTrack === true,
       url: boundedText(raw.url, 1200),
       createdAt: Date.now(),
     };
@@ -569,13 +361,7 @@ export function createBackgroundPipelineFeatures(deps) {
     listPipelineItems,
     patchPipelineApplication,
     getFollowUpQueue,
-    getFollowUpHistory,
     actFollowUp,
-    getFastTrackPlaybook,
-    getDailyPlan,
-    syncWeeklyGoal,
-    extractPersonLeadFromActiveTab,
-    getNetworkOverview,
     savePendingHandoff,
     consumePendingHandoff,
     getInboxSummary,

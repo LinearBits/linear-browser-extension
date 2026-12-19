@@ -1,9 +1,8 @@
 // Centralized LinearJob portal-login card (email, username, revealed password,
-// explicit Fill login, and save-login-for-this-site) plus full Apply Inbox
-// thread reader for Job Companion. Revealed passwords auto-clear after 30s and
-// never enter storage. All email bodies render via textContent only.
+// explicit Fill login, and save-login-for-this-site) for Job Companion.
+// Revealed passwords auto-clear after 30s and never enter storage.
 globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
-  const { extensionApi, state, send, setStatus, openApp, writeClipboard, openSection, requestOrigins } = ctx;
+  const { extensionApi, state, send, setStatus, openApp, writeClipboard, requestOrigins } = ctx;
   const $ = (id) => document.getElementById(id);
 
   const SECRET_TTL_MS = 30_000;
@@ -14,11 +13,7 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
   let confirmSharedFillHost = '';
   let fillInFlight = false;
   let credSeq = 0;
-  let threadSeq = 0;
-  let searchTimer = null;
   let lastPortalContextKey = '';
-  let inboxScope = 'all';
-  let activeThreadId = '';
 
   function portalContextKey() {
     return [portalData?.portalUrl || '', portalData?.tabHost || '', portalData?.portalAccount?.id || '', state.application?.id || ''].join('|');
@@ -194,192 +189,6 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
     }
   }
 
-  function formatShortTime(raw) {
-    const ms = Date.parse(raw || '');
-    if (!Number.isFinite(ms)) return '';
-    const diffMin = Math.max(0, Math.round((Date.now() - ms) / 60_000));
-    if (diffMin < 1) return 'now';
-    if (diffMin < 60) return `${diffMin}m`;
-    const diffHr = Math.round(diffMin / 60);
-    if (diffHr < 24) return `${diffHr}h`;
-    const diffDay = Math.round(diffHr / 24);
-    if (diffDay < 30) return `${diffDay}d`;
-    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(ms));
-  }
-
-  function syncInboxBadge(unread, badgeSeq = null) {
-    if (badgeSeq !== null && badgeSeq !== state.inboxBadgeSeq) return;
-    const badge = $('inboxUnreadBadge');
-    if (badge && state.settings?.connected) {
-      badge.textContent = `${unread} unread`;
-      badge.className = `pill ${unread > 0 ? 'saved' : ''}`;
-    }
-    const trackStrip = $('trackInboxStrip');
-    if (trackStrip) trackStrip.hidden = unread <= 0;
-    const trackJump = $('trackInboxUnreadBadge');
-    if (trackJump) {
-      trackJump.hidden = unread <= 0;
-      trackJump.textContent = String(unread);
-    }
-  }
-
-  async function openThread(threadId) {
-    const viewer = $('inboxThreadViewer');
-    const bodyEl = $('inboxThreadMessages');
-    const titleEl = $('inboxThreadSubject');
-    const openWebBtn = $('inboxOpenThreadWebBtn');
-    if (!viewer || !bodyEl) return;
-    activeThreadId = threadId;
-    viewer.hidden = false;
-    bodyEl.replaceChildren();
-    const loading = document.createElement('p');
-    loading.className = 'note';
-    loading.textContent = 'Loading messages…';
-    bodyEl.append(loading);
-    try {
-      const res = await send('getInboxThread', { id: threadId });
-      if (activeThreadId !== threadId) return;
-      if (titleEl) titleEl.textContent = res.thread?.subject || '(no subject)';
-      if (openWebBtn) {
-        openWebBtn.onclick = () => openApp(`/pipeline/inbox?thread=${encodeURIComponent(threadId)}`).catch(() => {});
-      }
-      bodyEl.replaceChildren();
-      const msgs = Array.isArray(res.messages) ? res.messages : [];
-      if (!msgs.length) {
-        const empty = document.createElement('p');
-        empty.className = 'note';
-        empty.textContent = 'No messages in this thread.';
-        bodyEl.append(empty);
-      }
-      for (const msg of msgs) {
-        const wrap = document.createElement('article');
-        wrap.className = 'inbox-msg';
-        const meta = document.createElement('div');
-        meta.className = 'row-between';
-        const who = document.createElement('strong');
-        who.textContent = msg.direction === 'outbound' ? 'You' : msg.fromName || msg.fromAddress || 'Sender';
-        const when = document.createElement('span');
-        when.className = 'muted';
-        when.textContent = formatShortTime(msg.receivedAt);
-        meta.append(who, when);
-        const text = document.createElement('pre');
-        text.textContent = msg.bodyText || '(empty message body)';
-        wrap.append(meta, text);
-        bodyEl.append(wrap);
-      }
-      if (res.thread?.unreadCount > 0) {
-        const badgeSeq = (state.inboxBadgeSeq = (state.inboxBadgeSeq || 0) + 1);
-        const marked = await send('markInboxThreadRead', { id: threadId }).catch(() => null);
-        if (marked && typeof marked.unreadCount === 'number') {
-          syncInboxBadge(marked.unreadCount, badgeSeq);
-          const rows = $('inboxThreadsList')?.querySelectorAll?.('button.inbox-thread-row') || [];
-          for (const row of rows) {
-            if (row.dataset?.threadId === threadId) {
-              row.dataset.unread = 'false';
-              row.querySelector('.inbox-thread-dot')?.remove();
-            }
-          }
-        }
-      }
-    } catch (err) {
-      if (activeThreadId !== threadId) return;
-      bodyEl.replaceChildren();
-      const fail = document.createElement('p');
-      fail.className = 'note';
-      fail.textContent = err?.message || 'Could not load email thread.';
-      bodyEl.append(fail);
-    }
-  }
-
-  async function loadInboxThreads({ updateBadge = true } = {}) {
-    const list = $('inboxThreadsList');
-    if (!list) return;
-    if (!state.settings?.connected) {
-      list.replaceChildren();
-      return;
-    }
-    const jobBtn = $('inboxScopeJobBtn');
-    const hasApp = Boolean(state.application?.id);
-    if (jobBtn) {
-      jobBtn.disabled = !hasApp;
-      if (!hasApp && inboxScope === 'job') inboxScope = 'all';
-    }
-    $('inboxScopeAllBtn')?.setAttribute('aria-pressed', String(inboxScope === 'all'));
-    jobBtn?.setAttribute('aria-pressed', String(inboxScope === 'job'));
-
-    const seq = ++threadSeq;
-    const badgeSeq = updateBadge ? (state.inboxBadgeSeq = (state.inboxBadgeSeq || 0) + 1) : null;
-    const q = $('inboxSearchInput')?.value?.trim() || '';
-    try {
-      const res = await send('listInboxThreads', {
-        folder: 'inbox',
-        limit: 12,
-        q,
-        ...(inboxScope === 'job' && hasApp ? { applicationId: state.application.id } : {}),
-      });
-      if (seq !== threadSeq) return;
-      if (updateBadge && typeof res.unreadCount === 'number') {
-        syncInboxBadge(Number(res.unreadCount || 0), badgeSeq);
-      }
-      list.replaceChildren();
-      const threads = Array.isArray(res.threads) ? res.threads : [];
-      if (!threads.length) {
-        const empty = document.createElement('li');
-        empty.className = 'note';
-        empty.textContent =
-          inboxScope === 'job'
-            ? 'No emails linked to this application yet.'
-            : 'No emails in your Apply Inbox yet.';
-        list.append(empty);
-        return;
-      }
-      for (const t of threads) {
-        const li = document.createElement('li');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'inbox-thread-row';
-        btn.dataset.threadId = t.id;
-        btn.dataset.unread = String(t.unreadCount > 0);
-        const top = document.createElement('span');
-        top.className = 'inbox-thread-top';
-        if (t.unreadCount > 0) {
-          const dot = document.createElement('span');
-          dot.className = 'inbox-thread-dot';
-          dot.setAttribute('aria-hidden', 'true');
-          top.append(dot);
-        }
-        const who = document.createElement('strong');
-        who.textContent = t.counterpartName || t.counterpart || 'Unknown sender';
-        const time = document.createElement('span');
-        time.className = 'muted';
-        time.textContent = formatShortTime(t.lastMessageAt);
-        top.append(who, time);
-        const subj = document.createElement('span');
-        subj.className = 'inbox-thread-sub';
-        subj.textContent = t.subject || '(no subject)';
-        btn.append(top, subj);
-        if (t.preview) {
-          const preview = document.createElement('span');
-          preview.className = 'inbox-thread-preview';
-          preview.textContent = t.preview;
-          btn.append(preview);
-        }
-        btn.addEventListener('click', () => {
-          void openThread(t.id);
-        });
-        li.append(btn);
-        list.append(li);
-      }
-    } catch {
-      if (seq !== threadSeq) return;
-      list.replaceChildren();
-      const fail = document.createElement('li');
-      fail.className = 'note';
-      fail.textContent = 'Could not load Apply Inbox emails.';
-      list.append(fail);
-    }
-  }
-
   function bindEvents() {
     $('portalRefreshBtn')?.addEventListener('click', () => void loadPortalCredentials());
     $('portalOpenSettingsBtn')?.addEventListener('click', () =>
@@ -521,32 +330,12 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
       }
     });
 
-    $('inboxScopeAllBtn')?.addEventListener('click', () => {
-      inboxScope = 'all';
-      void loadInboxThreads();
-    });
-    $('inboxScopeJobBtn')?.addEventListener('click', () => {
-      inboxScope = 'job';
-      void loadInboxThreads();
-    });
-    $('inboxSearchInput')?.addEventListener('input', () => {
-      if (searchTimer) clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        searchTimer = null;
-        void loadInboxThreads();
-      }, 180);
-    });
     $('inboxOpenWebBtn')?.addEventListener('click', () => {
-      const appId = inboxScope === 'job' && state.application?.id ? `?app=${encodeURIComponent(state.application.id)}` : '';
+      const appId = state.application?.id ? `?app=${encodeURIComponent(state.application.id)}` : '';
       openApp(`/pipeline/inbox${appId}`).catch(() => {});
     });
-    $('inboxCloseViewerBtn')?.addEventListener('click', () => {
-      activeThreadId = '';
-      const viewer = $('inboxThreadViewer');
-      if (viewer) viewer.hidden = true;
-    });
     $('trackOpenInboxBtn')?.addEventListener('click', () => {
-      openSection?.('apply', 'inboxPanel');
+      openApp('/pipeline/inbox').catch(() => {});
     });
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('pagehide', clearPortalSecret);
@@ -564,5 +353,5 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
   }
 
   bindEvents();
-  return { loadPortalCredentials, loadInboxThreads, clearPortalSecret };
+  return { loadPortalCredentials, clearPortalSecret };
 };
