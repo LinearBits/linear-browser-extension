@@ -310,7 +310,25 @@ export function registerExtractJobDom() {
           '.top-card-layout__card .topcard__flavor a',
         ]) || linkedinDocTitle.company
       : '';
-    const company = linkedinPostMode
+    const isAtsHostOrLabel = (value) => {
+      const trimmed = text(value, 300);
+      if (!trimmed) return true;
+      if (!/\s/.test(trimmed) && trimmed.includes('.')) {
+        try {
+          const probe = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+          if (atsFor(probe) !== 'generic') return true;
+        } catch {
+          // Not a URL/hostname; keep the raw value.
+        }
+      }
+      return (
+        ats !== 'generic' &&
+        /^(?:greenhouse(?: job boards)?|job boards|lever|ashby|workday|smartrecruiters|workable|icims|taleo|bamboohr|breezy|rippling|recruitee|personio|pinpoint|teamtailor|dover|jazzhr|jobvite|gem|comeet|eightfold|successfactors)$/i.test(
+          trimmed,
+        )
+      );
+    };
+    const rawCompany = linkedinPostMode
       ? linkedinPost?.company || ''
       : text(typeof organization === 'string' ? organization : organization?.name, 300) ||
         linkedinCompany ||
@@ -330,8 +348,14 @@ export function registerExtractJobDom() {
           '.posting-headline .company',
           '.company-name',
           '[itemprop="hiringOrganization"]',
-          'meta[property="og:site_name"]',
         ]);
+    const siteNameCompany = linkedinPostMode ? '' : queryText(['meta[property="og:site_name"]']);
+    const company = linkedinPostMode
+      ? rawCompany
+      : (rawCompany && !isAtsHostOrLabel(rawCompany) ? rawCompany : '') ||
+        (siteNameCompany && !isAtsHostOrLabel(siteNameCompany) ? siteNameCompany : '') ||
+        ns.parsers.atsTenant?.(tenantUrl) ||
+        '';
 
     const linkedinMeta = (() => {
       const empty = { location: '', ageText: '', applicants: null };
