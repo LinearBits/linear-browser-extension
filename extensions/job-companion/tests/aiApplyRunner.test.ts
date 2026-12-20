@@ -3505,6 +3505,35 @@ describe('AI Apply runner Phase 2 controls', () => {
     expect(browser.log.notifications[0]?.message).toMatch(/Review the answers AI Apply wrote/);
   });
 
+  it('says whether a form had a place for a cover letter the server withheld', async () => {
+    const submitBody = async (field: string, policy: Record<string, unknown>) => {
+      const server = createServer({
+        claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse', policy }),
+        answer: answersFor,
+      });
+      const base = greenhouseSite({});
+      const site: Site = (url) => {
+        const page = base(url) as any;
+        return page?.html
+          ? { ...page, html: page.html.replace('<button type="submit"', `${field}<button type="submit"`) }
+          : page;
+      };
+      const { runner } = harness(site, server);
+      await runner.tick();
+      return server.find('/events').find((call) => call.body.step === 'submit')?.body;
+    };
+    const text =
+      '<div class="field"><label for="cover">Cover Letter</label><textarea id="cover" name="cover"></textarea></div>';
+    const file =
+      '<div class="field"><label for="cover_letter">Cover Letter</label><input id="cover_letter" name="cover_letter" type="file"></div>';
+    const held = { coverLetterHeld: true };
+
+    expect(await submitBody(text, held)).toMatchObject({ coverLetterField: true });
+    expect(await submitBody(file, held)).toMatchObject({ coverLetterField: true });
+    expect(await submitBody('', held)).toMatchObject({ coverLetterField: false });
+    expect(await submitBody(text, {})).not.toHaveProperty('coverLetterField');
+  });
+
   it('types the answers the user approved in Linear Jobs verbatim and never asks the server for them', async () => {
     const submitted: { values?: any } = {};
     const claim = claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' });
@@ -3525,6 +3554,33 @@ describe('AI Apply runner Phase 2 controls', () => {
     expect(
       server.find('/events').find((call) => call.body.step === 'answers')?.body.detail,
     ).toMatch(/1 approved/);
+  });
+
+  it('ends a Pro pause once the server says the plan includes AI Apply', async () => {
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+      queued: 0,
+    });
+    const base = server.fetch;
+    let reply: () => Response = () => json({ error: 'Plan check failed.' }, 503);
+    server.fetch = async (input: string, init: any = {}) =>
+      input.endsWith('/ai-apply/status') ? reply() : base(input, init);
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    browser.store[AI_APPLY_STATE_KEY] = {
+      enabled: false,
+      runnerId: 'runner-uuid-1',
+      pauseReason: 'pro',
+      pausedUntil: Date.now() + 3_600_000,
+    };
+
+    expect((await runner.getState({ refresh: true })).pauseReason).toBe('pro');
+
+    reply = () => json({ enabled: true, entitled: true, mode: 'manual', queued: 0, needsUser: 0 });
+    const state = await runner.getState({ refresh: true });
+    expect(state.pauseReason).toBe('');
+    expect(state.enabled).toBe(false);
+    expect(browser.store[AI_APPLY_STATE_KEY]).toMatchObject({ pauseReason: '', pausedUntil: 0 });
+    expect((await runner.setEnabled(true)).enabled).toBe(true);
   });
 
   it('sends the version headers and pauses with pauseReason update on 426 upgrade_required (X11)', async () => {

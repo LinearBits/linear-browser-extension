@@ -80,7 +80,7 @@ export function createAiApplySurface({
 
   async function getState({ refresh = false } = {}) {
     await releaseUpdatePause().catch(() => false);
-    const [state, settings, permission] = await Promise.all([
+    let [state, settings, permission] = await Promise.all([
       readState(),
       getSettings(),
       hasPermission(),
@@ -93,6 +93,7 @@ export function createAiApplySurface({
       } catch (failure) {
         error = aiApplyText(failure?.message, 160);
       }
+      state = await readState();
     }
     const latestSettings = await getSettings();
     if (

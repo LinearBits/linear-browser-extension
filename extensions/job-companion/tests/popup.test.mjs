@@ -630,7 +630,7 @@ test('popup AI Apply toggle asks for HTTPS access from the click and renders the
     nodes.get('aiApplyRun').textContent,
     'Platform Engineer at Acme: Filling the application form',
   );
-  assert.equal(nodes.get('aiApplyQueue').textContent, '3 queued · 1 needs you · Auto mode');
+  assert.equal(nodes.get('aiApplyQueue').textContent, '3 queued · 1 needs you');
 });
 
 test('popup 4-tab workspace, Posting Health (F6), Policy Radar (F10), and Command Palette (F15) work cleanly', async () => {

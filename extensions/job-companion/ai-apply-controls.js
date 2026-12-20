@@ -169,7 +169,7 @@ export function aiApplyApprovedAnswers(packet) {
   for (const item of source.slice(0, 100)) {
     if (!aiApplyIsRecord(item) || typeof item.answer !== 'string' || !item.answer) continue;
     const key = aiApplyQuestionKey(item.question);
-    if (key && !byQuestion.has(key)) byQuestion.set(key, item.answer.slice(0, 5000));
+    if (key && !byQuestion.has(key)) byQuestion.set(key, item.answer.slice(0, 20_000));
   }
   return byQuestion;
 }

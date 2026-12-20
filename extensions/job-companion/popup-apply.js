@@ -286,13 +286,6 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       const needsUser = Math.max(0, Number(status.needsUser) || 0);
       parts.push(`${queued} queued`);
       if (needsUser) parts.push(`${needsUser} need${needsUser === 1 ? 's' : ''} you`);
-      parts.push(
-        status.mode === 'auto'
-          ? 'Auto mode'
-          : status.mode === 'hybrid'
-            ? 'Hybrid mode'
-            : 'Manual mode',
-      );
     }
     if (!active && current?.last?.title) {
       const outcome = AI_APPLY_OUTCOMES[current.last.outcome] || cleanText(current.last.outcome, 24);
