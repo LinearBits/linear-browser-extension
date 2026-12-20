@@ -63,6 +63,8 @@ export function createAiApplyTabOps({
   }
 
   async function persistActive(ctx) {
+    // A heartbeat that answers after the run ended must not bring it back.
+    if (ctx.ended) return;
     // Never persists the packet: it carries the site password.
     await writeState({
       active: {

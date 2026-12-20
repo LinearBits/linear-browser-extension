@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import net from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -15,6 +16,7 @@ import {
   prepareExtension,
   pruneStalePages,
   resolveJobCompanionDir,
+  runUntilSignal,
   runWorkerLoop,
   startWorker,
 } from './worker.mjs';
@@ -34,7 +36,7 @@ test('isolates account connections and builds from the shared runner source', as
   try {
     await bindProfile(dir, 'https://linearbits.com', 'ljx_test');
     await bindProfile(dir, 'https://linearbits.com', 'ljx_test');
-    await assert.rejects(bindProfile(dir, 'https://linearbits.com', 'ljx_other'), /another connection/);
+    await assert.rejects(bindProfile(dir, 'https://linearbits.com', 'ljx_other'), /another connection.*AI_APPLY_PROFILE_DIR/);
     await assert.rejects(bindProfile(dir, 'https://other.test', 'ljx_test'), /another connection/);
     await prepareExtension(join(dir, 'extension'), 'https://linearbits.com');
     const manifest = JSON.parse(await readFile(join(dir, 'extension/manifest.json')));
@@ -99,6 +101,35 @@ test('waits for the runner service worker when other app workers are present', a
   assert.equal(await worker.control('tick'), 'tick');
 });
 
+test('a stop signal while the browser starts still closes it', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-signal-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_test', { mode: 0o600 });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    const signals = new EventEmitter();
+    const commands = [];
+    let closed = 0;
+    const runner = {
+      url: () => 'chrome-extension://test/extension-worker.js',
+      evaluate: async (_fn, { command }) => commands.push(command),
+    };
+    await runUntilSignal(
+      { apiBase: 'https://learn.example.test', profileDir: join(dir, 'profile'), tokenFile, once: true },
+      {
+        launchPersistentContext: async () => {
+          signals.emit(signal);
+          return { serviceWorkers: () => [runner], close: async () => (closed += 1) };
+        },
+      },
+      { signals, log: () => {} },
+    );
+    assert.deepEqual(commands, ['stop'], signal);
+    assert.equal(closed, 1, signal);
+    assert.equal(signals.eventNames().length, 0);
+  }
+});
+
 test('strips restore-last-session, enforces SSRF route blocking, and bounds missing-worker control', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'apply-worker-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -126,6 +157,8 @@ test('strips restore-last-session, enforces SSRF route blocking, and bounds miss
     },
   );
   assert.ok(!capturedLaunchOptions.args.includes('--restore-last-session'));
+  for (const option of ['handleSIGINT', 'handleSIGTERM', 'handleSIGHUP'])
+    assert.equal(capturedLaunchOptions[option], false, `${option} is left to the worker`);
   assert.equal(typeof routeHandler, 'function');
 
   const checkRoute = async (url) => {

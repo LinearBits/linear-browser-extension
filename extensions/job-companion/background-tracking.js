@@ -29,7 +29,7 @@ export function createTrackingAndAutofill(deps) {
   } = deps;
   const reportFilled = (tab, results) =>
     Promise.resolve()
-      .then(() => onFilled(tab.url, results))
+      .then(() => onFilled(tab, results))
       .catch(() => {});
   const { readFillReport, mergeFillReport, runFormAssist } = createFillReports({
     extensionApi,

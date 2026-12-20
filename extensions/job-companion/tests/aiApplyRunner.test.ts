@@ -7,7 +7,7 @@
  * toString() and evaluates it inside that window — exactly what Chrome does —
  * so a closure reference in the page routine fails here too.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 import { AI_APPLY_STATE_KEY, createAiApplyRunner } from '../ai-apply.js';
@@ -2168,6 +2168,60 @@ describe('AI Apply runner', () => {
     const state = await two.runner.getState();
     expect(state.pausedUntil).toBe(pausedUntil);
     expect(state.appUrl).toBe('https://linearbits.test/jobs/apply/ai');
+  });
+
+  it('keeps an ended run ended when a heartbeat answers late', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const timers = vi.spyOn(globalThis, 'setInterval');
+    let release = () => {};
+    let holding = false;
+    let held: (() => void) | null = null;
+    const { browser, runner } = harness(
+      greenhouseSite({}),
+      {
+        ...server,
+        fetch: async (input: string, init: any = {}) => {
+          const response = await server.fetch(input, init);
+          const path = String(input);
+          if (path.endsWith('/answers') && !holding) {
+            // The run waits on this request, so the next event is the heartbeat's.
+            const beat = timers.mock.calls.find(([, ms]) => ms === 654_321)![0] as () => void;
+            const sent = new Promise<void>((resolve) => (held = resolve));
+            holding = true;
+            beat();
+            await sent;
+          } else if (path.endsWith('/events') && held) {
+            held();
+            held = null;
+            await new Promise<void>((resolve) => (release = resolve));
+          }
+          return response;
+        },
+      },
+      { timing: { heartbeatMs: 0, heartbeatCheckMs: 654_321 } },
+    );
+    await runner.tick();
+    timers.mockRestore();
+    expect(holding).toBe(true);
+    expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
+  });
+
+  it('starts again at once when turned back on during a pause', async () => {
+    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const { browser, runner } = harness(greenhouseSite({}), server);
+    Object.assign(browser.store[AI_APPLY_STATE_KEY], {
+      pausedUntil: Date.now() + 60 * 60 * 1000,
+      pauseReason: 'credits',
+      pauseHold: 'site_cooldown',
+    });
+    await runner.setEnabled(false, { runImmediately: false });
+    const state = await runner.setEnabled(true, { runImmediately: false });
+    expect(state).toMatchObject({ enabled: true, pausedUntil: 0, pauseReason: '', pauseHold: '' });
+    await runner.tick();
+    expect(server.sequence()).toContain('claim');
   });
 
   it('reports a rate-limit page so the server rests the employer site', async () => {

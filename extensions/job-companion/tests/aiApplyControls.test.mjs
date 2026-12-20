@@ -62,6 +62,8 @@ test('worker hand-off text never asks anyone to click a tab', () => {
     assert.ok(text.length > 20, reason);
   }
   assert.match(aiApplyHandOffText('update'), /Update Job Companion/);
+  for (const reason of ['scope', 'reconnect'])
+    assert.match(aiApplyHandOffText(reason, { surface: 'worker' }), /AI_APPLY_PROFILE_DIR to a new directory/);
 });
 
 test('connection helpers: fingerprint, pairing codes and build kind', async () => {

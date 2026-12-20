@@ -191,14 +191,14 @@ export function createAiApplySurface({
         throw new Error('AI Apply is a Pro feature. Upgrade to Pro in LinearBits to turn it on.');
       }
       await runnerId();
-      const previous = await readState();
       if (generation !== getToggleGeneration()) return getState();
       await writeState({
         enabled: true,
         resumeAfterUpdate: false,
-        ...(previous.pauseReason === 'scope' || previous.pauseReason === 'update'
-          ? { pauseReason: '', requiredVersion: '' }
-          : {}),
+        pausedUntil: 0,
+        pauseReason: '',
+        pauseHold: '',
+        requiredVersion: '',
       });
       api.alarms?.create?.(AI_APPLY_ALARM_NAME, { periodInMinutes: 1 });
       if (runImmediately) tick().catch(() => {});

@@ -723,7 +723,7 @@ const tracking = createTrackingAndAutofill({
   downloadResumeFile: (...args) => features.downloadResumeFile(...args),
   suggestFieldAnswer: (...args) => features.suggestFieldAnswer(...args),
   saveLibraryAnswer: (...args) => features.saveLibraryAnswer(...args),
-  onFilled: (tabUrl, results) => { telemetry.recordFill(tabUrl, results); if (tabUrl && (results || []).some((e) => (e?.result?.count ?? e?.result) > 0)) void markTabInProgressIfEligible(tabUrl, 'autofill'); },
+  onFilled: (tab, results) => { telemetry.recordFill(tab.url, results); if (tab.url && (results || []).some((e) => (e?.result?.count ?? e?.result) > 0)) void markTabInProgressIfEligible(tab.url, 'autofill', tab.id); },
 });
 
 const { refreshJobOverlay, upsertFromPopup, storePendingSubmission, resolveSubmission, markTabInProgressIfEligible } = createUpsertAndSubmissionHandlers({
@@ -798,6 +798,8 @@ const dailyPlan = createDailyPlan({ extensionApi, getSettings, apiRequest, WEEKL
 
 const features = createBackgroundFeatures({
   extensionApi,
+  clientHeaders: companionHeaders,
+  onAuthFailure: (settings, code) => connectionLifecycle.noteAuthFailure(settings, code),
   companionKit,
   API_PREFIX,
   API_FETCH_TIMEOUT_MS,

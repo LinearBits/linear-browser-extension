@@ -21,6 +21,8 @@ export function createBackgroundResumeFeatures(deps) {
     ExtensionStateError,
     ApiError,
     getSettings,
+    clientHeaders = {},
+    onAuthFailure = async () => {},
     connectionIsCurrent,
     apiRequest,
     fetchBootstrap,
@@ -418,11 +420,15 @@ export function createBackgroundResumeFeatures(deps) {
       {
         method: 'GET',
         credentials: 'omit',
-        headers: { Authorization: `Bearer ${settings.connectionToken}` },
+        headers: { ...clientHeaders, Authorization: `Bearer ${settings.connectionToken}` },
         signal: AbortSignal.timeout(API_FETCH_TIMEOUT_MS),
       },
     );
     if (!response.ok) {
+      if (response.status === 401) {
+        const body = await response.json().catch(() => null);
+        await Promise.resolve(onAuthFailure(settings, boundedText(body?.code, 40))).catch(() => {});
+      }
       throw new ApiError(`Could not download résumé (HTTP ${response.status}).`, response.status);
     }
     const bytes = new Uint8Array(await response.arrayBuffer());

@@ -235,16 +235,27 @@ export function createUpsertAndSubmissionHandlers(deps) {
       }
       delete pending[key];
       await extensionApi.storage.local.set({ [PENDING_KEY]: pending });
-      return { record };
+      return { key, record };
     });
     if (claimed.outcome) return claimed.outcome;
-    const result = await upsertFromPopup(
-      claimed.record.job,
-      'applied',
-      'success-page-after-submit',
-      tabId,
-    );
-    return { detected: true, applied: true, ...result };
+    try {
+      const result = await upsertFromPopup(
+        claimed.record.job,
+        'applied',
+        'success-page-after-submit',
+        tabId,
+      );
+      return { detected: true, applied: true, ...result };
+    } catch (error) {
+      await withPendingSubmissionLock(async () => {
+        const stored = await extensionApi.storage.local.get(PENDING_KEY);
+        const pending = isRecord(stored[PENDING_KEY]) ? stored[PENDING_KEY] : {};
+        if (pending[claimed.key]) return;
+        pending[claimed.key] = claimed.record;
+        await extensionApi.storage.local.set({ [PENDING_KEY]: pending });
+      }).catch(() => {});
+      throw error;
+    }
   }
 
   const IN_PROGRESS_ELIGIBLE = new Set(['', 'untracked', 'saved']);
