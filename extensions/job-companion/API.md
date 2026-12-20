@@ -234,6 +234,7 @@ Idempotently creates or updates the application. The extension sends an `Idempot
   "status": "applied",
   "title": "Platform Engineer",
   "company": "Example",
+  "companyUrl": "https://example.com/",
   "location": "Chicago, IL",
   "description": "Extracted job description",
   "detection": {
@@ -277,10 +278,16 @@ Optional enrichment fields:
 - `applicationId` — sent when the tab was opened from Linear Jobs (`openJob`, or a tab that tab opened, for up to 6 hours) and the capture is that same posting: the opened URL, the same catalog job, or (after an ATS hop) the same company and title the web sent in `handoff`. A capture of any other posting in that tab sends neither `applicationId` nor `catalogJobId` and ends the tab's handoff. The response may say `"matchedBy": "applicationId"`; the extension does not depend on it.
 - `catalogJobId` — the `job.id` from `POST /catalog/match`. An application with no linked job is linked to that posting's canonical row, so no personal copy is created. A malformed id, an id the user cannot see (hidden or another member's clip), or an application that already has a linked job leaves the link unchanged. The request still succeeds.
 - `applyUrl` — the employer apply link. It is sanitized like `url` and stored in the capture as `applyUrl`. A value that is not an http(s) URL is dropped.
+- `companyUrl` — the employer's own website when the posting names one. The server keeps only its https origin and drops job boards, hiring platforms, and social profiles. `/ai-apply/import-and-queue` takes the same field.
+- `company` — never a job-board host. When a posting hides the employer, send an empty value; a later capture that names the employer replaces a host stored by an older build.
 - `post` — `{ "author", "authorHeadline", "authorUrl", "url", "postedAgo" }` for the feed post the job came from. Only string values for these keys are kept, each capped at 300 characters. `authorUrl` and `url` must be http(s) and are sanitized. The result is stored in the capture under `post`.
 - Lead organizer fields — `priority` (`1..3`), `leadSource`, `employmentType`, `contractType` (`w2`, `c2c`, `1099`, `contract_to_hire`, `freelance`, `fractional`), `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `tags`, `nextFollowUpAt`, `nextAction`, and `snoozedUntil`. When omitted on the real database store, `employmentType`, `contractType`, `workMode`, compensation, and `leadSource` are auto-derived from the captured posting metadata.
 
 `GET /bootstrap` also includes `weeklyGoal`, `searchRoles`, `followUpsDueCount`, and `dailyPlanSummary` so the popup and side panel stay synced on load.
+
+## `POST /job-fit`
+
+Scores the open posting against the main résumé (or `resumeId`/`variantId`) for the **Match** card: `score`, `verdict`, `matchedSkills`, `missingSkills`, and `resumeTitle`. `matched` is `false` and there is no score when the account has no résumé or the résumé is empty, so the panel asks for a résumé instead of showing 0%. The Linear Jobs pipeline scores saved roles the same way, so the panel and the pipeline show the same number.
 
 ## `GET /follow-ups/history?limit=40`
 

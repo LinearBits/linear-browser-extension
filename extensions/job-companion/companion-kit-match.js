@@ -87,7 +87,9 @@
       etl: 'ETL', sre: 'SRE', tdd: 'TDD', wasm: 'WASM', nodejs: 'Node.js',
       typescript: 'TypeScript', javascript: 'JavaScript', postgresql: 'PostgreSQL',
       mongodb: 'MongoDB', kubernetes: 'Kubernetes', graphql: 'GraphQL',
-      bigquery: 'BigQuery', 'ci cd': 'CI/CD', 'github actions': 'GitHub Actions',
+      bigquery: 'BigQuery', 'ci cd': 'CI/CD', redis: 'Redis', mysql: 'MySQL', php: 'PHP', sap: 'SAP', seo: 'SEO',
+      'machine learning': 'Machine learning', fastapi: 'FastAPI', pytorch: 'PyTorch', tensorflow: 'TensorFlow',
+      hubspot: 'HubSpot', quickbooks: 'QuickBooks', dbt: 'dbt', linkedin: 'LinkedIn', github: 'GitHub', ios: 'iOS', 'github actions': 'GitHub Actions',
       'next.js': 'Next.js', '.net': '.NET', 'c++': 'C++', 'c#': 'C#',
       'google cloud': 'Google Cloud', 'sql server': 'SQL Server',
     };
@@ -202,6 +204,7 @@
   }
 
   const parts = (globalThis.__linearJobKitParts ||= {});
+  parts.displaySkill = displaySkill;
   parts.normalizeMainResume = normalizeMainResume;
   parts.matchJobToMainResume = matchJobToMainResume;
 })();

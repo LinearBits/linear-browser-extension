@@ -41,7 +41,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     nextAction: 'next action',
   };
   const DEAD_LETTER_REASONS = {
-    'permanent-response': 'Rejected by Linear Job',
+    'permanent-response': 'Rejected by Linear Jobs',
     'retry-exhausted': 'Gave up after a week offline',
     conflict: 'Needs review in Track',
   };
@@ -93,12 +93,12 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     const fields = (activeConflict.fields || []).map(
       (field) => CONFLICT_FIELD_LABELS[field] || field,
     );
-    elements.notesConflictText.textContent = `Linear Job has newer ${
+    elements.notesConflictText.textContent = `Linear Jobs has newer ${
       fields.join(', ') || 'changes'
     } for this role. Your edit is kept here until you choose.`;
     const theirs = activeConflict.theirs || {};
     elements.notesConflictTheirs.textContent = [
-      theirs.notes ? `Linear Job's notes: ${cleanText(theirs.notes, 160)}` : '',
+      theirs.notes ? `Linear Jobs notes: ${cleanText(theirs.notes, 160)}` : '',
       Array.isArray(theirs.tags) && theirs.tags.length
         ? `Tags: ${theirs.tags.map((tag) => `#${cleanText(tag, 30)}`).join(' ')}`
         : '',
@@ -137,10 +137,10 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       return {
         message:
           choice === 'theirs'
-            ? 'Using the version from Linear Job.'
+            ? 'Using the version from Linear Jobs.'
             : res.queued
               ? 'Saved locally · will sync.'
-              : 'Synced to Linear Job.',
+              : 'Synced to Linear Jobs.',
         kind: res.conflict ? 'warn' : 'ok',
       };
     });

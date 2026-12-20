@@ -171,7 +171,7 @@ export function createUpsertAndSubmissionHandlers(deps) {
     }
     if (terminalOperation) {
       throw new ExtensionStateError(
-        'Linear Job rejected this update. It was kept for retry and was not discarded.',
+        'Linear Jobs rejected this update. It was kept for retry and was not discarded.',
         'sync_terminal',
         Number(terminalOperation.terminalStatus || 0),
       );

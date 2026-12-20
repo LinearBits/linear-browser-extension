@@ -144,21 +144,21 @@
   });
 
   // Names the scorer behind a fit score. A score computed in this browser is
-  // an estimate and never reads as a Linear Job score.
+  // an estimate and never reads as a Linear Jobs score.
   function fitScoreSource(result) {
     const value = result && typeof result === 'object' ? result : {};
     if (value.source === 'main-resume-local') {
       return {
         estimate: true,
         label: 'Main résumé',
-        title: 'Instant on-the-fly match against your synced Main Résumé in this browser; refining with Linear Job.',
+        title: 'Instant on-the-fly match against your synced Main Résumé in this browser; refining with Linear Jobs.',
       };
     }
     if (value.source === 'local-fallback' || value.estimate === true) {
       return {
         estimate: true,
         label: ESTIMATE_LABEL,
-        title: `${ESTIMATE_LABEL}: skill overlap counted in this browser because the Linear Job score was unavailable. Not comparable with Linear Job scores.`,
+        title: `${ESTIMATE_LABEL}: skill overlap counted in this browser because the Linear Jobs score was unavailable. Not comparable with Linear Jobs scores.`,
       };
     }
     const scorer = typeof value.scorerVersion === 'string' ? value.scorerVersion : '';
@@ -172,10 +172,10 @@
     ].filter(Boolean);
     return {
       estimate: false,
-      label: 'Linear Job score',
+      label: 'Linear Jobs score',
       title: scorer
-        ? `Linear Job score · ${scorer} (${SCORERS[scorer] || 'scorer'}${parts.length ? `: ${parts.join(', ')}` : ''})`
-        : 'Linear Job score',
+        ? `Linear Jobs score · ${scorer} (${SCORERS[scorer] || 'scorer'}${parts.length ? `: ${parts.join(', ')}` : ''})`
+        : 'Linear Jobs score',
     };
   }
 

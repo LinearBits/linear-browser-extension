@@ -3,7 +3,7 @@ import { canonicalizeJobUrl, detectAts } from './extract.js';
 export const KNOWN_ATS_HOST =
   /(^|\.)(greenhouse\.io|grnh\.se|lever\.co|myworkdayjobs\.com|myworkdaysite\.com|ashbyhq\.com|smartrecruiters\.com|workable\.com|icims\.com|taleo\.net|ziprecruiter\.com|glassdoor\.[a-z.]+|indeed\.com|dice\.com|wellfound\.com|angel\.co|joinhandshake\.com|breezy\.hr|bamboohr\.com|rippling\.com|gem\.com|jobvite\.com|jazz\.co|applytojob\.com|recruitee\.com|personio\.(de|com)|pinpointhq\.com|dover\.(com|io)|successfactors\.(com|eu)|sapsf\.(com|eu)|eightfold\.ai|fa\.[a-z0-9-]+\.oraclecloud\.com|amazon\.jobs)$/i;
 
-// Every status Linear Job stores (backend jobs/applications.go
+// Every status Linear Jobs stores (backend jobs/applications.go
 // applicationStatuses). A tracked application the extension does not
 // recognise reads as untracked, and deliver() then rejects the server's answer.
 export const KNOWN_STATUSES = [
@@ -120,7 +120,7 @@ export function sanitizeInsights(value) {
   const salary = sanitizeSalaryInsight(value.salary);
   const validThrough = boundedText(value.validThrough, 48);
   const seniority = boundedText(value.seniority, 80);
-  const skills = boundedStringList(value.skills, 8, 80);
+  const skills = boundedStringList(value.skills, 14, 80);
   const completeness = boundedNumber(value.completeness, 0, 100);
   const signals = sanitizeSignals(value.signals);
   if (employmentTypes.length) insights.employmentTypes = employmentTypes;
@@ -469,8 +469,8 @@ export function localAtsFallback(job = {}, cachedBootstrap = null) {
       estimate: true,
       label: 'Estimate (offline)',
       reason: userSkills.length
-        ? 'This posting lists no skills to compare, and the Linear Job ATS score was unavailable.'
-        : 'Connect Linear Job and add skills to your profile to score this posting.',
+        ? 'This posting lists no skills to compare, and the Linear Jobs ATS score was unavailable.'
+        : 'Connect Linear Jobs and add skills to your profile to score this posting.',
     };
   }
   const score = Math.round((matchedKeywords.length / jdSkills.length) * 100);

@@ -64,12 +64,12 @@ export function registerExtractParsers() {
     const raw = text(value, 100).toLowerCase();
     if (
       /^(?:year|annual|annually|annum|yr|ann)$/.test(raw) ||
-      /(?:\bper\s+|\/\s*)(?:year|yr|annum)\b|\byearly\b/.test(raw)
+      /(?:\b(?:per|a)\s+|\/\s*)(?:year|yr|annum)\b|\b(?:year|annual)ly\b/.test(raw)
     )
       return 'year';
     if (
       /^(?:hour|hourly|hr|h)$/.test(raw) ||
-      /(?:\bper\s+|\/\s*)(?:hour|hr)\b|\bhourly\b/.test(raw)
+      /(?:\b(?:per|an)\s+|\/\s*)(?:hour|hr)\b|\bhourly\b/.test(raw)
     )
       return 'hour';
     if (
@@ -343,14 +343,17 @@ export function registerExtractParsers() {
     return tidyLines(output, limit);
   };
 
-  const htmlLines = (value) =>
-    String(value || '')
+  const htmlLines = (value) => {
+    const raw = String(value || '');
+    const markup = /&lt;\/?[a-z]/i.test(raw) && !/<[a-z]/i.test(raw) ? ns.decodeEntities(raw) : raw;
+    return markup
       .replace(/<(?:br|\/(?:p|div|li|h[1-6]|tr|ul|ol|section|article))\b[^>]*>/gi, '\n')
       .replace(/<[^>]+>/g, ' ')
       .split('\n')
-      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .map((line) => ns.decodeEntities(line).replace(/\s+/g, ' ').trim())
       .filter(Boolean)
       .join('\n');
+  };
 
   const personName = (value) => {
     let name = text(String(value || '').replace(/\n+/g, ' '), 240)

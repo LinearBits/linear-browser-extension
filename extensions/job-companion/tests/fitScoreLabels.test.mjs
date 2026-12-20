@@ -28,11 +28,11 @@ test('fitScoreSource names the server scorer and labels local scores as an offli
     kit.fitScoreSource({ scorerVersion: 'lexicon-semantic-v1' }).title,
     /semantic skill credit/,
   );
-  assert.equal(kit.fitScoreSource({}).title, 'Linear Job score');
+  assert.equal(kit.fitScoreSource({}).title, 'Linear Jobs score');
   const local = kit.fitScoreSource({ source: 'local-fallback' });
   assert.equal(local.estimate, true);
   assert.equal(local.label, 'Estimate (offline)');
-  assert.match(local.title, /Not comparable with Linear Job scores/);
+  assert.match(local.title, /Not comparable with Linear Jobs scores/);
 });
 
 test('the local fallback marks itself as an estimate', () => {
@@ -44,10 +44,10 @@ test('the local fallback marks itself as an estimate', () => {
   assert.equal(localAtsFallback(job, null).estimate, true);
 });
 
-test('the job overlay shows an offline estimate apart from a Linear Job score', async (t) => {
+test('the job overlay shows an offline estimate apart from a Linear Jobs score', async (t) => {
   const source = readFileSync(new URL('../job-overlay.js', import.meta.url), 'utf8');
   for (const [state, text, title] of [
-    [{ matchScore: 82, matchTitle: 'Linear Job score · hybrid-v1' }, '82% match', /hybrid-v1/],
+    [{ matchScore: 82, matchTitle: 'Linear Jobs score · hybrid-v1' }, '82% match', /hybrid-v1/],
     [
       { matchScore: null, matchEstimate: 40, matchTitle: 'Estimate (offline): x' },
       '40% · Estimate (offline)',
@@ -81,7 +81,7 @@ test('the job overlay shows an offline estimate apart from a Linear Job score', 
   }
 });
 
-test('the popup shows the scorer on hover and never replaces a Linear Job score with an estimate', async () => {
+test('the popup shows the scorer on hover and never replaces a Linear Jobs score with an estimate', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   const answers = [
     {

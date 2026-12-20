@@ -175,7 +175,7 @@ export function createAiApplySurface({
       }
       const settings = await getSettings();
       if (!settings?.connectionToken)
-        throw new Error('Connect the extension with a token from Linear Job first.');
+        throw new Error('Connect the extension with a token from Linear Jobs first.');
       if (aiApplyScopeAllows(await getGrantedScopes().catch(() => null)) === false) {
         throw new Error(AI_APPLY_SCOPE_MESSAGE);
       }

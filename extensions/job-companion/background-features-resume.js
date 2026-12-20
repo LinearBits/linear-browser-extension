@@ -408,7 +408,7 @@ export function createBackgroundResumeFeatures(deps) {
     const variantId = boundedText(parsedVariantId, 80);
     const settings = await getSettings();
     if (!settings.connectionToken)
-      throw new Error('Connect Linear Job first to download your résumé.');
+      throw new Error('Connect Linear Jobs first to download your résumé.');
     const params = new URLSearchParams();
     if (format) params.set('format', String(format));
     if (variantId) params.set('variantId', variantId);

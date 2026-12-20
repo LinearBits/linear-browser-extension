@@ -153,7 +153,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     elements.telemetryToggle.setAttribute('aria-checked', String(state.telemetryEnabled));
     if (elements.telemetryNote) {
       elements.telemetryNote.textContent = telemetry.unavailable
-        ? 'This Linear Job server does not collect reliability counts, so nothing is sent.'
+        ? 'This Linear Jobs server does not collect reliability counts, so nothing is sent.'
         : telemetryDescription;
     }
   }
@@ -299,6 +299,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     elements.editTitle.value = cleanText(state.job.title, 160);
     elements.editCompany.value = cleanText(state.job.company, 160);
     elements.editLocation.value = cleanText(state.job.location, 160);
+    document.getElementById('editCompanyUrl').value = cleanText(state.job.companyUrl, 500);
     elements.editTitle.focus();
   }
 

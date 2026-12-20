@@ -31,7 +31,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     if (!items.length) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = 'No uploaded résumés yet — create one in Linear Job';
+      opt.textContent = 'No uploaded résumés yet — create one in Linear Jobs';
       select.append(opt);
       return;
     }
@@ -97,7 +97,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   async function triggerResumeDownload(format) {
     const resumeId = state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId;
     if (!resumeId) {
-      setStatus('Select or upload a résumé in Linear Job first.', 'warn');
+      setStatus('Select or upload a résumé in Linear Jobs first.', 'warn');
       return;
     }
     await withBusy(`Downloading ${format.toUpperCase()} résumé…`, async () => {
@@ -405,13 +405,13 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
           throw new Error(
             res.reason ||
-              'Linear Job could not score this posting. Connect your account or open a posting that lists its skills.',
+              'Linear Jobs could not score this posting. Connect your account or open a posting that lists its skills.',
           );
         }
         const score = Math.round(Number(raw));
         const source = kit.fitScoreSource(res);
         const estimate = source.estimate;
-        // An offline estimate sits beside the Linear Job score; it never replaces it.
+        // An offline estimate sits beside the Linear Jobs score; it never replaces it.
         if (estimate) {
           state.matchEstimate = score;
         } else {
@@ -438,7 +438,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         elements.atsScoreSummary.textContent =
           res.summary ||
           (estimate
-            ? `Estimated from the skills on your profile (${(res.matchedKeywords || []).length} matched, ${(res.missingKeywords || []).length} missing). The Linear Job ATS score was unavailable.`
+            ? `Estimated from the skills on your profile (${(res.matchedKeywords || []).length} matched, ${(res.missingKeywords || []).length} missing). The Linear Jobs ATS score was unavailable.`
             : `Matched ${(res.matchedKeywords || []).length} keywords · ${(res.missingKeywords || []).length} gaps (${res.source || 'server'}).`);
 
         elements.atsMatchedList.replaceChildren();

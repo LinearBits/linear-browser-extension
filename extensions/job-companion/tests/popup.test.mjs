@@ -302,20 +302,69 @@ test('popup treats every pipeline status as tracked with per-status labels', asy
   assert.equal(nodes.get('applied').disabled, false);
 });
 
-test('popup surfaces the capture match score as an insight fact', async () => {
+test('popup shows the saved match score on the match card', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   const { context, nodes } = popupRuntime(source);
   vm.runInContext(
     `render({ job: { title: 'Engineer', company: 'Northstar' }, status: { status: 'saved', matchScore: 82.4, matchVerdict: 'strong' } })`,
     context,
   );
-  const factText = (fact) => (fact.children || []).map((child) => child.textContent).join('');
-  const facts = nodes.get('insightFacts').children.map(factText);
-  assert.ok(facts.includes('Match: 82% (strong)'), `facts were ${JSON.stringify(facts)}`);
+  assert.equal(nodes.get('matchCard').hidden, false);
+  assert.equal(nodes.get('fitRingValue').textContent, '82');
+  assert.equal(nodes.get('matchVerdict').textContent, 'Strong match');
 
   vm.runInContext(`render({ job: { title: 'Engineer' }, status: { status: 'saved' } })`, context);
-  const cleared = nodes.get('insightFacts').children.map(factText);
-  assert.ok(!cleared.some((fact) => fact.startsWith('Match:')));
+  assert.equal(nodes.get('matchCard').hidden, true);
+});
+
+test('popup shows the live résumé match, employer site, and apply actions before saving', async () => {
+  const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  const opened = [];
+  chrome.tabs.create = async ({ url }) => opened.push(url);
+  chrome.runtime.sendMessage = async ({ action }) =>
+    action === 'jobFit'
+      ? { ok: true, matched: true, score: 71, resumeTitle: 'Backend résumé', matchedSkills: ['go', 'ci cd'], missingSkills: ['kafka'] }
+      : action === 'catalogMatch'
+        ? { ok: true, matched: false, confidence: 'none' }
+        : { ok: true };
+  vm.runInContext(
+    `state.settings.connected = true; render({ job: {
+      url: 'https://www.indeed.com/viewjob?jk=1', title: 'Engineer', company: 'Acme',
+      companyUrl: 'https://www.acme.example/', applyUrl: 'https://jobs.lever.co/acme/1',
+      insights: { skills: ['Go', 'Kafka'], postingHealth: { ageDays: 3 } }
+    }, status: { status: 'untracked' } })`,
+    context,
+  );
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  const chips = (id) => nodes.get(id).children.map((chip) => chip.textContent);
+  assert.equal(nodes.get('fitRingValue').textContent, '71');
+  assert.equal(nodes.get('fitSourceCaption').textContent, 'vs. Backend résumé');
+  assert.equal(nodes.get('matchSummary').textContent, 'You have 2 of 3 skills');
+  assert.deepEqual(chips('matchedSkills'), ['Go', 'CI/CD']);
+  assert.deepEqual(chips('missingSkills'), ['Kafka']);
+  assert.equal(nodes.get('companyWebsite').textContent, 'acme.example');
+  assert.equal(nodes.get('postedAgo').textContent, 'Posted 3 days ago');
+  assert.equal(nodes.get('applyActions').hidden, false);
+  assert.equal(nodes.get('viewInPipeline').hidden, true);
+  nodes.get('manualApply').click();
+  assert.deepEqual(opened, ['https://jobs.lever.co/acme/1']);
+  vm.runInContext(`state.currentStatus = 'applied'; updateNextAction()`, context);
+  assert.equal(nodes.get('applyActions').hidden, true);
+});
+
+test('popup asks for a résumé when there is none to compare', async () => {
+  const { context, nodes, chrome } = popupRuntime(await readFile(popupScriptUrl, 'utf8'));
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  chrome.runtime.sendMessage = async () => ({ ok: true, matched: false });
+  vm.runInContext(
+    `state.settings.connected = true; render({ job: { url: 'https://a.test/1', title: 'Engineer', company: 'Acme' }, status: { status: 'untracked' } })`,
+    context,
+  );
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  assert.equal(nodes.get('fitRing').hidden, true);
+  assert.equal(nodes.get('matchSetup').hidden, false);
+  assert.equal(nodes.get('matchVerdict').textContent, 'Add a résumé to see your match');
 });
 
 test('popup retry clears rejected updates instead of counting them as queued forever', async () => {
@@ -366,7 +415,7 @@ test('popup retry clears rejected updates instead of counting them as queued for
   assert.deepEqual(sent, ['flushOutbox', 'retryDeadLetters']);
   assert.equal(
     nodes.get('status').textContent,
-    '1 update rejected by Linear Job still needs attention.',
+    '1 update rejected by Linear Jobs still needs attention.',
   );
   assert.equal(nodes.get('status').className, 'warn');
 
@@ -1429,7 +1478,7 @@ test('a connection without apply:run explains how to re-pair instead of turning 
     runtime.context,
   );
   const scopeMessage =
-    "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.";
+    "This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup.";
   assert.equal(runtime.nodes.get('aiApplyState').textContent, scopeMessage);
   assert.equal(runtime.nodes.get('aiApplyState').className, 'ai-apply-state warn');
   sent.length = 0;
@@ -1537,7 +1586,7 @@ test('Disconnect and erase local data states what will be lost and erases only o
   await settle();
   assert.equal(sent.filter((action) => action === 'eraseLocalData').length, 1);
   assert.equal(button.textContent, 'Disconnect and erase local data');
-  assert.match(runtime.nodes.get('status').textContent, /erased local Linear Job data/);
+  assert.match(runtime.nodes.get('status').textContent, /erased local Linear Jobs data/);
 });
 
 test('Today uses the server daily plan counts when Linear Jobs answers (R13)', async () => {

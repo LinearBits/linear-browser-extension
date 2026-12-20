@@ -237,7 +237,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
         company: item.company,
         dueAt: item.targetDate,
       }));
-    // Reminders set in this browser that Linear Job does not list yet stay visible.
+    // Reminders set in this browser that Linear Jobs does not list yet stay visible.
     const serverDue = Array.isArray(followUpRes?.items)
       ? followUpRes.items.filter((item) => item && item.targetType !== 'local_reminder')
       : [];

@@ -84,7 +84,7 @@ export function createAiApplyTransport({
   async function failedResponse(response, data, settings) {
     const error = new AiApplyHttpError(
       aiApplyText(data?.error || data?.message, 200) ||
-        `Linear Job API returned HTTP ${response.status}.`,
+        `Linear Jobs API returned HTTP ${response.status}.`,
       response.status,
       aiApplyText(data?.code, 40),
     );
@@ -107,7 +107,7 @@ export function createAiApplyTransport({
   ) {
     const settings = await getSettings();
     if (!settings?.connectionToken) {
-      throw new AiApplyHttpError('Connect the extension with a token from Linear Job.', 401);
+      throw new AiApplyHttpError('Connect the extension with a token from Linear Jobs.', 401);
     }
     const headers = {
       Accept: 'application/json',
@@ -128,7 +128,7 @@ export function createAiApplyTransport({
     } catch (error) {
       const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
       throw new AiApplyHttpError(
-        timedOut ? 'Linear Job API request timed out.' : 'Linear Job API request failed.',
+        timedOut ? 'Linear Jobs API request timed out.' : 'Linear Jobs API request failed.',
         timedOut ? 408 : 0,
       );
     }

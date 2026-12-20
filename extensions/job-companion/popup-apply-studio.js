@@ -127,7 +127,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
       if (!state.settings?.connected) {
         const opt = document.createElement('option');
         opt.value = '';
-        opt.textContent = 'Connect Linear Job to pick a résumé';
+        opt.textContent = 'Connect Linear Jobs to pick a résumé';
         quickSelect.append(opt);
         quickSelect.disabled = true;
       } else if (!entries.length) {
@@ -211,9 +211,9 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
     const chosen = entries.find((e) => e.value === activeVal) || currentEntry();
     if (hint) {
       if (!state.settings?.connected) {
-        hint.textContent = 'Pair with Linear Job to autofill your profile and attach your résumé.';
+        hint.textContent = 'Pair with Linear Jobs to autofill your profile and attach your résumé.';
       } else if (!chosen) {
-        hint.textContent = 'Upload a résumé in Linear Job to attach it in one click.';
+        hint.textContent = 'Upload a résumé in Linear Jobs to attach it in one click.';
       } else {
         hint.textContent = `Will attach: ${chosen.label} (PDF/DOCX matching form)`;
       }
@@ -249,7 +249,6 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
 
   function renderExternalApplyButton() {
     const btn = $('openApplyUrlBtn');
-    const roleBtn = $('roleOpenApplyBtn');
     const job = state.job;
     const rawApply = String(job?.applyUrl || '').trim();
     const currentUrl = String(job?.url || job?.canonicalUrl || '').trim();
@@ -265,7 +264,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
     const show = Boolean(
       safeApply && canonicalUrlForCompare(safeApply) !== canonicalUrlForCompare(currentUrl),
     );
-    for (const el of [btn, roleBtn]) {
+    for (const el of [btn]) {
       if (!el) continue;
       el.hidden = !show;
       el.dataset.applyUrl = safeApply;
@@ -359,7 +358,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
     if (!file || uploadInFlight) return;
     hideUploadNotice();
     if (!state.settings?.connected) {
-      setStatus('Connect Linear Job first to upload a résumé.', 'warn');
+      setStatus('Connect Linear Jobs first to upload a résumé.', 'warn');
       return;
     }
     const name = String(file.name || '').trim();
@@ -427,7 +426,6 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
       openApp(id ? `/resumes?view=editor&resume=${encodeURIComponent(id)}` : '/resumes').catch(() => {});
     });
     $('openApplyUrlBtn')?.addEventListener('click', (e) => openExternalApplyUrl(e.currentTarget));
-    $('roleOpenApplyBtn')?.addEventListener('click', (e) => openExternalApplyUrl(e.currentTarget));
     $('quickOpenLinearJobBtn')?.addEventListener('click', () => {
       const id = state.application?.id;
       openApp(id ? `/pipeline?app=${encodeURIComponent(id)}` : '/pipeline').catch(() => {});

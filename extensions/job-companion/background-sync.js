@@ -126,7 +126,7 @@ export function createApplicationSync(deps) {
     const payload = isRecord(operation?.payload) ? operation.payload : {};
     const id = await resolveApplicationId(payload, settings);
     if (!id) {
-      throw new ApiError('Linear Job has no application for this job yet.', 404, 'application_missing');
+      throw new ApiError('Linear Jobs has no application for this job yet.', 404, 'application_missing');
     }
     const body = {
       ...(isRecord(payload.patch) ? payload.patch : {}),
@@ -292,7 +292,7 @@ export function createApplicationSync(deps) {
       terminalAt: now,
       terminalStatus: 409,
       terminalReason: 'conflict',
-      lastError: 'Linear Job kept its newer notes. Review them in the Track tab.',
+      lastError: 'Linear Jobs kept its newer notes. Review them in the Track tab.',
       lastErrorCode: 'conflict',
       conflict: { fields: Object.keys(mine), application: view },
     };
@@ -306,7 +306,7 @@ export function createApplicationSync(deps) {
     await writeDeadLetters(deadLetters);
   }
 
-  // Patches queued before Linear Job had the row (a stage chosen for an untracked
+  // Patches queued before Linear Jobs had the row (a stage chosen for an untracked
   // role) build on the version the capture just created.
   function rebaseUnversionedPatches(outbox, canonicalUrl, snapshot) {
     let rebased = false;

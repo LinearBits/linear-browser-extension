@@ -401,7 +401,7 @@
           undoAutofill,
         );
       } else {
-        showToast(res?.error || 'Connect Linear Job first to autofill.');
+        showToast(res?.error || 'Connect Linear Jobs first to autofill.');
       }
     }),
   );
@@ -550,7 +550,7 @@
       return true;
     }
     if (message.action === 'overlay:showToast') {
-      showToast(String(message.text || 'Linear Job updated.'));
+      showToast(String(message.text || 'Linear Jobs updated.'));
       refreshOverlayState().catch(() => {});
       sendResponse({ ok: true });
       return false;

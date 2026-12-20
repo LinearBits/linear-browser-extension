@@ -202,16 +202,17 @@ test('concurrent follow-up reminder saves serialize without losing updates', asy
     return res;
   };
 
+  const inDays = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const [first, second] = await Promise.all([
     send({
       action: 'setFollowUpReminder',
       job: { canonicalUrl: 'https://jobs.example.com/job/1', title: 'Role One', company: 'Co A' },
-      targetDate: '2026-12-20',
+      targetDate: inDays(7),
     }),
     send({
       action: 'setFollowUpReminder',
       job: { canonicalUrl: 'https://jobs.example.com/job/2', title: 'Role Two', company: 'Co B' },
-      targetDate: '2026-12-21',
+      targetDate: inDays(8),
     }),
   ]);
   assert.equal(first.ok, true);

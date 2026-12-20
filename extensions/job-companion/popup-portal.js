@@ -1,4 +1,4 @@
-// Centralized LinearJob portal-login card (email, username, revealed password,
+// Centralized Linear Jobs portal-login card (email, username, revealed password,
 // explicit Fill login, and save-login-for-this-site) for Job Companion.
 // Revealed passwords auto-clear after 30s and never enter storage.
 globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
@@ -92,12 +92,12 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
         statusBadge.textContent = 'Unpaired';
         statusBadge.className = 'pill';
       }
-      if (emailEl) emailEl.textContent = 'Connect Linear Job to view';
+      if (emailEl) emailEl.textContent = 'Connect Linear Jobs to view';
       if (userEl) userEl.textContent = '—';
       for (const b of [copyEmailBtn, copyUserBtn, copyPwBtn, revealBtn, fillBtn, saveToggleBtn]) {
         if (b) b.disabled = true;
       }
-      if (hint) hint.textContent = 'Pair with Linear Job to use your apply email, username, and password.';
+      if (hint) hint.textContent = 'Pair with Linear Jobs to use your apply email, username, and password.';
       return;
     }
 
@@ -139,15 +139,15 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
       if (!identity.secretsReady) {
         hint.textContent = 'Encrypted password storage is unavailable on this server right now.';
       } else if (account) {
-        hint.textContent = `Saved login for ${account.siteLabel || account.siteKey}. Emails go to your LinearJob Apply Inbox.`;
+        hint.textContent = `Saved login for ${account.siteLabel || account.siteKey}. Emails go to your Linear Jobs apply inbox.`;
       } else if (identity.hasCustomPassword && identity.sharedPasswordWeak) {
-        hint.textContent = 'Your shared password is too weak. Update it in LinearJob Pipeline & inbox settings.';
+        hint.textContent = 'Your shared password is too weak. Update it in Linear Jobs Pipeline & inbox settings.';
       } else if (identity.hasCustomPassword) {
         hint.textContent = portalData.tabHost
           ? `Sign up on ${portalData.tabHost} with this email & shared password, then click Save for this site.`
           : 'Open an HTTPS employer login page to fill this email & shared password.';
       } else {
-        hint.textContent = 'Set a shared portal password in LinearJob → Pipeline & inbox settings, or save a login below.';
+        hint.textContent = 'Set a shared portal password in Linear Jobs → Pipeline & inbox settings, or save a login below.';
       }
     }
 
@@ -323,7 +323,7 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
         if (pwInput) pwInput.value = '';
         const form = $('portalSaveForm');
         if (form) form.hidden = true;
-        setStatus('Portal login saved to LinearJob.', 'ok');
+        setStatus('Portal login saved to Linear Jobs.', 'ok');
         await loadPortalCredentials();
       } catch (err) {
         setStatus(err?.message || 'Could not save portal login.', 'err');

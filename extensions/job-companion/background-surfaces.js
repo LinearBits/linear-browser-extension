@@ -256,7 +256,7 @@ export function createSurfaceHandlers(deps) {
             return {
               ok: false,
               error:
-                'Press Alt+Shift+K or click the Linear Job icon in Chrome to open the Side Panel.',
+                'Press Alt+Shift+K or click the Linear Jobs icon in Chrome to open the Side Panel.',
             };
           }
         }
@@ -382,7 +382,7 @@ export function createSurfaceHandlers(deps) {
           applied: 'Applied', interviewing: 'Interviewing', offer: 'Offer',
           accepted: 'Offer accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', no_response: 'No response',
         };
-        // A Linear Job score and this browser's estimate are never shown as one.
+        // A Linear Jobs score and this browser's estimate are never shown as one.
         const serverMatch =
           fit?.matched && typeof fit.score === 'number'
             ? fit.score
@@ -563,7 +563,7 @@ export function createSurfaceHandlers(deps) {
       extensionApi.contextMenus.removeAll(() => {
         extensionApi.contextMenus.create({
           id: 'linear-job-save',
-          title: 'Save Job to Linear Job',
+          title: 'Save Job to Linear Jobs',
           contexts: ['page', 'selection', 'link'],
         });
         extensionApi.contextMenus.create({
@@ -578,12 +578,12 @@ export function createSurfaceHandlers(deps) {
         });
         extensionApi.contextMenus.create({
           id: 'linear-job-clip-contact',
-          title: 'Clip Selected Contact to Linear Job CRM',
+          title: 'Clip Selected Contact to Linear Jobs CRM',
           contexts: ['selection'],
         });
         extensionApi.contextMenus.create({
           id: 'linear-job-sidepanel',
-          title: 'Open Linear Job Side Panel',
+          title: 'Open Linear Jobs Side Panel',
           contexts: ['action', 'page'],
         });
       });
@@ -640,7 +640,7 @@ export function createSurfaceHandlers(deps) {
               await upsertFromPopup(job, 'saved', 'context-menu', tab.id);
               await sendOverlayToast(
                 tab.id,
-                `Saved "${boundedText(job.title || 'Job', 60)}" to Linear Job.`,
+                `Saved "${boundedText(job.title || 'Job', 60)}" to Linear Jobs.`,
               );
             }
           } else if (info.menuItemId === 'linear-job-fill') {
@@ -672,13 +672,13 @@ export function createSurfaceHandlers(deps) {
             });
             await sendOverlayToast(
               tab.id,
-              `Clipped "${namePart.slice(0, 48)}" to Linear Job Contacts.`,
+              `Clipped "${namePart.slice(0, 48)}" to Linear Jobs Contacts.`,
             );
           }
         } catch (error) {
           await sendOverlayToast(
             tab.id,
-            error?.message || 'Could not complete Linear Job action on this page.',
+            error?.message || 'Could not complete Linear Jobs action on this page.',
           );
         }
       });
@@ -705,7 +705,7 @@ export function createSurfaceHandlers(deps) {
     if (extensionApi.omnibox?.onInputChanged?.addListener) {
       extensionApi.omnibox.setDefaultSuggestion?.({
         description:
-          'Linear Job — search tracked roles or type "ai", "resumes", "inbox", or "learn"',
+          'Linear Jobs — search tracked roles or type "ai", "resumes", "inbox", or "learn"',
       });
       extensionApi.omnibox.onInputChanged.addListener(async (text, suggest) => {
         try {
@@ -716,7 +716,7 @@ export function createSurfaceHandlers(deps) {
           const suggestions = [
             {
               content: `${settings.appBase}/pipeline${q ? `?q=${encodeURIComponent(q)}` : ''}`,
-              description: `Open Linear Job Pipeline${q ? ` matching <match>${escapeOmniboxXml(q)}</match>` : ''}`,
+              description: `Open Linear Jobs Pipeline${q ? ` matching <match>${escapeOmniboxXml(q)}</match>` : ''}`,
             },
             {
               content: `${settings.appBase}/apply/ai`,

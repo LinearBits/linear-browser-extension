@@ -2405,7 +2405,7 @@ describe('AI Apply runner', () => {
     });
     expect((await runner.getState()).pauseReason).toBe('scope');
     await expect(runner.setEnabled(true)).rejects.toThrow(
-      "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+      "This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup.",
     );
     expect(browser.store[AI_APPLY_STATE_KEY].enabled).toBe(false);
     expect(browser.log.alarms).toEqual([]);

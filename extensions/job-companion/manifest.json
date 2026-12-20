@@ -3,7 +3,7 @@
   "name": "Job Companion",
   "short_name": "Job Companion",
   "version": "0.9.0",
-  "description": "Capture jobs, check ATS fit, autofill forms, track applications, and optionally run AI Apply with Linear Job.",
+  "description": "Capture jobs, check ATS fit, autofill forms, track applications, and optionally run AI Apply with Linear Jobs.",
   "permissions": [
     "activeTab",
     "alarms",
@@ -68,7 +68,7 @@
       "suggested_key": {
         "default": "Alt+Shift+K"
       },
-      "description": "Open Linear Job Side Panel"
+      "description": "Open Linear Jobs Side Panel"
     }
   }
 }

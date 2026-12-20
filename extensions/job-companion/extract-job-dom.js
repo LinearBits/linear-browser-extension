@@ -289,13 +289,14 @@ export function registerExtractJobDom() {
           'h1.topcard__title',
           '.jobsearch-JobInfoHeader-title',
           'h1.jobsearch-JobInfoHeader-title',
+          '[data-testid="jobsearch-JobInfoHeader-title"]',
           '[data-testid="job-title"]',
           '[data-test="job-title"]',
           'h1.job_title',
           '[data-name="job_title"]',
           'h1[data-cy="jobTitle"]',
-          'h1.styles_title__',
-          'h1.heading_Heading__',
+          'h1[class*="styles_title__"]',
+          'h1[class*="heading_Heading__"]',
           '.posting-headline h2',
           '.app-title',
           'meta[property="og:title"]',
@@ -337,12 +338,13 @@ export function registerExtractJobDom() {
           '.topcard__org-name-link',
           '.job-details-jobs-unified-top-card__company-name',
           '[data-company-name]',
+          '[data-testid="inlineHeader-companyName"]',
           '.jobsearch-CompanyInfoContainer a',
           '[data-testid="company-name"]',
           '[data-test="employer-name"]',
           '[data-name="hiring_company_text"]',
           '[data-cy="companyName"]',
-          '.EmployerProfile_employerName__',
+          '[class*="EmployerProfile_employerName"]',
           'a[class*="startupName"]',
           'a[class*="employer"]',
           '.posting-headline .company',
@@ -353,7 +355,11 @@ export function registerExtractJobDom() {
     const company = linkedinPostMode
       ? rawCompany
       : (rawCompany && !isAtsHostOrLabel(rawCompany) ? rawCompany : '') ||
-        (siteNameCompany && !isAtsHostOrLabel(siteNameCompany) ? siteNameCompany : '') ||
+        (siteNameCompany &&
+        !isAtsHostOrLabel(siteNameCompany) &&
+        !ns.details.jobBoardName(siteNameCompany)
+          ? siteNameCompany
+          : '') ||
         ns.parsers.atsTenant?.(tenantUrl) ||
         '';
 
@@ -446,11 +452,6 @@ export function registerExtractJobDom() {
       '[itemprop="description"]',
       'meta[property="og:description"]',
     ];
-    const description = linkedinPostMode
-      ? linkedinPost?.text || ''
-      : text(posting?.description) ||
-        queryText(linkedinDescriptionSelectors) ||
-        queryText(pageDescriptionSelectors);
     const queryLines = (selectors) => {
       for (const selector of selectors) {
         let element = null;
@@ -470,10 +471,12 @@ export function registerExtractJobDom() {
       return '';
     };
     const descriptionLines = linkedinPostMode
-      ? description
+      ? linkedinPost?.text || ''
       : text(posting?.description)
         ? htmlLines(posting.description)
         : queryLines([...linkedinDescriptionSelectors, ...pageDescriptionSelectors]);
+    // Line breaks keep list items apart; flattened markup glues their words together.
+    const description = String(descriptionLines || '').trim().slice(0, 20000);
     const genericTitle =
       /^(?:careers?|jobs?|job openings?|opportunities|join (?:us|our team)|work with us|home)(?:\s+(?:at|with)\s+[^|—-]+)?(?:\s*(?:\||—|-)\s*.+)?$/i.test(
         title,

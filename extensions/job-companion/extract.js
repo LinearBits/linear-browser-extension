@@ -14,6 +14,7 @@ import {
 } from './extract-url.js';
 import { registerExtractPolicy } from './extract-policy.js';
 import { registerExtractParsers } from './extract-parsers.js';
+import { registerExtractDetails } from './extract-details.js';
 import { registerExtractLinkedInPost } from './extract-linkedin-post.js';
 import { registerExtractJobDom } from './extract-job-dom.js';
 import { registerExtractInsights } from './extract-insights.js';
@@ -63,8 +64,9 @@ export function extractJobPage(href, suppliedDocument) {
     employmentType: ns.text(posting?.employmentType, 200) || insights.normalizedEmploymentType,
     contractType: insights.contractType,
     salary: insights.salaryText,
-    datePosted: ns.text(posting?.datePosted, 100) || insights.datePostedValue,
+    datePosted: insights.datePostedValue || ns.text(posting?.datePosted, 100),
     validThrough: ns.text(posting?.validThrough, 100),
+    companyUrl: insights.companyUrl,
     contacts,
     snapshotMarkdown: insights.snapshotMarkdown,
     insights: {
@@ -148,6 +150,7 @@ extractJobPage.pageDeps = [
   registerExtractUrl,
   { func: registerExtractPolicy, args: [policyRulesDocument()] },
   registerExtractParsers,
+  registerExtractDetails,
   registerExtractLinkedInPost,
   registerExtractJobDom,
   registerExtractInsights,

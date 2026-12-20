@@ -231,7 +231,7 @@ export function createAiApplyTabOps({
       await api.notifications?.create?.(id, {
         type: 'basic',
         iconUrl: api.runtime?.getURL?.('icons/icon128.png') || '',
-        title: 'Linear Job AI Apply',
+        title: 'Linear Jobs AI Apply',
         message: message || `AI Apply needs you to finish ${jobTitle(ctx)} at ${jobCompany(ctx)}`,
         priority: 2,
         requireInteraction: true,
