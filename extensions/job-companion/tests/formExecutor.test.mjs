@@ -10,7 +10,7 @@ test('preview is read-only and only a surviving selected document can be filled'
     getActiveTab: async () => tab,
     fetchBootstrap: async () => ({ profile: { firstName: 'Ada' } }),
     probeApplicationFrames: async () => [1, 2],
-    onFilled: (_, results) => saved.push(results),
+    onFilled: (filledTab, results) => { assert.equal(filledTab.id, 2); saved.push(results); },
     extensionApi: {
       storage: { local: { get: async () => ({}) } },
       scripting: { async executeScript({ target, args: [vault] }) {

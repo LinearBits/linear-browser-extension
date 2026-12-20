@@ -169,7 +169,7 @@ export function aiApplyApprovedAnswers(packet) {
   for (const item of source.slice(0, 100)) {
     if (!aiApplyIsRecord(item) || typeof item.answer !== 'string' || !item.answer) continue;
     const key = aiApplyQuestionKey(item.question);
-    if (key && !byQuestion.has(key)) byQuestion.set(key, item.answer.slice(0, 5000));
+    if (key && !byQuestion.has(key)) byQuestion.set(key, item.answer.slice(0, 20_000));
   }
   return byQuestion;
 }
@@ -268,12 +268,12 @@ export function aiApplyHandOffText(reason, { surface = 'extension', title = 'thi
   }
   if (value === 'scope') {
     return surface === 'worker'
-      ? "This worker's token doesn't allow AI Apply. Create a token with AI Apply in Linear Jobs → AI Apply → Setup and restart the worker."
+      ? "This worker's token doesn't allow AI Apply. Create a token with AI Apply in Linear Jobs → AI Apply → Setup, set AI_APPLY_PROFILE_DIR to a new directory and restart the worker."
       : "This browser's connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup.";
   }
   if (value === 'reconnect') {
     return surface === 'worker'
-      ? "This worker's token was revoked or expired. Create a new token in Linear Jobs and restart the worker."
+      ? "This worker's token was revoked or expired. Create a new token in Linear Jobs, set AI_APPLY_PROFILE_DIR to a new directory and restart the worker."
       : 'Reconnect Job Companion to Linear Jobs to keep using AI Apply.';
   }
   if (value === AI_APPLY_REVIEW_REASON) {

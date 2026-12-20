@@ -125,6 +125,9 @@ export async function prepareExtension(directory, apiBase, env = process.env) {
   }
 }
 
+const PROFILE_BOUND_MESSAGE =
+  'This browser profile belongs to another connection; set AI_APPLY_PROFILE_DIR to a new directory for this token.';
+
 export async function bindProfile(profileDir, apiBase, token) {
   await mkdir(profileDir, { recursive: true, mode: 0o700 });
   await chmod(profileDir, 0o700);
@@ -135,7 +138,7 @@ export async function bindProfile(profileDir, apiBase, token) {
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
     if (await readFile(file, 'utf8') !== binding) {
-      throw new Error('This browser profile belongs to another connection; use a separate profile directory.');
+      throw new Error(PROFILE_BOUND_MESSAGE);
     }
   }
 }
@@ -193,6 +196,10 @@ export async function startWorker(config, chromium) {
       channel: 'chromium',
       headless: !config.headed,
       chromiumSandbox: true,
+      // Playwright would close Chromium before the runner can stop cleanly.
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
       proxy,
       args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
     });
@@ -435,31 +442,35 @@ export async function runWorkerLoop(
   return { exitCode };
 }
 
-async function main() {
-  const config = configuration();
-  const { chromium } = await import('playwright');
-  const worker = await startWorker(config, chromium);
-  let shuttingDown = false;
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+/** Runs the worker until it finishes or a stop signal arrives, at any point since launch. */
+export async function runUntilSignal(config, chromium, { signals = process, ...loopOptions } = {}) {
   const stopController = new AbortController();
-  const stop = () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    stopController.abort();
-  };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
+  const stop = () => stopController.abort();
+  for (const signal of STOP_SIGNALS) signals.on(signal, stop);
   try {
-    const { exitCode } = await runWorkerLoop(worker, config, { stopSignal: stopController.signal });
-    if (exitCode) process.exitCode = exitCode;
+    const worker = await startWorker(config, chromium);
+    return await runWorkerLoop(worker, config, { ...loopOptions, stopSignal: stopController.signal });
   } finally {
-    process.removeListener('SIGINT', stop);
-    process.removeListener('SIGTERM', stop);
+    for (const signal of STOP_SIGNALS) signals.removeListener(signal, stop);
   }
 }
 
+async function main() {
+  const config = configuration();
+  const { chromium } = await import('playwright');
+  const { exitCode } = await runUntilSignal(config, chromium);
+  if (exitCode) process.exitCode = exitCode;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error('AI Apply worker stopped; check configuration, browser installation and API availability.');
+  main().catch((error) => {
+    console.error(
+      error?.message === PROFILE_BOUND_MESSAGE
+        ? PROFILE_BOUND_MESSAGE
+        : 'AI Apply worker stopped; check configuration, browser installation and API availability.',
+    );
     process.exitCode = 1;
   });
 }

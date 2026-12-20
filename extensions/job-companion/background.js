@@ -178,9 +178,9 @@ async function apiRequestWithSettings(settings, path, options = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
-      throw new ApiError('Linear Job API request timed out.', 408);
+      throw new ApiError('Linear Jobs API request timed out.', 408);
     }
-    throw new ApiError(error?.message || 'Linear Job API request failed.', 0);
+    throw new ApiError(error?.message || 'Linear Jobs API request failed.', 0);
   }
   if (response.status === 204) return {};
   let body;
@@ -189,9 +189,9 @@ async function apiRequestWithSettings(settings, path, options = {}) {
   } catch (error) {
     if (response.ok) {
       if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
-        throw new ApiError('Linear Job API request timed out.', 408);
+        throw new ApiError('Linear Jobs API request timed out.', 408);
       }
-      throw new ApiError('Linear Job API returned an unreadable response.', 502);
+      throw new ApiError('Linear Jobs API returned an unreadable response.', 502);
     }
   }
   if (!response.ok) {
@@ -200,10 +200,10 @@ async function apiRequestWithSettings(settings, path, options = {}) {
       body?.error ||
       body?.message ||
       (scopeDenied
-        ? 'This browser’s Linear Job connection is not allowed to do that. Re-pair from Linear Job.'
+        ? 'This browser’s Linear Jobs connection is not allowed to do that. Re-pair from Linear Jobs.'
         : response.status === 401
-          ? 'Connect the extension with a fresh token from Linear Job.'
-          : `Linear Job API returned HTTP ${response.status}.`);
+          ? 'Connect the extension with a fresh token from Linear Jobs.'
+          : `Linear Jobs API returned HTTP ${response.status}.`);
     const code = scopeDenied
       ? 'insufficient_scope'
       : typeof body?.code === 'string'
@@ -267,12 +267,12 @@ async function verifyConnectionSettings(input) {
         : current.connectionToken,
   };
   if (!candidate.apiBase || !candidate.appBase) {
-    throw new Error('Linear Job service URLs must use HTTPS outside local development.');
+    throw new Error('Linear Jobs service URLs must use HTTPS outside local development.');
   }
-  if (!candidate.connectionToken) throw new Error('Paste a Linear Job connection token first.');
+  if (!candidate.connectionToken) throw new Error('Paste a Linear Jobs connection token first.');
   const body = await apiRequestWithSettings(candidate, '/bootstrap');
   const profileId = boundedText(body?.profile?.profileId, 80);
-  if (!profileId) throw new Error('Linear Job did not identify the connected profile.');
+  if (!profileId) throw new Error('Linear Jobs did not identify the connected profile.');
   return {
     apiVersion: boundedText(body.apiVersion, 32),
     profileId,
@@ -433,7 +433,7 @@ async function deliver(operation, settings) {
     : { ...operation.payload, status: 'saved', appliedAt: undefined };
   const result = await putCapture(operation.id, capture, settings);
   if (normalizeStatus(result) === 'untracked') {
-    throw new ApiError('Linear Job did not acknowledge the saved application.', 502);
+    throw new ApiError('Linear Jobs did not acknowledge the saved application.', 502);
   }
   const applicationId = boundedText(result?.application?.id, 80);
   if (capture === operation.payload || !applicationId) return result;
@@ -723,7 +723,7 @@ const tracking = createTrackingAndAutofill({
   downloadResumeFile: (...args) => features.downloadResumeFile(...args),
   suggestFieldAnswer: (...args) => features.suggestFieldAnswer(...args),
   saveLibraryAnswer: (...args) => features.saveLibraryAnswer(...args),
-  onFilled: (tabUrl, results) => { telemetry.recordFill(tabUrl, results); if (tabUrl && (results || []).some((e) => (e?.result?.count ?? e?.result) > 0)) void markTabInProgressIfEligible(tabUrl, 'autofill'); },
+  onFilled: (tab, results) => { telemetry.recordFill(tab.url, results); if (tab.url && (results || []).some((e) => (e?.result?.count ?? e?.result) > 0)) void markTabInProgressIfEligible(tab.url, 'autofill', tab.id); },
 });
 
 const { refreshJobOverlay, upsertFromPopup, storePendingSubmission, resolveSubmission, markTabInProgressIfEligible } = createUpsertAndSubmissionHandlers({
@@ -798,6 +798,8 @@ const dailyPlan = createDailyPlan({ extensionApi, getSettings, apiRequest, WEEKL
 
 const features = createBackgroundFeatures({
   extensionApi,
+  clientHeaders: companionHeaders,
+  onAuthFailure: (settings, code) => connectionLifecycle.noteAuthFailure(settings, code),
   companionKit,
   API_PREFIX,
   API_FETCH_TIMEOUT_MS,

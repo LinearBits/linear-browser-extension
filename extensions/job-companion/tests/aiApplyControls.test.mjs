@@ -53,6 +53,9 @@ test('approved answers match the question text and stay verbatim (2.15)', () => 
   assert.equal(aiApplyApprovedAnswerFor(approved, { label: 'Why do you want to work here? *' }), '  Because — verbatim.  ');
   assert.equal(aiApplyApprovedAnswerFor(approved, { label: 'Why us (required)' }), null);
   assert.equal(aiApplyApprovedAnswers({}).size, 0);
+  const letter = 'a'.repeat(12_000);
+  const whole = aiApplyApprovedAnswers({ approvedAnswers: [{ question: 'Cover letter', answer: letter }] });
+  assert.equal(aiApplyApprovedAnswerFor(whole, { label: 'Cover letter' }), letter);
 });
 
 test('worker hand-off text never asks anyone to click a tab', () => {
@@ -62,6 +65,8 @@ test('worker hand-off text never asks anyone to click a tab', () => {
     assert.ok(text.length > 20, reason);
   }
   assert.match(aiApplyHandOffText('update'), /Update Job Companion/);
+  for (const reason of ['scope', 'reconnect'])
+    assert.match(aiApplyHandOffText(reason, { surface: 'worker' }), /AI_APPLY_PROFILE_DIR to a new directory/);
 });
 
 test('connection helpers: fingerprint, pairing codes and build kind', async () => {

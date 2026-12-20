@@ -701,7 +701,7 @@ function aiApplyStateLabel(ai) {
   }
   if (ai.pauseReason === 'scope') {
     return {
-      text: "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+      text: "This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup.",
       tone: 'warn',
     };
   }
@@ -732,7 +732,7 @@ function aiApplyStateLabel(ai) {
     return { text: `Out of application credits. Checking again at ${time}.`, tone: 'warn' };
   }
   if (ai.status && ai.status.enabled === false)
-    return { text: 'Paused in Linear Job.', tone: 'warn' };
+    return { text: 'Paused in Linear Jobs.', tone: 'warn' };
   if (ai.active) return { text: 'Applying now', tone: 'on' };
   return { text: 'On. Waiting for queued jobs.', tone: 'on' };
 }

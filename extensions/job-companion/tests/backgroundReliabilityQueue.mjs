@@ -202,7 +202,7 @@ export async function runReliabilityQueueTests(harness) {
   assert.equal(operation.payload.detection.validThrough, '2026-08-20');
   assert.equal(operation.payload.detection.ignored, undefined);
   assert.equal(operation.payload.detection.insights.employmentTypes.length, 8);
-  assert.equal(operation.payload.detection.insights.skills.length, 8);
+  assert.equal(operation.payload.detection.insights.skills.length, 12);
   assert.equal(operation.payload.detection.insights.signals.length, 8);
   assert.equal(operation.payload.detection.insights.completeness, 100);
   assert.equal(operation.payload.detection.insights.workplaceType.length, 80);

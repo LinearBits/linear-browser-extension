@@ -61,7 +61,7 @@ export class AiApplyHttpError extends Error {
 
 export const AI_APPLY_SCOPE = 'apply:run';
 export const AI_APPLY_SCOPE_MESSAGE =
-  "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.";
+  "This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup.";
 // Tokens minted before scopes were enforced carry the column default and keep full access.
 const AI_APPLY_LEGACY_TOKEN_SCOPES = ['applications:read', 'applications:write', 'vault:read'];
 

@@ -18,6 +18,7 @@ export function registerExtractInsights() {
     } = ns.parsers;
     const {
       doc,
+      pageUrl,
       onLinkedIn,
       linkedinPostMode,
       posting,
@@ -110,6 +111,14 @@ export function registerExtractInsights() {
       }
     }
 
+    if (!salaryInsight.display && heuristicEligible) {
+      const described = ns.details.payFromDescription(descriptionLines, locationValue);
+      if (described) {
+        salaryInsight = described;
+        salarySource = 'job description';
+      }
+    }
+
     const validThroughInsight = normalizedDate(
       posting?.validThrough ||
         (heuristicEligible
@@ -136,7 +145,7 @@ export function registerExtractInsights() {
       skills.push(normalized);
     };
     for (const skill of skillCandidates(posting?.skills)) addSkill(skill);
-    if (heuristicEligible && skills.length < 8) {
+    if (heuristicEligible && skills.length < 14) {
       const skillNode = queryValue([
         '[itemprop="skills"]',
         '[data-testid="job-skills"]',
@@ -146,49 +155,10 @@ export function registerExtractInsights() {
       ]);
       for (const skill of skillCandidates(skillNode)) addSkill(skill);
     }
-    if (heuristicEligible && skills.length < 8 && description) {
-      const skillPatterns = [
-        ['TypeScript', /\btypescript\b/gi],
-        ['JavaScript', /\bjavascript\b/gi],
-        ['React', /\bReact(?:\.js)?\b/g],
-        ['Node.js', /\bnode(?:\.js|js)?\b/gi],
-        ['Python', /\bpython\b/gi],
-        ['Java', /\bjava\b/gi],
-        ['Go', /\bGo\b/g],
-        ['Rust', /\bRust\b/g],
-        ['C++', /\bc\+\+/gi],
-        ['C#', /\bc#/gi],
-        ['SQL', /\bsql\b/gi],
-        ['PostgreSQL', /\bpostgres(?:ql)?\b/gi],
-        ['AWS', /\baws\b/gi],
-        ['Azure', /\bazure\b/gi],
-        ['Google Cloud', /\b(?:gcp|google cloud)\b/gi],
-        ['Kubernetes', /\bkubernetes\b/gi],
-        ['Docker', /\bdocker\b/gi],
-        ['Terraform', /\bterraform\b/gi],
-        ['GraphQL', /\bgraphql\b/gi],
-        ['REST', /\brest(?:ful)?\s+apis?\b/gi],
-        ['Git', /\bgit\b/gi],
-        ['Linux', /\blinux\b/gi],
-        ['Kafka', /\bkafka\b/gi],
-        ['Spark', /\bapache spark\b/gi],
-        ['Machine learning', /\bmachine learning\b/gi],
-        ['Figma', /\bfigma\b/gi],
-        ['Excel', /\bExcel\b/g],
-        ['Tableau', /\btableau\b/gi],
-        ['Power BI', /\bpower bi\b/gi],
-      ];
-      const scored = skillPatterns
-        .map(([label, pattern], order) => ({
-          label,
-          order,
-          count: description.match(pattern)?.length || 0,
-        }))
-        .filter((item) => item.count > 0)
-        .sort((left, right) => right.count - left.count || left.order - right.order);
-      for (const item of scored) addSkill(item.label);
+    if (heuristicEligible && skills.length < 14 && description) {
+      for (const label of ns.details.skillsFromText(description)) addSkill(label);
     }
-    const topSkills = skills.slice(0, 8);
+    const topSkills = skills.slice(0, 14);
 
     let completeness = 0;
     if (title) completeness += genericTitle ? 8 : 20;
@@ -265,25 +235,16 @@ export function registerExtractInsights() {
       requirementsCount: reqBullets,
     };
 
-    let companyDomain = '';
-    try {
-      if (posting?.hiringOrganization?.sameAs) {
-        companyDomain = new URL(posting.hiringOrganization.sameAs).hostname.replace(/^www\./, '');
-      } else if (ats === 'generic' || ats === 'glassdoor' || ats === 'indeed') {
-        const parsedHost = new URL(canonicalUrl).hostname.replace(/^www\./, '');
-        if (
-          !/(indeed|glassdoor|linkedin|ziprecruiter|dice|wellfound|joinhandshake)\./.test(
-            parsedHost,
-          )
-        ) {
-          companyDomain = parsedHost;
-        }
-      }
-    } catch {
-      // Ignore URL parse error
-    }
+    const companyUrl = ns.details.companyWebsite({
+      doc,
+      pageUrl,
+      posting,
+      company,
+      linkedinPostMode,
+    });
+    const companyDomain = ns.details.hostOf(companyUrl);
 
-    const datePostedValue = normalizedDate(
+    let datePostedValue = normalizedDate(
       posting?.datePosted ||
         queryValue(
           ['[itemprop="datePosted"]', 'time[data-testid="date-posted"]', '.posted-time-ago__text'],
@@ -319,6 +280,10 @@ export function registerExtractInsights() {
         const u = rel[2].toLowerCase();
         ageDays = u === 'hour' ? 0 : u === 'day' ? n : u === 'week' ? n * 7 : n * 30;
       }
+    }
+
+    if (!datePostedValue && ageDays !== null && ageDays <= 60) {
+      datePostedValue = new Date(Date.now() - ageDays * 86_400_000).toISOString().slice(0, 10);
     }
 
     const policyRules = ns.policyEngine;
@@ -483,6 +448,7 @@ export function registerExtractInsights() {
       readingTime,
       complexity,
       companyDomain,
+      companyUrl,
       datePostedValue,
       postingHealth,
       policySignals,

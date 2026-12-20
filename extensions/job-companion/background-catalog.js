@@ -168,6 +168,7 @@ export function createCatalogAndStatusHelpers(deps) {
     const catalogJobId = catalogJobIdFrom(options?.catalogJobId ?? normalizedJob.catalogJobId);
     const handoffApplicationId = boundedText(options?.applicationId, 80);
     const applyUrl = canonicalizeJobUrl(boundedText(normalizedJob.applyUrl, 2000));
+    const companyUrl = canonicalizeJobUrl(boundedText(normalizedJob.companyUrl, 500));
     const post = postCapture(normalizedJob.post);
     const notes = boundedText(options?.notes ?? job.notes, 5000);
     const tags = boundedStringList(options?.tags ?? job.tags, 16, 40);
@@ -187,6 +188,7 @@ export function createCatalogAndStatusHelpers(deps) {
       status: normalizedStatus,
       title: boundedText(normalizedJob.title, 300),
       company: boundedText(normalizedJob.company, 300),
+      ...(companyUrl ? { companyUrl } : {}),
       location: boundedText(normalizedJob.location, 300),
       description: boundedText(normalizedJob.description, 20000),
       ...(snapshot ? { snapshot } : {}),
@@ -327,15 +329,15 @@ export function createCatalogAndStatusHelpers(deps) {
             : status;
     const queueCount = Math.max(0, Number(details.queueCount || 0));
     const config = {
-      applied: { text: '✓', color: '#138a5b', title: 'Applied — tracked in Linear Job' },
-      saved: { text: 'S', color: '#4f46e5', title: 'Saved in Linear Job' },
-      interviewing: { text: 'I', color: '#0e7490', title: 'Interviewing — tracked in Linear Job' },
-      offer: { text: 'O', color: '#138a5b', title: 'Offer — tracked in Linear Job' },
-      rejected: { text: 'R', color: '#64748b', title: 'Rejected — tracked in Linear Job' },
-      withdrawn: { text: 'W', color: '#64748b', title: 'Withdrawn — tracked in Linear Job' },
-      tentative: { text: 'T', color: '#4f46e5', title: 'Tentative — review it in Linear Job' },
-      accepted: { text: 'A', color: '#138a5b', title: 'Offer accepted — tracked in Linear Job' },
-      no_response: { text: 'N', color: '#64748b', title: 'No response — tracked in Linear Job' },
+      applied: { text: '✓', color: '#138a5b', title: 'Applied — tracked in Linear Jobs' },
+      saved: { text: 'S', color: '#4f46e5', title: 'Saved in Linear Jobs' },
+      interviewing: { text: 'I', color: '#0e7490', title: 'Interviewing — tracked in Linear Jobs' },
+      offer: { text: 'O', color: '#138a5b', title: 'Offer — tracked in Linear Jobs' },
+      rejected: { text: 'R', color: '#64748b', title: 'Rejected — tracked in Linear Jobs' },
+      withdrawn: { text: 'W', color: '#64748b', title: 'Withdrawn — tracked in Linear Jobs' },
+      tentative: { text: 'T', color: '#4f46e5', title: 'Tentative — review it in Linear Jobs' },
+      accepted: { text: 'A', color: '#138a5b', title: 'Offer accepted — tracked in Linear Jobs' },
+      no_response: { text: 'N', color: '#64748b', title: 'No response — tracked in Linear Jobs' },
       queued: {
         text: queueCount ? (queueCount > 99 ? '99+' : String(queueCount)) : '!',
         color: '#c66a13',
@@ -348,10 +350,10 @@ export function createCatalogAndStatusHelpers(deps) {
         color: '#b42318',
         title: 'Sync needs attention — retry from Job Companion',
       },
-      disconnected: { text: '!', color: '#64748b', title: 'Reconnect Linear Job to sync' },
+      disconnected: { text: '!', color: '#64748b', title: 'Reconnect Linear Jobs to sync' },
       offline: { text: '↻', color: '#64748b', title: 'Offline — showing the latest cached status' },
       pending: { text: '…', color: '#7257d8', title: 'Application submission detected' },
-      untracked: { text: '', color: '#4f46e5', title: 'Not tracked in Linear Job' },
+      untracked: { text: '', color: '#4f46e5', title: 'Not tracked in Linear Jobs' },
     }[state] || { text: '', color: '#4f46e5', title: 'Job Companion' };
     const title = `${config.title}${details.tracking === true ? ' · completion detection on' : ''}`;
     await Promise.all([

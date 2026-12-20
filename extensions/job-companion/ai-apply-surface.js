@@ -80,7 +80,7 @@ export function createAiApplySurface({
 
   async function getState({ refresh = false } = {}) {
     await releaseUpdatePause().catch(() => false);
-    const [state, settings, permission] = await Promise.all([
+    let [state, settings, permission] = await Promise.all([
       readState(),
       getSettings(),
       hasPermission(),
@@ -93,6 +93,7 @@ export function createAiApplySurface({
       } catch (failure) {
         error = aiApplyText(failure?.message, 160);
       }
+      state = await readState();
     }
     const latestSettings = await getSettings();
     if (
@@ -175,7 +176,7 @@ export function createAiApplySurface({
       }
       const settings = await getSettings();
       if (!settings?.connectionToken)
-        throw new Error('Connect the extension with a token from Linear Job first.');
+        throw new Error('Connect the extension with a token from Linear Jobs first.');
       if (aiApplyScopeAllows(await getGrantedScopes().catch(() => null)) === false) {
         throw new Error(AI_APPLY_SCOPE_MESSAGE);
       }
@@ -191,14 +192,14 @@ export function createAiApplySurface({
         throw new Error('AI Apply is a Pro feature. Upgrade to Pro in LinearBits to turn it on.');
       }
       await runnerId();
-      const previous = await readState();
       if (generation !== getToggleGeneration()) return getState();
       await writeState({
         enabled: true,
         resumeAfterUpdate: false,
-        ...(previous.pauseReason === 'scope' || previous.pauseReason === 'update'
-          ? { pauseReason: '', requiredVersion: '' }
-          : {}),
+        pausedUntil: 0,
+        pauseReason: '',
+        pauseHold: '',
+        requiredVersion: '',
       });
       api.alarms?.create?.(AI_APPLY_ALARM_NAME, { periodInMinutes: 1 });
       if (runImmediately) tick().catch(() => {});

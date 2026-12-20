@@ -172,7 +172,7 @@ test('uploadResume sends FormData with Bearer token, enforces 25 MiB cap and ext
   const disconnected = makeController({ settings: { apiBase: 'https://linearbits.com', connectionToken: '' } });
   await assert.rejects(
     () => disconnected.ctrl.uploadResume({ filename: 'ok.txt', base64: Buffer.from('hi').toString('base64') }),
-    /Connect Linear Job/,
+    /Connect Linear Jobs/,
   );
 });
 

@@ -194,10 +194,10 @@ export function retryError(error) {
   if (scopeDenied(error)) {
     return {
       code: 'insufficient_scope',
-      message: 'This connection is not allowed to sync this update; re-pair from Linear Job.',
+      message: 'This connection is not allowed to sync this update; re-pair from Linear Jobs.',
     };
   }
-  if (status === 401) return { code: 'authentication', message: 'Reconnect Linear Job.' };
+  if (status === 401) return { code: 'authentication', message: 'Reconnect Linear Jobs.' };
   if (status === 408) return { code: 'timeout', message: 'Request timed out; retry scheduled.' };
   if (status === 429) return { code: 'rate_limited', message: 'Service is busy; retry scheduled.' };
   if (status >= 500) return { code: 'server', message: 'Service unavailable; retry scheduled.' };

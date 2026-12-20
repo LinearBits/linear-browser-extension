@@ -164,7 +164,7 @@ export async function runReliabilityRecoveryTests(harness, { job, operation, clo
   assert.equal(storage.linearJobDeadLetters[0].terminalStatus, 403);
   assert.equal(storage.linearJobDeadLetters[0].paused, false);
   const scopeStatus = await send({ action: 'getStatus', job: scopeJob });
-  assert.notEqual(scopeStatus.error, 'Connect the extension with a fresh token from Linear Job.');
+  assert.notEqual(scopeStatus.error, 'Connect the extension with a fresh token from Linear Jobs.');
   storage.linearJobDeadLetters = [];
   // Only 401 means a revoked token; any other 403 is a rejected update too.
   setFetchMode('forbidden');

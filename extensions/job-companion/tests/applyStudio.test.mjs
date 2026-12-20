@@ -34,7 +34,7 @@ test('Apply Studio syncs all résumé versions + tailored variants, filters, rec
   for (const id of [
     'applyResumeStudio', 'applyResumeSelect', 'applyResumeSearch', 'applyResumeChips',
     'applyResumeBestFitBtn', 'applyResumeAttachedPill', 'smartFillResumeHint', 'smartFillAttachBtn',
-    'applyResumeManageBtn', 'openApplyUrlBtn', 'roleOpenApplyBtn',
+    'applyResumeManageBtn', 'openApplyUrlBtn',
     'quickApplyFollowUpBar', 'quickApplyLogRow', 'quickAppliedCard', 'quickAppliedSummary',
     'quickOpenLinearJobBtn', 'quickFollowUpDate', 'markAppliedCustomBtn', 'sidePanelDefaultToggle',
   ]) ids[id] = makeEl('div', id);
@@ -97,7 +97,6 @@ test('Apply Studio syncs all résumé versions + tailored variants, filters, rec
     assert.equal(ids.applyResumeSearch.hidden, false);
     assert.equal(ids.applyResumeChips.children.length, 5);
     assert.equal(ids.openApplyUrlBtn.hidden, false);
-    assert.equal(ids.roleOpenApplyBtn.hidden, false);
 
     // Filter by ML -> narrows chips cleanly.
     ids.applyResumeSearch.value = 'machine';
@@ -172,7 +171,7 @@ test('Apply Studio handles upload from 0 résumés, selects new ID, shows AI-key
     'applyResumeStudio', 'applyResumeSelect', 'applyResumeSearch', 'applyResumeChips',
     'applyResumeBestFitBtn', 'applyResumeAttachedPill', 'smartFillResumeHint', 'smartFillAttachBtn',
     'applyResumeUploadBtn', 'applyResumeFileInput', 'applyResumeUploadNotice', 'applyResumeUploadMsg',
-    'applyResumeAiKeysBtn', 'applyResumeManageBtn', 'openApplyUrlBtn', 'roleOpenApplyBtn',
+    'applyResumeAiKeysBtn', 'applyResumeManageBtn', 'openApplyUrlBtn',
     'quickApplyFollowUpBar', 'quickApplyLogRow', 'quickApplyLogLabel', 'quickAppliedCard', 'quickAppliedSummary',
     'quickOpenLinearJobBtn', 'quickFollowUpDate', 'markAppliedCustomBtn', 'sidePanelDefaultToggle',
   ]) ids[id] = makeEl('div', id);

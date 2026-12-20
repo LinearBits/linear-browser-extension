@@ -417,6 +417,7 @@ export function registerExtractUrl() {
     return '';
   };
 
+  ns.decodeEntities = decodeEntities;
   ns.text = text;
   ns.hash = hash;
   ns.canonical = canonical;

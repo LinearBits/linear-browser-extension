@@ -29,7 +29,7 @@ export function createTrackingAndAutofill(deps) {
   } = deps;
   const reportFilled = (tab, results) =>
     Promise.resolve()
-      .then(() => onFilled(tab.url, results))
+      .then(() => onFilled(tab, results))
       .catch(() => {});
   const { readFillReport, mergeFillReport, runFormAssist } = createFillReports({
     extensionApi,
@@ -45,7 +45,7 @@ export function createTrackingAndAutofill(deps) {
     const bootstrap = await fetchBootstrap();
     const profile = bootstrap.profile || {};
     if (!profile.fullName && !profile.firstName && !profile.email) {
-      throw new Error('Your applicant vault is empty. Complete it in Linear Job first.');
+      throw new Error('Your applicant vault is empty. Complete it in Linear Jobs first.');
     }
     const storedRules = await extensionApi.storage.local.get(CUSTOM_RULES_KEY);
     const customFieldRules = Array.isArray(storedRules?.[CUSTOM_RULES_KEY])

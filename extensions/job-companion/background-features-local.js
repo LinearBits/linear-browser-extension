@@ -84,7 +84,7 @@ export function createBackgroundLocalFeatures(deps) {
     return '';
   }
 
-  // Edits sync only for roles Linear Job has (or is about to have, from a
+  // Edits sync only for roles Linear Jobs has (or is about to have, from a
   // queued capture); notes on an untracked role stay local.
   async function syncTarget(job, explicitAppId = '') {
     const applicationId = await resolveTrackedAppId(job, explicitAppId);

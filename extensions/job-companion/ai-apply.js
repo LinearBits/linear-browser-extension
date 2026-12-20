@@ -604,8 +604,7 @@ export function createAiApplyRunner(deps = {}) {
       await recovery.conclude(ctx, error);
     } finally {
       clearInterval(heartbeatTimer);
-      ctx.resumeFile = null;
-      ctx.photoFile = null;
+      Object.assign(ctx, { ended: true, resumeFile: null, photoFile: null });
       current = null;
       await writeState({ active: null }).catch(() => {});
       await setRunBadge(ctx, false);

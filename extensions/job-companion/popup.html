@@ -7,6 +7,7 @@
     <title>Job Companion</title>
     <script src="theme-init.js"></script>
     <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="popup-match.css" />
     <link rel="stylesheet" href="popup-portal.css" />
     <link rel="stylesheet" href="popup-apply-studio.css" />
     <style>
@@ -131,7 +132,7 @@
           <div><dt><kbd>R</kbd></dt><dd>Rescan</dd></div>
           <div><dt><kbd>L</kbd></dt><dd>Copy clean link</dd></div>
           <div><dt><kbd>N</kbd></dt><dd>Notes</dd></div>
-          <div><dt><kbd>O</kbd></dt><dd>Open in Linear Job</dd></div>
+          <div><dt><kbd>O</kbd></dt><dd>Open in Linear Jobs</dd></div>
           <div><dt><kbd>lj</kbd></dt><dd>Omnibox search</dd></div>
         </dl>
         <p class="note">Shortcuts are paused while you type in a field.</p>
@@ -190,19 +191,13 @@
                 <strong id="company"></strong>
                 <p id="location"></p>
               </div>
-              <div class="fit-wrap">
-                <button id="fitRing" type="button" class="fit-ring" hidden title="Run the ATS fit score" aria-label="Fit score">
-                  <svg viewBox="0 0 36 36" aria-hidden="true">
-                    <circle class="fit-track" cx="18" cy="18" r="15.5"/>
-                    <circle id="fitRingArc" class="fit-arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/>
-                  </svg>
-                  <span class="fit-copy"><strong id="fitRingValue">--</strong><span id="fitRingLabel">Fit</span></span>
-                </button>
-                <span id="fitSourceCaption" class="fit-source" hidden></span>
-              </div>
             </div>
             <h2 id="role" aria-live="polite"></h2>
             <div id="heroChips" class="chip-list"></div>
+            <div id="jobLinks" class="job-links" hidden>
+              <a id="companyWebsite" target="_blank" rel="noopener noreferrer" title="Open the company website" hidden></a>
+              <span id="postedAgo" hidden></span>
+            </div>
             <div class="stage-row">
               <span id="jobStatus" class="pill untracked" role="status" aria-live="polite">Not tracked</span>
               <label class="stage-select" id="stageControl">
@@ -235,13 +230,45 @@
             <div id="postRoles" class="post-roles" role="group" aria-label="Roles mentioned in the post" hidden></div>
           </div>
 
+          <section id="matchCard" class="match-card" aria-label="Résumé match" aria-live="polite" data-state="loading" hidden>
+            <div class="match-head">
+              <button id="fitRing" type="button" class="fit-ring" hidden title="Run the ATS fit score" aria-label="Fit score">
+                <svg viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="fit-track" cx="18" cy="18" r="15.5"/>
+                  <circle id="fitRingArc" class="fit-arc" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="0 100"/>
+                </svg>
+                <span class="fit-copy"><strong id="fitRingValue">--</strong><span id="fitRingLabel">Fit</span></span>
+              </button>
+              <div class="match-copy">
+                <strong id="matchVerdict"></strong>
+                <span id="matchSummary"></span>
+                <span id="fitSourceCaption" class="fit-source" hidden></span>
+              </div>
+              <span id="skillsMatchBadge" class="pill"></span>
+            </div>
+            <div id="skillsGroup" hidden>
+              <div id="skills" class="chips"></div>
+              <div id="matchedSkillsGroup" class="stack" hidden>
+                <span class="eyebrow">Skills you have</span>
+                <div id="matchedSkills" class="chips"></div>
+              </div>
+              <div id="missingSkillsGroup" class="stack" hidden>
+                <div class="row-between">
+                  <span class="eyebrow">Missing from your résumé</span>
+                  <button id="copyMissingSkills" type="button" class="btn btn-xs btn-ghost">Copy</button>
+                </div>
+                <div id="missingSkills" class="chips"></div>
+              </div>
+              <p id="skillsProfileHint" class="note" hidden>Connect Linear Jobs to compare these skills with your résumé.</p>
+            </div>
+            <button id="matchSetup" type="button" class="btn btn-sm" hidden>Add a résumé</button>
+          </section>
           <div id="duplicateAlert" class="banner banner-info" hidden></div>
           <div id="deadlineAlert" class="deadline" role="status" aria-live="polite" hidden></div>
           <span id="nextLabel" class="sr-only"></span>
           <p id="nextHint" class="next-hint"></p>
           <div class="action-grid">
             <button id="findJobs" type="button" class="btn btn-primary" hidden>Find jobs <svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button>
-            <button id="roleOpenApplyBtn" type="button" class="btn btn-primary btn-sm" hidden>Open Apply <svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button>
             <button id="nextAction" type="button" class="btn">Rescan</button>
             <div id="primaryAction" hidden>
               <button id="save" type="button" class="btn" aria-keyshortcuts="S">Save to pipeline</button>
@@ -250,6 +277,11 @@
             <button id="toggleJobTools" class="btn" hidden type="button" aria-controls="jobTools" aria-expanded="false" title="More job actions" aria-label="More job actions">
               <svg class="i" aria-hidden="true"><use href="#i-more"/></svg>
             </button>
+          </div>
+          <div id="applyActions" class="apply-actions" role="group" aria-label="Apply to this role" hidden>
+            <button id="quickAiApply" type="button" class="btn" title="Save this role and let AI Apply prepare it for your review">AI Apply</button>
+            <button id="manualApply" type="button" class="btn">Apply manually</button>
+            <button id="viewInPipeline" type="button" class="btn" title="Open this role in Linear Jobs">View in pipeline</button>
           </div>
           <div id="jobTools" hidden>
             <div id="secondaryActions" class="btn-row"></div>
@@ -278,6 +310,10 @@
                 <label for="editCompany">Company</label>
                 <input id="editCompany" type="text" placeholder="LinearBits" />
               </div>
+              <div class="field span-2">
+                <label for="editCompanyUrl">Company website</label>
+                <input id="editCompanyUrl" type="url" placeholder="https://company.com" />
+              </div>
               <div class="field">
                 <label for="editLocation">Location</label>
                 <input id="editLocation" type="text" placeholder="Remote / New York, NY" />
@@ -294,7 +330,7 @@
           <details id="insightsPanel" class="sec span-full" hidden data-sec="insights" name="job-sections">
             <summary>
               <svg class="i sec-icon"><use href="#i-target"/></svg>
-              <span class="sec-title">Fit &amp; skills</span>
+              <span class="sec-title">Job details</span>
               <span id="insightsSummary" class="sec-meta"></span>
               <svg class="i chev"><use href="#i-chev"/></svg>
             </summary>
@@ -302,26 +338,6 @@
               <div class="btn-row">
                 <span id="readTimeBadge" class="pill" hidden></span>
                 <span id="complexityBadge" class="pill" hidden></span>
-              </div>
-              <div id="skillsGroup" class="stack" hidden>
-                <div class="row-between">
-                  <span class="eyebrow">Skills in this posting</span>
-                  <span id="skillsMatchBadge" class="pill"></span>
-                </div>
-                <div id="skillMeter" class="meter" hidden><span id="skillMeterFill"></span></div>
-                <div id="skills" class="chips"></div>
-                <div id="matchedSkillsGroup" class="stack" hidden>
-                  <span class="eyebrow">On your profile</span>
-                  <div id="matchedSkills" class="chips"></div>
-                </div>
-                <div id="missingSkillsGroup" class="stack" hidden>
-                  <div class="row-between">
-                    <span class="eyebrow">Possible gaps</span>
-                    <button id="copyMissingSkills" type="button" class="btn btn-xs">Copy gaps</button>
-                  </div>
-                  <div id="missingSkills" class="chips"></div>
-                </div>
-                <p id="skillsProfileHint" class="note" hidden>Connect Linear Job to compare these skills with your profile.</p>
               </div>
               <div id="insightFacts" class="facts"></div>
               <div id="completenessGroup" class="stack" hidden>
@@ -392,9 +408,8 @@
             </div>
           </details>
 
-          <div class="app-links span-full" role="group" aria-label="Research and prepare in Linear Job">
-            <span class="eyebrow inline">In Linear Job</span>
-            <button type="button" class="btn btn-xs btn-ghost" data-open-app="/market/salaries">Comp Bands</button>
+          <div class="app-links span-full" role="group" aria-label="Research and prepare in Linear Jobs">
+            <button type="button" class="btn btn-xs btn-ghost" data-open-app="/market/salaries">Salaries</button>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/companies">Companies</button>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/pipeline/network">Network</button>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/pipeline/interviews">Interviews</button>
@@ -476,7 +491,7 @@
               <div class="resume-studio-controls">
                 <label for="applyResumeSelect" class="sr-only">Choose résumé version to attach</label>
                 <select id="applyResumeSelect" aria-label="Résumé version to attach">
-                  <option value="">Connect Linear Job to pick a résumé</option>
+                  <option value="">Connect Linear Jobs to pick a résumé</option>
                 </select>
                 <input id="applyResumeSearch" type="search" placeholder="Filter versions by role…" aria-label="Filter résumé versions" hidden />
               </div>
@@ -496,7 +511,7 @@
               <button id="fill" type="button" class="btn btn-sm" aria-keyshortcuts="F">Fill only</button>
               <button id="undoFillBtn" type="button" class="icon-btn" title="Undo last autofill" aria-label="Undo autofill"><svg class="i"><use href="#i-undo"/></svg></button>
             </div>
-            <p id="smartFillResumeHint" class="apply-resume-hint">Pair with Linear Job to autofill your profile and attach your résumé.</p>
+            <p id="smartFillResumeHint" class="apply-resume-hint">Pair with Linear Jobs to autofill your profile and attach your résumé.</p>
             <div id="quickApplyFollowUpBar" class="followup-bar" hidden>
               <div id="quickAppliedCard" class="applied-card" hidden>
                 <strong id="quickAppliedSummary">Applied</strong>
@@ -521,7 +536,7 @@
           <details id="portalLoginPanel" class="sec span-full" data-sec="portalLogin" name="apply-sections" open>
             <summary>
               <svg class="i sec-icon"><use href="#i-shield"/></svg>
-              <span class="sec-title">LinearJob login &amp; portal</span>
+              <span class="sec-title">Linear Jobs login &amp; portal</span>
               <span id="portalStatusBadge" class="pill">Unpaired</span>
               <svg class="i chev"><use href="#i-chev"/></svg>
             </summary>
@@ -530,7 +545,7 @@
                 <div class="portal-field">
                   <span class="portal-field-label">Email</span>
                   <span class="portal-field-val">
-                    <code id="portalEmailText">Connect Linear Job to view</code>
+                    <code id="portalEmailText">Connect Linear Jobs to view</code>
                     <button id="portalCopyEmailBtn" type="button" class="btn btn-xs" disabled>Copy</button>
                   </span>
                 </div>
@@ -556,7 +571,7 @@
                 <button id="portalRefreshBtn" type="button" class="btn btn-xs btn-ghost">Refresh</button>
                 <button id="portalOpenSettingsBtn" type="button" class="btn btn-xs btn-ghost">Manage</button>
               </div>
-              <p id="portalHint" class="note">Use your LinearJob email &amp; password on every employer portal so replies stay centralized.</p>
+              <p id="portalHint" class="note">Use your Linear Jobs email &amp; password on every employer portal so replies stay centralized.</p>
               <div id="portalSaveForm" class="portal-save-form" hidden>
                 <div class="field">
                   <label for="portalSaveUrlInput">Portal URL</label>
@@ -572,7 +587,7 @@
                 </div>
                 <label id="portalUseSharedWrap" class="portal-check" hidden>
                   <input id="portalUseSharedCheck" type="checkbox" />
-                  Use my shared LinearJob portal password
+                  Use my shared Linear Jobs portal password
                 </label>
                 <div class="field">
                   <label for="portalSavePasswordInput">Password</label>
@@ -636,7 +651,7 @@
             </summary>
             <div class="sec-body">
               <div class="row-between">
-                <span id="inboxAddressText" class="mono-text">Connect Linear Job to see your apply address</span>
+                <span id="inboxAddressText" class="mono-text">Connect Linear Jobs to see your apply address</span>
                 <span class="btn-row tight">
                   <button id="copyInboxAddressBtn" type="button" class="btn btn-xs">Copy</button>
                   <button id="refreshInboxBtn" type="button" class="btn btn-xs">Refresh</button>
@@ -644,11 +659,11 @@
                 </span>
               </div>
               <ul id="inboxItemsList" class="rows"></ul>
-              <p class="note">Read and reply to recruiter threads in Linear Job → Inbox.</p>
+              <p class="note">Read and reply to recruiter threads in Linear Jobs → Inbox.</p>
             </div>
           </details>
 
-          <div class="app-links span-full" role="group" aria-label="Writing Kit in Linear Job">
+          <div class="app-links span-full" role="group" aria-label="Writing Kit in Linear Jobs">
             <span class="eyebrow inline">Writing Kit</span>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/apply/cover-letters">Cover letters</button>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/apply/profile#answers">Answers</button>
@@ -691,8 +706,8 @@
             </div>
           </section>
 
-          <div class="app-links span-full" role="group" aria-label="Manage in Linear Job">
-            <span class="eyebrow inline">In Linear Job</span>
+          <div class="app-links span-full" role="group" aria-label="Manage in Linear Jobs">
+            <span class="eyebrow inline">In Linear Jobs</span>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/pipeline">Pipeline</button>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/pipeline/follow-ups">Follow-ups</button>
             <button type="button" class="btn btn-xs btn-ghost" data-open-app="/work-search">Work Search Log</button>
@@ -726,7 +741,7 @@
                 <p id="notesConflictTheirs" class="note"></p>
                 <div class="btn-row">
                   <button id="conflictKeepMine" type="button" class="btn btn-xs">Keep mine</button>
-                  <button id="conflictUseTheirs" type="button" class="btn btn-xs">Use Linear Job's</button>
+                  <button id="conflictUseTheirs" type="button" class="btn btn-xs">Use Linear Jobs version</button>
                   <button id="conflictCombine" type="button" class="btn btn-xs">Combine both</button>
                 </div>
               </div>
@@ -791,7 +806,7 @@
                 <summary>Use a token or custom server</summary>
                 <div class="field">
                   <label for="connectionToken">Connection token</label>
-                  <input id="connectionToken" type="password" autocomplete="off" placeholder="Paste a token generated by Linear Job" />
+                  <input id="connectionToken" type="password" autocomplete="off" placeholder="Paste a token generated by Linear Jobs" />
                 </div>
                 <div class="field">
                   <label for="apiBase">API base URL</label>
@@ -808,7 +823,7 @@
                 </div>
               </details>
               <div class="setting-row">
-                <div><strong>Share anonymous reliability counts</strong><span id="telemetryNote" class="muted">Off by default. Hourly counts of which ATS pages read and filled well, failed syncs and AI Apply endings, sent to Linear Job. Never URLs, job titles, companies or answers.</span></div>
+                <div><strong>Share anonymous reliability counts</strong><span id="telemetryNote" class="muted">Off by default. Hourly counts of which ATS pages read and filled well, failed syncs and AI Apply endings, sent to Linear Jobs. Never URLs, job titles, companies or answers.</span></div>
                 <button id="telemetryToggle" aria-label="Share anonymous reliability counts" type="button" class="switch" role="switch" aria-checked="false">Off</button>
               </div>
               <details class="subsec">
@@ -1025,6 +1040,7 @@
     <script src="companion-kit.js"></script>
     <script src="popup-format.js"></script>
     <script src="popup-insights-catalog.js"></script>
+    <script src="popup-match.js"></script>
     <script src="popup-insights.js"></script>
     <script src="popup-finish.js"></script>
     <script src="popup-apply-studio.js"></script>

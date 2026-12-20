@@ -138,7 +138,7 @@ export function registerBackgroundLifecycle(deps) {
             extensionApi.notifications.create(alarm.name, {
               type: 'basic',
               iconUrl: extensionApi.runtime?.getURL?.('icons/icon128.png') || '',
-              title: `Linear Job Follow-up: ${item.company || 'Job Application'}`,
+              title: `Linear Jobs Follow-up: ${item.company || 'Job Application'}`,
               message: `Time to follow up on ${item.title || 'your application'}.`,
               priority: 1,
             });

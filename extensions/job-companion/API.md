@@ -234,6 +234,7 @@ Idempotently creates or updates the application. The extension sends an `Idempot
   "status": "applied",
   "title": "Platform Engineer",
   "company": "Example",
+  "companyUrl": "https://example.com/",
   "location": "Chicago, IL",
   "description": "Extracted job description",
   "detection": {
@@ -277,10 +278,16 @@ Optional enrichment fields:
 - `applicationId` — sent when the tab was opened from Linear Jobs (`openJob`, or a tab that tab opened, for up to 6 hours) and the capture is that same posting: the opened URL, the same catalog job, or (after an ATS hop) the same company and title the web sent in `handoff`. A capture of any other posting in that tab sends neither `applicationId` nor `catalogJobId` and ends the tab's handoff. The response may say `"matchedBy": "applicationId"`; the extension does not depend on it.
 - `catalogJobId` — the `job.id` from `POST /catalog/match`. An application with no linked job is linked to that posting's canonical row, so no personal copy is created. A malformed id, an id the user cannot see (hidden or another member's clip), or an application that already has a linked job leaves the link unchanged. The request still succeeds.
 - `applyUrl` — the employer apply link. It is sanitized like `url` and stored in the capture as `applyUrl`. A value that is not an http(s) URL is dropped.
+- `companyUrl` — the employer's own website when the posting names one. The server keeps only its https origin and drops job boards, hiring platforms, and social profiles. `/ai-apply/import-and-queue` takes the same field.
+- `company` — never a job-board host. When a posting hides the employer, send an empty value; a later capture that names the employer replaces a host stored by an older build.
 - `post` — `{ "author", "authorHeadline", "authorUrl", "url", "postedAgo" }` for the feed post the job came from. Only string values for these keys are kept, each capped at 300 characters. `authorUrl` and `url` must be http(s) and are sanitized. The result is stored in the capture under `post`.
 - Lead organizer fields — `priority` (`1..3`), `leadSource`, `employmentType`, `contractType` (`w2`, `c2c`, `1099`, `contract_to_hire`, `freelance`, `fractional`), `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `tags`, `nextFollowUpAt`, `nextAction`, and `snoozedUntil`. When omitted on the real database store, `employmentType`, `contractType`, `workMode`, compensation, and `leadSource` are auto-derived from the captured posting metadata.
 
 `GET /bootstrap` also includes `weeklyGoal`, `searchRoles`, `followUpsDueCount`, and `dailyPlanSummary` so the popup and side panel stay synced on load.
+
+## `POST /job-fit`
+
+Scores the open posting against the main résumé (or `resumeId`/`variantId`) for the **Match** card: `score`, `verdict`, `matchedSkills`, `missingSkills`, and `resumeTitle`. `matched` is `false` and there is no score when the account has no résumé or the résumé is empty, so the panel asks for a résumé instead of showing 0%. The Linear Jobs pipeline scores saved roles the same way, so the panel and the pipeline show the same number.
 
 ## `GET /follow-ups/history?limit=40`
 
@@ -320,7 +327,7 @@ Used only while the user has turned the runner on in the popup or side panel. Ev
 { "enabled": true, "entitled": true, "mode": "auto", "queued": 3, "needsUser": 1 }
 ```
 
-Polled by a one-minute alarm before every claim. `entitled: false` indicates the account lacks `auto_apply` (LinearBits Pro), causing the runner to pause with `pauseReason: 'pro'` instead of claiming. `enabled: false` means the user paused AI Apply in the web app (or lacks `auto_apply`), and the runner does not claim. Runner execution routes (`POST /ai-apply/claim`, resume, answers, events, account, finish) also return `402` if the plan lacks `auto_apply`, and `503` while the server's AI Apply module flag is off. `mode` is `manual`, `auto`, or `hybrid`; the extension only displays it.
+Polled by a one-minute alarm before every claim. `entitled: false` indicates the account lacks `auto_apply` (LinearBits Pro), causing the runner to pause with `pauseReason: 'pro'` instead of claiming; the next `entitled: true` ends that pause and unlocks the controls. When the server cannot read the plan it answers `503`, never `entitled: false`, so the runner keeps its state and tries again. `enabled: false` means the user paused AI Apply in the web app (or lacks `auto_apply`), and the runner does not claim. Runner execution routes (`POST /ai-apply/claim`, resume, photo, answers, verification, events, account) also return `402` if the plan lacks `auto_apply`. `finish` and `proof` do not check the plan, so a run that reached the employer keeps its result when Pro ends mid-run; the runner and lease checks still apply. Every route returns `503` while the server's AI Apply module flag is off. `mode` is `manual`, `auto`, or `hybrid`; the extension only displays it.
 
 ### `POST /ai-apply/claim`
 
@@ -354,6 +361,8 @@ A run that is queued but held by pacing (the candidate's daily or hourly limits,
 ```
 
 The runner opens `run.applyUrl` (falling back to `packet.job.applyUrl`; HTTPS only) in a background tab. `account.exists: false` means it creates the employer-site account if the site demands one; `true` means it signs in. A sign-up form gets `account.email` in its email fields (including a re-enter-email field) and `account.siteUsername` — the candidate's one stable username — in a separate username field; a sign-in form gets `account.username`, the login the account was created with (the apply email for a new account). When `exists` is `false`, `password` is a new random password generated for this site alone (every employer site gets its own) and `passwordRef` is an opaque token bound to this run that names it; the runner echoes `passwordRef` on `/account` so the server stores exactly the password typed. The packet stays in memory for the run and is never written to storage. The first autofill pass fills core contact fields; saved screening answers are resolved on the server through `/answers`, so the claim packet omits the candidate's answer library. `policy.maxPages` defaults to 12 when absent.
+
+While review before submit is on, a cover letter AI wrote that the candidate has neither edited nor approved is withheld: `coverLetter` is empty and `policy.coverLetterHeld` is `true` (absent otherwise). The candidate approves it with the run's other answers, and the next claim of the run carries the approved text in `coverLetter` and `approvedAnswers`.
 
 The runner types a site password only on the claimed HTTPS apply origin and the host in `account.siteKey`. On shared ATS boards, the tenant path (or Greenhouse `for` board) must also match. The page routine rechecks the exact tab URL and rejects sign-in forms that submit outside that site scope; a mismatch pauses the run for the user with `account-site`.
 
@@ -420,6 +429,8 @@ A code is typed into the page's code input(s); when the page has no code input a
 The body also carries `runnerId`. `step` is one of `open`, `apply-button`, `signup`, `signin`, `verify`, `fill`, `upload`, `answers`, `next`, `submit`, `confirm`, `captcha`, `error`. An `answers` event may include `providers`, an array of at most eight distinct known provider IDs (for example `platform` or `anthropic`) that supplied accepted answers. The server stores those IDs for Activity search; it never stores provider tokens in an event. `detail` is at most 200 characters (the server trims anything past 300) and never contains a password or code; `url` never includes the query string. The response `{ "leaseExpiresAt": "RFC3339" }` doubles as the heartbeat: the runner sends a heartbeat event (repeating the last step) after 45 seconds without one.
 
 The `submit` event is the server's last chance to stop a run before Submit. `409 { "code": "review_required" }` there means the user must review the answers first: the runner does not click Submit, finishes `needs_user` / `review-before-submit`, keeps the tab, and shows "Review the answers AI Apply wrote for <title> at <company> in Linear Jobs → AI Apply. The run continues once you approve them."
+
+When the claim set `policy.coverLetterHeld`, the `submit` event adds `"coverLetterField"`: whether any form of the run had an empty cover letter field (a text box or a file). The server then puts the withheld letter up for approval too, unless the value is `false`; without the field it assumes there was one. A run that stops on a required cover letter file (`unknown-field:Cover letter…`) becomes the same review hold, and its `finish` answers `200` with `reason: "review-before-submit"`.
 
 ### `POST /ai-apply/runs/{id}/proof`
 

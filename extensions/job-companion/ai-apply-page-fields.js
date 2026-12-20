@@ -268,6 +268,7 @@ export function registerAiApplyPageFields() {
       const profile = options.profile && typeof options.profile === 'object' ? options.profile : {};
       const accept = options.acceptConsents === true;
       const coverLetter = String(options.coverLetter || '');
+      let coverField = false;
       const consentBlocked = [];
       const signatureBlocked = [];
       const attestationBlocked = [];
@@ -288,6 +289,13 @@ export function registerAiApplyPageFields() {
           continue;
         }
         if (!field.empty) continue;
+        if (
+          !coverLetter &&
+          ['file', 'textarea', 'text'].includes(field.type) &&
+          /cover ?letter/.test(signature)
+        ) {
+          coverField = true;
+        }
         if (field.type === 'file') {
           if (field.required) fileBlockers.push(field.label);
           continue;
@@ -401,6 +409,7 @@ export function registerAiApplyPageFields() {
         consented,
         eeoFilled,
         coverPasted,
+        coverField,
         captcha: captchaField || detectCaptcha().blocking,
       };
     };

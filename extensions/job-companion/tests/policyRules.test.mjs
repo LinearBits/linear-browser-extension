@@ -178,6 +178,7 @@ test('extract.js and companion-kit carry no copies of the rule regexes outside t
     'extract-url.js',
     'extract-policy.js',
     'extract-parsers.js',
+    'extract-details.js',
     'extract-linkedin-post.js',
     'extract-job-dom.js',
     'extract-insights.js',

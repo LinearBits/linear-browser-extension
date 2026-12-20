@@ -553,7 +553,7 @@ export function createOutboxController(deps) {
           const firstFailedAt = currentOp.firstFailedAt || attemptedAt;
           const failingMs = onlineFailingMs(currentOp, attemptedAt, retryTiming);
           const retry = conflictOperation
-            ? { code: 'conflict', message: 'Linear Job has newer changes. Review them in the Track tab.' }
+            ? { code: 'conflict', message: 'Linear Jobs has newer changes. Review them in the Track tab.' }
             : retryError(deliveryError);
           const disposition = conflictOperation
             ? 'terminal'

@@ -56,6 +56,7 @@ export function createAiApplyFormSteps({
     const coverInput = files.find((file) => file.role === 'cover' && file.empty);
     const photoInput = files.find((file) => file.role === 'photo' && file.empty);
     const coverText = coverLetterOf(ctx);
+    if (coverInput && !coverText) ctx.coverLetterField = true;
     const uploads = [];
     if (photoInput && ctx.packet.photo?.available === true) {
       try {
@@ -354,6 +355,7 @@ export function createAiApplyFormSteps({
         coverLetter: coverLetterOf(ctx),
         acceptConsents: ctx.acceptConsents,
       });
+      ctx.coverLetterField = ctx.coverLetterField === true || completion.coverField === true;
       if (completion.signatureBlocked?.length) {
         await handOff(
           ctx,

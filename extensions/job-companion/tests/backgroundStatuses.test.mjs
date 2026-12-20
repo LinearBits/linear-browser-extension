@@ -105,15 +105,15 @@ test('background maps every backend pipeline status to a tracked badge', async (
     });
 
   const expected = {
-    saved: { text: 'S', color: '#4f46e5', title: 'Saved in Linear Job' },
-    applied: { text: '✓', color: '#138a5b', title: 'Applied — tracked in Linear Job' },
-    interviewing: { text: 'I', color: '#0e7490', title: 'Interviewing — tracked in Linear Job' },
-    offer: { text: 'O', color: '#138a5b', title: 'Offer — tracked in Linear Job' },
-    rejected: { text: 'R', color: '#64748b', title: 'Rejected — tracked in Linear Job' },
-    withdrawn: { text: 'W', color: '#64748b', title: 'Withdrawn — tracked in Linear Job' },
-    tentative: { text: 'T', color: '#4f46e5', title: 'Tentative — review it in Linear Job' },
-    accepted: { text: 'A', color: '#138a5b', title: 'Offer accepted — tracked in Linear Job' },
-    no_response: { text: 'N', color: '#64748b', title: 'No response — tracked in Linear Job' },
+    saved: { text: 'S', color: '#4f46e5', title: 'Saved in Linear Jobs' },
+    applied: { text: '✓', color: '#138a5b', title: 'Applied — tracked in Linear Jobs' },
+    interviewing: { text: 'I', color: '#0e7490', title: 'Interviewing — tracked in Linear Jobs' },
+    offer: { text: 'O', color: '#138a5b', title: 'Offer — tracked in Linear Jobs' },
+    rejected: { text: 'R', color: '#64748b', title: 'Rejected — tracked in Linear Jobs' },
+    withdrawn: { text: 'W', color: '#64748b', title: 'Withdrawn — tracked in Linear Jobs' },
+    tentative: { text: 'T', color: '#4f46e5', title: 'Tentative — review it in Linear Jobs' },
+    accepted: { text: 'A', color: '#138a5b', title: 'Offer accepted — tracked in Linear Jobs' },
+    no_response: { text: 'N', color: '#64748b', title: 'No response — tracked in Linear Jobs' },
   };
   for (const [status, badge] of Object.entries(expected)) {
     statusBody = { tracked: true, status, application: { id: 'application-1', status } };
@@ -129,7 +129,7 @@ test('background maps every backend pipeline status to a tracked badge', async (
   const unknown = await send({ action: 'inspect' });
   assert.equal(unknown.status.status, 'untracked');
   assert.equal(badges.text.at(-1).text, '');
-  assert.equal(badges.title.at(-1).title, 'Not tracked in Linear Job');
+  assert.equal(badges.title.at(-1).title, 'Not tracked in Linear Jobs');
 
   storage.linearJobOutbox = [
     {

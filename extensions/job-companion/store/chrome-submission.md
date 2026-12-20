@@ -25,7 +25,7 @@ Version `0.9.0` retains the extension ID and permissions, keeps `compact.css`, a
 
 Upload `artifacts/linear-job-chrome-v0.9.0.zip`.
 
-SHA-256: `4d917ecf36226dfdd3b88fa2c59a7d5c6c86a580b656cc362769e00e4922ffaa`
+SHA-256: `b5c3831da1e7d42ce8f32e1d2b601ababa9a405bafb6b88fb6704b48660c7072`
 
 ## Store listing tab
 

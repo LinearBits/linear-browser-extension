@@ -1,13 +1,12 @@
 // Role analysis, skills & gap chips, policy radar, hero chips, fit ring,
 // and next-action orchestration for the popup Role tab.
-// Composes popup-insights-catalog.js.
+// Composes popup-insights-catalog.js and popup-match.js.
 globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
   const {
     extensionApi, kit, elements, state, send,
-    openSection, appendFact, getCandidateSkills,
+    appendFact,
     normalizeInsights, statusLabel, isTrackedStatus,
-    learnUrlAvailable, learnSkillUrl, render: renderPopup,
-    clickIfEnabled, openApp, setStatus,
+    render: renderPopup, openApp, setStatus,
   } = ctx;
 
   const catalog = globalThis.LinearJobPopupInsightsCatalog({
@@ -22,94 +21,13 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     statusLabel,
     isTrackedStatus,
     renderPopup,
+    renderMatch: () => match.renderMatch(),
   });
+  const match = globalThis.LinearJobPopupMatch({ ...ctx, catalog });
 
-  function renderSkillsAndGaps(skills) {
-    elements.skills.replaceChildren();
-    if (elements.matchedSkills) elements.matchedSkills.replaceChildren();
-    if (elements.missingSkills) elements.missingSkills.replaceChildren();
-    if (!skills.length) {
-      state.skillMatch = null;
-      elements.skillsGroup.hidden = true;
-      return;
-    }
-    elements.skillsGroup.hidden = false;
-
-    const candidateSkills = getCandidateSkills();
-    const hasProfile = candidateSkills.length > 0;
-    const candidateSet = new Set(
-      candidateSkills.map((s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')),
-    );
-
-    const matched = [];
-    const missing = [];
-    for (const skill of skills) {
-      const norm = skill.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (candidateSet.has(norm)) matched.push(skill);
-      else missing.push(skill);
-    }
-
-    state.skillMatch = hasProfile ? { matched: matched.length, total: skills.length } : null;
-    if (elements.skillsProfileHint) elements.skillsProfileHint.hidden = hasProfile;
-    if (!hasProfile) {
-      matched.length = 0;
-      missing.length = 0;
-    }
-    if (elements.matchedSkillsGroup) {
-      elements.matchedSkillsGroup.hidden = matched.length === 0;
-      for (const skill of matched) {
-        const item = document.createElement('span');
-        item.className = 'skill matched';
-        item.textContent = skill;
-        elements.matchedSkills.append(item);
-      }
-    }
-
-    if (elements.missingSkillsGroup) {
-      elements.missingSkillsGroup.hidden = missing.length === 0;
-      const practice = learnUrlAvailable(learnSkillUrl('x'));
-      for (const skill of missing) {
-        const item = document.createElement(practice ? 'button' : 'span');
-        item.className = 'skill missing';
-        item.textContent = skill;
-        if (practice) {
-          item.type = 'button';
-          item.title = `Look up ${skill} in the LinearBits Tech Encyclopedia`;
-          item.addEventListener('click', () =>
-            extensionApi.tabs.create({ url: learnSkillUrl(skill) }).catch?.(() => {}),
-          );
-        }
-        elements.missingSkills.append(item);
-      }
-    }
-
-    const total = skills.length;
-    const pct = total ? Math.round((matched.length / total) * 100) : 0;
-    if (elements.skillsMatchBadge) {
-      elements.skillsMatchBadge.textContent = hasProfile
-        ? `${matched.length}/${total} on profile`
-        : `${total} skill${total === 1 ? '' : 's'}`;
-      elements.skillsMatchBadge.className = `pill${hasProfile ? (pct >= 70 ? ' good' : pct >= 40 ? ' warn' : ' danger') : ''}`;
-    }
-    if (elements.skillMeter) {
-      elements.skillMeter.hidden = !hasProfile;
-      if (elements.skillMeterFill?.style) elements.skillMeterFill.style.width = `${pct}%`;
-    }
-    // Matched and missing chips already list every skill once a profile is known.
-    if (hasProfile) return;
-
-    for (const skill of skills.slice(0, 8)) {
-      const item = document.createElement('span');
-      item.className = 'skill';
-      item.textContent = skill;
-      elements.skills.append(item);
-    }
-    if (skills.length > 8) {
-      const more = document.createElement('span');
-      more.className = 'skill';
-      more.textContent = `+${skills.length - 8}`;
-      elements.skills.append(more);
-    }
+  function safeHost(raw) {
+    const url = sanitizeJobUrl(raw || '');
+    return url ? new URL(url).hostname.replace(/^www\./, '') : '';
   }
 
   function renderPolicyRadar(job) {
@@ -154,14 +72,14 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     if (elements.policyRadarAlert) {
       elements.policyRadarAlert.hidden = !dealbreaker;
       elements.policyRadarAlert.textContent = dealbreaker
-        ? 'This posting conflicts with your sponsorship or citizenship eligibility settings in Linear Job.'
+        ? 'This posting conflicts with your sponsorship or citizenship eligibility settings in Linear Jobs.'
         : '';
     }
   }
 
   function updateCompanyFavicon(job) {
     const domain =
-      job?.companyDomain ||
+      job?.insights?.companyDomain ||
       (job?.url
         ? (() => {
             try {
@@ -195,7 +113,8 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     } catch {
       // No page URL.
     }
-    const boardPage = job?.companyDomain && pageHost && !pageHost.endsWith(job.companyDomain);
+    const site = job?.insights?.companyDomain;
+    const boardPage = site ? pageHost && !pageHost.endsWith(site) : job?.ats && job.ats !== 'generic';
     if (boardPage) {
       elements.companyFavicon.hidden = true;
       elements.companyAvatar.hidden = false;
@@ -264,32 +183,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     }
   }
 
-  function fitScore() {
-    if (Number.isFinite(state.matchScore)) {
-      const resumeName = catalog.activeResumeDisplayName();
-      return {
-        value: state.matchScore,
-        label: state.atsScored ? 'ATS' : 'Fit',
-        caption: resumeName ? `vs. ${resumeName}` : 'vs. active résumé',
-        title:
-          state.matchScoreTitle ||
-          kit.fitScoreSource(state.jobFit?.matched ? state.jobFit : {}).title,
-      };
-    }
-    if (Number.isFinite(state.matchEstimate)) {
-      const source = kit.fitScoreSource({ estimate: true });
-      return { value: state.matchEstimate, label: 'Est.', caption: 'Est. · profile', title: source.title, name: source.label };
-    }
-    if (state.skillMatch?.total) {
-      return {
-        value: Math.round((state.skillMatch.matched / state.skillMatch.total) * 100),
-        label: 'Skills',
-        caption: 'Profile skills',
-      };
-    }
-    return null;
-  }
-
   function renderRoleEmptyState() {
     const hasJob = Boolean(state.job);
     elements.scanProgress.hidden = true;
@@ -302,30 +195,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     if (!hasJob && elements.insightsPanel) elements.insightsPanel.hidden = true;
     if (!hasJob && elements.postingHealthCard) elements.postingHealthCard.hidden = true;
     if (!hasJob && elements.policyRadarCard) elements.policyRadarCard.hidden = true;
-  }
-
-  function renderFitRing() {
-    if (!elements.fitRing) return;
-    const fit = state.job ? fitScore() : null;
-    elements.fitRing.hidden = !fit;
-    if (elements.fitSourceCaption) {
-      elements.fitSourceCaption.hidden = !fit || !fit.caption;
-      elements.fitSourceCaption.textContent = fit?.caption || '';
-      elements.fitSourceCaption.title = fit?.title || fit?.caption || '';
-    }
-    catalog.renderHandoffNote();
-    if (!fit) return;
-    const value = Math.max(0, Math.min(100, Math.round(fit.value)));
-    elements.fitRingValue.textContent = String(value);
-    elements.fitRingLabel.textContent = fit.label;
-    elements.fitRingArc.setAttribute('stroke-dasharray', `${value} 100`);
-    elements.fitRing.dataset.tone =
-      value >= 75 ? 'good' : value >= 50 ? '' : value >= 35 ? 'warn' : 'bad';
-    elements.fitRing.title = fit.title || '';
-    elements.fitRing.setAttribute(
-      'aria-label',
-      `${fit.name || fit.label} score ${value} of 100${fit.caption ? ` (${fit.caption})` : ''}. Open ATS scoring.`,
-    );
   }
 
   function renderInsights(job) {
@@ -345,15 +214,9 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     appendFact('Workplace', insights.workplaceType);
     appendFact('Level', insights.seniority);
     appendFact('Salary', insights.salary);
+    appendFact('Website', safeHost(job?.companyUrl));
+    appendFact('Posted', cleanText(job?.datePosted, 10));
     appendFact('Deadline', deadline?.dateLabel || '');
-    appendFact(
-      'Match',
-      Number.isFinite(state.matchScore)
-        ? `${state.matchScore}%${state.matchVerdict ? ` (${state.matchVerdict})` : ''}`
-        : Number.isFinite(state.matchEstimate)
-          ? `${state.matchEstimate}% · ${kit.ESTIMATE_LABEL}`
-          : '',
-    );
 
     elements.completenessGroup.hidden = insights.completeness === null;
     if (insights.completeness !== null) {
@@ -361,7 +224,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       elements.completenessText.textContent = `${insights.completeness}% complete`;
     }
 
-    renderSkillsAndGaps(insights.skills);
+    match.renderMatch(job);
     catalog.renderPostingHealth(job);
     renderPolicyRadar(job);
 
@@ -387,7 +250,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
           ? `${insights.completeness}% complete`
           : '';
     renderHeroChips(job, insights, deadline);
-    renderFitRing();
     renderRoleEmptyState();
 
     // Upcoming deadlines live in the hero chips; the banner is kept for the last three days.
@@ -515,17 +377,14 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       button.classList.toggle('btn-primary', primary);
     }
     elements.primaryAction.dataset.action = details.action;
+    match.renderActions();
   }
 
   function bindInsightsEvents() {
     elements.refreshPostingRating?.addEventListener('click', () => {
       if (state.job) catalog.loadCatalogMatch(state.job, { force: true }).catch(() => {});
     });
-
-    elements.fitRing?.addEventListener('click', () => {
-      openSection('apply', 'atsPanel');
-      if (state.settings.connected) clickIfEnabled(elements.runAtsScoreBtn);
-    });
+    match.bindMatchEvents();
   }
 
   return {
@@ -541,9 +400,9 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     loadCatalogMatch: catalog.loadCatalogMatch,
     renderCatalog: catalog.renderCatalog,
     renderHeroChips,
-    fitScore,
+    fitScore: match.fitScore,
     renderRoleEmptyState,
-    renderFitRing,
+    renderFitRing: match.renderFitRing,
     bindInsightsEvents,
   };
 };

@@ -117,14 +117,14 @@ export function createBackgroundPipelineFeatures(deps) {
     const outcome = await applicationSync.settleAfterEnqueue(operation);
     if (outcome.conflict) {
       throw new ExtensionStateError(
-        'Linear Job has newer changes to this application. Review them in the Track tab.',
+        'Linear Jobs has newer changes to this application. Review them in the Track tab.',
         'conflict',
         409,
       );
     }
     if (outcome.rejected) {
       throw new ExtensionStateError(
-        outcome.error || 'Linear Job rejected this update.',
+        outcome.error || 'Linear Jobs rejected this update.',
         'sync_terminal',
         400,
       );

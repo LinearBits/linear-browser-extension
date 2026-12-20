@@ -13,6 +13,7 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     statusLabel,
     isTrackedStatus,
     renderPopup,
+    renderMatch = () => {},
   } = ctx;
 
   let catalogRequestId = 0;
@@ -140,6 +141,7 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     jobFitRequestId += 1;
     jobFitKey = '';
     state.jobFit = null;
+    state.jobFitStatus = '';
     state.catalog = null;
     state.catalogKey = '';
     if (elements.catalogMatch) elements.catalogMatch.hidden = true;
@@ -227,11 +229,6 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     }
     const fit = state.jobFit;
     if (fit && typeof fit === 'object') {
-      if (fit.matched && typeof fit.score === 'number') {
-        const chip = catalogFactChip(`Fit ${Math.round(fit.score)}%`, 'is-new');
-        chip.title = kit.fitScoreSource(fit).title;
-        facts.append(chip);
-      }
       if (fit.recommendedResumeTitle) {
         facts.append(catalogFactChip(`Best résumé: ${cleanText(fit.recommendedResumeTitle, 40)}`));
       }
@@ -252,9 +249,6 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
             days > 0 ? `Re-apply cooldown: ${days}d left` : 'Recently applied to employer',
           ),
         );
-      }
-      if (Array.isArray(fit.missingSkills) && fit.missingSkills.length > 0) {
-        facts.append(catalogFactChip(`Gaps: ${fit.missingSkills.slice(0, 3).join(', ')}`));
       }
     }
     facts.hidden = facts.childElementCount === 0;
@@ -364,19 +358,28 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     // Instant local match from the synced Main Résumé snapshot before the server refines it.
     const localMainMatch = kit.matchJobToMainResume?.(job, state.bootstrap?.mainResume) || null;
     state.jobFit = localMainMatch;
+    state.jobFitStatus = 'loading';
     renderCatalog(result, job);
+    renderMatch();
     void send('jobFit', { job, force })
       .then((fit) => {
         if (requestId !== jobFitRequestId) return;
         if (!fit || fit.offline || fit.unavailable) {
           jobFitKey = '';
+          state.jobFitStatus = 'offline';
+          renderMatch();
           return;
         }
         state.jobFit = fit;
+        state.jobFitStatus = 'ready';
         renderCatalog(result, job);
+        renderMatch();
       })
       .catch(() => {
-        if (requestId === jobFitRequestId) jobFitKey = '';
+        if (requestId !== jobFitRequestId) return;
+        jobFitKey = '';
+        state.jobFitStatus = 'offline';
+        renderMatch();
       });
   }
 
@@ -401,6 +404,8 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     jobFitRequestId += 1;
     jobFitKey = '';
     state.jobFit = null;
+    state.jobFitStatus = state.settings.connected ? 'loading' : '';
+    renderMatch();
     if (!state.settings.connected) {
       state.catalogKey = '';
       renderCatalog({ disconnected: true }, job);
@@ -429,6 +434,10 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     }
     if (requestId !== catalogRequestId) return;
     state.catalogKey = result && !result.offline ? key : '';
+    if (!result || result.disconnected || result.unavailable || result.offline) {
+      state.jobFitStatus = 'offline';
+      renderMatch();
+    }
     renderCatalogAndFit(result, job, { force });
   }
 

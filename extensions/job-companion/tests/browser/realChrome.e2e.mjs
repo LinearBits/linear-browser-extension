@@ -234,9 +234,9 @@ async function startFixtureServer() {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8"><title>Linear Job — Companion Bridge</title></head>
+  <head><meta charset="utf-8"><title>Linear Jobs — Companion Bridge</title></head>
   <body>
-    <h1>Linear Job Workspace</h1>
+    <h1>Linear Jobs Workspace</h1>
     <div id="bridgeStatus">idle</div>
     <script>
       window.__bridgeReplies = [];

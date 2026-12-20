@@ -15,6 +15,8 @@ const kitOutreachSource = readFileSync(
 );
 const kitSource = readFileSync(new URL('../companion-kit.js', import.meta.url), 'utf8');
 const popupFormatSource = readFileSync(new URL('../popup-format.js', import.meta.url), 'utf8');
+const kitMatchSource = readFileSync(new URL('../companion-kit-match.js', import.meta.url), 'utf8');
+const popupMatchSource = readFileSync(new URL('../popup-match.js', import.meta.url), 'utf8');
 const popupInsightsCatalogSource = readFileSync(
   new URL('../popup-insights-catalog.js', import.meta.url),
   'utf8',
@@ -191,11 +193,13 @@ export function popupRuntime(source, overrides = {}, pageUrl) {
   new vm.Script(kitPolicySource, { filename: 'companion-kit-policy.js' }).runInContext(context);
   new vm.Script(kitRatingSource, { filename: 'companion-kit-rating.js' }).runInContext(context);
   new vm.Script(kitOutreachSource, { filename: 'companion-kit-outreach.js' }).runInContext(context);
+  new vm.Script(kitMatchSource, { filename: 'companion-kit-match.js' }).runInContext(context);
   new vm.Script(kitSource, { filename: 'companion-kit.js' }).runInContext(context);
   new vm.Script(popupFormatSource, { filename: 'popup-format.js' }).runInContext(context);
   new vm.Script(popupInsightsCatalogSource, { filename: 'popup-insights-catalog.js' }).runInContext(
     context,
   );
+  new vm.Script(popupMatchSource, { filename: 'popup-match.js' }).runInContext(context);
   new vm.Script(popupInsightsSource, { filename: 'popup-insights.js' }).runInContext(context);
   new vm.Script(popupApplySource, { filename: 'popup-apply.js' }).runInContext(context);
   new vm.Script(popupTrackNotesSource, { filename: 'popup-track-notes.js' }).runInContext(context);

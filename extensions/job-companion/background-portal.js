@@ -138,7 +138,7 @@ export function createPortalController({
 
   async function revealPortalPassword(message = {}) {
     const settings = await getSettings();
-    if (!settings.connectionToken) throw new Error('Connect Linear Job first.');
+    if (!settings.connectionToken) throw new Error('Connect Linear Jobs first.');
     const target = message.target === 'account' ? 'account' : 'shared';
     const body = target === 'account' ? { target, accountId: boundedText(message.accountId, 80) } : { target };
     const res = await apiRequest('/credentials/reveal', { method: 'POST', body }, settings);
@@ -154,7 +154,7 @@ export function createPortalController({
 
   async function savePortalAccount(message = {}) {
     const settings = await getSettings();
-    if (!settings.connectionToken) throw new Error('Connect Linear Job first.');
+    if (!settings.connectionToken) throw new Error('Connect Linear Jobs first.');
     const tab = await getActiveTab().catch(() => null);
     const loginUrl = cleanPortalUrl(message.loginUrl || tab?.url || '');
     if (!loginUrl) {
@@ -232,7 +232,7 @@ export function createPortalController({
 
   async function uploadResume(message = {}) {
     const settings = await getSettings();
-    if (!settings.connectionToken) throw new Error('Connect Linear Job first.');
+    if (!settings.connectionToken) throw new Error('Connect Linear Jobs first.');
     const rawName = boundedText(message.filename, 180).replace(/[\\/]/g, '_');
     if (!rawName || !ALLOWED_RESUME_EXTENSIONS.test(rawName)) {
       throw new Error('Upload a PDF, DOCX, or TXT résumé file.');
@@ -286,7 +286,7 @@ export function createPortalController({
         body?.error ||
           body?.message ||
           (response.status === 401
-            ? 'Connect the extension with a fresh token from Linear Job.'
+            ? 'Connect the extension with a fresh token from Linear Jobs.'
             : `Could not upload résumé (HTTP ${response.status}).`),
       );
       err.status = response.status;

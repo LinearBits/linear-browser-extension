@@ -453,7 +453,7 @@ test('a connection whose bootstrap scopes lack apply:run reports pauseReason sco
   assert.equal(enable.ok, false);
   assert.equal(
     enable.error,
-    "This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup.",
+    "This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup.",
   );
   assert.equal(
     requests.some((url) => url.includes('/ai-apply/')),

@@ -84,7 +84,7 @@ export function createAiApplyTransport({
   async function failedResponse(response, data, settings) {
     const error = new AiApplyHttpError(
       aiApplyText(data?.error || data?.message, 200) ||
-        `Linear Job API returned HTTP ${response.status}.`,
+        `Linear Jobs API returned HTTP ${response.status}.`,
       response.status,
       aiApplyText(data?.code, 40),
     );
@@ -107,7 +107,7 @@ export function createAiApplyTransport({
   ) {
     const settings = await getSettings();
     if (!settings?.connectionToken) {
-      throw new AiApplyHttpError('Connect the extension with a token from Linear Job.', 401);
+      throw new AiApplyHttpError('Connect the extension with a token from Linear Jobs.', 401);
     }
     const headers = {
       Accept: 'application/json',
@@ -128,7 +128,7 @@ export function createAiApplyTransport({
     } catch (error) {
       const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
       throw new AiApplyHttpError(
-        timedOut ? 'Linear Job API request timed out.' : 'Linear Job API request failed.',
+        timedOut ? 'Linear Jobs API request timed out.' : 'Linear Jobs API request failed.',
         timedOut ? 408 : 0,
       );
     }
@@ -188,7 +188,11 @@ export function createAiApplyTransport({
       needsUser: Math.max(0, Number(body.needsUser) || 0),
       checkedAt: new Date(now()).toISOString(),
     };
-    await writeState({ lastStatus: status });
+    const proRestored = status.entitled && (await readState()).pauseReason === 'pro';
+    await writeState({
+      lastStatus: status,
+      ...(proRestored ? { pauseReason: '', pausedUntil: 0 } : {}),
+    });
     return status;
   }
 
@@ -250,6 +254,13 @@ export function createAiApplyTransport({
             detail: aiApplyText(detail, 200),
             url: cleanUrl,
             ...(providers.length ? { providers } : {}),
+            // The server withheld a letter AI wrote; it asks for approval unless
+            // the forms this run filled had no place for one.
+            ...(step === 'submit' &&
+            ctx.packet?.policy?.coverLetterHeld === true &&
+            typeof ctx.coverLetterField === 'boolean'
+              ? { coverLetterField: ctx.coverLetterField }
+              : {}),
           },
         });
         ctx.lastEventAt = now();
