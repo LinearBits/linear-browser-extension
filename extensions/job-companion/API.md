@@ -127,7 +127,7 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `GET /daily-plan?tz=<IANA zone>` — returns the Daily Battle Plan (`weeklyGoal`, `appliedThisWeek`, `appliedToday`, `followUpsDueCount`, `sprintTasks`, `playbooks`, and `streak` when the server provides it). `tz` sets where "today" and "this week" start; it falls back to UTC when missing or unknown. These are the counts the popup's Today card and the bridge's `companion` summary show; the extension caches them for 5 minutes (at most an hour, same local day) and counts its own activity log only when the server cannot be reached.
 - `POST /fast-track/playbook` — returns the per-role "Land This Fast" playbook (speed score, zero-scraping LinkedIn people/post search links, warm CRM contacts at the employer, and tailored outreach scripts with optional `polishWithAi`).
 - `PUT /goal` — `{ "weeklyGoal": 10 }` persists the synced weekly application target (`1..200`) shared between Linear Jobs web and Job Companion.
-- `POST /applications/batch-status` — `{ "items": [{ "key", "url", "ats?", "externalJobId?" }] }` (or legacy `{ "urls": ["…"] }`) batch-checks up to 80 job URLs/identities for feed duplicate badges and scanner hits. Responds `{ "matches": { "<key>": { "tracked": true, "status", "applicationId", "updatedAt", "notes", "tags" } } }`.
+- `POST /applications/batch-status` — `{ "items": [{ "key", "url", "ats?", "externalJobId?", "title?", "company?", "location?" }] }` (or legacy `{ "urls": ["…"] }`) batch-checks up to 80 job URLs/identities for feed duplicate badges and scanner hits. Responds `{ "matches": { "<key>": { "tracked": true, "status", "applicationId", "updatedAt", "notes", "tags", "sameJob" } } }`. `sameJob: true` means the card matched by employer, title and place: the job was saved from another website.
 - `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Job catalog already lists the posting; see [below](#post-catalogmatch).
 - `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and the latest extracted verification as `verification: { "found", "code", "link", "from", "subject", "receivedAt", "senderVerified" }`. When `senderVerified` is `false` the server omits `link`. The extension keeps a link only when `senderVerified` is exactly `true`; anything else (`false`, missing, or another value) is an unverified sender, and the popup shows the code with an "Unverified sender — check before using" label and no Verify button. A verified `link` may be `""` (the server drops `http:` and off-domain links); the popup opens only `https:` links.
 - `GET /inbox/threads?q=&folder=inbox&label=&unread=&application=&limit=20&offset=0` (`mail:read`) — returns `{ address, unreadCount, total, limit, offset, threads }` for clients that browse recent Apply Inbox mail and filter threads linked to the active application. Job Companion opens the web inbox for this workflow.
@@ -145,13 +145,19 @@ Accepts the sanitized canonical identity in JSON so sensitive URLs never enter a
 {
   "url": "https://boards.greenhouse.io/example/jobs/42",
   "ats": "greenhouse",
-  "externalJobId": "42"
+  "externalJobId": "42",
+  "title": "Platform Engineer",
+  "company": "Example",
+  "location": "Chicago, IL"
 }
 ```
+
+`title`, `company` and `location` are optional. With them, the server also finds the same job saved from another website.
 
 ```json
 {
   "status": "applied",
+  "matchedBy": "sameJob",
   "application": {
     "id": "application-id",
     "status": "applied",
@@ -167,6 +173,10 @@ Accepts the sanitized canonical identity in JSON so sensitive URLs never enter a
 The extension loads `notes` and `tags` into the Notes panel (unless this browser has an edit for that field that has not synced yet, or a conflict waiting for the user) and keeps `updatedAt`, byte for byte, as the version its next edit builds on.
 
 `status` is one of `tentative`, `saved`, `in_progress`, `applied`, `interviewing`, `offer`, `accepted`, `rejected`, `withdrawn`, or `no_response` for tracked jobs, or `untracked` when no application matches.
+
+`matchedBy` is `canonicalUrl`, `externalJobId`, `applyUrl`, `seenOn` (this page was already linked to the application) or `sameJob` (same employer, title and place, saved from another website). `application.sourceUrl` is the first website and `application.seenOn` lists the others as `{ "url", "site", "firstSeenAt" }`.
+
+An untracked job may carry `possibleDuplicate`: `{ "applicationId", "status", "title", "company", "location", "sourceUrl", "site", "appliedAt", "savedAt", "reason" }` with `reason` `another_posting`, `unclear_place` or `older`. The extension shows it and lets the person decide; automatic mode does not save such a job.
 
 ## `POST /catalog/match`
 
@@ -271,8 +281,11 @@ Idempotently creates or updates the application. The extension sends an `Idempot
 }
 ```
 
+A capture of a job already saved from another website updates that application (`"created": false`, `"matchedBy": "sameJob"`): the first website stays the source, blank fields are filled, and the page joins `application.seenOn`. A response with `"created": true` may carry `possibleDuplicate`, as above.
+
 Optional enrichment fields:
 
+- `separate` — `true` saves the page as its own application even when the same role is already saved from another website.
 - `refreshOnly` — updates an already tracked posting; returns 404 for an untracked URL. It cannot create an application, change its stage or applied date, attach a résumé, or overwrite notes. Employer apply links captured earlier also match the original application. Missing fields are filled, existing nested metadata survives sparse captures, and descriptions expand only when they include the existing text. The five latest distinct observations stay private in `capture_payload.enrichmentObservations`. Shared catalog fields are never copied from browser captures.
 
 - `applicationId` — sent when the tab was opened from Linear Jobs (`openJob`, or a tab that tab opened, for up to 6 hours) and the capture is that same posting: the opened URL, the same catalog job, or (after an ATS hop) the same company and title the web sent in `handoff`. A capture of any other posting in that tab sends neither `applicationId` nor `catalogJobId` and ends the tab's handoff. The response may say `"matchedBy": "applicationId"`; the extension does not depend on it.
