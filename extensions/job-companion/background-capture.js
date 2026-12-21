@@ -7,6 +7,7 @@ import { canonicalizeJobUrl } from './extract.js';
 import { boundedText, isRecord, originPattern, shortHash, uniqueId } from './background-helpers.js';
 import { ExtensionStateError } from './background-auth.js';
 import { createCheckedTabs } from './background-checked-tabs.js';
+import { USAGE_LIMIT } from './background-outbox-ops.js';
 import { looksLikeJobTab } from './background-import.js';
 import { isCertainPosting, messageOverlay, siteSnoozed } from './background-overlay-state.js';
 
@@ -15,6 +16,9 @@ export const CAPTURE_ORIGIN = 'https://*/*';
 const CAPTURE_DWELL_MS = 4000;
 const CAPTURE_ATTEMPTS = 2;
 const MAX_HANDLED_JOBS = 600;
+/** How long Automatic adds nothing after the plan's job limit refused a job. */
+const JOB_LIMIT_PAUSE_MS = 60 * 60 * 1000;
+const JOB_LIMIT_KEY = 'linearJobCaptureLimitV1';
 const STALE_NOTICE = 'This notice is out of date. Open the job again.';
 
 function plain(value, max = 300) {
@@ -80,6 +84,27 @@ export function createCapture(deps) {
   const checked = createCheckedTabs(extensionApi);
   /** The job each tab's latest notice is about, so its buttons never act on another one. */
   const notices = new Map();
+  /** The connection whose plan has no room for more jobs, and when to try it again. */
+  let jobLimit = null;
+
+  // Kept for the browser session: Chrome stops an idle worker long before the pause ends.
+  async function readJobLimit() {
+    if (!jobLimit) {
+      const stored = await Promise.resolve(extensionApi.storage?.session?.get?.(JOB_LIMIT_KEY)).catch(
+        () => null,
+      );
+      const kept = stored?.[JOB_LIMIT_KEY];
+      jobLimit = isRecord(kept) ? kept : { owner: '', until: 0 };
+    }
+    return jobLimit;
+  }
+
+  async function pauseForJobLimit(owner) {
+    jobLimit = { owner, until: Date.now() + JOB_LIMIT_PAUSE_MS };
+    await Promise.resolve(
+      extensionApi.storage?.session?.set?.({ [JOB_LIMIT_KEY]: jobLimit }),
+    ).catch(() => {});
+  }
 
   async function hasAccess(origin = CAPTURE_ORIGIN) {
     return Boolean(
@@ -256,7 +281,21 @@ export function createCapture(deps) {
       });
       return 'asked';
     }
-    const saved = await upsertFromPopup(job, 'saved', 'auto-capture', tabId);
+    const limit = await readJobLimit();
+    if (limit.owner === seen.owner && Date.now() < limit.until) return 'limited';
+    let saved;
+    try {
+      saved = await upsertFromPopup(job, 'saved', 'auto-capture', tabId);
+    } catch (error) {
+      if (error?.code !== USAGE_LIMIT) throw error;
+      await pauseForJobLimit(seen.owner);
+      await notify(
+        tabId,
+        pageUrl,
+        'Not added: you reached your plan’s daily job limit. Upgrade to Pro in Linear Jobs to add more.',
+      );
+      return 'limited';
+    }
     await rememberHandled(job);
     const applicationId = saved.queued ? '' : await savedApplicationId(job);
     await notify(tabId, pageUrl, addedText(saved), {

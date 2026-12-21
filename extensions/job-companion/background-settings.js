@@ -79,6 +79,7 @@ export function createSettingsManager(deps) {
       appBase: cleanBase(value.appBase, DEFAULT_SETTINGS.appBase),
       connectionToken,
       refreshTrackedJobs: value.refreshTrackedJobs === true,
+      shareListings: value.shareListings === true,
       captureMode: captureModeOf(value.captureMode),
       ...(tokenUnreadable ? { tokenUnreadable: true } : {}),
       ...(tokenUnavailable ? { tokenUnavailable: true } : {}),
@@ -122,6 +123,7 @@ export function createSettingsManager(deps) {
       appBase: settings.appBase,
       connected: Boolean(settings.connectionToken),
       refreshTrackedJobs: settings.refreshTrackedJobs,
+      shareListings: settings.shareListings,
       captureMode: settings.captureMode,
       needsReconnect: health.needsReconnect,
       ...(health.reason ? { reconnectReason: health.reason } : {}),
@@ -257,6 +259,7 @@ export function createSettingsManager(deps) {
           appBase: current.appBase,
           connectionToken: '',
           refreshTrackedJobs: false,
+          shareListings: false,
           captureMode: 'manual',
         },
       });
@@ -324,16 +327,16 @@ export function createSettingsManager(deps) {
     const accountChanged =
       apiBaseChanged ||
       Boolean(accountId && (previousIdentity ? accountId !== previousIdentity : tokenReplaced));
+    // These two were agreed to for one connection; a new one starts with both off.
+    const sameConnection = nextToken === current.connectionToken && !apiBaseChanged;
+    const optIn = (key) =>
+      sameConnection && (typeof input?.[key] === 'boolean' ? input[key] : current[key]);
     const next = {
       apiBase: nextApiBase,
       appBase: nextAppBase,
       connectionToken: nextToken,
-      refreshTrackedJobs:
-        nextToken === current.connectionToken && !apiBaseChanged
-          ? typeof input?.refreshTrackedJobs === 'boolean'
-            ? input.refreshTrackedJobs
-            : current.refreshTrackedJobs
-          : false,
+      refreshTrackedJobs: optIn('refreshTrackedJobs'),
+      shareListings: optIn('shareListings'),
       captureMode: accountChanged
         ? 'manual'
         : captureModeOf(input?.captureMode ?? current.captureMode),

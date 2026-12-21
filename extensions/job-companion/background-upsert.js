@@ -8,7 +8,7 @@ import {
   successOriginAllowed,
   validLifecycleStatus,
 } from './background-helpers.js';
-import { operationKey } from './background-outbox-ops.js';
+import { USAGE_LIMIT, operationKey } from './background-outbox-ops.js';
 
 export function createUpsertAndSubmissionHandlers(deps) {
   const {
@@ -168,6 +168,13 @@ export function createUpsertAndSubmissionHandlers(deps) {
         connected: Boolean(settings.connectionToken),
         failed: Boolean(terminalOperation),
       });
+    }
+    if (terminalOperation?.lastErrorCode === USAGE_LIMIT) {
+      throw new ExtensionStateError(
+        'You reached your plan’s daily job limit. Upgrade to Pro in Linear Jobs, or retry this one tomorrow from Failed updates.',
+        USAGE_LIMIT,
+        402,
+      );
     }
     if (terminalOperation) {
       throw new ExtensionStateError(

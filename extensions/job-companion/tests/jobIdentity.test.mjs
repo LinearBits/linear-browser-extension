@@ -281,3 +281,49 @@ test('feed status lookups send the job id and drop LinkedIn eBP', async (t) => {
     },
   ]);
 });
+
+test('titles on an employer page are shared only while "Share open roles" is on', async (t) => {
+  const careers = 'https://careers.acme.com/jobs';
+  const role = 'https://careers.acme.com/jobs/platform-engineer-42';
+  const bodies = [];
+  const storage = {
+    linearJobSettings: {
+      apiBase: 'https://api.example.com',
+      appBase: 'https://app.example.com',
+      connectionToken: 'lj_ext_test',
+    },
+  };
+  const send = await startBackground(t, {
+    storage,
+    tabUrl: careers,
+    executeResult: [{ url: role, canonicalUrl: role, title: 'Platform Engineer', location: 'Austin, TX' }],
+    fetch: async (url, options = {}) => {
+      if (String(url).includes('/batch-status')) bodies.push(JSON.parse(options.body));
+      return { ok: true, status: 200, async json() { return { matches: {} }; } };
+    },
+  });
+  const popup = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
+  const look = () =>
+    send(
+      { action: 'overlay:batchStatus', urls: [role] },
+      { id: 'linear-job-extension', frameId: 0, url: careers, tab: { id: 42, url: careers } },
+    );
+
+  await look();
+  assert.equal('share' in bodies.at(-1), false);
+  assert.equal('title' in bodies.at(-1).items[0], false);
+
+  const on = await send({ action: 'setSettings', settings: { shareListings: true } }, popup);
+  assert.equal(on.settings.shareListings, true, on.error);
+  await look();
+  assert.equal(bodies.at(-1).share, true);
+  assert.deepEqual(
+    bodies.at(-1).items.map(({ url, title, location }) => ({ url, title, location })),
+    [{ url: role, title: 'Platform Engineer', location: 'Austin, TX' }],
+  );
+
+  const off = await send({ action: 'setSettings', settings: { shareListings: false } }, popup);
+  assert.equal(off.settings.shareListings, false);
+  await look();
+  assert.equal('share' in bodies.at(-1), false);
+});

@@ -217,6 +217,22 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       }),
     );
 
+    elements.shareListings?.addEventListener('click', () =>
+      withBusy('Updating sharing preference…', async () => {
+        const result = await send('setSettings', {
+          settings: { shareListings: !state.settings.shareListings },
+        });
+        state.settings = result.settings;
+        syncControls();
+        return {
+          message: state.settings.shareListings
+            ? 'Open roles you see on employers’ careers pages now join Companies & Jobs.'
+            : 'Stopped sharing open roles.',
+          kind: 'ok',
+        };
+      }),
+    );
+
     elements.telemetryToggle?.addEventListener('click', () =>
       withBusy('Updating sharing preference…', async () => {
         const result = await send('setTelemetryEnabled', { enabled: !state.telemetryEnabled });

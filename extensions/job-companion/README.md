@@ -150,7 +150,7 @@ a form. Expand it for posting details, more actions and site preferences.
 **Jobs you open** on the Role tab (and on the Jobs home page) sets how a job reaches the pipeline.
 
 - **Ask me**: Companion checks a job the user stays on for four seconds, shows its match and offers **Add**. Nothing is added until the user says so; when an application is sent for a job that is not saved, Companion offers to add it as applied.
-- **Automatic**: that job is added with its link, company, website and résumé match, and the page shows **Undo**. Starting or sending its application form there moves it to In progress or Applied.
+- **Automatic**: that job is added with its link, company, website and résumé match, and the page shows **Undo**. Starting or sending its application form there moves it to In progress or Applied. When your plan's daily job limit is reached (20 a day on Free, none on Pro), Automatic says so and stops adding for an hour at a time.
 
 The check runs on tabs that look like a job page, on an ATS, a job board or a careers site. It never runs on Linear Jobs itself, in Incognito, on an AI Apply tab, or on sites where Companion is hidden. Choosing a mode opens `capture-mode.html` when it is needed, whose button asks Chrome for the optional `https://*/*` access. Until a mode is chosen (stored as `manual`), and again once that access is removed in Chrome, no page is read by itself: the user opens the popup and presses **Save to pipeline**.
 
