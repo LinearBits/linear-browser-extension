@@ -478,3 +478,4 @@ export function registerFillMatching() {
   return ns;
 }
 registerFillMatching.isPageDep = true;
+registerFillMatching.provides = '__ljPage.createFillMatcher';

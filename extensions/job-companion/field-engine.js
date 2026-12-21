@@ -568,5 +568,6 @@ export function registerFieldEngine() {
   return ns;
 }
 registerFieldEngine.isPageDep = true;
+registerFieldEngine.provides = '__ljPage.createFieldEngine';
 export const questionKinds = () => registerFieldEngine().questionKinds();
 export const createFieldEngine = (config = {}) => registerFieldEngine().createFieldEngine(config);

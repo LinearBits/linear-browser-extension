@@ -227,3 +227,4 @@ export function registerExtractContacts() {
   return ns;
 }
 registerExtractContacts.isPageDep = true;
+registerExtractContacts.provides = '__ljExtract.extractJobContacts';

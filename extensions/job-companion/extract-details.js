@@ -220,3 +220,4 @@ export function registerExtractDetails() {
   return ns;
 }
 registerExtractDetails.isPageDep = true;
+registerExtractDetails.provides = '__ljExtract.details';

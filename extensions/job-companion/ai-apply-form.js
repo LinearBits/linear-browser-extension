@@ -230,13 +230,18 @@ export function createAiApplyFormSteps({
   }
 
   async function waitForProgress(ctx, fingerprint, label) {
-    const until = now() + timing.progressWaitMs;
-    while (now() < until) {
+    const startedAt = now();
+    let pauseMs = Math.min(timing.progressFirstMs, timing.progressPollMs);
+    while (now() - startedAt < timing.progressWaitMs) {
       await checkpoint(ctx);
       await keepAlive();
-      await sleep(timing.progressPollMs);
+      await sleep(pauseMs);
+      pauseMs = Math.min(pauseMs * 2, timing.progressPollMs);
       const next = await inspect(ctx);
-      if (next.kind !== 'form' || next.fingerprint !== fingerprint) return;
+      if (next.kind === 'form' && next.fingerprint === fingerprint) continue;
+      // Early on, a spinner or a form that is redrawn while it sends is not an answer yet.
+      const unsettled = next.kind === 'unknown' || (ctx.submitClicked && next.kind === 'form');
+      if (!unsettled || now() - startedAt >= timing.progressEarlyMs) return;
     }
     // Never click Submit twice: a slow page is handed to the user instead.
     await handOff(

@@ -376,3 +376,4 @@ export function registerAiApplyPageActions() {
   return ns;
 }
 registerAiApplyPageActions.isPageDep = true;
+registerAiApplyPageActions.provides = '__ljPage.createAiApplyActions';

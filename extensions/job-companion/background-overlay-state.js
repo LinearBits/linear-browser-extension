@@ -59,8 +59,8 @@ export function createOverlayState(deps) {
     getSettings,
     readBootstrapCache,
     readOverlayPrefs,
-    extractFromTab,
-    probeApplicationFrames,
+    readPageJob,
+    readPageForms,
     lookupStatus,
     maybeRefreshTrackedJob,
     catalogMatch,
@@ -68,16 +68,25 @@ export function createOverlayState(deps) {
     covers,
   } = deps;
 
-  /** `autoTab` is the tab of an overlay the user did not open: only a page Companion may check is read. */
-  return async function readOverlayState(tabId, tabUrl, autoTab = null) {
+  /**
+   * `autoTab` is the tab of an overlay the user did not open: only a page Companion may check
+   * is read. `recent` reuses a page read and an answer from moments ago.
+   */
+  return async function readOverlayState(tabId, tabUrl, autoTab = null, { action, recent } = {}) {
+    if (action === 'overlay:checkForm') {
+      const readable = !autoTab || (await covers(autoTab));
+      const forms = readable ? await readPageForms(tabId, tabUrl).catch(() => []) : [];
+      return { ok: true, hasApplyForm: forms.length > 0 };
+    }
+    const reuse = { recent: recent === true };
     const prefs = await readOverlayPrefs();
     const snoozed = siteSnoozed(prefs, tabUrl);
     const nothing = { ok: true, pillEnabled: prefs.pillEnabled, snoozed, hasJob: false, hasApplyForm: false };
     if (autoTab && !(await covers(autoTab))) return nothing;
     const aiApplyRunner = getAiApplyRunner?.();
     const [found, frameIds, cachedBoot, aiApplyHud] = await Promise.all([
-      extractFromTab(tabId, tabUrl).catch(() => null),
-      probeApplicationFrames(tabId).catch(() => []),
+      readPageJob(tabId, tabUrl, reuse).catch(() => null),
+      readPageForms(tabId, tabUrl, reuse).catch(() => []),
       readBootstrapCache(),
       aiApplyRunner?.hudForTab?.(tabId).catch(() => null) || null,
     ]);
@@ -86,7 +95,7 @@ export function createOverlayState(deps) {
     const refreshSettings = await getSettings();
     const [statusInfo, catalog, fit] = job
       ? await Promise.all([
-          lookupStatus(job),
+          lookupStatus(job, reuse),
           catalogMatch(job).catch(() => ({ offline: true })),
           fetchExtensionJobFit(job).catch(() => null),
         ])

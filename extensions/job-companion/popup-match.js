@@ -212,7 +212,7 @@ globalThis.LinearJobPopupMatch = function createPopupMatch(ctx) {
     if (row.hidden) return;
     const ai = $('quickAiApply');
     ai.hidden = tracked && status !== 'saved';
-    ai.disabled = state.busy;
+    ai.disabled = state.busy || state.checkingStatus;
     $('viewInPipeline').hidden = !tracked;
     $('manualApply').title = externalApplyUrl()
       ? 'Open the employer’s application page'

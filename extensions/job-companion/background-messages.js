@@ -9,6 +9,7 @@ export function createMessageRouter(deps) {
     handleBridgeMessage,
     handleOverlayMessage,
     inspectActiveTab,
+    inspectActiveJob,
     publicSettings,
     saveSettings,
     testConnectionSettings,
@@ -49,6 +50,8 @@ export function createMessageRouter(deps) {
     switch (message?.action) {
       case 'inspect':
         return { ok: true, ...(await inspectActiveTab()), settings: await publicSettings() };
+      case 'inspectJob':
+        return { ok: true, ...(await inspectActiveJob()) };
       case 'getSettings':
         return { ok: true, settings: await publicSettings() };
       case 'setSettings':

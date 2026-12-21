@@ -564,3 +564,4 @@ export function registerExtractJobDom() {
   return ns;
 }
 registerExtractJobDom.isPageDep = true;
+registerExtractJobDom.provides = '__ljExtract.extractJobCore';

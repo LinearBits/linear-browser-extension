@@ -501,4 +501,15 @@ test('the side panel re-scans when the active tab changes URL without a reload (
     broadcasts.filter((message) => message.action === 'companion:tabUpdated').map((message) => message.tabId),
     [5, 5],
   );
+  broadcasts.length = 0;
+  tabUpdated(5, { status: 'loading', url: 'https://example.com/a' }, { active: true, windowId: 3, status: 'loading' });
+  tabUpdated(5, { status: 'complete' }, { active: true, windowId: 3, status: 'complete' });
+  assert.deepEqual(
+    broadcasts.map(({ tabId, windowId, loading }) => [tabId, windowId, loading]),
+    [
+      [5, 3, true],
+      [5, 3, false],
+    ],
+    'the panel learns which window changed and whether more is coming',
+  );
 });

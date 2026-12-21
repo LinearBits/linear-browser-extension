@@ -347,3 +347,4 @@ export function registerFillAtsMapsPrimary() {
   return ns;
 }
 registerFillAtsMapsPrimary.isPageDep = true;
+registerFillAtsMapsPrimary.provides = '__ljPage.fillAtsMapsPrimary';

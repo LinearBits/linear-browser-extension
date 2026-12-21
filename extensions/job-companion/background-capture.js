@@ -57,6 +57,7 @@ export function createCapture(deps) {
     isTrustedWorkspaceSenderUrl,
     isRunnerTab,
     extractFromTab,
+    readPageJob = extractFromTab,
     lookupStatus,
     jobFit,
     cachedStatus,
@@ -191,7 +192,7 @@ export function createCapture(deps) {
   async function review(tabId, pageUrl, attempt = 1) {
     if (!(await staysOn(tabId, pageUrl))) return 'left';
     await openOverlay(tabId, pageUrl);
-    const job = await extractFromTab(tabId, pageUrl).catch(() => null);
+    const job = await readPageJob(tabId, pageUrl).catch(() => null);
     const again = attempt < CAPTURE_ATTEMPTS;
     if (!isCertainPosting(job)) {
       if (again) schedule(tabId, pageUrl, attempt + 1);

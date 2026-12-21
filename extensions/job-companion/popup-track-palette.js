@@ -221,7 +221,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
     return [
       {
         label:
-          state.currentStatus === 'untracked'
+          state.currentStatus === 'untracked' && !state.checkingStatus
             ? 'Save current job to pipeline'
             : 'Update current job details',
         kbd: 'S',

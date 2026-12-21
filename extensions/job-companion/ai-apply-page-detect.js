@@ -576,3 +576,4 @@ export function registerAiApplyPageDetect() {
   return ns;
 }
 registerAiApplyPageDetect.isPageDep = true;
+registerAiApplyPageDetect.provides = '__ljPage.createAiApplyDetectors';

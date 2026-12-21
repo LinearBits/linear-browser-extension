@@ -97,9 +97,14 @@ test('undo leaves an answer the person already edited', async (t) => {
 test('formObserver preserves open overlay panel during same-URL re-probe and stops re-probing once hasApplyForm is true', async (t) => {
   const window = new Window({ url: 'https://careers.acme.example/jobs/42' });
   const pending = [];
+  let checks = 0;
   window.chrome = {
     runtime: {
       sendMessage: (message) => {
+        if (message.action === 'overlay:checkForm') {
+          checks += 1;
+          return Promise.resolve({ ok: true, hasApplyForm: true });
+        }
         if (message.action === 'overlay:getState') {
           return new Promise((resolve) => pending.push(resolve));
         }
@@ -144,7 +149,8 @@ test('formObserver preserves open overlay panel during same-URL re-probe and sto
   await tick(720);
 
   // While the background re-probe is in flight, the open panel and pill MUST NOT collapse!
-  assert.equal(pending.length, 1, 'formObserver triggered background state re-probe');
+  assert.equal(checks, 1, 'formObserver asked only whether the page has a form');
+  assert.equal(pending.length, 1, 'a form was found, so the page state is read again');
   assert.equal(pill.hidden, false, 'pill stayed visible while re-probe is in flight');
   assert.equal(panel.hidden, false, 'open panel stayed expanded while re-probe is in flight');
 
@@ -166,4 +172,72 @@ test('formObserver preserves open overlay panel during same-URL re-probe and sto
   form.appendChild(extraInput);
   await tick(720);
   assert.equal(pending.length, 0, 'formObserver stopped probing once state.jobState.hasApplyForm is true');
+  assert.equal(checks, 1);
+});
+
+test('fields that keep being added cost few form checks, none while hidden, and no page reads', async (t) => {
+  const window = new Window({ url: 'https://careers.acme.example/jobs/43' });
+  const sent = [];
+  let hidden = false;
+  Object.defineProperty(window.document, 'hidden', { configurable: true, get: () => hidden });
+  window.chrome = {
+    runtime: {
+      sendMessage: async (message) => {
+        sent.push(message.action);
+        return { ok: true, hasJob: true, hasApplyForm: false, pillEnabled: true };
+      },
+      onMessage: { addListener() {}, removeListener() {} },
+    },
+  };
+  const { controller } = loadOverlay(window, source);
+  t.after(async () => {
+    controller?.teardown();
+    await window.happyDOM.close();
+  });
+  const count = (action) => sent.filter((entry) => entry === action).length;
+  const addField = () => window.document.body.appendChild(window.document.createElement('input'));
+  await tick(500);
+  assert.equal(count('overlay:getState'), 1);
+
+  for (let step = 0; step < 20; step += 1) {
+    addField();
+    await tick(100);
+  }
+  assert.equal(count('overlay:checkForm'), 1);
+
+  hidden = true;
+  await tick(2000);
+  assert.equal(count('overlay:checkForm'), 1, 'a hidden page is left alone');
+  hidden = false;
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  await tick(720);
+  assert.equal(count('overlay:checkForm'), 2, 'the waiting check runs once the page is back in view');
+  assert.equal(count('overlay:getState'), 1, 'the page itself was never read again');
+});
+
+test('a job that appears after the first read is still found, with a bounded number of reads', async (t) => {
+  const window = new Window({ url: 'https://careers.acme.example/jobs/44' });
+  const sent = [];
+  window.chrome = {
+    runtime: {
+      sendMessage: async (message) => {
+        sent.push(message.action);
+        if (message.action === 'overlay:checkForm') return { ok: true, hasApplyForm: false };
+        const reads = sent.filter((action) => action === 'overlay:getState').length;
+        return { ok: true, hasJob: reads > 1, hasApplyForm: false, pillEnabled: true };
+      },
+      onMessage: { addListener() {}, removeListener() {} },
+    },
+  };
+  const { controller, shadow } = loadOverlay(window, source);
+  t.after(async () => {
+    controller?.teardown();
+    await window.happyDOM.close();
+  });
+  await tick(500);
+  assert.equal(shadow.querySelector('.lj-pill').hidden, true);
+  window.document.body.innerHTML = '<main><h1>Engineer</h1><form><input name="q"></form></main>';
+  await tick(720);
+  assert.deepEqual(sent.filter((action) => action === 'overlay:getState').length, 2);
+  assert.equal(shadow.querySelector('.lj-pill').hidden, false);
 });

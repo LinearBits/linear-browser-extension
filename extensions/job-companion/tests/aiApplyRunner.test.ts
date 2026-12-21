@@ -33,6 +33,7 @@ const FAST = {
   verificationTimeoutMs: 400,
   progressWaitMs: 60,
   progressPollMs: 5,
+  progressEarlyMs: 5,
   unknownRetryMs: 1,
   retryShortMs: 1,
   retryLongMs: 1,
@@ -2018,6 +2019,74 @@ describe('AI Apply runner', () => {
       else expect(browser.store[AI_APPLY_STATE_KEY].last).toBeUndefined();
     },
   );
+
+  describe('after a Submit that shows nothing at once', () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const THANKS =
+      '<h1>Thank you for applying</h1><p>Your application has been submitted.</p>';
+    const run = async (afterSubmit: (doc: any) => void) => {
+      let submitCount = 0;
+      let submittedAt = 0;
+      const site: Site = () => ({
+        title: 'Platform Engineer application',
+        html: `<form aria-label="Job application">
+          <label for="full_name">Full name</label><input id="full_name" name="full_name" required>
+          <label for="email">Email</label><input id="email" name="email" type="email" required>
+          <button type="submit">Submit application</button>
+        </form>`,
+        setup(doc) {
+          doc.querySelector('form').addEventListener('submit', (event: Event) => {
+            event.preventDefault();
+            submitCount += 1;
+            submittedAt = performance.now();
+            afterSubmit(doc);
+          });
+        },
+      });
+      const claim = claimFor({ applyUrl, ats: 'generic' });
+      claim.packet.resume.available = false;
+      const server = createServer({ claim });
+      const { runner } = harness(site, server, {
+        timing: {
+          progressFirstMs: 40,
+          progressPollMs: 80,
+          progressEarlyMs: 600,
+          progressWaitMs: 4_000,
+        },
+      });
+      await runner.tick();
+      return {
+        submitCount,
+        tookMs: performance.now() - submittedAt,
+        outcome: server.find('/finish')[0]?.body.outcome,
+      };
+    };
+
+    it('sees the confirmation soon after it appears', async () => {
+      const result = await run((doc) => setTimeout(() => (doc.body.innerHTML = THANKS), 60));
+      expect(result).toMatchObject({ submitCount: 1, outcome: 'submitted' });
+      expect(result.tookMs).toBeLessThan(600);
+    });
+
+    it('waits out a spinner and never sends a redrawn form again', async () => {
+      const result = await run((doc) => {
+        const steps: [number, string][] = [
+          [30, '<div class="spinner"></div>'],
+          [
+            200,
+            `<form aria-label="Job application">
+              <label for="full_name">Full name</label><input id="full_name" name="full_name" value="Sam">
+              <button type="submit">Submit application</button>
+            </form>`,
+          ],
+          [420, THANKS],
+        ];
+        for (const [ms, html] of steps) setTimeout(() => (doc.body.innerHTML = html), ms);
+        doc.addEventListener('submit', () => (doc.body.dataset.sentTwice = 'yes'));
+      });
+      expect(result).toMatchObject({ submitCount: 1, outcome: 'submitted' });
+    });
+  });
 
   it('does not click Submit when the server cannot confirm the pre-submit event', async () => {
     const submitted: { values?: any } = {};

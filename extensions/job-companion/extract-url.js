@@ -431,6 +431,7 @@ export function registerExtractUrl() {
   return ns;
 }
 registerExtractUrl.isPageDep = true;
+registerExtractUrl.provides = '__ljExtract.canonical';
 
 export const canonicalizeJobUrl = (rawUrl) => registerExtractUrl().canonical(rawUrl);
 export const detectAts = (rawUrl) => registerExtractUrl().atsFor(rawUrl);

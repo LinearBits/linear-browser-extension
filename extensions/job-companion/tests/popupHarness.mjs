@@ -38,6 +38,7 @@ const popupTrackPaletteSource = readFileSync(
 const popupTrackSource = readFileSync(new URL('../popup-track.js', import.meta.url), 'utf8');
 const popupCaptureSource = readFileSync(new URL('../popup-capture.js', import.meta.url), 'utf8');
 const popupRuntimeSource = readFileSync(new URL('../popup-runtime.js', import.meta.url), 'utf8');
+const popupScanSource = readFileSync(new URL('../popup-scan.js', import.meta.url), 'utf8');
 const popupChromeSource = readFileSync(new URL('../popup-chrome.js', import.meta.url), 'utf8');
 const popupSettingsActionsSource = readFileSync(
   new URL('../popup-settings-actions.js', import.meta.url),
@@ -212,6 +213,7 @@ export function popupRuntime(source, overrides = {}, pageUrl) {
   new vm.Script(popupCaptureSource, { filename: 'popup-capture.js' }).runInContext(context);
   new vm.Script(popupRuntimeSource, { filename: 'popup-runtime.js' }).runInContext(context);
   new vm.Script(popupChromeSource, { filename: 'popup-chrome.js' }).runInContext(context);
+  new vm.Script(popupScanSource, { filename: 'popup-scan.js' }).runInContext(context);
   new vm.Script(popupSettingsActionsSource, { filename: 'popup-settings-actions.js' }).runInContext(
     context,
   );

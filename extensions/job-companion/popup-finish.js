@@ -267,6 +267,7 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
   const markAppliedWithFollowUp = (days, customIso = '') =>
     withBusy(days ? `Marking applied & scheduling +${days}d follow-up…` : 'Marking applied & scheduling follow-up…', async () => {
       if (!state.job) throw new Error('Inspect a role page first.');
+      if (state.checkingStatus) throw new Error('Still checking your pipeline. Try again in a moment.');
       await requestOrigins([state.settings.apiBase]);
       const targetAt = customIso ? new Date(customIso) : new Date(Date.now() + (days || 3) * 86_400_000);
       if (!customIso) targetAt.setHours(9, 0, 0, 0);
@@ -423,7 +424,8 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       }).catch((error) => ctx.setStatus?.(error?.message || String(error), 'err'));
     });
     extensionApi.runtime?.onMessage?.addListener?.((message) => {
-      if (message?.action === 'companion:fillReport' || message?.action === 'companion:tabUpdated') load();
+      // Tab changes arrive through popup-scan.js, which gathers them into one load.
+      if (message?.action === 'companion:fillReport') load();
     });
     load();
   }
