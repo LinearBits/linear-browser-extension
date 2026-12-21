@@ -34,6 +34,7 @@ export function createMessageRouter(deps) {
     tracking,
     features,
     portal,
+    capture,
   } = deps;
 
   return async function handleMessage(message, sender) {
@@ -59,6 +60,7 @@ export function createMessageRouter(deps) {
           ok: true,
           ...(await upsertFromPopup(message.job, message.status || 'saved', 'popup-save', 0, {
             refreshOnly: message.refreshOnly === true,
+            separate: message.separate === true,
             verifyActiveTab: message.verifyActiveTab === true,
             notes: message.notes,
             tags: message.tags,
@@ -130,6 +132,10 @@ export function createMessageRouter(deps) {
         }
         return { ok: false, error: 'Side panel API unavailable.' };
       }
+      case 'setCaptureMode':
+        return { ok: true, ...(await capture.setMode(message.mode)) };
+      case 'joinJob':
+        return await capture.joinSameJob(message.job, (await getActiveTab().catch(() => null))?.id);
       case 'checkDuplicate':
         return { ok: true, ...(await features.checkDuplicateJob(message.job)) };
       case 'catalogMatch':

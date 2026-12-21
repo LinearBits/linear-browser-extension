@@ -3,6 +3,10 @@
 import { isRecord } from './background-helpers.js';
 import { isSealedToken } from './background-token-vault.js';
 
+function captureModeOf(value) {
+  return value === 'automatic' || value === 'ask' ? value : 'manual';
+}
+
 export function createSettingsManager(deps) {
   const {
     extensionApi,
@@ -75,6 +79,7 @@ export function createSettingsManager(deps) {
       appBase: cleanBase(value.appBase, DEFAULT_SETTINGS.appBase),
       connectionToken,
       refreshTrackedJobs: value.refreshTrackedJobs === true,
+      captureMode: captureModeOf(value.captureMode),
       ...(tokenUnreadable ? { tokenUnreadable: true } : {}),
       ...(tokenUnavailable ? { tokenUnavailable: true } : {}),
     };
@@ -117,6 +122,7 @@ export function createSettingsManager(deps) {
       appBase: settings.appBase,
       connected: Boolean(settings.connectionToken),
       refreshTrackedJobs: settings.refreshTrackedJobs,
+      captureMode: settings.captureMode,
       needsReconnect: health.needsReconnect,
       ...(health.reason ? { reconnectReason: health.reason } : {}),
     };
@@ -251,6 +257,7 @@ export function createSettingsManager(deps) {
           appBase: current.appBase,
           connectionToken: '',
           refreshTrackedJobs: false,
+          captureMode: 'manual',
         },
       });
       erasedConnection = current;
@@ -311,6 +318,12 @@ export function createSettingsManager(deps) {
       }
     }
 
+    const previousIdentity = storedIdentity || verifiedPreviousId;
+    const tokenReplaced = Boolean(current.connectionToken) && current.connectionToken !== nextToken;
+    // A mode belongs to the account it was chosen for; an owner nobody can name is another one.
+    const accountChanged =
+      apiBaseChanged ||
+      Boolean(accountId && (previousIdentity ? accountId !== previousIdentity : tokenReplaced));
     const next = {
       apiBase: nextApiBase,
       appBase: nextAppBase,
@@ -321,6 +334,9 @@ export function createSettingsManager(deps) {
             ? input.refreshTrackedJobs
             : current.refreshTrackedJobs
           : false,
+      captureMode: accountChanged
+        ? 'manual'
+        : captureModeOf(input?.captureMode ?? current.captureMode),
     };
     // An unreadable token stays sealed unless this save replaces or clears it:
     // a key that failed to load now may load on the next try.

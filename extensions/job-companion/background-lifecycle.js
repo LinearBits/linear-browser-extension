@@ -23,6 +23,7 @@ export function registerBackgroundLifecycle(deps) {
     telemetry,
     liveSync,
     pairing,
+    capture,
     withPendingSubmissionLock,
   } = deps;
 
@@ -110,10 +111,13 @@ export function registerBackgroundLifecycle(deps) {
   registerSurfaceListeners();
 
   extensionApi.tabs?.onActivated?.addListener?.((activeInfo) => {
-    if (activeInfo?.tabId) broadcastTabUpdated(activeInfo.tabId);
+    if (!activeInfo?.tabId) return;
+    broadcastTabUpdated(activeInfo.tabId);
+    capture.handleTabActivated(activeInfo.tabId);
   });
 
   extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
+    capture.handleTabUpdated(tabId, changeInfo, tab);
     if (tab?.active === false) return;
     if (changeInfo?.status === 'complete' || changeInfo?.url) broadcastTabUpdated(tabId);
   });
@@ -154,6 +158,7 @@ export function registerBackgroundLifecycle(deps) {
 
   extensionApi.tabs.onRemoved.addListener((tabId) => {
     aiApplyRunner.handleTabRemoved(tabId);
+    capture.handleTabRemoved(tabId);
     void liveSync.handleTabRemoved(tabId).catch(() => {});
     void withPendingSubmissionLock(async () => {
       const stored = await extensionApi.storage.local.get(PENDING_KEY);
@@ -169,9 +174,16 @@ export function registerBackgroundLifecycle(deps) {
     }).catch(() => {});
   });
 
+  extensionApi.permissions?.onRemoved?.addListener?.(() => {
+    void capture.handleAccessRemoved().catch(() => {});
+  });
+
   extensionApi.tabs.onCreated?.addListener?.((tab) => {
     aiApplyRunner.handleTabCreated(tab);
     void liveSync.handleTabCreated(tab).catch(() => {});
+  });
+  extensionApi.windows?.onFocusChanged?.addListener?.((windowId) => {
+    capture.handleWindowFocused(windowId);
   });
   extensionApi.windows?.onRemoved?.addListener?.((windowId) => {
     void pairing.handleWindowRemoved(windowId).catch(() => {});

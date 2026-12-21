@@ -135,17 +135,72 @@
     target.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  // One line of feedback with up to two buttons, gone after a few seconds.
+  function createToast({ toastEl, toastTextEl, toastUndoEl, toastAltEl, userClick, beforeShow }) {
+    let timer = null;
+    let choices = [];
+    const buttons = [toastUndoEl, toastAltEl];
+
+    function clear() {
+      clearTimeout(timer);
+      choices = [];
+      toastEl.hidden = true;
+      for (const button of buttons) button.hidden = true;
+    }
+
+    function show(text, actions = []) {
+      if (!text) return;
+      beforeShow();
+      clear();
+      toastTextEl.textContent = String(text);
+      choices = actions.slice(0, buttons.length);
+      buttons.forEach((button, index) => {
+        button.hidden = !choices[index];
+        button.textContent = choices[index]?.label || '';
+      });
+      toastEl.hidden = false;
+      timer = setTimeout(clear, [2800, 8000, 20000][choices.length]);
+    }
+
+    buttons.forEach((button, index) =>
+      button.addEventListener(
+        'click',
+        userClick(() => {
+          const choice = choices[index];
+          clear();
+          choice?.run();
+        }),
+      ),
+    );
+    /** A question about the job the page showed before does not follow the user to the next. */
+    function leave() {
+      if (choices.some((choice) => choice.notice)) clear();
+    }
+    return { show, clear, leave };
+  }
+
+  const CAPTURE_ACTION_LABELS = {
+    addJob: 'Add',
+    undoCapture: 'Undo',
+    joinJob: 'Same job',
+    saveSeparate: 'Add as new',
+  };
+
+  /** The buttons Companion asks for in a notice, limited to the pipeline actions a page may trigger. */
+  function captureActions(ids, notice, run) {
+    return (Array.isArray(ids) ? ids : [])
+      .filter((id) => Object.hasOwn(CAPTURE_ACTION_LABELS, id))
+      .map((id) => ({ label: CAPTURE_ACTION_LABELS[id], notice, run: () => run(id, notice) }));
+  }
+
   function createOverlayTools({
     state,
     pillEl,
     answerChipEl,
-    toastUndoEl,
     highlightStyles,
     sendRuntime,
     userClick,
     showToast,
-    getPendingUndo,
-    clearPendingUndo,
     renderPill,
     refreshOverlayState,
   }) {
@@ -319,6 +374,7 @@
 
       const res = await sendRuntime({
         action: 'overlay:batchStatus',
+        auto: state.auto,
         urls: Array.from(urlMap.keys()),
       });
       if (!res?.ok || !res.statuses || typeof res.statuses !== 'object') return;
@@ -420,31 +476,27 @@
         }
         const previous = String(target.value || '');
         writeField(target, res.answer);
+        const drafted = String(target.value || '');
         answerChipEl.hidden = true;
-        showToast(`Drafted answer (${res.source || 'vault'}) — review before submitting.`, {
-          target,
-          previous,
-          drafted: String(target.value || ''),
-        });
+        showToast(`Drafted answer (${res.source || 'vault'}) — review before submitting.`, [
+          {
+            label: 'Undo',
+            run: () => undoDraft({ target, previous, drafted }),
+          },
+        ]);
       }),
     );
 
     // Restores what the field held before the draft, unless the person has
     // edited the draft since.
-    toastUndoEl.addEventListener(
-      'click',
-      userClick(() => {
-        const undo = getPendingUndo();
-        clearPendingUndo();
-        toastUndoEl.hidden = true;
-        if (!undo?.target?.isConnected || String(undo.target.value || '') !== undo.drafted) {
-          showToast('The answer was edited, so it was left as is.');
-          return;
-        }
-        writeField(undo.target, undo.previous);
-        showToast('Draft removed.');
-      }),
-    );
+    function undoDraft({ target, previous, drafted }) {
+      if (!target?.isConnected || String(target.value || '') !== drafted) {
+        showToast('The answer was edited, so it was left as is.');
+        return;
+      }
+      writeField(target, previous);
+      showToast('Draft removed.');
+    }
 
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('focusout', onFocusOut, true);
@@ -463,5 +515,5 @@
     return { applyHighlights, clearHighlights, scanFeedDuplicates, teardown };
   }
 
-  globalThis.__linearJobOverlayTools = { createOverlayTools };
+  globalThis.__linearJobOverlayTools = { createOverlayTools, createToast, captureActions };
 })();

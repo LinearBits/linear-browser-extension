@@ -353,12 +353,21 @@
     <div id="ljPanel" class="lj-panel" hidden>
       <div class="lj-heading">Job Companion<span id="ljStatusBadge"></span></div>
       <div class="lj-facts">
+        <span class="lj-badge" id="ljKnownBadge" hidden></span>
         <span class="lj-badge" id="ljMatchBadge" hidden></span>
         <span class="lj-badge" id="ljRatingBadge" hidden></span>
         <span class="lj-badge" id="ljWarmBadge" hidden></span>
         <span class="lj-badge" id="ljCooldownBadge" hidden></span>
       </div>
       <div class="lj-tools">
+        <button type="button" id="ljSameJobBtn" hidden title="Link this page to the job you already saved">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+          <span>It’s the same job</span>
+        </button>
+        <button type="button" id="ljNewJobBtn" hidden title="Save this page as its own job">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Add as a new job</span>
+        </button>
         <button type="button" id="ljQueueAiBtn" hidden title="Save and queue for AI Apply">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
           <span>Queue AI Apply</span>
@@ -431,7 +440,10 @@
     toastUndoEl.type = 'button';
     toastUndoEl.textContent = 'Undo';
     toastUndoEl.hidden = true;
-    toastEl.append(toastTextEl, ' ', toastUndoEl);
+    const toastAltEl = doc.createElement('button');
+    toastAltEl.type = 'button';
+    toastAltEl.hidden = true;
+    toastEl.append(toastTextEl, ' ', toastUndoEl, ' ', toastAltEl);
 
     const answerChipEl = doc.createElement('button');
     answerChipEl.type = 'button';
@@ -457,6 +469,7 @@
       toastEl,
       toastTextEl,
       toastUndoEl,
+      toastAltEl,
       answerChipEl,
       hudEl,
       toggleBtn: shadow.getElementById('ljToggleBtn'),
@@ -466,6 +479,8 @@
       saveBtn: shadow.getElementById('ljSaveBtn'),
       fillBtn: shadow.getElementById('ljFillBtn'),
       queueAiBtn: shadow.getElementById('ljQueueAiBtn'),
+      sameJobBtn: shadow.getElementById('ljSameJobBtn'),
+      newJobBtn: shadow.getElementById('ljNewJobBtn'),
       hlBtn: shadow.getElementById('ljHighlightBtn'),
       hudKickerText: shadow.getElementById('ljHudKickerText'),
       hudBars: shadow.getElementById('ljHudBars'),
@@ -478,5 +493,50 @@
     };
   }
 
-  globalThis.__linearJobOverlayUi = { createOverlayDom, HIGHLIGHT_STYLES };
+  function paintHud(dom, hud) {
+    const {
+      hudEl,
+      hudKickerText,
+      hudBars,
+      hudTitleEl,
+      hudStepTextEl,
+      hudFieldsEl,
+      hudTakeOverBtn,
+    } = dom;
+    hudEl.dataset.state = hud.state;
+    const stageIdx = Math.max(1, Math.min(5, Number(hud.stageIndex) || 1));
+    const totalStages = Number(hud.totalStages) || 5;
+    hudKickerText.textContent =
+      hud.state === 'needs_user'
+        ? `Needs you · ${hud.stageLabel || 'Review'}`
+        : hud.state === 'failed'
+          ? `AI Apply paused · ${hud.stageLabel || 'Failed'}`
+          : hud.state === 'submitted'
+            ? 'Application submitted'
+            : `AI Apply · ${stageIdx}/${totalStages} ${hud.stageLabel || ''}`.trim();
+    const segs = hudBars.querySelectorAll('.lj-hud-seg');
+    segs.forEach((seg, idx) => {
+      seg.dataset.active = String(hud.state === 'submitted' || idx < stageIdx);
+    });
+    const roleTitle = String(hud.title || 'Application');
+    const roleCompany = String(hud.company || '');
+    hudTitleEl.textContent = roleCompany ? `${roleTitle} · ${roleCompany}` : roleTitle;
+    hudStepTextEl.textContent = String(
+      hud.step ||
+        (hud.state === 'needs_user'
+          ? 'Waiting for you — finish here or open AI Apply'
+          : hud.state === 'failed'
+            ? hud.error || 'Automation stopped — open AI Apply to retry'
+            : hud.state === 'submitted'
+              ? 'Submitted and logged to your pipeline'
+              : 'Working…'),
+    );
+    const filledCount = Math.max(0, Number(hud.filledCount) || 0);
+    hudFieldsEl.hidden = filledCount === 0;
+    hudFieldsEl.textContent =
+      filledCount > 0 ? `${filledCount} field${filledCount === 1 ? '' : 's'}` : '';
+    hudTakeOverBtn.hidden = hud.state !== 'running';
+  }
+
+  globalThis.__linearJobOverlayUi = { createOverlayDom, paintHud, HIGHLIGHT_STYLES };
 })();
