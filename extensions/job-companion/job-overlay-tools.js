@@ -172,7 +172,11 @@
         }),
       ),
     );
-    return { show, clear };
+    /** A question about the job the page showed before does not follow the user to the next. */
+    function leave() {
+      if (choices.some((choice) => choice.notice)) clear();
+    }
+    return { show, clear, leave };
   }
 
   const CAPTURE_ACTION_LABELS = {
@@ -183,10 +187,10 @@
   };
 
   /** The buttons Companion asks for in a notice, limited to the pipeline actions a page may trigger. */
-  function captureActions(ids, run) {
+  function captureActions(ids, notice, run) {
     return (Array.isArray(ids) ? ids : [])
       .filter((id) => Object.hasOwn(CAPTURE_ACTION_LABELS, id))
-      .map((id) => ({ label: CAPTURE_ACTION_LABELS[id], run: () => run(id) }));
+      .map((id) => ({ label: CAPTURE_ACTION_LABELS[id], notice, run: () => run(id, notice) }));
   }
 
   function createOverlayTools({
@@ -370,6 +374,7 @@
 
       const res = await sendRuntime({
         action: 'overlay:batchStatus',
+        auto: state.auto,
         urls: Array.from(urlMap.keys()),
       });
       if (!res?.ok || !res.statuses || typeof res.statuses !== 'object') return;

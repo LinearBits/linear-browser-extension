@@ -206,7 +206,7 @@ export function createUpsertAndSubmissionHandlers(deps) {
     });
   }
 
-  async function resolveSubmission(tabId, frameId, successCandidate, pageUrl = '') {
+  async function resolveSubmission(tabId, frameId, successCandidate, pageUrl = '', mayRecord = null) {
     await cleanupStaleState();
     const claimed = await withPendingSubmissionLock(async () => {
       const stored = await extensionApi.storage.local.get(PENDING_KEY);
@@ -239,6 +239,7 @@ export function createUpsertAndSubmissionHandlers(deps) {
     });
     if (claimed.outcome) return claimed.outcome;
     try {
+      if (mayRecord && !(await mayRecord(claimed.record.job))) return { detected: true, applied: false };
       const result = await upsertFromPopup(
         claimed.record.job,
         'applied',
@@ -260,11 +261,11 @@ export function createUpsertAndSubmissionHandlers(deps) {
 
   const IN_PROGRESS_ELIGIBLE = new Set(['', 'untracked', 'saved']);
 
-  async function markTabInProgressIfEligible(tabUrl, evidence, tabId = 0, frameId = 0) {
+  async function markTabInProgressIfEligible(tabUrl, evidence, tabId = 0, frameId = 0, mayRecord = null) {
     try {
       const targetTab = tabId ? { id: tabId } : await getActiveTab().catch(() => null);
       const job = targetTab?.id ? await extractFromTab(targetTab.id, tabUrl, frameId).catch(() => null) : null;
-      if (!job) return { detected: false };
+      if (!job || (mayRecord && !(await mayRecord(job)))) return { detected: false };
       const existing = await cachedStatus(job).catch(() => null);
       const current = String(existing?.status || 'untracked');
       if (!IN_PROGRESS_ELIGIBLE.has(current)) return { detected: false, skipped: current };

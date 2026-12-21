@@ -28,12 +28,14 @@ a form. Expand it for posting details, more actions and site preferences.
 
 **Jobs you open** on the Role tab (and on the Jobs home page) sets how a job reaches the pipeline.
 
-- **Ask me**: Companion checks a job the user stays on for four seconds, shows its match and offers **Add**. Nothing is added until the user says so.
-- **Automatic**: that job is added with its link, company, website and résumé match, and the page shows **Undo**.
+- **Ask me**: Companion checks a job the user stays on for four seconds, shows its match and offers **Add**. Nothing is added until the user says so; when an application is sent for a job that is not saved, Companion offers to add it as applied.
+- **Automatic**: that job is added with its link, company, website and résumé match, and the page shows **Undo**. Starting or sending its application form there moves it to In progress or Applied.
 
 The check runs on tabs that look like a job page, on an ATS, a job board or a careers site. It never runs on Linear Jobs itself, in Incognito, on an AI Apply tab, or on sites where Companion is hidden. Choosing a mode opens `capture-mode.html` when it is needed, whose button asks Chrome for the optional `https://*/*` access. Until a mode is chosen (stored as `manual`), and again once that access is removed in Chrome, no page is read by itself: the user opens the popup and presses **Save to pipeline**.
 
 In both modes the lookup sends the page's title, company and place, so a job saved from another website is recognized: Companion says when it was saved or applied to and where it first came from, and never adds it twice. When the match is unsure (another posting of the same role, or a missing place) it asks **Same job** or **Add as new**. Automatic mode adds nothing while Linear Jobs cannot be reached, and does not add back a job the user undid or removed. Job-board search results mark the jobs already in the pipeline the same way.
+
+Nothing is put in a page, read from it or sent before the user has stayed on it in the window they are using. A notice's buttons act only on the job the notice named, and a notice is dropped when the page moves to another job.
 
 ### Posting credibility
 
@@ -236,7 +238,7 @@ npm run package
 - `background.js` — service-worker composition, API client, connection state, status cache, sender authorization, message dispatch, and AI Apply lifecycle wiring. Feature controllers receive their browser/storage/API dependencies explicitly.
 - `background-token-vault.js` — AES-GCM token encryption with a non-extractable key in IndexedDB; `background-connection.js` — version headers, account fingerprint, reconnect state, pairing-code redeem, rotation, and revocation; `background-pairing.js` — bridge pairing and the `pair-confirm.html` / `pair-confirm.js` confirmation window; `background-live-sync.js` — `applicationsChanged` events and the opened-tab → application map; `background-import.js` — bulk import from an open job tab; `background-daily-plan.js` — the server's daily-plan counts with an offline fallback.
 - `background-outbox.js` — serialized offline queue, retries, locks, and dead letters; `background-outbox-ops.js` — pure queue-entry merging and retry classification; `background-sync-model.js` — pure byte budgets, `Retry-After` parsing, and three-way merge of queued edits; `background-sync.js` — per-application PATCH queue, conflict prompts, and the Failed updates list; `background-tracking.js` — origin-scoped tracking and explicit autofill/preview/undo; `background-features.js` — activity log, notes, reminders, résumés, ATS fit, and pipeline APIs; `background-surfaces.js` — pairing, overlays, menus, side-panel broadcasts, and notifications; `background-helpers.js` — pure normalization and validation.
-- `background-capture.js` — automatic mode, undo, and the same-job answers, with `capture-mode.html` / `capture-mode.js` to turn it on; `background-lookup.js` — what Linear Jobs already knows about the job on a page; `background-overlay-state.js` — the on-page companion's state and messages.
+- `background-capture.js` — the Ask me and Automatic modes, undo, and the same-job answers (`background-checked-tabs.js` remembers what each open tab was checked for), with `capture-mode.html` / `capture-mode.js` to turn it on; `background-lookup.js` — what Linear Jobs already knows about the job on a page; `background-overlay-state.js` — the on-page companion's state and messages.
 - `ai-apply.js` — AI Apply runner: queue polling, `runNow` immediate dispatch, claim, per-run state machine, step telemetry ring buffer, résumé download, account/verification/answers/events/finish calls, hand-off, badge, and notifications.
 - `ai-apply-helpers.js` — runner validation, timing defaults, retryable HTTP transport, state reporting, notifications, and shared binary-attachment downloads.
 - `ai-apply-controls.js` — emailed-link trust (registrable domain, ATS tenant, multi-tenant hosts), approved answers, proof screenshots, and hand-off texts for the extension and the worker.

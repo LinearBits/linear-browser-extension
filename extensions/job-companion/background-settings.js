@@ -318,8 +318,12 @@ export function createSettingsManager(deps) {
       }
     }
 
+    const previousIdentity = storedIdentity || verifiedPreviousId;
+    const tokenReplaced = Boolean(current.connectionToken) && current.connectionToken !== nextToken;
+    // A mode belongs to the account it was chosen for; an owner nobody can name is another one.
     const accountChanged =
-      apiBaseChanged || Boolean(accountId && storedIdentity && accountId !== storedIdentity);
+      apiBaseChanged ||
+      Boolean(accountId && (previousIdentity ? accountId !== previousIdentity : tokenReplaced));
     const next = {
       apiBase: nextApiBase,
       appBase: nextAppBase,

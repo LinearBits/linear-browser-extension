@@ -122,6 +122,7 @@ const workerSources = [
   'background-lookup.js',
   'background-overlay-state.js',
   'background-capture.js',
+  'background-checked-tabs.js',
   'background-upsert.js',
   'background-messages.js',
   'portal-fill.js',

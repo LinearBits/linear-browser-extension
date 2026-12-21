@@ -25,6 +25,7 @@ const scripts = [
   'background.js',
   'background-auth.js',
   'background-capture.js',
+  'background-checked-tabs.js',
   'background-catalog.js',
   'background-connection.js',
   'background-daily-plan.js',

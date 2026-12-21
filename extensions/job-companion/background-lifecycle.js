@@ -117,9 +117,9 @@ export function registerBackgroundLifecycle(deps) {
   });
 
   extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
+    capture.handleTabUpdated(tabId, changeInfo, tab);
     if (tab?.active === false) return;
     if (changeInfo?.status === 'complete' || changeInfo?.url) broadcastTabUpdated(tabId);
-    capture.handleTabUpdated(tabId, changeInfo, tab);
   });
 
   extensionApi.alarms.onAlarm.addListener((alarm) => {
@@ -181,6 +181,9 @@ export function registerBackgroundLifecycle(deps) {
   extensionApi.tabs.onCreated?.addListener?.((tab) => {
     aiApplyRunner.handleTabCreated(tab);
     void liveSync.handleTabCreated(tab).catch(() => {});
+  });
+  extensionApi.windows?.onFocusChanged?.addListener?.((windowId) => {
+    capture.handleWindowFocused(windowId);
   });
   extensionApi.windows?.onRemoved?.addListener?.((windowId) => {
     void pairing.handleWindowRemoved(windowId).catch(() => {});

@@ -324,16 +324,15 @@ export function createSurfaceHandlers(deps) {
     if (!tabId) return { ok: false, error: 'Missing sender tab.' };
     switch (message.action) {
       case 'overlay:getState':
-        return readOverlayState(tabId, sender.tab.url);
+        return readOverlayState(tabId, sender.tab.url, message.auto === true ? sender.tab : null);
       case 'overlay:addJob':
       case 'overlay:undoCapture':
       case 'overlay:joinJob':
       case 'overlay:saveSeparate':
-        return capture.handleOverlayAction(message.action, tabId, sender.tab.url);
+        return capture.handleOverlayAction(message.action, tabId, sender.tab.url, message.notice);
       case 'overlay:save': {
         const job = await extractFromTab(tabId, sender.tab.url);
-        const res = await upsertFromPopup(job, 'saved', 'overlay-pill', tabId);
-        return { ok: true, ...res };
+        return { ok: true, ...(await upsertFromPopup(job, 'saved', 'overlay-pill', tabId)) };
       }
       case 'overlay:autofill': {
         const res = await runAutofill({ tabId });
@@ -342,6 +341,7 @@ export function createSurfaceHandlers(deps) {
       case 'overlay:undoAutofill':
         return { ok: true, ...(await undoAutofill()) };
       case 'overlay:batchStatus': {
+        if (message.auto === true && !(await capture.covers(sender.tab))) return { ok: true, statuses: {} };
         const urls = samePageSiteUrls(message.urls, sender.url || sender.tab.url);
         const statuses = await batchStatusLookup(urls, await readFeedCards(tabId, sender.tab.url));
         return { ok: true, statuses };

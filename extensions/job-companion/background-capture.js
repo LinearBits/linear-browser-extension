@@ -4,35 +4,39 @@
 // is recognized instead of being added again. Until the user picks one (manual),
 // no page is read by itself, whatever access AI Apply or another feature has.
 import { canonicalizeJobUrl } from './extract.js';
-import { boundedText, isRecord, originPattern, uniqueId } from './background-helpers.js';
+import { boundedText, isRecord, originPattern, shortHash, uniqueId } from './background-helpers.js';
 import { ExtensionStateError } from './background-auth.js';
+import { createCheckedTabs } from './background-checked-tabs.js';
 import { looksLikeJobTab } from './background-import.js';
-import { messageOverlay, siteSnoozed } from './background-overlay-state.js';
+import { isCertainPosting, messageOverlay, siteSnoozed } from './background-overlay-state.js';
 
 export const CAPTURE_STATE_KEY = 'linearJobAutoCaptureV1';
 export const CAPTURE_ORIGIN = 'https://*/*';
 const CAPTURE_DWELL_MS = 4000;
 const CAPTURE_ATTEMPTS = 2;
-const MIN_POSTING_CHARS = 80;
 const MAX_HANDLED_JOBS = 600;
-const CAPTURE_FILES = ['watcher.js', 'job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'];
+const STALE_NOTICE = 'This notice is out of date. Open the job again.';
 
-/** A page is only acted on when it plainly shows one job. */
-export function isCertainPosting(job) {
-  return Boolean(
-    boundedText(job?.title, 300) &&
-      boundedText(job?.company, 300) &&
-      boundedText(job?.description, 1000).length >= MIN_POSTING_CHARS,
-  );
+function plain(value, max = 300) {
+  return boundedText(value, max)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 }
 
+/** The link, and the job by employer, title and city ("Austin, TX (On-site)" is Austin). */
 function handledKeys(job) {
-  const plain = (value) =>
-    boundedText(value, 300)
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
-      .trim();
-  return [canonicalizeJobUrl(job.canonicalUrl || job.url), `${plain(job.company)}|${plain(job.title)}`];
+  const city = plain(String(job.location || '').split(',')[0]);
+  return {
+    link: canonicalizeJobUrl(job.canonicalUrl || job.url),
+    name: `${plain(job.company)}|${plain(job.title)}|${city}`,
+  };
+}
+
+function contentOf(job) {
+  return [job.title, job.company, job.location, job.description]
+    .map((value) => plain(value, 600))
+    .join('|');
 }
 
 function matchText(score) {
@@ -65,13 +69,16 @@ export function createCapture(deps) {
     withStorageKeyLock,
     readOverlayPrefs,
     trackingEnabled,
+    peekHandoff,
     forgetActivity,
     notifyWorkspaceTabs,
     dwellMs = CAPTURE_DWELL_MS,
   } = deps;
 
   const visits = new Map();
-  const reviewed = new Map();
+  const checked = createCheckedTabs(extensionApi);
+  /** The job each tab's latest notice is about, so its buttons never act on another one. */
+  const notices = new Map();
 
   async function hasAccess(origin = CAPTURE_ORIGIN) {
     return Boolean(
@@ -91,13 +98,64 @@ export function createCapture(deps) {
     return hasAccess(originPattern(tab.url));
   }
 
-  function notify(tabId, text, actions = []) {
-    return messageOverlay(extensionApi, tabId, { action: 'overlay:showToast', text, actions });
+  async function inFront(tab) {
+    if (tab.active === false) return false;
+    const window = await Promise.resolve(extensionApi.windows?.get?.(tab.windowId)).catch(() => null);
+    return window?.focused !== false;
   }
 
+  async function staysOn(tabId, pageUrl) {
+    const tab = await Promise.resolve(extensionApi.tabs.get(tabId)).catch(() => null);
+    return Boolean(tab && tab.url === pageUrl && (await inFront(tab)) && (await covers(tab)));
+  }
+
+  // Submit detection and the search-result badges come with the overlay.
+  async function openOverlay(tabId, pageUrl) {
+    if (!(await trackingEnabled([pageUrl]).catch(() => false))) {
+      await Promise.resolve(
+        extensionApi.scripting?.executeScript?.({
+          target: { tabId, allFrames: true },
+          files: ['watcher.js'],
+        }),
+      ).catch(() => {});
+    }
+    await messageOverlay(
+      extensionApi,
+      tabId,
+      { action: 'overlay:refreshState', url: pageUrl },
+      { allFrames: true, auto: true },
+    );
+  }
+
+  /** Shows a notice about `job` on the page it was read from, and nowhere else. */
+  async function notify(tabId, pageUrl, text, { actions = [], ...about } = {}) {
+    const tab = await Promise.resolve(extensionApi.tabs.get(tabId)).catch(() => null);
+    if (tab?.url !== pageUrl) return;
+    const { connectionToken } = await getSettings();
+    const id = uniqueId();
+    notices.delete(tabId);
+    if (actions.length) notices.set(tabId, { ...about, id, pageUrl, connectionToken });
+    await messageOverlay(
+      extensionApi,
+      tabId,
+      {
+        action: 'overlay:showToast',
+        text,
+        url: pageUrl,
+        actions,
+        ...(actions.length ? { notice: id } : {}),
+      },
+      { auto: true },
+    );
+  }
+
+  /** Whether this link, or only a job by the same name, was added or undone before. */
   async function handledBefore(job) {
     const stored = (await extensionApi.storage.local.get(CAPTURE_STATE_KEY))?.[CAPTURE_STATE_KEY];
-    return handledKeys(job).some((key) => isRecord(stored?.handled) && stored.handled[key]);
+    const handled = isRecord(stored?.handled) ? stored.handled : {};
+    const { link, name } = handledKeys(job);
+    if (handled[link]) return 'link';
+    return handled[name] ? 'name' : '';
   }
 
   // Automatic mode adds a job once. One the user took back or removed stays out
@@ -106,7 +164,7 @@ export function createCapture(deps) {
     await withStorageKeyLock(CAPTURE_STATE_KEY, async () => {
       const stored = (await extensionApi.storage.local.get(CAPTURE_STATE_KEY))?.[CAPTURE_STATE_KEY];
       const handled = isRecord(stored?.handled) ? { ...stored.handled } : {};
-      for (const key of handledKeys(job)) handled[key] = Date.now();
+      for (const key of Object.values(handledKeys(job))) handled[key] = Date.now();
       const newest = Object.entries(handled)
         .sort(([, left], [, right]) => right - left)
         .slice(0, MAX_HANDLED_JOBS);
@@ -119,7 +177,7 @@ export function createCapture(deps) {
   // Tells Linear Jobs that this page shows a job it already has.
   async function joinPage(job, applicationId) {
     const eventId = uniqueId();
-    await apiRequest(
+    return apiRequest(
       '/applications/by-url',
       {
         method: 'PUT',
@@ -131,43 +189,86 @@ export function createCapture(deps) {
   }
 
   async function review(tabId, pageUrl, attempt = 1) {
-    const tab = await Promise.resolve(extensionApi.tabs.get(tabId)).catch(() => null);
-    if (!tab || tab.active === false || tab.url !== pageUrl || !(await covers(tab))) return 'left';
-    const job = await extractFromTab(tabId, tab.url).catch(() => null);
+    if (!(await staysOn(tabId, pageUrl))) return 'left';
+    await openOverlay(tabId, pageUrl);
+    const job = await extractFromTab(tabId, pageUrl).catch(() => null);
+    const again = attempt < CAPTURE_ATTEMPTS;
     if (!isCertainPosting(job)) {
-      if (attempt < CAPTURE_ATTEMPTS) schedule(tabId, pageUrl, attempt + 1);
+      if (again) schedule(tabId, pageUrl, attempt + 1);
       return 'not-a-posting';
     }
-    const page = canonicalizeJobUrl(job.canonicalUrl || job.url);
-    if (reviewed.get(tabId) === page) return 'reviewed';
+    const seen = {
+      owner: shortHash((await getSettings()).connectionToken),
+      url: shortHash(pageUrl),
+      page: shortHash(canonicalizeJobUrl(job.canonicalUrl || job.url)),
+      content: shortHash(contentOf(job)),
+      current: true,
+    };
+    const last = await checked.get(tabId);
+    // Under a new address, the text of the job before it: the page may still be loading.
+    const unchanged = last?.content === seen.content && last.url !== seen.url;
+    if (unchanged && again) {
+      schedule(tabId, pageUrl, attempt + 1);
+      return 'unchanged';
+    }
+    if (last?.owner === seen.owner && last.page === seen.page && (unchanged || last.url === seen.url)) {
+      await checked.set(tabId, seen);
+      return 'reviewed';
+    }
     const status = await lookupStatus(job);
     // Without the server's answer it could be a duplicate, so nothing is added.
     if (status.offline || status.skipped) return 'unchecked';
-    reviewed.set(tabId, page);
+    if (!(await staysOn(tabId, pageUrl))) return 'left';
+    await checked.set(tabId, seen);
     if (status.application?.id) {
-      if (status.matchedBy === 'sameJob') await joinPage(job, status.application.id).catch(() => {});
+      if (status.matchedBy === 'sameJob' && !unchanged) {
+        await joinPage(job, status.application.id).catch(() => {});
+      }
       await setBadge(tabId, status.status);
-      await notify(tabId, `Already in your pipeline: ${status.known?.text || 'Saved'}.`);
+      await notify(tabId, pageUrl, `Already in your pipeline: ${status.known?.text || 'Saved'}.`);
       return 'known';
     }
     if (status.status !== 'untracked') return 'pending';
     if (status.possibleDuplicate) {
-      await notify(tabId, `Is this a job you already have? ${status.possibleDuplicate.text}`, [
-        'joinJob',
-        'saveSeparate',
-      ]);
+      const { applicationId, text } = status.possibleDuplicate;
+      await notify(tabId, pageUrl, `Is this a job you already have? ${text}`, {
+        actions: ['joinJob', 'saveSeparate'],
+        job,
+        applicationId,
+      });
       return 'asked';
     }
-    if (await handledBefore(job)) return 'handled';
-    if ((await getSettings()).captureMode !== 'automatic') {
+    // Opened from Linear Jobs: the page belongs to the job it was opened for.
+    const opened = await Promise.resolve(peekHandoff?.(tabId, job)).catch(() => null);
+    if (opened?.state === 'matched' && opened.applicationId && !unchanged) {
+      await upsertFromPopup(job, 'saved', 'auto-capture', tabId);
+      await notify(tabId, pageUrl, 'Already in your pipeline. This page was added to it.');
+      return 'known';
+    }
+    const handled = await handledBefore(job);
+    if (handled === 'link') return 'handled';
+    if (handled || unchanged || (await getSettings()).captureMode !== 'automatic') {
       const fit = await jobFit(job).catch(() => null);
-      await notify(tabId, `New job${matchText(fit?.score)}. Add it to your pipeline?`, ['addJob']);
+      await notify(tabId, pageUrl, `New job${matchText(fit?.score)}. Add it to your pipeline?`, {
+        actions: ['addJob'],
+        job,
+      });
       return 'asked';
     }
     const saved = await upsertFromPopup(job, 'saved', 'auto-capture', tabId);
     await rememberHandled(job);
-    await notify(tabId, addedText(saved), saved.queued ? [] : ['undoCapture']);
+    const applicationId = saved.queued ? '' : await savedApplicationId(job);
+    await notify(tabId, pageUrl, addedText(saved), {
+      actions: applicationId ? ['undoCapture'] : [],
+      job,
+      applicationId,
+    });
     return 'added';
+  }
+
+  async function savedApplicationId(job) {
+    const record = await cachedStatus(job);
+    return boundedText(record.applicationId || record.server?.id, 80);
   }
 
   function schedule(tabId, pageUrl, attempt = 1) {
@@ -179,27 +280,33 @@ export function createCapture(deps) {
     visits.set(tabId, { timer, pageUrl });
   }
 
+  function dropVisit(tabId) {
+    clearTimeout(visits.get(tabId)?.timer);
+    visits.delete(tabId);
+  }
+
+  // Nothing on the page is read, and nothing is put in it, before the user has stayed.
   async function watchTab(tab) {
     if (!tab?.id || tab.active === false || (tab.status && tab.status !== 'complete')) return false;
-    const pending = visits.get(tab.id);
-    if (pending?.pageUrl === tab.url) return true;
-    clearTimeout(pending?.timer);
-    visits.delete(tab.id);
-    if (!(await covers(tab))) return false;
-    // Submit detection and the search-result badges come with the overlay.
-    if (!(await trackingEnabled([tab.url]).catch(() => false))) {
-      await messageOverlay(
-        extensionApi,
-        tab.id,
-        { action: 'overlay:ping' },
-        { files: CAPTURE_FILES, allFrames: true },
-      );
-    }
+    if (visits.get(tab.id)?.pageUrl === tab.url) return true;
+    dropVisit(tab.id);
+    if (!(await staysOn(tab.id, tab.url))) return false;
+    const last = await checked.get(tab.id);
+    const owner = shortHash((await getSettings()).connectionToken);
+    if (last?.current && last.owner === owner && last.url === shortHash(tab.url)) return true;
     schedule(tab.id, tab.url);
     return true;
   }
 
   function handleTabUpdated(tabId, changeInfo, tab) {
+    if (changeInfo?.status === 'loading') {
+      // A reload drops what was injected, so the page is due another look.
+      dropVisit(tabId);
+      void checked
+        .get(tabId)
+        .then((last) => last && checked.set(tabId, { ...last, current: false }))
+        .catch(() => {});
+    }
     if (changeInfo?.status !== 'complete' && !changeInfo?.url && !changeInfo?.title) return;
     void watchTab({ ...tab, id: tabId }).catch(() => {});
   }
@@ -210,16 +317,41 @@ export function createCapture(deps) {
       .catch(() => {});
   }
 
-  function handleTabRemoved(tabId) {
-    clearTimeout(visits.get(tabId)?.timer);
-    visits.delete(tabId);
-    reviewed.delete(tabId);
+  function handleWindowFocused(windowId) {
+    if (!(windowId >= 0)) return;
+    void Promise.resolve(extensionApi.tabs?.query?.({ active: true, windowId }))
+      .then((tabs) => watchTab(tabs?.[0]))
+      .catch(() => {});
   }
 
-  async function undoCapture(job, tabId) {
+  function handleTabRemoved(tabId) {
+    dropVisit(tabId);
+    void checked.set(tabId, null).catch(() => {});
+    notices.delete(tabId);
+  }
+
+  // Ask me adds nothing without the user's Add, so a form started there only moves a job
+  // that is already saved, and one sent there is offered. Detection turned on for the
+  // site still adds.
+  async function mayTrack(job, tab) {
+    if ((await getSettings()).captureMode !== 'ask') return true;
+    if (await trackingEnabled([tab?.url]).catch(() => false)) return true;
+    const status = await lookupStatus(job);
+    return Boolean(status.application?.id || (status.status && status.status !== 'untracked'));
+  }
+
+  async function mayRecordApplied(job, tab) {
+    if (await mayTrack(job, tab)) return true;
+    await notify(tab.id, tab.url, 'Application sent. Add this job to your pipeline?', {
+      actions: ['addJob'],
+      job,
+      status: 'applied',
+    });
+    return false;
+  }
+
+  async function undoCapture({ job, applicationId, pageUrl }, tabId, currentUrl) {
     const record = await cachedStatus(job);
-    const applicationId = boundedText(record.applicationId || record.server?.id, 80);
-    if (!applicationId) throw new ExtensionStateError('This job is not in your pipeline.', 'not_tracked', 404);
     const result = await apiRequest(
       `/applications/${encodeURIComponent(applicationId)}`,
       { method: 'PATCH', body: { undoCapture: true } },
@@ -231,36 +363,59 @@ export function createCapture(deps) {
     await rememberHandled(job);
     await cacheStatus(job, 'untracked', { applicationId: '', server: null, queued: false });
     await forgetActivity(job, 'saved', record.updatedAt).catch(() => {});
-    await setBadge(tabId, 'untracked');
+    if (currentUrl === pageUrl) await setBadge(tabId, 'untracked');
     await notifyWorkspaceTabs('applicationsChanged', { ids: [applicationId] }).catch(() => {});
     return { ok: true, text: 'Removed. Automatic mode will not add it again.' };
   }
 
-  async function joinSameJob(job, tabId = 0) {
-    const before = await lookupStatus(job);
-    if (before.offline) {
+  /** Links the page to the saved job it may be: the one a notice named, or the one found now. */
+  async function joinSameJob(job, tabId = 0, noticedId = '') {
+    const before = noticedId ? null : await lookupStatus(job);
+    if (before?.offline) {
       throw new ExtensionStateError('Linear Jobs could not be reached. Try again.', 'offline', 0);
     }
-    const applicationId = before.possibleDuplicate?.applicationId;
-    if (applicationId) await joinPage(job, applicationId);
+    const applicationId = noticedId || before.possibleDuplicate?.applicationId;
+    if (!applicationId && !before.application?.id) {
+      throw new ExtensionStateError(
+        'That job is no longer in your pipeline. Add this one instead.',
+        'not_tracked',
+        404,
+      );
+    }
+    const joined = applicationId ? await joinPage(job, applicationId) : null;
     const after = applicationId ? await lookupStatus(job) : before;
     if (tabId) {
       await setBadge(tabId, after.status);
       await refreshJobOverlay(tabId);
     }
     if (applicationId) await notifyWorkspaceTabs('applicationsChanged', { ids: [applicationId] }).catch(() => {});
-    return { ok: true, status: after, text: `Same job. ${after.known?.text || 'Saved'}.` };
+    const text = joined?.created
+      ? 'The earlier job was removed, so this one was added.'
+      : `Same job. ${after.known?.text || 'Saved'}.`;
+    return { ok: true, status: after, text };
   }
 
-  async function handleOverlayAction(action, tabId, pageUrl) {
-    const job = await extractFromTab(tabId, pageUrl);
-    if (action === 'overlay:undoCapture') return undoCapture(job, tabId);
+  /** A notice's button acts on the job the notice named; the pill's own, on the page. */
+  async function handleOverlayAction(action, tabId, pageUrl, noticeId = '') {
+    const notice = notices.get(tabId);
+    const noticed = Boolean(noticeId) && notice?.id === noticeId;
+    const fromPill = !noticeId && (action === 'overlay:joinJob' || action === 'overlay:saveSeparate');
+    if (noticed) notices.delete(tabId);
+    if (
+      !fromPill &&
+      (!noticed || notice.connectionToken !== (await getSettings()).connectionToken)
+    ) {
+      throw new ExtensionStateError(STALE_NOTICE, 'stale_notice', 409);
+    }
+    if (action === 'overlay:undoCapture') return undoCapture(notice, tabId, pageUrl);
+    const job = noticed ? notice.job : await extractFromTab(tabId, pageUrl);
     if (action === 'overlay:joinJob') {
-      const { ok, text } = await joinSameJob(job, tabId);
+      const { ok, text } = await joinSameJob(job, tabId, noticed ? notice.applicationId : '');
       return { ok, text };
     }
     if (action === 'overlay:addJob') {
-      return { ok: true, text: addedText(await upsertFromPopup(job, 'saved', 'overlay-pill', tabId)) };
+      const saved = await upsertFromPopup(job, notice.status || 'saved', 'overlay-pill', tabId);
+      return { ok: true, text: addedText(saved) };
     }
     await upsertFromPopup(job, 'saved', 'separate-job', tabId, { separate: true });
     return { ok: true, text: 'Added as a new job.' };
@@ -297,7 +452,10 @@ export function createCapture(deps) {
     handleTabUpdated,
     handleTabActivated,
     handleTabRemoved,
+    handleWindowFocused,
     handleAccessRemoved,
+    mayTrack,
+    mayRecordApplied,
     handleOverlayAction,
     joinSameJob,
     setMode,

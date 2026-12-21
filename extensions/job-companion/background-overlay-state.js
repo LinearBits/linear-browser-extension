@@ -1,10 +1,20 @@
 // What the in-page companion shows for the job on a tab, and how messages
 // reach the overlay in that tab.
-import { deriveSkillBuckets, localAtsFallback } from './background-helpers.js';
+import { boundedText, deriveSkillBuckets, localAtsFallback } from './background-helpers.js';
 import { aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
 import { JOB_STAGE_LABELS } from './background-lookup.js';
 
 const OVERLAY_FILES = ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'];
+const MIN_POSTING_CHARS = 80;
+
+/** A page is only acted on by itself when it plainly shows one job. */
+export function isCertainPosting(job) {
+  return Boolean(
+    boundedText(job?.title, 300) &&
+      boundedText(job?.company, 300) &&
+      boundedText(job?.description, 1000).length >= MIN_POSTING_CHARS,
+  );
+}
 
 /** Whether the user hid Companion on the page's site. */
 export function siteSnoozed(prefs, pageUrl) {
@@ -16,14 +26,26 @@ export function siteSnoozed(prefs, pageUrl) {
   }
 }
 
-/** Sends a message to the overlay of a tab, loading the overlay there first when it is missing. */
-export async function messageOverlay(extensionApi, tabId, message, { files = OVERLAY_FILES, allFrames = false } = {}) {
+/**
+ * Sends a message to the overlay of a tab, loading the overlay there first when it is missing.
+ * `auto` marks one the user did not open: it asks only about pages they stay on.
+ */
+export async function messageOverlay(extensionApi, tabId, message, { allFrames = false, auto = false } = {}) {
   const send = () =>
     Promise.resolve(extensionApi.tabs?.sendMessage?.(tabId, message)).catch(() => null);
   const first = await send();
   if (first?.ok) return first;
   try {
-    await extensionApi.scripting.executeScript({ target: { tabId, ...(allFrames ? { allFrames } : {}) }, files });
+    const target = { tabId, ...(allFrames ? { allFrames } : {}) };
+    if (auto) {
+      await extensionApi.scripting.executeScript({
+        target,
+        func: () => {
+          globalThis.__linearJobOverlayAuto = true;
+        },
+      });
+    }
+    await extensionApi.scripting.executeScript({ target, files: OVERLAY_FILES });
   } catch {
     return null;
   }
@@ -43,29 +65,24 @@ export function createOverlayState(deps) {
     maybeRefreshTrackedJob,
     catalogMatch,
     fetchExtensionJobFit,
+    covers,
   } = deps;
 
-  return async function readOverlayState(tabId, tabUrl) {
+  /** `autoTab` is the tab of an overlay the user did not open: only a page Companion may check is read. */
+  return async function readOverlayState(tabId, tabUrl, autoTab = null) {
     const prefs = await readOverlayPrefs();
     const snoozed = siteSnoozed(prefs, tabUrl);
+    const nothing = { ok: true, pillEnabled: prefs.pillEnabled, snoozed, hasJob: false, hasApplyForm: false };
+    if (autoTab && !(await covers(autoTab))) return nothing;
     const aiApplyRunner = getAiApplyRunner?.();
-    const [job, frameIds, cachedBoot, aiApplyHud] = await Promise.all([
+    const [found, frameIds, cachedBoot, aiApplyHud] = await Promise.all([
       extractFromTab(tabId, tabUrl).catch(() => null),
       probeApplicationFrames(tabId).catch(() => []),
       readBootstrapCache(),
       aiApplyRunner?.hudForTab?.(tabId).catch(() => null) || null,
     ]);
-    if (!job && !frameIds.length) {
-      return {
-        ok: true,
-        pillEnabled: prefs.pillEnabled,
-        snoozed,
-        hasJob: false,
-        hasApplyForm: false,
-        aiApplyHud,
-        canQueueAiApply: false,
-      };
-    }
+    const job = autoTab && !isCertainPosting(found) ? null : found;
+    if (!job && !frameIds.length) return { ...nothing, aiApplyHud, canQueueAiApply: false };
     const refreshSettings = await getSettings();
     const [statusInfo, catalog, fit] = job
       ? await Promise.all([

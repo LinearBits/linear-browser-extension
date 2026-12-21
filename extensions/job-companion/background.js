@@ -667,7 +667,7 @@ async function handleWatcher(message, sender) {
   if (!tabId) return { ok: false };
   if (aiApplyRunner.isRunnerTab(tabId)) return { ok: true, detected: false, aiApply: true };
   const frameId = Number.isInteger(sender.frameId) ? sender.frameId : 0;
-  if (message.action === 'watcher:inProgress') return message.likelyApplication ? { ok: true, ...(await markTabInProgressIfEligible(message.url || sender.tab?.url || '', boundedText(message.evidence || 'form-input', 40), tabId, frameId)) } : { ok: true, detected: false };
+  if (message.action === 'watcher:inProgress') return message.likelyApplication ? { ok: true, ...(await markTabInProgressIfEligible(message.url || sender.tab?.url || '', boundedText(message.evidence || 'form-input', 40), tabId, frameId, (job) => capture.mayTrack(job, sender.tab))) } : { ok: true, detected: false };
   if (message.action === 'watcher:submission') {
     if (!message.likelyApplication) return { ok: true, detected: false };
     const job = await extractFromTab(tabId, message.url, frameId).catch(() => null);
@@ -685,7 +685,7 @@ async function handleWatcher(message, sender) {
     tabId,
     frameId,
     Boolean(message.successCandidate),
-    pageUrl,
+    pageUrl, (job) => capture.mayRecordApplied(job, sender.tab),
   );
   return { ok: true, ...result };
 }
@@ -829,7 +829,7 @@ const capture = createCapture({
   applicationPayload,
   withStorageKeyLock,
   readOverlayPrefs: (...args) => features.readOverlayPrefs(...args),
-  trackingEnabled: (...args) => tracking.trackingEnabled(...args),
+  trackingEnabled: (...args) => tracking.trackingEnabled(...args), peekHandoff: (...args) => liveSync.peekHandoffForTab(...args),
   forgetActivity: (...args) => features.forgetActivity(...args),
   notifyWorkspaceTabs: (...args) => liveSync.notifyWorkspaceTabs(...args),
 });
@@ -844,7 +844,7 @@ const readOverlayState = createOverlayState({
   probeApplicationFrames,
   lookupStatus,
   maybeRefreshTrackedJob,
-  catalogMatch,
+  catalogMatch, covers: capture.covers,
   fetchExtensionJobFit,
 });
 

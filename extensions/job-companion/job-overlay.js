@@ -48,7 +48,10 @@
     feedProcessed: new WeakSet(),
     scanTimer: null,
     rafId: 0,
+    auto: globalThis.__linearJobOverlayAuto === true, // Not opened by the user.
+    settledUrl: location.href,
   };
+  delete globalThis.__linearJobOverlayAuto;
 
   function sendRuntime(payload) {
     if (state.destroyed) return Promise.resolve(null);
@@ -169,8 +172,8 @@
   });
   const showToast = toast.show;
 
-  async function runCaptureAction(id) {
-    const res = await sendRuntime({ action: `overlay:${id}` });
+  async function runCaptureAction(id, notice) {
+    const res = await sendRuntime({ action: `overlay:${id}`, ...(notice ? { notice } : {}) });
     if (state.destroyed) return;
     showToast(res?.ok ? res.text : res?.error || 'Could not update your pipeline.');
     await refreshOverlayState();
@@ -227,8 +230,7 @@
     if (info.possibleDuplicate) label = 'Already saved?';
     if (warning) label = rating?.label || 'Check posting';
     summary.textContent = label;
-    summary.dataset.tone =
-      warning || info.reapplyConflict || info.possibleDuplicate ? 'warn' : '';
+    summary.dataset.tone = warning || info.reapplyConflict || info.possibleDuplicate ? 'warn' : '';
     toggleBtn.setAttribute('aria-label', `${summary.textContent} · Job Companion details`);
     renderFact('ljStatusBadge', info.hasJob ? statusLabel : '');
 
@@ -340,14 +342,8 @@
     }),
   );
 
-  sameJobBtn.addEventListener(
-    'click',
-    userClick(() => runCaptureAction('joinJob')),
-  );
-  newJobBtn.addEventListener(
-    'click',
-    userClick(() => runCaptureAction('saveSeparate')),
-  );
+  sameJobBtn.addEventListener('click', userClick(() => runCaptureAction('joinJob')));
+  newJobBtn.addEventListener('click', userClick(() => runCaptureAction('saveSeparate')));
 
   fillBtn.addEventListener(
     'click',
@@ -531,6 +527,8 @@
       sendResponse({ ok: true });
       return false;
     }
+    if (message.url && message.url !== location.href) return false;
+    if (message.url) state.settledUrl = message.url;
     if (message.action === 'overlay:refreshState') {
       refreshOverlayState()
         .then(() => sendResponse({ ok: true }))
@@ -540,7 +538,7 @@
     if (message.action === 'overlay:showToast') {
       showToast(
         String(message.text || 'Linear Jobs updated.'),
-        toolsKit.captureActions(message.actions, runCaptureAction),
+        toolsKit.captureActions(message.actions, message.notice, runCaptureAction),
       );
       refreshOverlayState().catch(() => {});
       sendResponse({ ok: true });
@@ -579,7 +577,8 @@
       state.jobState = null;
       renderPill();
     }
-    const res = await sendRuntime({ action: 'overlay:getState' });
+    if (state.auto && url !== state.settledUrl) return;
+    const res = await sendRuntime({ action: 'overlay:getState', auto: state.auto });
     if (state.destroyed || request !== ratingRequest || url !== location.href || !res || !res.ok)
       return;
     if (prefsAtStart === prefsVersion) {
@@ -597,6 +596,7 @@
     lastOverlayUrl = location.href;
     // Clear the previous role before the next page finishes rendering.
     if (state.highlighted) clearHighlights();
+    toast.leave();
     state.jobState = null;
     renderPill();
     clearTimeout(navRefreshTimer);
