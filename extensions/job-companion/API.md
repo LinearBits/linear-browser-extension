@@ -1,13 +1,13 @@
 # Extension API contract
 
-All production requests use the configured HTTPS API origin plus `/api/extension/v1`. A connection token generated in Linear Job is sent as `Authorization: Bearer <token>`; HTTP service origins are accepted only on loopback hosts for local development.
+All production requests use the configured HTTPS API origin plus `/api/extension/v1`, with one exception: the popup reads public feature flags from `GET /api/config/site` on the same origin, without a token or version headers. A connection token generated in Linear Jobs is sent as `Authorization: Bearer <token>`; HTTP service origins are accepted only on loopback hosts for local development.
 
-Every request, the AI Apply runner's and the self-hosted worker's included, also sends:
+Every `/api/extension/v1` request, the AI Apply runner's and the self-hosted worker's included, also sends:
 
 - `X-Companion-Version`: the manifest version (`0.9.1`), or the worker package's version.
 - `X-Companion-Build`: `store` for a Chrome Web Store install, `workspace` for a build pointed at a self-hosted workspace, `dev` for an unpacked development build, or `worker` for `services/ai-apply-worker`.
 
-The AI Apply routes (`/api/extension/v1/ai-apply/*`, worker included) refuse a version below the server's minimum with `426 { "code": "upgrade_required", "minExtensionVersion": "0.9.1" }`. The AI Apply runner then turns itself off with pause reason `update`; the popup shows "Update Job Companion to 0.9.1 or later to keep using AI Apply…", and turning it back on is refused until the extension updates. Once the running version is at least `minExtensionVersion` (or, when the server named none, after the extension updates), the pause clears by itself on the next state read, start, or update, and the runner goes back on if it was on when the `426` arrived.
+The AI Apply routes (`/api/extension/v1/ai-apply/*`, worker included) refuse a version below the server's minimum with `426 { "code": "upgrade_required", "minExtensionVersion": "0.9.0" }`. The AI Apply runner then turns itself off with pause reason `update`; the popup shows "Update Job Companion to 0.9.0 or later to keep using AI Apply…", and turning it back on is refused until the extension updates. Once the running version is at least `minExtensionVersion` (or, when the server named none, after the extension updates), the pause clears by itself on the next state read, start, or update, and the runner goes back on if it was on when the `426` arrived.
 
 ## Connection lifecycle
 
@@ -21,7 +21,7 @@ New behavior is gated on the `capabilities` array of `GET /bootstrap`, so an old
 
 The extension reads these bootstrap fields when present: `capabilities` (string array), `connection: { id, name, createdAt, expiresAt, rotateAfter }`, `accountFingerprint`, `accountEmail` (the sign-in email shown in the confirmation window — never falls back to profile fields, which the account owner can edit), and `minExtensionVersion`. `accountFingerprint` is the first 32 lowercase hex characters of SHA-256 of `"linear-jobs-account:" + profileId`; the extension computes the same value when the server omits it.
 
-The token is stored encrypted: AES-GCM with a 256-bit key that is created non-extractable and kept in the service worker's IndexedDB (`linear-job-companion-vault`). Settings hold only `tokenCipher { v, iv, data }`. A plaintext token from an older version is encrypted at the next start. If the key is lost (for example the IndexedDB was cleared) the cipher cannot be read and the popup asks to reconnect. If IndexedDB itself fails, the token is treated as temporarily unavailable rather than bad: no reconnect prompt, and the cipher is kept through any settings save that does not replace or clear the token.
+The saved token is encrypted: AES-GCM with a 256-bit key that is created non-extractable and kept in the service worker's IndexedDB (`linear-job-companion-vault`). Settings hold only `tokenCipher { v, iv, data }`. A plaintext token from an older version is encrypted at the next start. If the key is lost (for example the IndexedDB was cleared) the cipher cannot be read and the popup asks to reconnect. A new token that waits for the confirmation window is held unencrypted in `chrome.storage.session` until the user answers; it is refused after 2 minutes. If IndexedDB itself fails, the token is treated as temporarily unavailable rather than bad: no reconnect prompt, and the cipher is kept through any settings save that does not replace or clear the token.
 
 ## Token scopes
 
@@ -43,7 +43,7 @@ A route the token is not scoped for answers `403` (`Cache-Control: no-store`):
 { "error": "This browser connection isn't allowed to …", "code": "insufficient_scope", "scope": "apply:run" }
 ```
 
-Only `401` means the token is missing, expired, or revoked. The extension treats `403 insufficient_scope` as a rejected request, never as a revoked connection: a queued update is moved to Failed updates (kept for retry, not paused for reconnection), and an AI Apply call turns the runner off with pause reason `scope` ("This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup."). Any other `403` is also a rejected update.
+Only `401` means the token is missing, expired, or revoked. The extension treats `403 insufficient_scope` as a rejected request, never as a revoked connection: a queued update is moved to Failed updates (kept for retry, not paused for reconnection), and an AI Apply call turns the runner off with pause reason `scope` ("This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup."). Any other `403` is also a rejected update.
 
 ## `GET /bootstrap`
 
@@ -100,9 +100,9 @@ Returns the API version, connection state, stable `profile.profileId`, applicant
 
 The extension derives `profileSummary` client-side from `profile` and `preferences` and stores `scopes` alongside the cached summary: when they omit `apply:run`, the AI Apply toggle explains how to re-pair instead of turning on. Saved `answers` are kept only in the browser's session storage (cleared when the browser closes) and refetched when needed; they are never written to disk.
 
-## Companion Workspace Endpoints (`v0.5.0`)
+## Companion workspace endpoints
 
-All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer authentication:
+All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer authentication. The server keeps some routes for older or other clients. Version `0.9.1` of the extension does not call `GET /contacts`, nor the cover letter, `/intel`, `/network/overview`, contact outreach, `/fast-track/playbook`, `/goal`, `/follow-ups/history` or `/inbox/threads` routes:
 
 - `GET /resumes` — lists the user's uploaded résumés, tailored variants (with `label`, `title`, `targetRole`, `jobCompany`/`targetCompany`), `activeResumeId`, and `activeResumeVariantId`.
 - `POST /resumes` (`applications:write`, `multipart/form-data`) — uploads a PDF, DOCX, or TXT résumé file (`file`, up to 25 MiB) plus optional `title`, returning `{ id, resume }`. Job Companion sends the request from the service worker so the bearer token stays out of the popup/side panel.
@@ -117,8 +117,8 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `POST /answers` — `{ "question", "answer", "category" }` saves a reusable answer back to the Answer Library.
 - Unfinished `[[detail]]` or `{{field}}` tokens are rejected when saving answers and cover letters and are ignored in older saved answers.
 - `GET /intel?title=…&company=…&location=…` — returns `{ salary, company, relatedApplications }`. Currently `salary` and `company` are always `null` on the server; only `relatedApplications` (prior user applications matching `company`) is populated.
-- `GET /contacts?company=…&q=…` and `POST /contacts` — lists or clips recruiter/hiring contacts (including `relationship`, `source` `manual|extension|linkedin`, `leadStatus`, `nextFollowUpAt`/`followUpDays`, `tags`, and `applicationId`) into the Linear Job CRM and optionally logs outreach touches.
-- `GET /network/overview?q=&limit=&offset=` — paged CRM contacts (`limit` 50 by default, at most 200) with `{ contacts, total, limit, offset, contactCount, companies, warmReferralCount, needsOutreachCount, truncated? }`. For one company the extension sends `q=<company>&limit=200` once; otherwise it pages with `limit=200` until `total`, stopping at 1,000 contacts (`truncated: true`). Counts always come from the server's fields, never from the contacts read.
+- `GET /contacts?company=…&q=…` and `POST /contacts` — lists or clips recruiter/hiring contacts (including `relationship`, `source` `manual|extension|linkedin`, `leadStatus`, `nextFollowUpAt`/`followUpDays`, `tags`, and `applicationId`) into the Linear Jobs CRM and optionally logs outreach touches.
+- `GET /network/overview?q=&limit=&offset=` — paged CRM contacts (`limit` 50 by default, at most 200) with `{ contacts, total, limit, offset, contactCount, companies, warmReferralCount, needsOutreachCount, truncated? }`. Counts always come from the server's fields, never from the contacts read.
 - `POST /contacts/{id}/outreach` — logs an outreach touch and advances the contact's `leadStatus` / `nextFollowUpAt`.
 - `GET /applications?status=…&q=…&limit=…` — returns server-synced pipeline applications (including priority, job/contract type, rate, lead source, tags, and follow-up schedule) for the Track tab, the `lj` omnibox (`limit=6`), and the duplicate check (`q=<title>&limit=25`). The omnibox and duplicate check use the local cache only when this call fails.
 - `PATCH /applications/{id}` — updates `status` (any stage), `notes`, `tags`, `priority`, `leadSource`, `employmentType`, `contractType`, `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `nextFollowUpAt`/`followUpAt`, `nextAction`, and `snoozedUntil`. Takes the optional `expectedUpdatedAt`; see [Sync, conflicts, and retries](#sync-conflicts-and-retries).
@@ -128,7 +128,7 @@ All Companion endpoints share the `/api/extension/v1` prefix and `ljx_` Bearer a
 - `POST /fast-track/playbook` — returns the per-role "Land This Fast" playbook (speed score, zero-scraping LinkedIn people/post search links, warm CRM contacts at the employer, and tailored outreach scripts with optional `polishWithAi`).
 - `PUT /goal` — `{ "weeklyGoal": 10 }` persists the synced weekly application target (`1..200`) shared between Linear Jobs web and Job Companion.
 - `POST /applications/batch-status` — `{ "items": [{ "key", "url", "ats?", "externalJobId?", "title?", "company?", "location?" }] }` (or legacy `{ "urls": ["…"] }`) batch-checks up to 80 job URLs/identities for feed duplicate badges and scanner hits. Responds `{ "matches": { "<key>": { "tracked": true, "status", "applicationId", "updatedAt", "notes", "tags", "sameJob" } } }`. `sameJob: true` means the card matched by employer, title and place: the job was saved from another website.
-- `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Job catalog already lists the posting; see [below](#post-catalogmatch).
+- `POST /catalog/match` — `{ "url", "applyUrl", "ats", "externalJobId", "title", "company", "location" }` asks whether the Linear Jobs catalog already lists the posting; see [below](#post-catalogmatch).
 - `GET /inbox/summary` — returns the user's `@apply` email alias, unread count, and the latest extracted verification as `verification: { "found", "code", "link", "from", "subject", "receivedAt", "senderVerified" }`. When `senderVerified` is `false` the server omits `link`. The extension keeps a link only when `senderVerified` is exactly `true`; anything else (`false`, missing, or another value) is an unverified sender, and the popup shows the code with an "Unverified sender — check before using" label and no Verify button. A verified `link` may be `""` (the server drops `http:` and off-domain links); the popup opens only `https:` links.
 - `GET /inbox/threads?q=&folder=inbox&label=&unread=&application=&limit=20&offset=0` (`mail:read`) — returns `{ address, unreadCount, total, limit, offset, threads }` for clients that browse recent Apply Inbox mail and filter threads linked to the active application. Job Companion opens the web inbox for this workflow.
 - `GET /inbox/threads/{id}` (`mail:read`) — returns `{ thread, messages }` with `bodyHtml` cleared so clients can render untrusted employer email as plain text.
@@ -258,7 +258,7 @@ Idempotently creates or updates the application. The extension sends an `Idempot
     "method": "json-ld",
     "confidence": 0.98,
     "evidence": "popup-manual",
-    "extensionVersion": "0.3.0",
+    "extensionVersion": "0.9.1",
     "insights": {
       "employmentTypes": ["Full-time"],
       "workplaceType": "Hybrid",
@@ -299,6 +299,12 @@ Optional enrichment fields:
 
 `GET /bootstrap` also includes `weeklyGoal`, `searchRoles`, `followUpsDueCount`, and `dailyPlanSummary` so the popup and side panel stay synced on load.
 
+The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
+
+`status` here is `saved`, `in_progress`, or `applied` only (and only ever advances forward: `saved` → `in_progress` → `applied`); every other stage goes through `PATCH /applications/{id}`. `appliedAt` must be a plausible past date, otherwise the server answers `400` and the update lands in Failed updates.
+
+- `observedUpdatedAt` — the application's `updatedAt` as the extension last saw it (from a status lookup or an earlier write), passed back unparsed. When the row is newer, or the `clientEventId` was already applied, the server keeps its own notes, tags, and lead fields and lists them next to `application`: `"conflicts": ["notes", "tags"]`. The extension then keeps the local notes and tags and asks the user in the Track tab which version to keep.
+
 ## `POST /job-fit`
 
 Scores the open posting against the main résumé (or `resumeId`/`variantId`) for the **Match** card: `score`, `verdict`, `matchedSkills`, `missingSkills`, and `resumeTitle`. `matched` is `false` and there is no score when the account has no résumé or the résumé is empty, so the panel asks for a résumé instead of showing 0%. The Linear Jobs pipeline scores saved roles the same way, so the panel and the pipeline show the same number.
@@ -307,15 +313,9 @@ Scores the open posting against the main résumé (or `resumeId`/`variantId`) fo
 
 Requires `applications:read` (`scopeApplicationsRead`). Returns `{ "due": [...], "upcoming": [...], "history": [...], "counts": { "due": N, "upcoming": N, "history": N } }` so the Track tab and `Pipeline › Follow-ups` stay synchronized across scheduled follow-ups and completed outreach/reminder history.
 
-The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
-
-`status` here is `saved`, `in_progress`, or `applied` only (and only ever advances forward: `saved` → `in_progress` → `applied`); every other stage goes through `PATCH /applications/{id}`. `appliedAt` must be a plausible past date, otherwise the server answers `400` and the update lands in Failed updates.
-
-- `observedUpdatedAt` — the application's `updatedAt` as the extension last saw it (from a status lookup or an earlier write), passed back unparsed. When the row is newer, or the `clientEventId` was already applied, the server keeps its own notes, tags, and lead fields and lists them next to `application`: `"conflicts": ["notes", "tags"]`. The extension then keeps the local notes and tags and asks the user in the Track tab which version to keep.
-
 ## Sync, conflicts, and retries
 
-**Stages.** Save and Applied use `PUT /applications/by-url`. Any other stage (interviewing, offer, rejected, withdrawn, …), and any stage change for a role Linear Job already has, is a `PATCH /applications/{id}`. For a role Linear Job does not have yet, the extension first queues a `saved` capture, then the PATCH; the PATCH waits in the queue until that capture lands and builds on the version it returns.
+**Stages.** Save and Applied use `PUT /applications/by-url`. Any other stage (interviewing, offer, rejected, withdrawn, …), and any stage change for a role Linear Jobs already has, is a `PATCH /applications/{id}`. For a role Linear Jobs does not have yet, the extension first queues a `saved` capture, then the PATCH; the PATCH waits in the queue until that capture lands and builds on the version it returns.
 
 **Queued edits.** Notes, tags, follow-up date, next action, and stage edits are queued as one `application-patch` entry per application (keyed by canonical URL, or application ID), merged field by field, and sent as one PATCH. While an edit waits, the popup says "Saved locally · will sync". Reminders set only in this browser stay in Follow-ups due next to the server's list.
 
@@ -325,11 +325,30 @@ The server should return the resulting status and application record. When the p
 { "error": "This application changed elsewhere.", "code": "conflict", "application": { "id": "…", "notes": "…", "tags": [], "status": "…", "updatedAt": "…" } }
 ```
 
-The extension merges per field against the version its edit started from: a field only it changed keeps its value, a field only the server changed takes the server's, tags merge as a set, and identical values are dropped. It retries the merged PATCH on the new `updatedAt` up to twice. When both sides changed the same field, the edit waits under Failed updates (reason "Needs review in Track"), and the Notes panel shows both versions with **Keep mine**, **Use Linear Job's**, and **Combine** (notes joined without repeating the lines both versions start with, tags merged). Fields of that edit that merged cleanly are sent whichever choice the user makes. "Retry failed updates" never retries a conflict. An update that later conflicts reports the older conflict only when it touches one of its fields. Any parked edit, conflict or not, keeps protecting the local notes and tags until it is retried or deleted.
+The extension merges per field against the version its edit started from: a field only it changed keeps its value, a field only the server changed takes the server's, tags merge as a set, and identical values are dropped. It retries the merged PATCH on the new `updatedAt` up to twice. When both sides changed the same field, the edit waits under Failed updates (reason "Needs review in Track"), and the Notes panel shows both versions with **Keep mine**, **Use Linear Jobs version**, and **Combine both** (notes joined without repeating the lines both versions start with, tags merged). Fields of that edit that merged cleanly are sent whichever choice the user makes. "Retry failed updates" never retries a conflict. An update that later conflicts reports the older conflict only when it touches one of its fields. Any parked edit, conflict or not, keeps protecting the local notes and tags until it is retried or deleted.
 
 **Size.** Bodies are measured in UTF-8 bytes (`TextEncoder`), not characters. The description is cut to at most 56 KiB on a code-point boundary; if the whole body is still over 240 KiB, the page snapshot is dropped first and then the description shrinks further. The server caps bodies at 256 KiB and answers `413 {"code":"payload_too_large"}` above that; the extension then retries once, with the same `Idempotency-Key`, without the snapshot or feed post and with the description at most 16 KiB and the body at most 60 KiB.
 
 **Retries.** Only a real `4xx` answer other than `408` and `429` is permanent. `401` pauses the queue until the user reconnects; every other permanent answer (including any `403`) becomes a Failed update. Network errors, timeouts, `408`, `429`, and `5xx` retry with exponential backoff up to one hour apart, for at least 12 attempts and 7 days of failing while online before the update is parked as "Gave up after a week offline". Time with Chrome closed, asleep, or offline counts only up to the scheduled backoff plus 15 minutes per gap. A flush while the browser is offline sends nothing and counts no attempt, and going back online requeues updates that ran out of time. `Retry-After` (seconds or an HTTP date, at most 24 hours) delays that update and holds the whole queue until it passes; a forced flush from the popup still tries. Failed updates can be retried, deleted one by one, exported as JSON, or cleared (after a second click) from Settings → Offline queue.
+
+## `POST /telemetry`
+
+Optional and off by default. Sent only while the user has turned on **Settings → Share anonymous reliability counts**, at most once an hour, to the paired API origin. The body holds up to 200 events and stays under 60 KiB; at most 1,000 events wait in the browser.
+
+```json
+{ "events": [{ "type": "extraction", "version": "0.9.1", "build": "store", "day": "2026-12-20", "host": "greenhouse.io", "ats": "greenhouse", "method": "jsonld", "confidence": 98 }] }
+```
+
+Every event carries `type`, `version`, `build` (`store`, `dev`, `workspace`, or `worker`), `day`, `host`, and `ats`. `host` is a recognized hiring site's registrable domain, or `other.invalid` for any other site. The remaining fields depend on `type`:
+
+| `type` | Fields |
+|--------|--------|
+| `extraction` | `method` (`jsonld`, `adapter`, `dom`, `frame`, `fallback`), `confidence` (0–100) |
+| `fill` | `provider`, `filled`, `total` |
+| `deadLetter` | `code` |
+| `runner` | `reason`, `outcome` (`submitted`, `needs_user`, `failed`, `canceled`) |
+
+Any `2xx` removes the batch from the queue, and `400` or `413` drops it. `404` means the server does not offer this route: the extension clears the queue and sends nothing more until its next version. `403 { "code": "telemetry_disabled" }` pauses sending for 24 hours. `429` waits for `Retry-After`, at most 24 hours. A server may leave this route out; nothing else depends on it.
 
 ## AI Apply runner
 
@@ -429,7 +448,7 @@ Signature fields always wait for the candidate with reason `signature`, even whe
 Polled every 5 seconds for up to 3 minutes when a page asks for a code or says to check email. `since` is 30 seconds before the click that triggered the email (or 1 ms after the previous code's `receivedAt` on a retry). The server reaches 30 seconds further back for clock skew, so on a retry the runner ignores any result whose `receivedAt` is not after the code it already used.
 
 ```json
-{ "found": true, "code": "482913", "link": "https://…", "from": "…", "subject": "…", "receivedAt": "RFC3339", "senderVerified": true }
+{ "found": true, "code": "482913", "link": "https://…", "from": "…", "subject": "…", "receivedAt": "RFC3339" }
 ```
 
 A code is typed into the page's code input(s); when the page has no code input and `link` is HTTPS, the link is opened in the same tab, but only when it is on the apply site's own registrable domain (on a shared ATS domain such as `greenhouse.io`, `myworkdayjobs.com`, `lever.co` or `bamboohr.com`, only the same tenant) and never on a multi-tenant host (Google Docs and Forms, Microsoft and SharePoint, Typeform, Notion, Airtable, link shorteners, static hosting and cloud storage domains, and similar). Any other link hands off as `needs_user` / `verification`. `{ "found": false }` until the timeout ends the run as `needs_user` / `verification`.
@@ -448,7 +467,7 @@ When the claim set `policy.coverLetterHeld`, the `submit` event adds `"coverLett
 
 ### `POST /ai-apply/runs/{id}/proof`
 
-Multipart form: `kind` (`review` just before Submit, `confirmation` on the confirmation page) and `image` (JPEG, at most 1.5 MB), with the usual `Authorization`, `X-AI-Apply-Runner-Id`, and version headers. Proof screenshots are opt-in: the runner captures only when the user turned on "Save screenshots of the review and confirmation pages as proof" (runner state `proofScreenshots`, off by default) and Chrome has granted the optional `<all_urls>` permission, which `chrome.tabs.captureVisibleTab` requires for a tab the extension opened in the background. It captures only when the run's tab is the active tab of a focused window, checked again before every capture, and after each capture `tabs.query({ active: true, windowId })` must still return the run's tab or the image is discarded, so it never keeps a picture of another page; otherwise it skips the proof silently. The self-hosted worker never captures. A failed upload never affects the run.
+Multipart form: `kind` (`review` just before Submit, `confirmation` on the confirmation page) and `image` (JPEG, at most 1.5 MB), with the usual `Authorization`, `X-AI-Apply-Runner-Id`, and version headers. Proof screenshots are opt-in: the runner captures only when the user turned on **Save proof screenshots** (runner state `proofScreenshots`, off by default) and Chrome has granted the optional `<all_urls>` permission, which `chrome.tabs.captureVisibleTab` requires for a tab the extension opened in the background. It captures only when the run's tab is the active tab of a focused window, checked again before every capture, and after each capture `tabs.query({ active: true, windowId })` must still return the run's tab or the image is discarded, so it never keeps a picture of another page; otherwise it skips the proof silently. The self-hosted worker never captures. A failed upload never affects the run.
 
 ### `POST /ai-apply/runs/{id}/finish`
 

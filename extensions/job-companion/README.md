@@ -1,23 +1,144 @@
-# Job Companion (Google Chrome)
+# Job Companion (`@linearbits/extension-job-companion`)
 
-Standalone, dependency-free Manifest V3 Chrome extension (`0.9.1`) designed as the lean browser companion to Linear Job: capturing job posts across 26+ ATS platforms and LinkedIn hiring posts, checking each job against the LinearBits Jobs database before saving, 1-click pairing with LinearBits, switching active résumé variants, running server-backed ATS keyword scoring, evaluating ghost-job posting health and visa/clearance policies, surfacing Apply-Inbox verification codes and portal logins, explicitly autofilling forms with dry-run diff preview and 1-click undo in popup and docked Chrome Side Panel modes, and linking directly into Linear Job for deeper workflows (comp bands, companies, network CRM, interviews, cover letters, answer library, inbox threads, pipeline, follow-ups, and work search log). Autofill never submits a form; it clicks only the dropdown options it fills and, when you approve it, "Add another" for work history or education. The separate, opt-in **AI Apply runner** does submit applications on the user's behalf, one queued job at a time, and hands the tab back to the user whenever it cannot finish safely.
+A Chrome extension for people who are applying for jobs. It reads the posting on the page, checks it against your [Linear Jobs](https://linearbits.com/jobs) pipeline, scores it against your résumé, saves it, and fills application forms after you review a preview. The popup and Chrome's side panel share one interface.
 
-## Product boundary
+An optional **AI Apply** runner can submit applications you queued in Linear Jobs, one at a time. It is off until you turn it on, and it returns the tab to you when it cannot finish safely. Autofill on its own never submits a form.
 
-This directory owns its package, Chrome browser manifest, tests, builds, marketplace archives, release metadata, and privacy documentation. The Linear Job web app references published store URLs and issues connection tokens without bundling this extension; the self-hosted AI Apply worker in [LinearBits/linear-bits](https://github.com/LinearBits/linear-bits) loads its shared runner routines from this sibling repository (`../linear-browser-extension/extensions/job-companion`).
+![Job Companion popup before pairing or opening a job posting](../../docs/job-companion.png)
+
+- [What it does](#what-it-does)
+- [Install, pair, update and remove](#install-pair-update-and-remove)
+- [Supported sites](#supported-sites)
+- [Permissions](#permissions)
+- [Data](#data)
+- [Using the extension](#using-the-extension)
+- [Web app bridge](#web-app-bridge)
+- [Local development](#local-development)
+- [Release commands](#release-commands)
+- [Files](#files)
+- [Security and privacy invariants](#security-and-privacy-invariants)
+- [Troubleshooting](#troubleshooting)
+
+## What it does
+
+| Area | What you can do |
+| --- | --- |
+| Capture | Read a job posting or a LinkedIn hiring post, edit the details and save it to your pipeline. Choose [Ask me or Automatic](#ask-me-or-automatic) to have Companion check the jobs you open |
+| Recognize | See when a job is already in your pipeline, even when you saved it from another website |
+| Review | Check the résumé match, posting credibility, visa and work eligibility wording, pay and closing date |
+| Apply | Pick a résumé version, preview each field, autofill, undo, and attach your résumé or cover letter |
+| Finish | List what autofill left empty, draft answers to required questions and copy verification codes from your apply inbox |
+| Track | Mark a job in progress or applied, add notes and tags, and act on follow-ups |
+| Automate | Let [AI Apply](#ai-apply-runner-opt-in) complete queued applications in a background tab |
+
+Longer work, such as managing the pipeline, contacts, interviews, cover letters and saved answers, happens in the Linear Jobs web app. Companion links to it.
+
+## Install, pair, update and remove
+
+**Chrome Web Store.** Install [Linear Job Companion](https://chromewebstore.google.com/detail/linear-job-companion/lcjpmhejmdalhfmnomhkiaknlhdahfig). Chrome updates it for you.
+
+**From a release.** Download `linear-job-chrome-v<version>.zip` from the [latest release](https://github.com/LinearBits/linear-browser-extension/releases/latest) and extract it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
+
+**From source.** The source is version `0.9.1`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
+
+**Pair.** Saving, matching and autofill need a Linear Jobs account.
+
+1. Open [linearbits.com/jobs](https://linearbits.com/jobs) while signed in, and choose **Connect Job Companion**. If you do not see it, open **Jobs → AI Apply → Setup** and choose **Connect this browser**.
+2. Check the email address in the window the extension opens, then select **Connect**.
+
+You can instead choose **Create connection key** in **Jobs → AI Apply → Setup** and paste the key, which is your connection token, in **Settings → Use a token or custom server**.
+
+**Update an unpacked copy.** Rebuild or replace the folder, then select the reload icon in `chrome://extensions`. Your connection and queued updates stay in place while the folder path is the same.
+
+**Remove.** Open **Settings → Manage local data** and select **Disconnect and erase local data** first. That revokes the connection and deletes your jobs, notes and queue from this browser. The server addresses and a few display preferences stay until you remove the extension. Then remove the extension in `chrome://extensions`. Your pipeline stays in Linear Jobs.
+
+## Supported sites
+
+Companion reads any `http` or `https` page you open it on. It has specific support for these hiring sites, and uses the page's structured data and layout elsewhere.
+
+| Kind | Sites |
+| --- | --- |
+| Applicant tracking systems (22) | Greenhouse, Lever, Workday, Ashby, SmartRecruiters, iCIMS, Taleo, BambooHR, Workable, Rippling, Gem, Jobvite, JazzHR, Recruitee, Personio, Pinpoint, Dover, Breezy, SuccessFactors, Eightfold, Oracle Cloud, Amazon Jobs |
+| Job boards (7) | LinkedIn, Indeed, Glassdoor, ZipRecruiter, Dice, Wellfound, Handshake |
+
+An applicant tracking system (ATS) is the software an employer uses to run its application form. Recognition is by host name in [`extract-url.js`](extract-url.js). Autofill has field maps for 22 of these sites and a general matcher for other forms. The sites without a map are Eightfold, Oracle Cloud, Amazon Jobs, LinkedIn, Dice, Wellfound and Handshake. AI Apply never runs on job boards.
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| `activeTab` | Reads the current tab after you open Companion there |
+| `scripting` | Runs the extraction, autofill, **Fill login** and submit-detection code on pages you allowed |
+| `storage` | Keeps settings, the encrypted connection token, the offline queue and local history |
+| `alarms` | Retries queued updates, runs reminders, renews the connection and, while AI Apply is on, checks the queue every minute |
+| `sidePanel` | Docks the same interface beside the page |
+| `tabs` | Follows the current tab in the side panel and opens job and Linear Jobs pages |
+| `contextMenus` | Adds save, autofill, highlight, clip contact and side panel to the right-click menu |
+| `notifications` | Shows reminders and tells you when an AI Apply run needs you |
+| `favicon` | Shows the employer's icon from Chrome's own cache |
+| `omnibox` | Adds the `lj` keyword, which searches your pipeline from the address bar |
+
+| Site access | When |
+| --- | --- |
+| `https://linearbits.com/*`, `https://www.linearbits.com/*` | At install. Used for the API and one-click pairing |
+| `https://learn-dev.linearbits.com/*`, `http://localhost/*`, `http://127.0.0.1/*` | At install, in the source manifest and development builds only. Production builds remove them |
+| The current job site, its embedded application site, or a custom API server | Optional. Chrome asks when you enable submit detection, on-page helpers, autofill or **Fill login** there, or connect to that server. The manifest lists `http://*/*` for the ones that do not use HTTPS |
+| `https://*/*` | Optional. Chrome asks when you turn on Ask me, Automatic or AI Apply |
+| `<all_urls>` | Optional. Chrome asks when you turn on AI Apply proof screenshots, because Chrome requires it to capture a tab the extension opened |
+
+You can remove optional access at any time in `chrome://extensions`. Ask me and Automatic then turn themselves off.
+
+## Data
+
+**Sent to the API you paired with** (`https://linearbits.com` by default), over HTTPS with your connection token:
+
+- the posting's link, title, company, place, description and details, when you save, look up or score a job;
+- status, notes, tags, follow-ups, contacts and answers you save;
+- a résumé file you choose to upload;
+- AI Apply progress and results while you have it on, and proof screenshots if you allow them;
+- the extension version and build type, with every request that carries your token.
+
+The popup also reads public feature flags from the same server, without your token.
+
+Nothing goes to any other server, with one exception that you control: autofill and AI Apply put your details into the employer's form.
+
+**Kept in the browser:**
+
+| Data | Where | Kept until |
+| --- | --- | --- |
+| Connection token | Extension storage, encrypted with a key held in IndexedDB | Disconnect |
+| New connection waiting for your confirmation, with its token | Session storage, not encrypted | You answer or close the window. It is refused after 2 minutes |
+| Profile summary | Extension storage | Disconnect |
+| Saved answers, last-checked job per tab, job handoffs | Session storage | Chrome closes |
+| What the last autofill left empty in each tab, and answers you filled from **Finish this form** | Session storage | Chrome closes |
+| Offline queue and failed updates (100 each) | Extension storage | Sent, deleted or erased |
+| Job status cache (500 jobs, 14 days), notes, tags, reminders, recent jobs | Extension storage | Erased or expired |
+| Activity log for the weekly goal (180 days) | Extension storage | Erased or expired |
+| Jobs added or undone by Automatic (600) | Extension storage | Erased |
+| Data for up to five accounts you switched away from | Extension storage | Erased |
+
+Passwords, résumé files and AI Apply packets stay in memory only.
+
+**Reliability counts.** **Settings → Share anonymous reliability counts** is off by default. When it is on, Companion sends counts to your Linear Jobs server at most once an hour: how postings were read, how many fields autofill filled, sync error codes and how AI Apply runs ended. Each count carries the extension version, build type, day, hiring system and that hiring site's domain, such as `greenhouse.io`. Any other site is reported as `other.invalid`. Links, titles, company names and answers are never included. If the server does not accept the counts, Companion stops sending them until its next update.
+
+The full policy is in [store/privacy-policy.md](store/privacy-policy.md).
+
+## Using the extension
 
 ### Adaptive companion
 
-The popup and side panel open on **Role** with the sections collapsed. A link from Jobs can
+Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> for the popup or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> for the side panel. Both open on **Role** with the sections collapsed. A link from Jobs can
 open the requested tool directly and carry over a selected résumé. Without a posting, the
 companion offers to connect or find jobs. On a posting, the main action changes from **Save
 to pipeline** to **Mark applied**, then **View application** when the application ID is known.
 The stage menu updates the tracked role. Use **More job actions** (•••) to highlight skills, edit details, copy a clean link, or copy a summary.
 
+In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>1</kbd> to <kbd>4</kbd> switch tabs, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
+
 - **Role** shows the company, job title, pay, posting date and the employer's website, then the **Match** card: the résumé match percentage, the skills you have, and the skills missing from your résumé. **Save to pipeline** keeps all of it with the role; **AI Apply** and **Apply manually** sit below it. Expand **Job details**, **Credibility**, or **Visa & eligibility** for evidence (an eligibility conflict promotes **Visa & eligibility** above job details). Links jump to **Salaries**, **Companies**, **Network**, and **Interviews** in Linear Jobs.
-- **Apply** starts with **Assisted Apply** (an inline **Résumé version** switcher showing all base résumés and tailored variants with role filtering, best-fit recommendation, live attached-version badge, **Set default / PDF / DOCX / Tailor in app** actions, **Open Apply page** when a posting links out, **Smart Fill & Attach**, and **Applied +3d / +7d / custom follow-up** logging back to LinearJob with an **Open in LinearJob** card), **LinearJob login & portal** (copy your apply email, username, and shared or saved site password; explicit **Fill login** on HTTPS pages with hostname confirmation; **Save for this site** back to LinearJob), **Finish this form**, **ATS fit**, **AI Apply**, and **Apply codes & address** (copy your apply address and verification OTP codes, with deep-links to read and reply to recruiter threads in Linear Job → Inbox). Deep-links open the Writing Kit (**Cover letters**, **Answers**, **Templates**) in Linear Job.
-- **Track** shows the weekly goal ring, streak, **Follow-ups due** (Done, +3d), quick notes/tags with conflict resolution, and up to five recent roles, with deep-links to **Pipeline**, **Follow-ups**, and **Work Search Log** in Linear Job.
-- **Settings** holds the connection, appearance, **Always open in Side Panel** & on-page helpers, autofill rules and offline queue.
+- **Apply** starts with **Assisted Apply** (an inline **Résumé version** switcher showing all base résumés and tailored variants with role filtering, best-fit recommendation, live attached-version badge, **Set default / PDF / DOCX / Tailor in app** actions, **Open Apply page** when a posting links out, **Smart Fill & Attach**, and **Applied +3d / +7d / custom follow-up** logging back to Linear Jobs), **Linear Jobs login & portal** (copy your apply email, username, and shared or saved site password; explicit **Fill login** on HTTPS pages with hostname confirmation; **Save for this site** back to Linear Jobs), **Finish this form**, **ATS fit**, **AI Apply**, and **Apply codes & address** (copy your apply address and verification OTP codes, with deep-links to read and reply to recruiter threads in Linear Jobs → Inbox). Deep-links open the Writing Kit (**Cover letters**, **Answers**, **Templates**) in Linear Jobs.
+- **Track** shows the weekly goal ring, streak, **Follow-ups due** (Done, +3d), quick notes/tags with conflict resolution, and up to five recent roles, with deep-links to **Pipeline**, **Follow-ups**, and **Work Search Log** in Linear Jobs.
+- **Settings** holds the connection, reliability counts, local data, appearance, **Always open in Side Panel** and on-page helpers, autofill rules and the offline queue.
 
 Changing browser tabs clears actions and any open autofill preview while the next page loads.
 The panel follows pairing, queue and stage changes from the other surfaces. On sites where
@@ -73,7 +194,7 @@ found company contact. A credible employer can still be impersonated.
 
 ### Notes, sync, and follow-ups
 
-The side panel keeps pending note/tag edits scoped to each job while switching tabs, loads the server's notes and tags with the job's status, and syncs notes, tags, and follow-up dates directly to the Linear Job server when tracked (with offline local cache and outbox fallback). Edits made offline queue as one update per application and the Notes panel says "Saved locally · will sync" until they land. If the role changed in Linear Job meanwhile, fields only one side changed merge on their own; when both changed the same field, the panel shows both versions with **Keep mine**, **Use Linear Jobs version**, and **Combine**, and nothing is overwritten until the user picks. Save and Applied send the notes with the capture, and re-check that the active tab still shows the same job before writing; if it moved on, nothing is written and the panel re-scans. The side panel also re-scans when a tab's URL changes without a reload (LinkedIn, single-page job boards). Settings → Offline queue lists Failed updates with Delete, Export, and Clear all; failed writes retry for a week of online failing time (honoring `Retry-After`; days with Chrome closed or offline do not count), not while the browser is offline, and come back when it reconnects. When a flush changes applications, open Linear Jobs tabs get an `applicationsChanged` event and refresh. See [API.md](API.md#sync-conflicts-and-retries). The **Track** tab renders the server-synced **Follow-Ups Due** queue (Done, +3d) and weekly goal ring (weekly goal, applied this week, applied today and the streak come from `GET /daily-plan`; the local activity log is used only when the server cannot be reached). Deeper workflows—pipeline management, follow-up history, outreach templates, Network CRM, interview prep, cover letters, screening-answer library, company dossiers, comp bands, and weekly goal settings—live directly in Linear Job and are linked from each tab. The right-click **Clip Selected Contact to Linear Job CRM** menu remains available for quick text-selection capture straight into Network CRM.
+The side panel keeps pending note/tag edits scoped to each job while switching tabs, loads the server's notes and tags with the job's status, and syncs notes, tags, and follow-up dates directly to the Linear Jobs server when tracked (with offline local cache and outbox fallback). Edits made offline queue as one update per application and the Notes panel says "Saved locally · will sync" until they land. If the role changed in Linear Jobs meanwhile, fields only one side changed merge on their own; when both changed the same field, the panel shows both versions with **Keep mine**, **Use Linear Jobs version**, and **Combine both**, and nothing is overwritten until the user picks. Save and Applied send the notes with the capture, and re-check that the active tab still shows the same job before writing; if it moved on, nothing is written and the panel re-scans. The side panel also re-scans when a tab's URL changes without a reload (LinkedIn, single-page job boards). Settings → Offline queue lists Failed updates with Delete, Export, and Clear all; failed writes retry for a week of online failing time (honoring `Retry-After`; days with Chrome closed or offline do not count), not while the browser is offline, and come back when it reconnects. When a flush changes applications, open Linear Jobs tabs get an `applicationsChanged` event and refresh. See [API.md](API.md#sync-conflicts-and-retries). The **Track** tab renders the server-synced **Follow-Ups Due** queue (Done, +3d) and weekly goal ring (weekly goal, applied this week, applied today and the streak come from `GET /daily-plan`; the local activity log is used only when the server cannot be reached). Deeper workflows—pipeline management, follow-up history, outreach templates, Network CRM, interview prep, cover letters, screening-answer library, company dossiers, comp bands, and weekly goal settings—live directly in Linear Jobs and are linked from each tab. The right-click **Clip Selected Contact to Linear Jobs CRM** menu remains available for quick text-selection capture straight into Network CRM.
 
 ### Autofill stays explicit
 
@@ -156,35 +277,13 @@ It hands off with `needs_user`, makes the tab active, focuses its window, and sh
 | `uncertain-submit` | Submit was clicked but no confirmation was seen. Every ending after Submit other than a confirmed submission reports this — no result from Chrome, the 8-minute limit, an error, the page limit, turning AI Apply off, the user closing the tab, or recovery after a service-worker restart. The runner leaves the tab open and focused for review and never clicks Submit twice. |
 | `job-board` | The claimed apply URL or the tab is on a job board (LinkedIn, Indeed and its country sites, Glassdoor, ZipRecruiter, SEEK, XING — matched by registrable domain), the employer's Apply link points to one, or the page's only way in is a job board's apply button. Those apply through the user's own account there, so the runner never automates them. A page whose only way in is another third-party sign-in ("Apply with Google") hands off as `account`. |
 
-EEO and demographic fields are filled only from the vault's own values, and a server answer for them is accepted only from source `profile` or `library`, never `ai`. Chrome can leave an injected script pending when a native form submission navigates; the runner watches the tab URL independently so it can inspect the confirmation. If neither the script nor a URL change resolves within 30 seconds, it hands off instead of retrying the click. The runner caps a run at `packet.policy.maxPages` page transitions and 8 minutes (`failed`, reason `timeout`), sends a heartbeat event after 45 seconds without one (so events are never more than about a minute apart), closes the tab and stops when the web app cancels the run (`409`), reports `failed` / `closed` if the user closes the tab, and pauses claiming for an hour after `402` (out of application credits). After Submit, all of these become `needs_user` / `uncertain-submit` and the tab is kept. Turning the runner off mid-run leaves the tab open and finishes the run as `needs_user` / `stopped`. A `403 insufficient_scope` from any `/ai-apply/*` route turns the runner off with pause reason `scope` ("This browser's Linear Job connection doesn't allow AI Apply. Re-pair from Linear Job → AI Apply → Setup."), shown in the popup, side panel, and the web app; the toggle explains the same when the bootstrap's `scopes` lack `apply:run`. The action badge reads **AI** while a run is active.
+EEO and demographic fields are filled only from the vault's own values, and a server answer for them is accepted only from source `profile` or `library`, never `ai`. Chrome can leave an injected script pending when a native form submission navigates; the runner watches the tab URL independently so it can inspect the confirmation. If neither the script nor a URL change resolves within 30 seconds, it hands off instead of retrying the click. The runner caps a run at `packet.policy.maxPages` page transitions and 8 minutes (`failed`, reason `timeout`), sends a heartbeat event after 45 seconds without one (so events are never more than about a minute apart), closes the tab and stops when the web app cancels the run (`409`), reports `failed` / `closed` if the user closes the tab, and pauses claiming for an hour after `402` (out of application credits). After Submit, all of these become `needs_user` / `uncertain-submit` and the tab is kept. Turning the runner off mid-run leaves the tab open and finishes the run as `needs_user` / `stopped`. A `403 insufficient_scope` from any `/ai-apply/*` route turns the runner off with pause reason `scope` ("This browser's Linear Jobs connection doesn't allow AI Apply. Re-pair from Linear Jobs → AI Apply → Setup."), shown in the popup, side panel, and the web app; the toggle explains the same when the bootstrap's `scopes` lack `apply:run`. The action badge reads **AI** while a run is active.
 
-Answers the user approved in Linear Jobs (`packet.approvedAnswers`) are typed exactly as approved and never re-drafted. If the user turns on **Save screenshots of the review and confirmation pages as proof** (off by default, in the Apply tab), the runner uploads a screenshot just before Submit and on the confirmation page (`POST …/proof`), but only when its tab is the active tab of a focused window; it never captures another page. Chrome's `tabs.captureVisibleTab` works on a background-opened tab only with the `<all_urls>` permission (the `https://*/*` grant AI Apply already has is not enough, and `activeTab` never covers the run tab), so the switch requests that optional permission from its click; declining leaves it off. If the permission is revoked in Chrome, nothing is captured and the switch turns off the next time the popup opens. A server that needs a newer extension answers `426 upgrade_required`, and the runner pauses with "Update Job Companion…" until Chrome updates it. A post-Submit `409` from a heartbeat still lets the runner report a confirmation the page shows. An unsent finish keeps retrying even while AI Apply is off.
+Answers the user approved in Linear Jobs (`packet.approvedAnswers`) are typed exactly as approved and never re-drafted. If the user turns on **Save proof screenshots** (off by default, in the Apply tab), the runner uploads a screenshot just before Submit and on the confirmation page (`POST …/proof`), but only when its tab is the active tab of a focused window; it never captures another page. Chrome's `tabs.captureVisibleTab` works on a background-opened tab only with the `<all_urls>` permission (the `https://*/*` grant AI Apply already has is not enough, and `activeTab` never covers the run tab), so the switch requests that optional permission from its click; declining leaves it off. If the permission is revoked in Chrome, nothing is captured and the switch turns off the next time the popup opens. A server that needs a newer extension answers `426 upgrade_required`, and the runner pauses with "Update Job Companion…" until Chrome updates it. A post-Submit `409` from a heartbeat still lets the runner report a confirmation the page shows. An unsent finish keeps retrying even while AI Apply is off.
 
 ## Web app bridge
 
-`linearbits-bridge.js` relays `window.postMessage` commands (channel `linear-job-companion`) from first-party LinearBits pages to `bridge:*` handlers in `background.js`; the web side is `../linear-job/web/apps/jobs/shell/hub/shared/useCompanionBridge.ts`. On production LinearBits the store build injects it only into the Jobs app (`https://linearbits.com/jobs*`, `https://www.linearbits.com/jobs*`), and both the bridge and the background refuse other paths; development and self-hosted builds keep their whole origin. A page that reaches `/jobs` by client-side navigation from another LinearBits path gets the bridge after its next full load.
-
-The `/jobs` path limit is defense in depth only, not isolation: other LinearBits apps share the origin, and any same-origin page can open a `/jobs` window or `pushState` its way to a `/jobs` URL. What actually protects a paired browser is the click requirement, the confirmation in the extension's own window, single-use pairing codes, token verification, and the account/server lock below.
-
-The bridge stamps every message with `userActivation` (`navigator.userActivation.isActive` in the page's frame), replacing any value the page sent. `pair`, `listJobTabs`, `scanTabJobs`, `importJobs`, `setCaptureMode` with `automatic`, `setAiApplyRunner` with `enabled: true`, and `runAiApplyNow` while the runner is off are refused with "Click the button again to confirm." unless the message arrived within the click's activation window (about 5 seconds), so the web app must send them straight from the button's click handler. Turning the runner off and nudging a running runner need no gesture; `setAiApplyRunner` with `enabled: true` and no gesture is a no-op success only while the runner is already on, and `runAiApplyNow` decides inside the runner, so a gesture-less nudge can never turn back on a runner the user just stopped. A page can never switch the extension to another account or API base: `pair` refuses while connected elsewhere ("Disconnect in the extension first"), and `confirmSwitch` / `force` are ignored. On an install from before account IDs were stored, `pair` with a different token re-pairs another account only when the old token answers `401`; a network error, timeout, `429`, or `5xx` refuses ("Could not confirm which account…"). A same-account token change waits until any AI Apply run settles, and drops the cached bootstrap (and its scopes) so the new token's own scopes apply.
-
-`pair` takes a single-use `pairingCode` (valid for 60 seconds, redeemed with `POST /tokens/redeem`) or a legacy `connectionToken`, and verifies it once with `GET /bootstrap`. A re-pair of the same account is saved at once. A first pair, or a code for another account, opens the extension's own `pair-confirm.html` window ("Connect Job Companion to <email>?", using only the bootstrap's sign-in `accountEmail`, with **Connect** and **Cancel**; neither is focused, input in the first 800 ms is ignored, and Connect takes only a pointer click or a fresh Enter); the page gets `{ paired: false, pendingConfirmation: true }` and then a `connectionChanged` event. The page can never answer that window. After saving, the AI Apply status refresh (and the "Pair Chrome, then run now" auto-enable, skipped if the user turned AI Apply on or off meanwhile) follows in the background; the old token is revoked with `DELETE /tokens/current`.
-
-Runner commands (`setAiApplyRunner`, `runAiApplyNow`, `focusRunTab`, `getRunSnapshot`) must carry the `accountFingerprint` from `ping`; a missing or different value is refused with "This Chrome is connected to a different Linear Jobs account." The extension posts `{ channel, source: 'linearbits-extension', type, bridgeId, ids? }` events to the Jobs page: `applicationsChanged` (with the changed application `ids`) after a sync, and `connectionChanged` after a confirmed pair.
-
-| Command | Payload | Reply |
-|---------|---------|-------|
-| `ping` | `{ theme?: 'light' \| 'dark' }` — stored as `linearJobAppTheme` for the popup's Auto theme | connection, AI Apply fields (including `aiApplyPauseReason`: `'scope'` when the connection lacks `apply:run`, `'update'` after `426`), `version`, `capabilities` (`openJob`, `companionStats`, `themeSync`, `followUpSync`, `pairing-codes`, `connectionInfo`, `accountFingerprint`, `applicationsChanged`, `listJobTabs`, `scanTabJobs`, `importJobs`, `captureMode`), `captureMode` (`'manual'` or `'automatic'`, when paired), `needsReconnect`, `connectionId`, `accountFingerprint`, and when paired `companion: { weekApplied, weeklyGoal, appliedToday, streak, followUpsDue, snippets, outbox, countsSource }` (counts only, from the server's daily plan when available) |
-| `pair` | `{ pairingCode?, connectionToken?, apiBase, appBase, deviceName? }` — `apiBase` must be LinearBits or the page's own (loopback) origin; needs a user gesture | `{ paired, pendingConfirmation?, connected, needsReconnect, connectionId, accountFingerprint, … }` |
-| `openJob` | `{ url, applicationId?, handoff?: { jobId?, applicationId?, title?, company?, employmentType?, contractType?, resumeId?, tab? } }` (http/https) | opens the side panel (user gesture), stores the sanitized short-lived handoff in session storage, and opens the posting in a new tab: `{ opened, sidePanel }`. That tab, and tabs it opens, save to that application for 6 hours, but only captures of the same posting (the opened URL, the catalog job, or the handoff's company and title); another posting ends the handoff. |
-| `applicationsChanged` | `{ ids: string[] }` — the web changed these applications | drops the extension's cached status for them: `{ dropped }` |
-| `listJobTabs` | — ; needs a user gesture | up to 20 open tabs that look like job pages (an ATS host, a job board's job path, or a job-like path with a job-like title; never developer or cloud consoles such as GitHub, GitLab, Google Cloud, Azure, AWS, Vercel or Jenkins): `{ tabs: [{ id, title, host }] }` (no URLs) |
-| `scanTabJobs` | `{ tabId }` from `listJobTabs`; needs a user gesture | the tab's job cards (or its single posting) with a catalog match for each: `{ tab, jobs, matches }` |
-| `importJobs` | `{ jobs }` from `scanTabJobs`; needs a user gesture | saves them in batches of 25 (no placeholder company or description): `{ savedCount, skipped, remaining, error? }` |
-| `setCaptureMode` | `{ mode: 'manual' \| 'automatic' }`; `automatic` needs a user gesture | `{ captureMode, opened? }`. `opened: true` means Chrome's site access is still missing, so the extension opened `capture-mode.html`; a `connectionChanged` event follows once the user turns it on there |
-| `openSidePanel`, `setAiApplyRunner`, `runAiApplyNow`, `focusRunTab` | see `background.js` | |
-
-The web app feature-detects through `capabilities`, so older extension versions simply hide the new UI.
+The Jobs web app can check whether Companion is installed, pair it, open a job in the side panel and control AI Apply. It sends these commands through `linearbits-bridge.js`, a content script that runs only on the Jobs site. The page never receives the stored token, and commands that act for you need a recent click. [BRIDGE.md](BRIDGE.md) lists every command, its payload and its reply.
 
 ## Published listing
 
@@ -192,32 +291,42 @@ The web app feature-detects through `capabilities`, so older extension versions 
 |---------|--------|-----|
 | Google Chrome | Public | https://chromewebstore.google.com/detail/linear-job-companion/lcjpmhejmdalhfmnomhkiaknlhdahfig |
 
-Learn's Jobs pages read each store's listing from Site Config → Jobs (`jobs.extensionStores` in the site config). A store left empty there falls back to the build's `VITE_JOB_EXTENSION_<BROWSER>_URL`, and Chrome then to the published listing above (`web/src/lib/integrations/extensionStores.ts`).
+The LinearBits web app's Jobs pages read each store's listing from Site Config → Jobs (`jobs.extensionStores` in the site config). A store left empty there falls back to the build's `VITE_JOB_EXTENSION_<BROWSER>_URL`, and Chrome then to the published listing above ([`extensionStores.ts`](https://github.com/LinearBits/linear-bits/blob/main/web/src/lib/integrations/extensionStores.ts)).
 
 ## Local development
 
+You need Node.js `24.19.0` and the root dependencies (`npm ci` at the repository root). This package does not need the `linear-bits` sources.
+
 ```sh
 cd extensions/job-companion
-npm run check
-npm test
-npm run test:chrome
-npm run build
+npm run check         # syntax, inlined copies and required exports
+npm test              # Node and Vitest suites
+npm run build         # writes dist/chrome/
+npm run test:chrome   # end-to-end run in a local Google Chrome
 ```
 
-`npm run test:chrome` builds the test extension and Chrome profile in a temporary directory.
+`npm run test:chrome` builds the extension and a Chrome profile in a temporary directory. Set `CHROME_BIN` when Chrome is not in a standard location. `npm run canary` opens live public postings to check extraction, so it needs a network connection. A scheduled workflow runs it nightly.
 
-Load `dist/chrome/` in Google Chrome developer mode (`chrome://extensions`). Pair in 1 click from `https://linearbits.com/jobs` (**Connect Companion in 1 Click**) or paste a connection token generated in Jobs → AI Apply → Setup (`https://linearbits.com/jobs/apply/ai?view=setup#extension`; the old `/jobs/apply/settings#extension` link redirects there) into the Settings tab.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `JOB_COMPANION_WORKSPACE_ORIGIN` | Unset | Builds for one self-hosted Linear Jobs origin: default URLs, site access and pairing |
+| `JOB_COMPANION_DEV_ORIGINS` | Unset | `true` or `1` keeps the development origins in the build |
+| `JOB_COMPANION_PACKAGE_DIR` | `artifacts/` | Output directory for `npm run package` |
+| `LINEAR_JOB_ROOT` | `../linear-job` beside this repository | Checkout that supplies the policy rules. Without one, the committed copy is used |
+| `CHROME_BIN` | Common Chrome locations | Browser for the end-to-end tests |
 
-Production defaults are `https://linearbits.com` (API, served same-origin under `/api/extension/v1/*`) and `https://linearbits.com/jobs` (the Jobs app in Learn); both remain configurable for local or self-hosted development. The API accepts the extension's `chrome-extension://` Origin because every call carries its `ljx_` bearer token.
+Load `dist/chrome/` in `chrome://extensions` with **Developer mode** on. Pair in one click from `https://linearbits.com/jobs` (**Connect Job Companion**) or paste a connection token generated in Jobs → AI Apply → Setup (`https://linearbits.com/jobs/apply/ai?view=setup#extension`; the old `/jobs/apply/settings#extension` link redirects there) into the Settings tab.
 
-For one-click pairing on a self-hosted site, build an unpacked extension for its public Learn origin.
+Production defaults are `https://linearbits.com` (API, served same-origin under `/api/extension/v1/*`) and `https://linearbits.com/jobs` (the Jobs app); both remain configurable for local or self-hosted development. The API accepts the extension's `chrome-extension://` Origin because every call carries its `ljx_` bearer token.
+
+For one-click pairing on a self-hosted site, build an unpacked extension for its public origin.
 Use HTTPS for hosted workspaces or HTTP for localhost and 127.0.0.1.
 
 ```bash
 JOB_COMPANION_WORKSPACE_ORIGIN=https://learn.example.org npm --prefix extensions/job-companion run build
 ```
 
-Load `extensions/job-companion/dist/chrome/` in Chrome. The build sets the default API and Jobs URLs and scopes the built-in pairing bridge to that origin, including its port. The site must serve the Jobs API on that origin.
+Load `dist/chrome/` in Chrome. The build sets the default API and Jobs URLs and scopes the built-in pairing bridge to that origin, including its port. The site must serve the Jobs API on that origin.
 
 The source `manifest.json` is also loadable in Google Chrome during development. Marketplace packages use an isolated build directory so they include the PNG icons and a classic bundled service worker. The icons are rendered from `assets/icon.svg` into `assets/icons/` with `npm run icons` (it uses `sharp` from the workspace); run it after editing the SVG and commit the PNGs, and the build copies them.
 
@@ -235,43 +344,62 @@ npm run package
 
 ## Files
 
-- `background.js` — service-worker composition, API client, connection state, status cache, sender authorization, message dispatch, and AI Apply lifecycle wiring. Feature controllers receive their browser/storage/API dependencies explicitly.
-- `background-token-vault.js` — AES-GCM token encryption with a non-extractable key in IndexedDB; `background-connection.js` — version headers, account fingerprint, reconnect state, pairing-code redeem, rotation, and revocation; `background-pairing.js` — bridge pairing and the `pair-confirm.html` / `pair-confirm.js` confirmation window; `background-live-sync.js` — `applicationsChanged` events and the opened-tab → application map; `background-import.js` — bulk import from an open job tab; `background-daily-plan.js` — the server's daily-plan counts with an offline fallback.
-- `background-outbox.js` — serialized offline queue, retries, locks, and dead letters; `background-outbox-ops.js` — pure queue-entry merging and retry classification; `background-sync-model.js` — pure byte budgets, `Retry-After` parsing, and three-way merge of queued edits; `background-sync.js` — per-application PATCH queue, conflict prompts, and the Failed updates list; `background-tracking.js` — origin-scoped tracking and explicit autofill/preview/undo; `background-features.js` — activity log, notes, reminders, résumés, ATS fit, and pipeline APIs; `background-surfaces.js` — pairing, overlays, menus, side-panel broadcasts, and notifications; `background-helpers.js` — pure normalization and validation.
-- `background-capture.js` — the Ask me and Automatic modes, undo, and the same-job answers (`background-checked-tabs.js` remembers what each open tab was checked for), with `capture-mode.html` / `capture-mode.js` to turn it on; `background-lookup.js` — what Linear Jobs already knows about the job on a page; `background-overlay-state.js` — the on-page companion's state and messages.
-- `ai-apply.js` — AI Apply runner: queue polling, `runNow` immediate dispatch, claim, per-run state machine, step telemetry ring buffer, résumé download, account/verification/answers/events/finish calls, hand-off, badge, and notifications.
-- `ai-apply-helpers.js` — runner validation, timing defaults, retryable HTTP transport, state reporting, notifications, and shared binary-attachment downloads.
-- `ai-apply-controls.js` — emailed-link trust (registrable domain, ATS tenant, multi-tenant hosts), approved answers, proof screenshots, and hand-off texts for the extension and the worker.
-- `ai-apply-page.js` — self-contained page routine the runner injects into its own tab: page classification (confirmation, CAPTCHA, verification, sign-in/sign-up, form, job page), apply/next/submit clicks, account and code entry, file attachment, EEO and consent handling, question collection, answer application, and validation-error capture.
-- `extract.js` — page extraction across 26 ATS platforms and job boards, canonical URL logic, ghost-job posting health (`postingHealth`), visa/clearance policy radar (`policySignals`), hiring contact extraction (`contacts`), clean Markdown snapshot generation (`snapshotMarkdown`), and multi-card feed scanning (`extractFeedJobCards`).
-- `fill.js` — isolated autofill routine across 20+ ATS field maps with custom field rules, dry-run diff preview (`dryRun` / `returnPreview`), selective field filling (`selectedFieldKeys`), the fill report (`remaining`), document-bound commands (`attachFiles`, `focusFieldKey`, `fieldAnswers`, `probeSuccess`), and 1-click `undoLastAutofill()`.
-- `field-engine.js` / `field-widgets.js` — the field engine shared by `fill.js` and `ai-apply-page.js`; `fill-sections.js` — work-history and education entries; `fill-assist.js` — the fill report and Finish-this-form commands. Injected functions cannot import, so `scripts/build.mjs` (via `scripts/field-engine.mjs`) copies these modules into each host between `// <inline …>` markers, and `npm run check` fails when a copy is stale. Edit the modules, then build.
-- `popup-finish.js` — the Apply tab's Finish this form section and the preview's attach button.
-- `background-fill-report.js` — the per-tab fill report and the document-bound Finish this form actions (`formAssist`).
-- `companion-kit.js` — pure helpers shared by the popup (classic script), the service worker (side-effect import, bundled first by `scripts/build.mjs`), and the tests: week/streak stats, the bridge's count-only `companionSummary`, follow-up due labels, salary period conversion, share-link cleanup, accents, and the What's-new list. Published as `globalThis.LinearJobKit`; no DOM or `chrome.*` access.
-- `linearbits-bridge.js` — narrow first-party content script (the Jobs app on `linearbits.com` and `www.`; `learn-dev.`, `localhost`, `127.0.0.1` in development builds) powering 1-click browser pairing and live presence without exposing stored tokens to page JS.
-- `job-overlay.js` — opt-in Shadow-DOM floating companion pill, focused-field `"Draft with Linear"` copilot chip, feed card duplicate badges, and `requestAnimationFrame`-batched JD keyword highlighter registered only on granted job origins.
-- `watcher.js` — dynamically registered, origin-scoped application-completion detector.
-- `popup.html`, `popup.css`, `compact.css` and `popup.js` implement the shared popup and side panel. `theme-init.js` applies the saved theme, app theme (Auto) and accent before first paint. The popup is 400px wide and the fluid panel switches to two columns at 560px. Use `⌘K` or `Ctrl+K` for the command palette and `1`–`4` for the tabs.
-- `popup-capture.js` — the **Jobs you open** choice and the duplicate prompt.
-- `popup-format.js` — DOM-independent formatting and field metadata; `popup-insights.js` — role analysis, credibility, and eligibility signals; `popup-match.js` — the Match card, employer link, and AI Apply / Apply manually actions; `popup-apply.js` — résumé selection, ATS scoring, Apply codes, and AI Apply runner polling; `popup-track.js` — goal ring, due follow-ups, notes, recent jobs, appearance, and command palette. `popup.js` composes these controllers with the shared session state; `popup.html` loads the helper scripts before it.
-- `manifest.json` — Chrome MV3 source manifest with narrow first-party host permissions, optional external site permissions, `lj` omnibox, side panel, context menus, and notifications.
-- `scripts/` — validation, deterministic builds, packaging, and icon generation.
-- `tests/` — Node, Vitest, and real Google Chrome CDP E2E (`tests/browser/realChrome.e2e.mjs`) suites covering extraction, autofill, sender authorization, background reliability, popup UI, AI Apply, and live browser execution.
+The package has no runtime dependencies. Source modules sit in this directory and load without a build step. Only the service worker is bundled, for packaged builds.
+
+| Files | Role |
+| --- | --- |
+| [`manifest.json`](manifest.json) | Source manifest: permissions, shortcuts, side panel and the `lj` keyword |
+| [`background.js`](background.js) | Service worker entry. Composes the modules below and passes them their browser, storage and API dependencies |
+| `background-auth.js`, `background-messages.js`, `background-lifecycle.js` | Which sender may request which action, message dispatch, and Chrome event listeners |
+| `background-settings.js`, `background-token-vault.js`, `background-connection.js`, `background-pairing.js` | Settings and account switching, token encryption, version headers, token rotation and revocation, and the pairing confirmation |
+| `background-outbox.js`, `background-outbox-ops.js`, `background-sync.js`, `background-sync-model.js`, `background-upsert.js` | Offline queue, retries, merges, conflicts and application writes |
+| `background-capture.js`, `background-checked-tabs.js`, `background-lookup.js`, `background-overlay-state.js` | Ask me and Automatic modes, what Linear Jobs knows about a page, and the on-page companion's state. `capture-mode.html` asks for site access |
+| `background-catalog.js`, `background-features*.js`, `background-daily-plan.js`, `background-portal.js`, `background-fill-report.js` | Catalog and fit lookups, résumés, notes, follow-ups, goals, portal logins and the Finish this form actions |
+| `background-surfaces.js`, `background-live-sync.js`, `background-import.js`, `background-tracking.js` | Bridge, overlay, menus and address-bar search, live updates, bulk import, submit detection and autofill |
+| `background-telemetry.js` | Optional reliability counts |
+| `extract.js`, `extract-*.js` | Reads postings, feeds, hiring posts, pay, policy wording and contacts |
+| `fill.js`, `fill-*.js`, `field-engine.js`, `field-widgets.js` | Autofill, preview, undo and form detection. The field engine is shared with AI Apply |
+| `ai-apply.js`, `ai-apply-*.js` | AI Apply runner, its server transport and the routine it injects into the application tab. The self-hosted worker loads these files too |
+| `portal-fill.js` | **Fill login**, run only on your click. It never submits |
+| `companion-kit*.js`, `policy-engine.js`, `policy-rules.js` | Pure helpers for scoring, credibility and policy rules. `policy-rules.js` is generated from `linear-job` |
+| `linearbits-bridge.js`, `workspace-origins.js` | Bridge to the Jobs web app and the origins it trusts |
+| `watcher.js`, `job-overlay*.js` | Submit detection and the on-page companion, on sites you allowed |
+| `popup.html`, `popup*.js`, `popup*.css`, `compact.css`, `theme-init.js` | Popup and side panel. `popup.js` composes one controller for each area |
+| [`page-deps.js`](page-deps.js), `ats-registry.js`, `dom-primitives.js` | Helpers for code that runs inside a page |
+| [`scripts/`](scripts/), [`tests/`](tests/), [`store/`](store/) | Checks, builds and packaging; Node, Vitest, Chrome and canary tests; store submission material |
+
+**Code that runs in a page.** Chrome serializes an injected function, so it cannot import modules. Each such function lists its helpers in a `pageDeps` property, and `executeScriptWithDeps` in `page-deps.js` injects those first. Two hosts, `extract-policy.js` and `companion-kit-policy.js`, instead carry a generated copy of the policy engine and rules between `// <inline …>` markers. Edit the source module, then build. `npm run check` fails when a copy is stale.
 
 ## Security and privacy invariants
 
-- Connection tokens live only in extension-local storage, encrypted with AES-GCM under a non-extractable key kept in the service worker's IndexedDB, and are sent solely to the configured API origin as bearer tokens. Disconnect and re-pairing revoke the old token on the server.
+- Saved connection tokens live only in extension-local storage, encrypted with AES-GCM under a non-extractable key kept in the service worker's IndexedDB. A new token that waits for your confirmation is held unencrypted in `chrome.storage.session` until you answer. Tokens are sent solely to the configured API origin as bearer tokens. Disconnect and re-pairing revoke the old token on the server.
 - Applicant-vault data is fetched only when autofill is pressed and is not persisted by the extension. Saved answers from `GET /bootstrap` are kept only in `chrome.storage.session` (or the service worker's memory), never on disk, and refetched when needed; the cached profile summary on disk is deleted on Disconnect and is never archived with an account. An AI Apply run packet (vault, answers, cover letter, résumé bytes, site password) lives only in the service worker's memory for that run; local storage keeps the runner ID, the on/off switch, queue counts, and a title/company/outcome summary of the active and last run.
 - Autofill never changes existing form values, hidden inputs, password fields, or search boxes. It attaches files only when you press **Attach résumé / cover letter**, and only to the empty résumé and cover-letter inputs of the document you are working in, or the upload you picked. AI Apply attaches only the résumé and cover letter to file inputs and types the site password only into password inputs inside the same sign-in / sign-up form as the username field, on an https page of the job's own apply origin or a known ATS host.
-- Events and outcomes sent to Linear Job carry a step, a short description, and the page URL without its query string; never a password or verification code.
+- Events and outcomes sent to Linear Jobs carry a step, a short description, and the page URL without its query string; never a password or verification code.
 - The watcher observes application-form submit/click and success signals; it never prevents, triggers, or repeats a submission, and it ignores the AI Apply runner's tab, which reports its own outcome.
 - Job-site access is optional. Tracking is origin-scoped; AI Apply and automatic mode request `https://*/*` only when the user turns them on, and `<all_urls>` only when the user turns on proof screenshots. There is no install-time all-sites content script.
 - Disconnect removes the token and the cached profile, and keeps queued updates, rejected updates, and notes (also inside archived accounts) so re-pairing the same account restores them. Settings → "Disconnect and erase local data" removes every account-scoped key and every archived account after a second confirming click that states how many queued updates would be lost; like Disconnect, it waits until AI Apply is paused and idle.
-- Web pages can pair, turn on, or start AI Apply only from a real click on the Jobs app, and can never move the extension to another account or API base. A first pair or an account change is confirmed in the extension's own window, which names the account's email. Runner commands need the paired account's fingerprint.
+- Web pages can pair, turn on, or start AI Apply only from a real click on the Jobs app, and can never move the extension to another API base. A first pair or an account change is confirmed in the extension's own window, which names the account's email. Runner commands need the paired account's fingerprint.
 - AI Apply proof screenshots are opt-in, taken only of the run's own tab while it is the active tab of a focused window (checked before and after each capture), and sent only to the run's proof route.
 - AI Apply never automates job boards, never clicks job-board or SSO apply buttons, and after Submit never closes the tab or reports anything but a confirmed submission or `uncertain-submit`.
 - Inbox verification links open only over HTTPS and only when the server marked the sender verified (`senderVerified === true`); any other sender's code is shown with a warning and no link.
 - A disconnected install keeps no cached bootstrap: it is deleted on startup when there is no connection token.
 
-See [API.md](API.md) for the server contract and [store/privacy-policy.md](store/privacy-policy.md) for the user-facing policy.
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| A **Reconnect** banner appears | The connection expired or was revoked | Pair again. Queued updates are kept and sent afterward |
+| "That pairing code expired or was already used." | Codes last 60 seconds and work once | Start again from Linear Jobs |
+| "Click the button again to confirm." | The page's request arrived without a recent click | Select the button on the Jobs page again |
+| "Companion is already connected to a different account." | The page sent a token instead of a pairing code, and a token cannot switch accounts | Disconnect in **Settings**, then pair |
+| "This Chrome is connected to a different Linear Jobs account." | The Jobs page is signed in to another account | Sign in to the matching account, or disconnect and pair again |
+| "Update Job Companion … to keep using AI Apply." | The server requires a newer version | Restart Chrome to install the update, or rebuild an unpacked copy |
+| Notes show "Saved locally · will sync" | The update is queued | It is sent when the server is reachable. Check **Settings → Offline queue** |
+| Notes show "Needs review" | The same field changed here and in Linear Jobs | Choose a version under the note in **Track** |
+| Ask me or Automatic turned itself off | Site access was removed in Chrome | Turn it on again and allow access |
+| One-click pairing does nothing on a self-hosted site | The build trusts only LinearBits origins | Build with `JOB_COMPANION_WORKSPACE_ORIGIN` |
+| `… carry outdated copies of their inlined modules.` | An inlined source changed | Run `npm run build:job-companion` at the repository root |
+| `Unreviewed Linear Jobs input …` | The sibling `linear-job` rules differ from the reviewed ones | Use the matching `linear-job` revision, or point `LINEAR_JOB_ROOT` at one |
+
+See [API.md](API.md) for the server contract, [BRIDGE.md](BRIDGE.md) for the web app contract, [Architecture](../../docs/ARCHITECTURE.md) for how the packages fit together and [store/privacy-policy.md](store/privacy-policy.md) for the user-facing policy.

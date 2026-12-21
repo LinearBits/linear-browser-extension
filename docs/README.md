@@ -1,36 +1,53 @@
-# Documentation Index — `linear-browser-extension`
+# Documentation
 
-Canonical documentation map for the three Chrome MV3 extensions and the self-hosted AI Apply worker.
+Guides for the three Chrome extensions and the self-hosted AI Apply worker. New here? Start with the [repository overview](../README.md).
 
-## Core Guides
+## Use an extension
 
-| Concern | Document |
+| Guide | Covers |
 | --- | --- |
-| Repository overview & installation | [README.md](../README.md) |
-| Agent & cross-repo contract | [AGENTS.md](../AGENTS.md) |
-| Contributing guidelines | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| License mapping | [LICENSE-MAP.md](../LICENSE-MAP.md) |
-| Security policy | [SECURITY.md](../SECURITY.md) |
+| [Install a release](../README.md#install-a-release) | What the released ZIPs contain, and how to load, update and remove them |
+| [Creators](../extensions/creators/README.md) | Recording setup, shortcuts, permissions, data and settings |
+| [Job Companion](../extensions/job-companion/README.md) | Pairing, supported sites, capture modes, autofill, AI Apply, permissions and data |
+| [Spatial Memory Rooms for LeetCode](../extensions/leetcode/README.md) | Rooms, problem mapping, permissions and data |
 
-## Package & Extension Docs
+## Run the worker
 
-| Package | Guide |
+| Guide | Covers |
 | --- | --- |
-| Creators extension (`@linearbits/extension-creators`) | [extensions/creators/README.md](../extensions/creators/README.md) |
-| Job Companion extension (`@linearbits/extension-job-companion`) | [extensions/job-companion/README.md](../extensions/job-companion/README.md) · [API.md](../extensions/job-companion/API.md) |
-| LeetCode extension (`@linearbits/extension-leetcode`) | [extensions/leetcode/README.md](../extensions/leetcode/README.md) |
-| Self-hosted AI Apply worker (`@linearbits/ai-apply-worker`) | [services/ai-apply-worker/README.md](../services/ai-apply-worker/README.md) |
+| [AI Apply worker](../services/ai-apply-worker/README.md) | Synthetic test, connection, environment variables, isolation and troubleshooting |
 
-## Verification Commands
+## Build and change the code
 
-Run `make help` from the repository root for all targets:
+| Guide | Covers |
+| --- | --- |
+| [Architecture](ARCHITECTURE.md) | Components, message flow, pairing, trust boundaries, contracts with other repositories and gates |
+| [Development](DEVELOPMENT.md) | Setup, daily commands, package loops, tests, debugging, packaging, release and troubleshooting |
+| [Job Companion API](../extensions/job-companion/API.md) | HTTP contract with the Linear Jobs backend, token scopes, sync rules and the AI Apply protocol |
+| [Job Companion web app bridge](../extensions/job-companion/BRIDGE.md) | Commands, payloads and events between the Jobs web app and the extension |
+| [Scripts](../scripts/README.md) | Repository scripts and what each one checks or prepares |
+| [Agent contract](../AGENTS.md) | Rules for coding agents and paths that other repositories depend on |
 
-- `make arch` — extension isolation, cycle detection, doc links, and file-size ratchet (`scripts/check-arch.mjs`)
-- `make check` — architecture gate, Job Companion validation, TypeScript checks, and worker unit tests
-- `make test` — full test suite across scripts, all three extensions, and worker
-- `make build` / `make package` — build and package extension artifacts
+## Store submission
 
-## Visual Assets
+| Document | Covers |
+| --- | --- |
+| [Job Companion submission sheet](../extensions/job-companion/store/chrome-submission.md) | Chrome Web Store fields. The [privacy policy](../extensions/job-companion/store/privacy-policy.md) and [permission reasons](../extensions/job-companion/store/permissions.md) are beside it |
+| [Creators listing](../extensions/creators/listing/store-listing.md) | Listing text, permission reasons and privacy answers |
+| [LeetCode listing](../extensions/leetcode/CHROMEWEBSTORE.md) | Listing text and permission reasons |
 
-- `docs/showcase/` — repository showcase illustrations and screenshots
-- `docs/creators-settings.png`, `docs/job-companion.png` — product UI captures
+## Project and legal
+
+| Document | Covers |
+| --- | --- |
+| [Contributing](../CONTRIBUTING.md) | Workflow, contributor agreement, review and merge |
+| [Support](../SUPPORT.md) | Where to ask and what to include |
+| [Security](../SECURITY.md) | Private vulnerability reports |
+| [Code of conduct](../CODE_OF_CONDUCT.md) | Participation standards |
+| [License map](../LICENSE-MAP.md) | Which license applies to which files |
+| [Attributions](../ATTRIBUTIONS.md) | Third-party notices |
+
+## Images
+
+- [`showcase/`](showcase/) holds the illustrations and screenshots in the repository README.
+- [`creators-settings.png`](creators-settings.png) and [`job-companion.png`](job-companion.png) show the packaged extensions in a new Chrome profile.
