@@ -31,20 +31,14 @@ async function startLiveServer() {
     ],
     applications: [],
     downloadedFiles: [],
-    inboxThreads: [
-      {
-        id: '33333333-3333-4333-8333-333333333333',
-        applicationId: '',
-        subject: 'Thanks for applying to Acme Cloud',
-        counterpart: 'recruiting@acmecloud.example',
-        counterpartName: 'Acme Cloud Recruiting',
-        preview: 'We received your application and will follow up soon.',
-        label: 'application',
-        unreadCount: 1,
-        lastDirection: 'inbound',
-        lastMessageAt: new Date().toISOString(),
-      },
-    ],
+    verification: {
+      found: true,
+      code: '123456',
+      subject: 'Verify your Acme Cloud application',
+      from: 'recruiting@acmecloud.example',
+      senderVerified: true,
+      link: 'https://acmecloud.example/verify',
+    },
   };
 
   let baseUrl = '';
@@ -260,22 +254,8 @@ async function startLiveServer() {
       if (p === '/api/extension/v1/inbox/summary') {
         return sendJson(res, 200, {
           address: 'jordan.rivera@careers.linearbits.com',
-          unreadCount: db.inboxThreads.reduce((s, t) => s + t.unreadCount, 0),
-          items: [],
-        });
-      }
-      if (p === '/api/extension/v1/inbox/threads') {
-        return sendJson(res, 200, {
-          address: 'jordan.rivera@careers.linearbits.com',
-          unreadCount: db.inboxThreads.reduce((s, t) => s + t.unreadCount, 0),
-          total: db.inboxThreads.length,
-          threads: db.inboxThreads,
-        });
-      }
-      if (p.startsWith('/api/extension/v1/inbox/threads/')) {
-        return sendJson(res, 200, {
-          thread: db.inboxThreads[0],
-          messages: [{ id: 1, direction: 'inbound', fromAddress: 'recruiting@acmecloud.example', bodyText: 'We received your application!' }],
+          unreadCount: 1,
+          verification: db.verification,
         });
       }
       if (p === '/api/extension/v1/answers/suggest') {
@@ -363,10 +343,14 @@ async function main() {
 
     const swTarget = await waitFor(async () => {
       const { targetInfos } = await cdp.send('Target.getTargets');
-      return targetInfos.find((t) => t.type === 'service_worker' && t.url.endsWith('/background.bundle.js'));
+      return targetInfos.find((t) => t.type === 'service_worker' && t.url === `chrome-extension://${extensionId}/background.bundle.js`);
     }, { label: 'service worker' });
     const { sessionId: sw } = await cdp.send('Target.attachToTarget', { targetId: swTarget.targetId, flatten: true });
     await cdp.send('Runtime.enable', {}, sw);
+    await waitFor(
+      () => cdp.evalInSession(sw, 'Boolean(globalThis.chrome?.storage?.local)'),
+      { label: 'extension storage API ready' },
+    );
 
     // Seed settings directly via extension API (paired to live local server).
     await cdp.evalInSession(sw, `(async () => {
@@ -528,14 +512,29 @@ async function main() {
     await sleep(200);
     await capture(cdp, panel, 'sidepanel-applied.png');
 
-    // Verify portal credentials & Apply Inbox loaded in the Side Panel too.
+    // Verify portal credentials and Apply codes & address in the Side Panel.
     await waitFor(
       () => cdp.evalInSession(panel, `document.getElementById('portalEmailText').textContent.includes('jordan.rivera@careers.linearbits.com')`),
       { label: 'portal email visible' },
     );
-    const inboxCount = await cdp.evalInSession(panel, `document.querySelectorAll('#inboxThreadsList .inbox-thread-row').length`);
-    assert.equal(inboxCount, 1);
-    console.log('7. Verified portal login card & Apply Inbox thread reader live in Chrome!');
+    await cdp.evalInSession(panel, `document.getElementById('inboxPanel').open = true`);
+    await waitFor(
+      () => cdp.evalInSession(panel, `document.querySelectorAll('#inboxItemsList .list-row').length === 1`),
+      { label: 'verification message visible' },
+    );
+    const inboxState = await cdp.evalInSession(panel, `({
+      address: document.getElementById('inboxAddressText').textContent,
+      unread: document.getElementById('inboxUnreadBadge').textContent,
+      code: document.querySelector('#inboxItemsList .code-chip').textContent,
+      actions: Array.from(document.querySelectorAll('#inboxItemsList button'), button => button.textContent),
+      openInbox: document.getElementById('inboxOpenWebBtn').textContent,
+    })`);
+    assert.equal(inboxState.address, 'jordan.rivera@careers.linearbits.com');
+    assert.equal(inboxState.unread, '1 unread');
+    assert.equal(inboxState.code, '123456');
+    assert.deepEqual(inboxState.actions, ['Copy OTP', 'Verify']);
+    assert.equal(inboxState.openInbox, 'Open inbox');
+    console.log('7. Verified portal login card and Apply codes & address in Chrome!');
     console.log('LIVE_SIDEPANEL_APPLY_E2E_PASS');
   } catch (err) {
     console.error('E2E_FAILURE:', err);

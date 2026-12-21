@@ -1,31 +1,32 @@
 # Chrome Web Store submission sheet
 
-Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.9.0**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
+Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.9.1**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
 
-## Preflight result (0.9.0)
+## Preflight result (0.9.1)
 
-`npm run check && npm test && npm run build && npm run package && npm run media:check` runs for `0.9.0` (2026-12-18). `0.9.0` adds no manifest permissions. It adds the Side Panel Apply Studio, explicit **Upload résumé** (PDF/DOCX/TXT ≤ 25 MB), manual **Portal login fill** (HTTPS only, 30s memory-only reveal, never auto-filled), the on-demand plain-text **Apply Inbox** thread reader (`bodyHtml` stripped), and the `linearJobSidePanelDefault` preference. See `release-notes-0.9.0.md`.
+`0.9.1` retains the existing permissions and includes the Side Panel Apply Studio, explicit résumé upload (PDF/DOCX/TXT ≤ 25 MB), manual portal login, the Apply codes & address panel, and the updated match card and application tracking. See `release-notes-0.9.1.md`.
 
 | Verified | Result |
 |----------|--------|
-| Version consistency | `0.9.0` in `package.json`, `manifest.json`, and `WHATS_NEW.version` |
-| Upload artifact | `artifacts/linear-job-chrome-v0.9.0.zip` |
+| Local verification | 550 Job Companion automated tests, general Chrome fixture suite, Side Panel Apply fixture, and all 7 marketplace media checks passed |
+| Version consistency | `0.9.1` in `package.json`, `manifest.json`, and `WHATS_NEW.version` |
+| Upload artifact | `artifacts/linear-job-chrome-v0.9.1.zip` |
 | Archive contents | manifest, popup HTML/CSS/JS (including `popup-portal.{css,js}` and `popup-apply-studio.{css,js}`), `companion-kit.js`, theme-init, background bundle (including `background-portal.js` and `portal-fill.js`), bridge, overlay, watcher, and 5 icons only — no tests, `dist/`, or source maps |
-| Remote code | none; only `https://linearbits.com` (API under `/api/extension/v1/*`, app under `/jobs`) referenced, no `eval` or `new Function` |
+| Remote code | none; network API requests use the configured Linear Jobs origin, no `eval` or `new Function` |
 | Hardcoded secrets | none found in the packaged bundle |
 | Reviewer credentials | **Required before submit** — maintainer must provide a dedicated test account and pre-generated token in the Developer Dashboard reviewer notes |
 
-Only one version can be in review. If an older draft is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the `0.9.0` ZIP and submit. The published version stays live until a review passes. **Reviewer screenshots need refreshing before submit** if you want the store gallery to showcase the new 0.9.0 Apply Studio, Portal login card, and Apply Inbox reader (current `store/media/` screenshots pass dimension checks via `media:check`).
+Only one version can be in review. If an older draft is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the `0.9.1` ZIP and submit. The published version stays live until a review passes. **Reviewer screenshots need refreshing before submit** if you want the store gallery to showcase the new 0.9.1 Apply Studio, Portal login card, and Apply codes & address panel (current `store/media/` screenshots pass dimension checks via `media:check`).
 
 ## Current package
 
-Version `0.9.0` retains the extension ID and permissions, keeps `compact.css`, and adds Side Panel Apply Studio, explicit **Upload résumé**, manual **Portal login fill**, on-demand plain-text **Apply Inbox** reader, **Always open in Side Panel** (`linearJobSidePanelDefault`), and `amazon.jobs` detection.
+Version `0.9.1` retains the extension ID and permissions, keeps `compact.css`, and adds Side Panel Apply Studio, explicit **Upload résumé**, manual **Portal login fill**, **Apply codes & address** with verification codes and a link to the web inbox, **Always open in Side Panel** (`linearJobSidePanelDefault`), and `amazon.jobs` detection.
 
 ## Package tab
 
-Upload `artifacts/linear-job-chrome-v0.9.0.zip`.
+Upload `artifacts/linear-job-chrome-v0.9.1.zip`.
 
-SHA-256: `b5c3831da1e7d42ce8f32e1d2b601ababa9a405bafb6b88fb6704b48660c7072`
+SHA-256: `e8ac260ae8f9f5c985fa70bbfa3f914d0e7af7ddf31063a13461845acb541527`
 
 ## Store listing tab
 
@@ -69,7 +70,7 @@ Permission justifications, pasted from `permissions.md`:
 | `tabs` | "`tabs`" |
 | `favicon` | "`favicon`" |
 | `omnibox` | "`omnibox` (`lj` keyword)" |
-| Host permissions | "First-party LinearBits host permissions" + "Optional HTTP/HTTPS host permissions" — install-time access is restricted to `linearbits.com` (and localhost dev), while external job sites remain strictly optional per-origin user grants |
+| Host permissions | "First-party LinearBits host permissions" + "Optional HTTP/HTTPS host permissions" — install-time access is restricted to `linearbits.com` (and localhost dev), while external job sites remain optional user grants |
 
 Remote code: **No, I am not using remote code.** All logic ships in the package; the only network calls are JSON API requests to the configured Linear Job origin, plus the user's own résumé file from that origin while AI Apply runs.
 
@@ -77,7 +78,7 @@ Data usage — collected:
 
 - Personally identifiable information (applicant-vault name, email, and saved answers, only when Autofill is pressed or while AI Apply runs; résumé files explicitly picked via **Upload résumé** or attached while AI Apply runs)
 - Authentication information (the revocable Linear Job connection token, encrypted at rest; employer-site credentials and email verification codes issued by Linear Job, held strictly in memory for 30 seconds on manual reveal/fill or during an AI Apply run)
-- Personal communications (Apply Inbox email threads and plain-text message bodies fetched strictly on demand when the user opens the Apply Inbox panel; `bodyHtml` is stripped and nothing is stored locally)
+- Personal communications (Apply Inbox address, unread count, recent verification message subject, sender, code and verified link when the Apply or Track tab opens; full email threads are viewed in the Linear Jobs web app)
 - Website content (job-post text and structured job metadata on the page the user acts on; on a LinkedIn hiring post, the post's author name, headline, and profile link)
 - User activity (submit and confirmation signals on origins the user explicitly approves)
 

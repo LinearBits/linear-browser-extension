@@ -20,12 +20,12 @@
   const ACCENT_IDS = new Set(ACCENTS.map((accent) => accent.id));
 
   const WHATS_NEW = Object.freeze({
-    version: '0.9.0',
+    version: '0.9.1',
     items: Object.freeze([
       'Apply Studio in the Side Panel: switch base résumés and tailored variants with search and best-fit picks',
       'Upload a PDF, DOCX, or TXT résumé directly from Apply Studio and attach it right away',
       'Manual Portal login card: copy your apply email or reveal/fill passwords on HTTPS sites with a 30s auto-clear',
-      'Plain-text Apply Inbox thread reader filtered by all mail or the active application',
+      'Apply codes & address with verified employer links and direct access to full threads in Linear Jobs',
       'Always open in Side Panel toggle in Settings for a persistent docked workspace',
     ]),
   });
