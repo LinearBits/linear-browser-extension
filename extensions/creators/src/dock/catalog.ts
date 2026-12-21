@@ -21,10 +21,7 @@ import {
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  ALL_RECORDING_TOOLS,
-  type RecordingTool,
-} from '@linearbits/recording-tools';
+import { ALL_RECORDING_TOOLS, type RecordingTool } from '@linearbits/recording-tools';
 
 export const TOOL_ICONS: Record<RecordingTool, LucideIcon> = {
   pointer: MousePointer2,
@@ -113,15 +110,7 @@ export const TOOLS: Record<RecordingTool, ToolEntry> = Object.fromEntries(
 export type GroupId = 'mark' | 'shape' | 'focus' | 'privacy';
 
 export type MenuId =
-  | GroupId
-  | 'color'
-  | 'stage'
-  | 'scenes'
-  | 'prompter'
-  | 'layout'
-  | 'more'
-  | 'retakes'
-  | 'keys';
+  GroupId | 'color' | 'stage' | 'scenes' | 'prompter' | 'layout' | 'more' | 'retakes' | 'keys';
 
 export const GROUPS: ReadonlyArray<{ id: GroupId; label: string; tools: RecordingTool[] }> = [
   { id: 'mark', label: 'Mark', tools: ['highlight', 'pen', 'vanish', 'laser'] },

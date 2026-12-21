@@ -47,6 +47,8 @@ export const DOCK_KEYS = {
   good: 'shift+r',
 } as const;
 
+const isMac = () => /Mac/.test(navigator.platform);
+
 const CAPS: Record<string, string> = {
   ' ': 'Space',
   escape: 'Esc',
@@ -67,13 +69,19 @@ function split(key: string) {
 /** `shift+c` → `⇧C`, for labels. */
 export function keycap(key: string): string {
   const { mod, shift, base } = split(key);
-  return `${shift ? '⇧' : ''}${mod ? '⌘' : ''}${CAPS[base.toLowerCase()] ?? base.toUpperCase()}`;
+  const command = mod ? (isMac() ? '⌘' : 'Ctrl+') : '';
+  const caps = shift ? '⇧' : '';
+  return `${isMac() ? caps + command : command + caps}${CAPS[base.toLowerCase()] ?? base.toUpperCase()}`;
 }
 
 function ariaKey(key: string): string {
   const { mod, shift, base } = split(key);
   const name = base === ' ' ? 'Space' : base === '+' ? 'Plus' : base;
-  return [mod && 'Meta', shift && 'Shift', name.length === 1 ? name.toUpperCase() : name]
+  return [
+    mod && (isMac() ? 'Meta' : 'Control'),
+    shift && 'Shift',
+    name.length === 1 ? name.toUpperCase() : name,
+  ]
     .filter(Boolean)
     .join('+');
 }

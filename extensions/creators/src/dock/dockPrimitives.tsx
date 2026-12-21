@@ -80,7 +80,7 @@ export function saveRetakes(items: RetakeMarker[]) {
 export function hasAnnotations(snapshot: RecordingToolsSnapshot | null): boolean {
   return Boolean(
     snapshot &&
-      (snapshot.marks > 0 || snapshot.spotlight || typeof snapshot.zoomScale === 'number'),
+    (snapshot.marks > 0 || snapshot.spotlight || typeof snapshot.zoomScale === 'number'),
   );
 }
 

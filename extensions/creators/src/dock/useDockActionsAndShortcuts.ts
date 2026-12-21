@@ -55,6 +55,17 @@ interface UseDockActionsAndShortcutsArgs {
   flash: (message: string, hint?: boolean) => void;
 }
 
+const RANGE_KEYS = /^(Arrow|Home$|End$|Page)/;
+
+/** Typing belongs to a text field; a slider or colour input keeps only the keys that drive it. */
+function ownsKey(target: HTMLElement, event: KeyboardEvent): boolean {
+  const field = target.closest('input, textarea, select, [contenteditable="true"]');
+  if (!(field instanceof HTMLInputElement)) return Boolean(field);
+  if (field.type === 'range') return RANGE_KEYS.test(event.key) && !event.shiftKey;
+  if (field.type === 'color') return event.key === ' ' || event.key === 'Enter';
+  return true;
+}
+
 /** Manages prompter bridge sync, window arrange, retake markers, and dock keyboard shortcuts. */
 export function useDockActionsAndShortcuts({
   menu,
@@ -307,12 +318,11 @@ export function useDockActionsAndShortcuts({
 
   const onShortcut = (event: KeyboardEvent) => {
     const target = event.target instanceof HTMLElement ? event.target : null;
-    if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+    if (target && ownsKey(target, event)) {
       if (event.key === 'Escape') target.blur();
       return;
     }
-    const focusedControl =
-      keyboardDriven.current && target?.closest('button, a, [role="button"]');
+    const focusedControl = keyboardDriven.current && target?.closest('button, a, [role="button"]');
     if (focusedControl && (event.key === ' ' || event.key === 'Enter')) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -323,6 +333,7 @@ export function useDockActionsAndShortcuts({
     const key = eventKey(event);
     if (key === 'Escape') {
       event.preventDefault();
+      flash('');
       if (menu) setMenu(null);
       else select('pointer');
       return;

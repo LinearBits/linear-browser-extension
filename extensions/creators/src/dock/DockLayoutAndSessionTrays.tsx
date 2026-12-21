@@ -135,8 +135,8 @@ export function DockLayoutTray({
       ) : null}
       {layoutInfo && layoutInfo.reservedBelow > 40 && /Mac/.test(navigator.platform) ? (
         <p className="dock-note is-wide">
-          The macOS Dock takes {layoutInfo.reservedBelow}px of this screen. Hide it (
-          <Kbd>⌥⌘D</Kbd>) and arrange again for a larger page.
+          The macOS Dock takes {layoutInfo.reservedBelow}px of this screen. Hide it (<Kbd>⌥⌘D</Kbd>)
+          and arrange again for a larger page.
         </p>
       ) : null}
       {obs ? (

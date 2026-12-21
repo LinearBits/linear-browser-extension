@@ -174,7 +174,8 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
       keyboardDriven.current = false;
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Tab' || event.key.startsWith('Arrow')) keyboardDriven.current = true;
+      if (event.key === 'Tab' || (event.key.startsWith('Arrow') && !event.shiftKey))
+        keyboardDriven.current = true;
     };
     const onMouseDown = (event: MouseEvent) => {
       const eventTarget = event.target instanceof Element ? event.target : null;
@@ -385,6 +386,8 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
                 type="button"
                 className="dock-mini"
                 aria-label="Dismiss"
+                title="Dismiss (Esc)"
+                aria-keyshortcuts="Escape"
                 onClick={() => setNotice('')}
               >
                 <X size={13} aria-hidden="true" />

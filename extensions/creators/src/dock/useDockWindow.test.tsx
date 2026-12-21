@@ -152,8 +152,7 @@ test.each([
         for (let i = 0; i < 6; i += 1) await Promise.resolve();
       });
     const { result, rerender, unmount } = renderHook(
-      ({ panelOpen }) =>
-        useDockWindow(useRef(shell), useRef(main), panelOpen, () => {}, edge),
+      ({ panelOpen }) => useDockWindow(useRef(shell), useRef(main), panelOpen, () => {}, edge),
       { initialProps: { panelOpen: false } },
     );
     await flush();

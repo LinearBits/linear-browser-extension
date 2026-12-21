@@ -157,10 +157,17 @@ export function DockBars({
             const index = HIGHLIGHT_COLORS.indexOf(
               currentColor as (typeof HIGHLIGHT_COLORS)[number],
             );
-            send({ type: 'color', color: HIGHLIGHT_COLORS[(index + 1) % HIGHLIGHT_COLORS.length]! });
+            send({
+              type: 'color',
+              color: HIGHLIGHT_COLORS[(index + 1) % HIGHLIGHT_COLORS.length]!,
+            });
           }}
         >
-          <span className="dock-color-dot" style={{ background: currentColor }} aria-hidden="true" />
+          <span
+            className="dock-color-dot"
+            style={{ background: currentColor }}
+            aria-hidden="true"
+          />
         </button>
         {undo}
         {clear}

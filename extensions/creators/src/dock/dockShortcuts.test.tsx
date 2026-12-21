@@ -68,7 +68,8 @@ beforeEach(() => {
         disconnect: vi.fn(),
         onDisconnect: event(),
         onMessage: {
-          addListener: (listener: (message: unknown) => void) => queueMicrotask(() => listener(state)),
+          addListener: (listener: (message: unknown) => void) =>
+            queueMicrotask(() => listener(state)),
           removeListener: vi.fn(),
         },
       }),
@@ -169,6 +170,28 @@ test('a cell shortcut runs that cell, and an input shortcut focuses the input', 
   expect(posted.length).toBe(before);
 });
 
+test('a focused slider keeps its arrow keys and leaves every other shortcut working', async () => {
+  await openDock();
+  press(MENU_KEYS.focus);
+  press('m');
+  const slider = document.activeElement!;
+  expect(slider.getAttribute('aria-label')).toBe('Spotlight dim');
+  fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+  expect(posted).toEqual([]);
+  fireEvent.keyDown(slider, { key: 'x' });
+  expect(posted).toEqual([{ type: 'toggle-crosshair' }]);
+  fireEvent.keyDown(slider, { key: 'Escape' });
+  expect(tray()).toBeNull();
+});
+
+test('Escape dismisses a notice', async () => {
+  await openDock();
+  press('shift+r');
+  expect(document.querySelector('.dock-notice')).toBeTruthy();
+  press('Escape');
+  expect(document.querySelector('.dock-notice')).toBeNull();
+});
+
 test('with no menu open, digits pick ink and letters pick tools', async () => {
   await openDock();
   press('3');
@@ -200,4 +223,8 @@ test('shortcut names survive shifted digits and symbols', () => {
   expect(eventKey({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: true })).toBe('shift+ArrowUp');
   expect(keycap('shift+c')).toBe('⇧C');
   expect(keycap(' ')).toBe('Space');
+  vi.stubGlobal('navigator', { platform: 'MacIntel' });
+  expect(keycap('mod+shift+z')).toBe('⇧⌘Z');
+  vi.stubGlobal('navigator', { platform: 'Win32' });
+  expect(keycap('mod+shift+z')).toBe('Ctrl+⇧Z');
 });
