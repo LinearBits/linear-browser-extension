@@ -242,7 +242,29 @@ export function createBackgroundIntelFeatures(deps) {
     });
   }
 
-  async function batchStatusLookup(urls = []) {
+  // Title, company and place of each listed job, by link: the server needs them
+  // to recognize a job that was saved from another website.
+  async function readFeedCards(tabId, pageUrl) {
+    const results = await executeScriptWithDeps(extensionApi.scripting, {
+      target: { tabId },
+      func: extractFeedJobCards,
+      args: [pageUrl || ''],
+    }).catch(() => []);
+    const cards = Array.isArray(results?.[0]?.result) ? results[0].result : [];
+    // Boards word the link for screen readers, e.g. "full details of Nurse".
+    const spokenTitle = (title) =>
+      boundedText(title, 300)
+        .replace(/^(?:full details of|view (?:job|details)(?: for)?)\s+/i, '')
+        .replace(/\s+with verification$/i, '');
+    return new Map(
+      cards.map((card) => [
+        canonicalizeJobUrl(card?.canonicalUrl || card?.url),
+        { ...card, title: spokenTitle(card?.title) },
+      ]),
+    );
+  }
+
+  async function batchStatusLookup(urls = [], cards = new Map()) {
     const pairs = batchLookupUrls(urls);
     const cleanUrls = pairs.map(([, canonical]) => canonical);
     const statuses = {};
@@ -269,7 +291,20 @@ export function createBackgroundIntelFeatures(deps) {
               urls: cleanUrls,
               items: cleanUrls.map((u) => {
                 const { ats, externalId } = deriveAtsIdentity(u);
-                return { key: u, url: u, ats, externalJobId: externalId };
+                const { title, company, location } = cards.get(u) || {};
+                return {
+                  key: u,
+                  url: u,
+                  ats,
+                  externalJobId: externalId,
+                  ...(title && company
+                    ? {
+                        title: boundedText(title, 300),
+                        company: boundedText(company, 300),
+                        location: boundedText(location, 300),
+                      }
+                    : {}),
+                };
               }),
             },
           },
@@ -364,6 +399,7 @@ export function createBackgroundIntelFeatures(deps) {
     readOverlayPrefs,
     writeOverlayPrefs,
     batchStatusLookup,
+    readFeedCards,
     scanFeedCardsInActiveTab,
     toggleHighlightInActiveTab,
   };

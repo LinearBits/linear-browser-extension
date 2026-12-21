@@ -461,7 +461,6 @@ const {
   renderInsights,
   nextActionDetails,
   updateNextAction,
-  checkDuplicate,
   renderPostStrip,
   hideCatalog,
   renderCatalogAndFit,
@@ -657,13 +656,14 @@ const {
 });
 
 Object.assign(controllers, {
+  ...globalThis.LinearJobPopupCapture({ elements, state, send: (...args) => send(...args), withBusy: (...args) => withBusy(...args), statusLabel, refresh: () => refreshForActiveTab() }),
   ...(globalThis.LinearJobPopupPortal?.({ extensionApi, state, send: (...args) => send(...args), setStatus, openApp, writeClipboard, requestOrigins }) || {}),
   ...((globalThis.__applyStudio = globalThis.LinearJobPopupApplyStudio?.({ extensionApi, state, elements, send: (...args) => send(...args), setStatus, openApp, openSection, loadResumes, markAppliedWithFollowUp: (...args) => globalThis.__applyFinish?.markAppliedWithFollowUp?.(...args) })) || {}),
   updateNextAction, loadResumes, loadInboxSummary,
   renderToday, loadOverlayPrefs,
   loadCustomRules, loadOutboxDetails, refreshProfile, setEditorOpen,
   showJobTools, renderStage, updateQueue, renderInsights, syncControls, renderPostStrip,
-  checkDuplicate, loadCatalogMatch, loadBestResumeRecommendation,
+  loadCatalogMatch, loadBestResumeRecommendation,
   loadJobNotesTags, loadActiveReminder, hideCatalog,
   recordRecentJob, celebrate,
 });

@@ -30,6 +30,7 @@
     'listJobTabs',
     'scanTabJobs',
     'importJobs',
+    'setCaptureMode',
   ]);
   // Events the background pushes to the page, unprompted.
   const EVENT_TYPES = new Set(['applicationsChanged', 'connectionChanged']);

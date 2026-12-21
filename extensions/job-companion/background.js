@@ -11,9 +11,7 @@ import { AI_APPLY_ALARM, AI_APPLY_STATE_KEY, createAiApplyRunner } from './ai-ap
 import { TELEMETRY_ALARM, createTelemetry } from './background-telemetry.js';
 import {
   boundedText,
-  catalogMatchKey,
   isRecord,
-  matchFields,
   normalizeStatus,
   uniqueId,
   validLifecycleStatus,
@@ -41,6 +39,9 @@ import { isJobsAppPath, isTrustedWorkspaceUrl } from './workspace-origins.js';
 import { ApiError, ExtensionStateError, createMessageAuthorizer } from './background-auth.js';
 import { createSettingsManager } from './background-settings.js';
 import { createCatalogAndStatusHelpers } from './background-catalog.js';
+import { createStatusLookup } from './background-lookup.js';
+import { createOverlayState } from './background-overlay-state.js';
+import { CAPTURE_STATE_KEY, createCapture } from './background-capture.js';
 import { createUpsertAndSubmissionHandlers } from './background-upsert.js';
 import { createMessageRouter } from './background-messages.js';
 import { createPortalController } from './background-portal.js';
@@ -105,6 +106,7 @@ const ACCOUNT_SCOPED_KEYS = [
   ACTIVITY_KEY,
   AI_APPLY_STATE_KEY,
   DAILY_PLAN_KEY,
+  CAPTURE_STATE_KEY,
 ];
 const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
   (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY && key !== DAILY_PLAN_KEY,
@@ -373,46 +375,6 @@ const {
   registeredTrackingScripts: () => tracking.registeredTrackingScripts(),
 });
 
-async function lookupStatus(job) {
-  const cached = await cachedStatus(job);
-  if (!isValidatedJob(job)) return { ...cached, skipped: true, reason: 'not-a-job-page' };
-  const settings = await getSettings();
-  if (!settings.connectionToken) return { ...cached, offline: true, disconnected: true };
-  try {
-    const statusOptions = {
-      method: 'POST',
-      body: {
-        url: job.canonicalUrl,
-        ats: job.ats || 'generic',
-        externalJobId: job.externalId || '',
-        ...(job.applyUrl ? { applyUrl: canonicalizeJobUrl(boundedText(job.applyUrl, 2000)) } : {}),
-      },
-    };
-    const body = await apiRequest('/applications/status', statusOptions, settings);
-    const status = normalizeStatus(body);
-    return withOutboxLock(async () => {
-      if (!(await connectionIsCurrent(settings))) return { status: 'untracked', offline: true };
-      const serverState = await applicationSync.rememberServerApplication(job, body.application, {
-        outbox: await readOutbox(),
-      });
-      if ((status === 'untracked' || cached?.queued === true) && (await hasPendingWrite(job))) {
-        return { ...cached, offline: false, application: body.application || null };
-      }
-      return {
-        ...(await cacheStatus(job, status, {
-          offline: false,
-          ...(serverState || { applicationId: '', server: null }),
-          ...matchFields(cached),
-        })),
-        application: body.application || null,
-      };
-    });
-  } catch (error) {
-    if (error?.code === 'connection_changed') return { status: 'untracked', offline: true };
-    return { ...cached, offline: true, error: error?.message || String(error) };
-  }
-}
-
 async function putCapture(clientEventId, payload, settings) {
   const headers = { 'Idempotency-Key': clientEventId };
   const send = (body) =>
@@ -574,71 +536,19 @@ async function extractFromTab(tabId, href, frameId) {
   return job;
 }
 
-const trackedRefreshCache = new Map();
-function supportsTrackedRefresh(job) {
-  try {
-    const url = new URL(job.canonicalUrl);
-    return (
-      url.protocol === 'https:' &&
-      [
-        'boards.greenhouse.io',
-        'job-boards.greenhouse.io',
-        'jobs.lever.co',
-        'jobs.ashbyhq.com',
-        'jobs.smartrecruiters.com',
-      ].includes(url.hostname)
-    );
-  } catch {
-    return false;
-  }
-}
-
-async function maybeRefreshTrackedJob(job, status, settings) {
-  if (
-    !settings.refreshTrackedJobs ||
-    !settings.connectionToken ||
-    status.offline ||
-    !status.application?.id ||
-    !supportsTrackedRefresh(job) ||
-    !isValidatedJob(job)
-  )
-    return;
-  const key = catalogMatchKey(job, settings);
-  if (Date.now() - (trackedRefreshCache.get(key) || 0) < 10 * 60_000) return;
-  if (await hasPendingWrite(job)) return;
-  const refreshed = await apiRequest(
-    '/applications/by-url',
-    {
-      method: 'PUT',
-      body: applicationPayload(job, 'saved', 'tracked-page-refresh', uniqueId(), {
-        refreshOnly: true,
-        observedUpdatedAt: status.server?.updatedAt || '',
-      }),
-    },
-    settings,
-  );
-  if (!(await connectionIsCurrent(settings))) return;
-  trackedRefreshCache.set(key, Date.now());
-  await withOutboxLock(async () => {
-    if (!(await connectionIsCurrent(settings)) || (await hasPendingWrite(job))) return;
-    const serverState = await applicationSync.rememberServerApplication(
-      job,
-      refreshed?.application,
-      {
-        outbox: await readOutbox(),
-      },
-    );
-    if (serverState) {
-      await cacheStatus(job, normalizeStatus(refreshed), {
-        offline: false,
-        ...matchFields(refreshed),
-        ...serverState,
-      });
-    }
-  });
-  if (trackedRefreshCache.size > 40)
-    trackedRefreshCache.delete(trackedRefreshCache.keys().next().value);
-}
+const { lookupStatus, maybeRefreshTrackedJob } = createStatusLookup({
+  getSettings,
+  apiRequest,
+  isValidatedJob,
+  applicationPayload,
+  cachedStatus,
+  cacheStatus,
+  connectionIsCurrent,
+  withOutboxLock,
+  readOutbox,
+  hasPendingWrite,
+  applicationSync,
+});
 
 async function inspectActiveTab() {
   const tab = await getActiveTab();
@@ -665,24 +575,25 @@ async function inspectActiveTab() {
     ...(job.embeddedAtsOrigins || []),
   ]);
   const settings = await getSettings();
+  const automatic = await capture.covers(tab);
   await setBadge(tab.id, status.status, {
     queued: status.queued,
     queueCount: outbox.length,
     offline: status.offline,
     connected: Boolean(settings.connectionToken),
-    tracking: trackingOn,
+    tracking: trackingOn || automatic,
   });
   const handoff = await liveSync.peekHandoffForTab(tab.id, job).catch(() => null);
   return {
     job,
     status,
     outboxCount: outbox.length,
-    tracking: trackingOn,
+    tracking: trackingOn || automatic,
     tabId: tab.id,
     tabUrl: tab.url || '',
     handoff,
-    canDisableTracking: true,
-    capabilities: { disableTracking: true, diagnostics: true },
+    canDisableTracking: !automatic,
+    capabilities: { disableTracking: !automatic, diagnostics: true },
   };
 }
 
@@ -756,7 +667,7 @@ async function handleWatcher(message, sender) {
   if (!tabId) return { ok: false };
   if (aiApplyRunner.isRunnerTab(tabId)) return { ok: true, detected: false, aiApply: true };
   const frameId = Number.isInteger(sender.frameId) ? sender.frameId : 0;
-  if (message.action === 'watcher:inProgress') return message.likelyApplication ? { ok: true, ...(await markTabInProgressIfEligible(message.url || sender.tab?.url || '', boundedText(message.evidence || 'form-input', 40), tabId, frameId)) } : { ok: true, detected: false };
+  if (message.action === 'watcher:inProgress') return message.likelyApplication ? { ok: true, ...(await markTabInProgressIfEligible(message.url || sender.tab?.url || '', boundedText(message.evidence || 'form-input', 40), tabId, frameId, (job) => capture.mayTrack(job, sender.tab))) } : { ok: true, detected: false };
   if (message.action === 'watcher:submission') {
     if (!message.likelyApplication) return { ok: true, detected: false };
     const job = await extractFromTab(tabId, message.url, frameId).catch(() => null);
@@ -774,7 +685,7 @@ async function handleWatcher(message, sender) {
     tabId,
     frameId,
     Boolean(message.successCandidate),
-    pageUrl,
+    pageUrl, (job) => capture.mayRecordApplied(job, sender.tab),
   );
   return { ok: true, ...result };
 }
@@ -901,10 +812,45 @@ const tabImport = createTabImport({
   MAX_OUTBOX_ITEMS,
 });
 
+const capture = createCapture({
+  extensionApi,
+  getSettings,
+  saveSettings,
+  isTrustedWorkspaceSenderUrl,
+  isRunnerTab: (tabId) => aiApplyRunner.isRunnerTab(tabId),
+  extractFromTab,
+  lookupStatus, jobFit: fetchExtensionJobFit,
+  cachedStatus,
+  cacheStatus,
+  upsertFromPopup,
+  refreshJobOverlay,
+  setBadge,
+  apiRequest,
+  applicationPayload,
+  withStorageKeyLock,
+  readOverlayPrefs: (...args) => features.readOverlayPrefs(...args),
+  trackingEnabled: (...args) => tracking.trackingEnabled(...args), peekHandoff: (...args) => liveSync.peekHandoffForTab(...args),
+  forgetActivity: (...args) => features.forgetActivity(...args),
+  notifyWorkspaceTabs: (...args) => liveSync.notifyWorkspaceTabs(...args),
+});
+
+const readOverlayState = createOverlayState({
+  companionKit,
+  getAiApplyRunner: () => aiApplyRunner,
+  getSettings,
+  readBootstrapCache: () => features.readBootstrapCache(),
+  readOverlayPrefs: (...args) => features.readOverlayPrefs(...args),
+  extractFromTab,
+  probeApplicationFrames,
+  lookupStatus,
+  maybeRefreshTrackedJob,
+  catalogMatch, covers: capture.covers,
+  fetchExtensionJobFit,
+});
+
 const { handleBridgeMessage, handleOverlayMessage, setupContextMenus, registerSurfaceListeners } =
   createSurfaceHandlers({
     extensionApi,
-    companionKit,
     getCachedAppBase,
     getAiApplyRunner: () => aiApplyRunner,
     getSettings,
@@ -913,17 +859,14 @@ const { handleBridgeMessage, handleOverlayMessage, setupContextMenus, registerSu
     rememberAppTheme: (...args) => features.rememberAppTheme(...args),
     readCompanionSummary: (...args) => features.readCompanionSummary(...args),
     extractFromTab,
-    probeApplicationFrames,
-    supportsTrackedRefresh,
-    lookupStatus,
-    cachedStatus,
-    maybeRefreshTrackedJob,
-    catalogMatch,
-    fetchExtensionJobFit,
+    readOverlayState,
+    capture,
     upsertFromPopup,
     importAndAiApply: (...args) => features.importAndAiApply(...args),
     runAutofill: (...args) => tracking.runAutofill(...args),
+    undoAutofill: () => tracking.runUndoAutofill(),
     batchStatusLookup: (...args) => features.batchStatusLookup(...args),
+    readFeedCards: (...args) => features.readFeedCards(...args),
     suggestFieldAnswer: (...args) => features.suggestFieldAnswer(...args),
     readOverlayPrefs: (...args) => features.readOverlayPrefs(...args),
     writeOverlayPrefs: (...args) => features.writeOverlayPrefs(...args),
@@ -967,7 +910,7 @@ const handleMessage = createMessageRouter({
   upsertFromPopup, refreshJobOverlay, getActiveTab, cachedStatus, catalogMatch,
   fetchExtensionJobFit, getDiagnostics, flushOutbox, retryDeadLetters, handleWatcher,
   getSettings, localDataSummary, eraseLocalData, pairing, tabImport, telemetry,
-  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal,
+  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal, capture,
 });
 
 extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -1004,5 +947,6 @@ registerBackgroundLifecycle({
   telemetry,
   liveSync,
   pairing,
+  capture,
   withPendingSubmissionLock,
 });

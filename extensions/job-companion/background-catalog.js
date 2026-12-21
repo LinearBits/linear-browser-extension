@@ -181,6 +181,7 @@ export function createCatalogAndStatusHelpers(deps) {
     return fitPayloadBudget({
       clientEventId,
       ...(options.refreshOnly ? { refreshOnly: true } : {}),
+      ...(options.separate ? { separate: true } : {}),
       url: canonicalUrl,
       canonicalUrl,
       ats: boundedText(normalizedJob.ats || 'generic', 40) || 'generic',

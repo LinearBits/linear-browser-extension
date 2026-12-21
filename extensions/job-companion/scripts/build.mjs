@@ -119,6 +119,10 @@ const workerSources = [
   'background-auth.js',
   'background-settings.js',
   'background-catalog.js',
+  'background-lookup.js',
+  'background-overlay-state.js',
+  'background-capture.js',
+  'background-checked-tabs.js',
   'background-upsert.js',
   'background-messages.js',
   'portal-fill.js',
@@ -193,6 +197,8 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     cp(path.join(root, 'popup.html'), path.join(targetDir, 'popup.html')),
     cp(path.join(root, 'pair-confirm.html'), path.join(targetDir, 'pair-confirm.html')),
     cp(path.join(root, 'pair-confirm.js'), path.join(targetDir, 'pair-confirm.js')),
+    cp(path.join(root, 'capture-mode.html'), path.join(targetDir, 'capture-mode.html')),
+    cp(path.join(root, 'capture-mode.js'), path.join(targetDir, 'capture-mode.js')),
     cp(path.join(root, 'popup-format.js'), path.join(targetDir, 'popup-format.js')),
     cp(
       path.join(root, 'popup-insights-catalog.js'),
@@ -210,6 +216,7 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     cp(path.join(root, 'popup-track-palette.js'), path.join(targetDir, 'popup-track-palette.js')),
     cp(path.join(root, 'popup-track.js'), path.join(targetDir, 'popup-track.js')),
     cp(path.join(root, 'popup-runtime.js'), path.join(targetDir, 'popup-runtime.js')),
+    cp(path.join(root, 'popup-capture.js'), path.join(targetDir, 'popup-capture.js')),
     cp(path.join(root, 'popup-chrome.js'), path.join(targetDir, 'popup-chrome.js')),
     cp(
       path.join(root, 'popup-settings-actions.js'),

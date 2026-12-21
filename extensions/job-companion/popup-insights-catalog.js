@@ -1,5 +1,5 @@
-// Catalog matching, posting credibility rating, LinkedIn post strip, duplicate
-// checks, saved CRM contacts, interview prep links, and market/company intel.
+// Catalog matching, posting credibility rating, LinkedIn post strip,
+// saved CRM contacts, interview prep links, and market/company intel.
 globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(ctx) {
   const {
     extensionApi,
@@ -66,26 +66,6 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
       source.textContent = factor.source;
       row.append(title, detail, source);
       elements.postingHealthFlags.append(row);
-    }
-  }
-
-  async function checkDuplicate(job) {
-    if (!job?.title || !job?.company) {
-      elements.duplicateAlert.hidden = true;
-      return;
-    }
-    try {
-      const res = await send('checkDuplicate', { job });
-      if (catalogIdentity(job) !== catalogIdentity(state.job)) return;
-      if (res?.duplicate && res.existingJob) {
-        elements.duplicateAlert.hidden = false;
-        const ex = res.existingJob;
-        elements.duplicateAlert.textContent = `Previously tracked: "${ex.title}" at ${ex.company} (${statusLabel(ex.status, false)}).`;
-      } else {
-        elements.duplicateAlert.hidden = true;
-      }
-    } catch {
-      if (job === state.job) elements.duplicateAlert.hidden = true;
     }
   }
 
@@ -474,7 +454,6 @@ globalThis.LinearJobPopupInsightsCatalog = function createPopupInsightsCatalog(c
     activeResumeDisplayName,
     renderHandoffNote,
     renderPostingHealth,
-    checkDuplicate,
     renderPostStrip,
     hideCatalog,
     renderCatalog,
