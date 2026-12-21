@@ -455,3 +455,4 @@ export function registerFillPassMapped() {
   return ns;
 }
 registerFillPassMapped.isPageDep = true;
+registerFillPassMapped.provides = '__ljPage.runFillMappedPasses';

@@ -359,6 +359,7 @@ export async function runWorkerLoop(
   } = {},
 ) {
   let previous = '';
+  let lastRunId = null;
   let consecutiveErrors = 0;
   let exitCode = 0;
   const isStopped = () => Boolean(stopSignal?.aborted);
@@ -380,9 +381,9 @@ export async function runWorkerLoop(
         if (consecutiveErrors >= maxConsecutiveErrors) {
           throw error;
         }
-        const waitMs = Math.min(maxBackoffMs, backoffBaseMs * 2 ** Math.min(6, consecutiveErrors - 1));
+        const retryMs = Math.min(maxBackoffMs, backoffBaseMs * 2 ** Math.min(6, consecutiveErrors - 1));
         try {
-          await delay(waitMs, undefined, { signal: stopSignal });
+          await delay(retryMs, undefined, { signal: stopSignal });
         } catch (delayErr) {
           if (delayErr?.name === 'AbortError' || isStopped()) break;
           throw delayErr;
@@ -398,6 +399,11 @@ export async function runWorkerLoop(
         if (status?.tickError) exitCode = 1;
         break;
       }
+      const runId = status?.runId || null;
+      const ranOne = runId !== null && runId !== lastRunId;
+      lastRunId = runId;
+      // Another job may be waiting; the server's pacing still decides whether it is handed out.
+      if (ranOne && !status.halted && !status.pauseReason && !status.tickError) continue;
       try {
         await delay(pollMs, undefined, { signal: stopSignal });
       } catch (error) {

@@ -1,11 +1,11 @@
 import { fillFormFromVault, undoLastAutofill } from './fill.js';
 import { executeScriptWithDeps } from './page-deps.js';
+import { createPageReader } from './background-page-read.js';
 import {
   canonicalizeJobUrl,
   extractJobPage,
   extractFeedJobCards,
   extractPersonLead,
-  preferEmbeddedJob,
 } from './extract.js';
 import { AI_APPLY_ALARM, AI_APPLY_STATE_KEY, createAiApplyRunner } from './ai-apply.js';
 import { TELEMETRY_ALARM, createTelemetry } from './background-telemetry.js';
@@ -39,7 +39,7 @@ import { isJobsAppPath, isTrustedWorkspaceUrl } from './workspace-origins.js';
 import { ApiError, ExtensionStateError, createMessageAuthorizer } from './background-auth.js';
 import { createSettingsManager } from './background-settings.js';
 import { createCatalogAndStatusHelpers } from './background-catalog.js';
-import { createStatusLookup } from './background-lookup.js';
+import { changesApplications, createStatusLookup } from './background-lookup.js';
 import { createOverlayState } from './background-overlay-state.js';
 import { CAPTURE_STATE_KEY, createCapture } from './background-capture.js';
 import { createUpsertAndSubmissionHandlers } from './background-upsert.js';
@@ -231,6 +231,7 @@ async function apiRequest(path, options = {}, settings = null) {
   } catch (error) {
     failure = error;
   }
+  if (changesApplications(path, options.method)) noteApplicationWrite();
   await requireCurrentConnection(connection);
   if (failure) throw failure;
   return result;
@@ -375,6 +376,9 @@ const {
   registeredTrackingScripts: () => tracking.registeredTrackingScripts(),
 });
 
+const cacheWrittenStatus = (...args) =>
+  cacheStatus(...args).finally(() => noteApplicationWrite());
+
 async function putCapture(clientEventId, payload, settings) {
   const headers = { 'Idempotency-Key': clientEventId };
   const send = (body) =>
@@ -440,7 +444,7 @@ const {
   requireCurrentConnection,
   applicationPayload,
   deliver,
-  cacheStatus,
+  cacheStatus: cacheWrittenStatus,
   patchDelivered: (operation, body, outbox) => {
     liveSync.noteDelivered(body);
     return applicationSync.patchDelivered(operation, body, outbox);
@@ -480,7 +484,7 @@ const applicationSync = createApplicationSync({
   ApiError,
   apiRequest,
   readStatusCache,
-  cacheStatus,
+  cacheStatus: cacheWrittenStatus,
   withOutboxLock,
   withStorageKeyLock,
   readOutbox,
@@ -506,37 +510,13 @@ async function getActiveTab() {
   return tab;
 }
 
-async function extractFromTab(tabId, href, frameId) {
-  const target = { tabId };
-  if (Number.isInteger(frameId)) target.frameIds = [frameId];
-  const results = await executeWithDeps({
-    target,
-    func: extractJobPage,
-    args: [href || ''],
-  });
-  let job = results?.[0]?.result;
-  let fromFrame = Number.isInteger(frameId) && frameId !== 0;
-  if (!Number.isInteger(frameId) && job?.embeddedAtsOrigins?.length) {
-    const frames = await executeWithDeps({
-      target: { tabId, allFrames: true },
-      func: extractJobPage,
-      args: [''],
-    }).catch(() => []);
-    const embedded = (Array.isArray(frames) ? frames : [])
-      .filter((entry) => entry?.frameId !== 0)
-      .map((entry) => entry?.result);
-    const preferred = preferEmbeddedJob(job, embedded);
-    if (preferred && preferred !== job) fromFrame = true;
-    job = preferred || job;
-  }
-  if (!job?.canonicalUrl) throw new Error('This page could not be read as a job post.');
-  if (!isValidatedJob(job))
-    throw new Error('This page does not appear to contain a specific job post.');
-  void telemetry.recordExtraction(job, { tabId, frame: fromFrame });
-  return job;
-}
+const { extractFromTab, probeApplicationFrames, readPageJob, readPageForms } = createPageReader({
+  executeWithDeps,
+  isValidatedJob,
+  telemetry,
+});
 
-const { lookupStatus, maybeRefreshTrackedJob } = createStatusLookup({
+const { lookupStatus, maybeRefreshTrackedJob, noteApplicationWrite } = createStatusLookup({
   getSettings,
   apiRequest,
   isValidatedJob,
@@ -550,32 +530,42 @@ const { lookupStatus, maybeRefreshTrackedJob } = createStatusLookup({
   applicationSync,
 });
 
+async function showsJobsApp(tab) {
+  if (!tab.url || !isTrustedWorkspaceSenderUrl(tab.url) || !isJobsAppPath(new URL(tab.url).pathname))
+    return false;
+  const settings = await getSettings();
+  return isTrustedWorkspaceUrl(tab.url, new URL(settings.appBase).origin);
+}
+
+/** Only the job on the page, which the panel shows while inspectActiveTab asks Linear Jobs. */
+async function inspectActiveJob() {
+  const tab = await getActiveTab();
+  if (await showsJobsApp(tab)) return { job: null };
+  return { job: await readPageJob(tab.id, tab.url), tabId: tab.id, tabUrl: tab.url || '' };
+}
+
 async function inspectActiveTab() {
   const tab = await getActiveTab();
-  if (tab.url && isTrustedWorkspaceSenderUrl(tab.url) && isJobsAppPath(new URL(tab.url).pathname)) {
-    const settings = await getSettings();
-    if (isTrustedWorkspaceUrl(tab.url, new URL(settings.appBase).origin)) {
-      const outbox = await readOutbox();
-      return {
-        job: null,
-        status: 'untracked',
-        tracking: false,
-        outboxCount: outbox.length,
-        tabId: tab.id,
-        handoff: null,
-      };
-    }
+  if (await showsJobsApp(tab)) {
+    const outbox = await readOutbox();
+    return {
+      job: null,
+      status: 'untracked',
+      tracking: false,
+      outboxCount: outbox.length,
+      tabId: tab.id,
+      handoff: null,
+    };
   }
-  const job = await extractFromTab(tab.id, tab.url);
-  const status = await lookupStatus(job);
+  const job = await readPageJob(tab.id, tab.url);
+  const [status, trackingOn, automatic] = await Promise.all([
+    lookupStatus(job),
+    tracking.trackingEnabled([job.url || job.canonicalUrl, ...(job.embeddedAtsOrigins || [])]),
+    capture.covers(tab),
+  ]);
   await maybeRefreshTrackedJob(job, status, await getSettings()).catch(() => {});
   const outbox = await readOutbox();
-  const trackingOn = await tracking.trackingEnabled([
-    job.url || job.canonicalUrl,
-    ...(job.embeddedAtsOrigins || []),
-  ]);
   const settings = await getSettings();
-  const automatic = await capture.covers(tab);
   await setBadge(tab.id, status.status, {
     queued: status.queued,
     queueCount: outbox.length,
@@ -595,30 +585,6 @@ async function inspectActiveTab() {
     canDisableTracking: !automatic,
     capabilities: { disableTracking: !automatic, diagnostics: true },
   };
-}
-
-async function probeApplicationFrames(tabId) {
-  let probes;
-  try {
-    probes = await executeWithDeps({
-      target: { tabId, allFrames: true },
-      func: fillFormFromVault,
-      args: [null],
-    });
-  } catch {
-    probes = await executeWithDeps({
-      target: { tabId },
-      func: fillFormFromVault,
-      args: [null],
-    });
-  }
-  return [
-    ...new Set(
-      (Array.isArray(probes) ? probes : [])
-        .filter((result) => result?.result === true)
-        .map((result) => (Number.isInteger(result.frameId) ? result.frameId : 0)),
-    ),
-  ];
 }
 
 const tracking = createTrackingAndAutofill({
@@ -702,7 +668,10 @@ const aiApplyRunner = createAiApplyRunner({
       { key: `ai-apply:${run.runId}`, title: run.title, company: run.company },
       'applied',
     ),
-  onRunEnded: (run) => telemetry.recordRunner(run),
+  onRunEnded: (run) => {
+    noteApplicationWrite();
+    return telemetry.recordRunner(run);
+  },
 });
 
 const dailyPlan = createDailyPlan({ extensionApi, getSettings, apiRequest, WEEKLY_GOAL_KEY });
@@ -778,6 +747,7 @@ const liveSync = createLiveSync({
   STATUS_KEY,
   withStatusCacheLock,
   readStatusCache,
+  noteApplicationWrite,
 });
 
 const pairing = createPairing({
@@ -819,6 +789,7 @@ const capture = createCapture({
   isTrustedWorkspaceSenderUrl,
   isRunnerTab: (tabId) => aiApplyRunner.isRunnerTab(tabId),
   extractFromTab,
+  readPageJob,
   lookupStatus, jobFit: fetchExtensionJobFit,
   cachedStatus,
   cacheStatus,
@@ -840,8 +811,8 @@ const readOverlayState = createOverlayState({
   getSettings,
   readBootstrapCache: () => features.readBootstrapCache(),
   readOverlayPrefs: (...args) => features.readOverlayPrefs(...args),
-  extractFromTab,
-  probeApplicationFrames,
+  readPageJob,
+  readPageForms,
   lookupStatus,
   maybeRefreshTrackedJob,
   catalogMatch, covers: capture.covers,
@@ -906,7 +877,7 @@ const portal = createPortalController({
 });
 const handleMessage = createMessageRouter({
   extensionApi, authorizeMessage, handleBridgeMessage, handleOverlayMessage,
-  inspectActiveTab, publicSettings, saveSettings, testConnectionSettings,
+  inspectActiveTab, inspectActiveJob, publicSettings, saveSettings, testConnectionSettings,
   upsertFromPopup, refreshJobOverlay, getActiveTab, cachedStatus, catalogMatch,
   fetchExtensionJobFit, getDiagnostics, flushOutbox, retryDeadLetters, handleWatcher,
   getSettings, localDataSummary, eraseLocalData, pairing, tabImport, telemetry,
@@ -930,6 +901,7 @@ extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
 registerBackgroundLifecycle({
   extensionApi,
   RETRY_ALARM,
+  OUTBOX_KEY,
   ROTATION_ALARM,
   AI_APPLY_ALARM,
   TELEMETRY_ALARM,

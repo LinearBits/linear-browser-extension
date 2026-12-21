@@ -323,8 +323,8 @@ export function createSurfaceHandlers(deps) {
     const tabId = sender?.tab?.id;
     if (!tabId) return { ok: false, error: 'Missing sender tab.' };
     switch (message.action) {
-      case 'overlay:getState':
-        return readOverlayState(tabId, sender.tab.url, message.auto === true ? sender.tab : null);
+      case 'overlay:getState': case 'overlay:checkForm':
+        return readOverlayState(tabId, sender.tab.url, message.auto === true ? sender.tab : null, message);
       case 'overlay:addJob':
       case 'overlay:undoCapture':
       case 'overlay:joinJob':

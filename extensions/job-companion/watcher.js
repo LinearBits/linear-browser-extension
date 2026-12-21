@@ -326,6 +326,12 @@
       // generic thank-you page) is still reported: the background accepts it only
       // while this tab has a pending submission from the same site.
       const candidate = successCandidate();
+      // Nothing was found and nothing changed: there is nothing to report either way, so
+      // a page that keeps mutating is not read again to check its application context.
+      if (!candidate && pageUrl === lastReportedUrl && !lastReportedCandidate) {
+        lastSuccessSignature = '';
+        return;
+      }
       if (!candidate && !validatedApplicationContext()) {
         lastReportedUrl = pageUrl;
         lastReportedCandidate = false;

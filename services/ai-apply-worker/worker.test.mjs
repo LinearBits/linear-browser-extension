@@ -977,3 +977,39 @@ test('extension-worker sends worker version headers, waits on update/scope/recon
   assert.equal(revoked.pauseReason, 'reconnect');
   assert.match(revoked.message, /token was revoked or expired/);
 });
+
+test('a finished job is followed by the next one at once, and an empty queue is asked at a steady pace', async () => {
+  const pollMs = 80;
+  const gaps = [];
+  const run = async (statuses) => {
+    const stop = new AbortController();
+    const at = [];
+    await runWorkerLoop(
+      {
+        context: { pages: () => [], newPage: async () => {} },
+        async control(command) {
+          if (command === 'stop') return {};
+          at.push(performance.now());
+          if (at.length > statuses.length) stop.abort();
+          return { runId: 'run-1', outcome: 'submitted', ...statuses[at.length - 1] };
+        },
+        async close() {},
+      },
+      { once: false, resume: false },
+      { stopSignal: stop.signal, pollMs, log: () => {}, logError: () => {} },
+    );
+    return at.slice(1).map((time, index) => (time - at[index]) / pollMs);
+  };
+
+  // Two jobs, then an empty queue, then another job.
+  gaps.push(...(await run([{}, { runId: 'run-2' }, { runId: 'run-2' }, { runId: 'run-2' }, { runId: 'run-2' }, { runId: 'run-3' }])));
+  assert.ok(gaps[0] < 0.9 && gaps[1] < 0.9 && gaps[5] < 0.9, `no wait after a finished job: ${gaps}`);
+  assert.ok(gaps.slice(2, 5).every((gap) => gap > 0.9 && gap < 1.8), `one pause while idle: ${gaps}`);
+
+  // The server's pauses, a job that needs a person and a failed tick all still wait.
+  const paused = { runId: 'run-1', pauseReason: 'pacing' };
+  const held = await run([paused, paused, paused]);
+  assert.ok(held.every((gap) => gap > 0.9), `a pause is never skipped: ${held}`);
+  assert.ok((await run([{ halted: true, outcome: 'needs_user' }]))[0] > 0.9);
+  assert.ok((await run([{ tickError: 'Runner tick failed; retrying.' }]))[0] > 0.9);
+});

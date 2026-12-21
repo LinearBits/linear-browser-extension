@@ -568,3 +568,4 @@ export function registerExtractLinkedInPost() {
   return ns;
 }
 registerExtractLinkedInPost.isPageDep = true;
+registerExtractLinkedInPost.provides = '__ljExtract.findLinkedInPost';

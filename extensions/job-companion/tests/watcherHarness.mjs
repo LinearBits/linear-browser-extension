@@ -19,6 +19,8 @@ export function createHarness(initialUrl = 'https://jobs.example.com/apply', ini
   let now = 10_000;
   let timerId = 0;
   let innerTextReads = 0;
+  let bodyTextReads = 0;
+  let formQueries = 0;
   let computedStyleCalls = 0;
 
   class HTMLFormElementStub {}
@@ -56,7 +58,12 @@ export function createHarness(initialUrl = 'https://jobs.example.com/apply', ini
 
   const bodyElement = {};
   Object.defineProperties(bodyElement, {
-    textContent: { get: () => body },
+    textContent: {
+      get: () => {
+        bodyTextReads += 1;
+        return body;
+      },
+    },
     innerText: {
       get: () => {
         innerTextReads += 1;
@@ -78,6 +85,7 @@ export function createHarness(initialUrl = 'https://jobs.example.com/apply', ini
       );
     },
     querySelectorAll(selector) {
+      if (selector === 'form') formQueries += 1;
       return flowScopes.length && selector.includes('applyFlowPage') ? flowScopes : semanticRegions;
     },
   };
@@ -302,6 +310,8 @@ export function createHarness(initialUrl = 'https://jobs.example.com/apply', ini
     navListeners,
     observers,
     getInnerTextReads: () => innerTextReads,
+    getBodyTextReads: () => bodyTextReads,
+    getFormQueries: () => formQueries,
     getComputedStyleCalls: () => computedStyleCalls,
     resetComputedStyleCalls: () => {
       computedStyleCalls = 0;

@@ -530,7 +530,10 @@
     if (message.url && message.url !== location.href) return false;
     if (message.url) state.settledUrl = message.url;
     if (message.action === 'overlay:refreshState') {
-      refreshOverlayState()
+      const refreshed = refreshOverlayState({ recent: Boolean(message.url) });
+      // Automatic mode names the page, and waits only until the overlay is there.
+      if (message.url) refreshed.catch(() => {});
+      (message.url ? Promise.resolve() : refreshed)
         .then(() => sendResponse({ ok: true }))
         .catch((err) => sendResponse({ ok: false, error: String(err) }));
       return true;
@@ -540,7 +543,7 @@
         String(message.text || 'Linear Jobs updated.'),
         toolsKit.captureActions(message.actions, message.notice, runCaptureAction),
       );
-      refreshOverlayState().catch(() => {});
+      refreshOverlayState({ recent: Boolean(message.url) }).catch(() => {});
       sendResponse({ ok: true });
       return false;
     }
@@ -566,8 +569,10 @@
   let ratingRequest = 0;
   let lastOverlayUrl = location.href;
   let navRefreshTimer = null;
-  async function refreshOverlayState({ preserve = false } = {}) {
+  // `recent` accepts a page read and an answer from moments ago: the background just made them.
+  async function refreshOverlayState({ preserve = false, recent = false } = {}) {
     if (state.destroyed) return;
+    clearTimeout(state.scanTimer);
     const request = ++ratingRequest;
     const prefsAtStart = prefsVersion;
     const url = location.href;
@@ -578,7 +583,7 @@
       renderPill();
     }
     if (state.auto && url !== state.settledUrl) return;
-    const res = await sendRuntime({ action: 'overlay:getState', auto: state.auto });
+    const res = await sendRuntime({ action: 'overlay:getState', auto: state.auto, recent });
     if (state.destroyed || request !== ratingRequest || url !== location.href || !res || !res.ok)
       return;
     if (prefsAtStart === prefsVersion) {
@@ -606,41 +611,17 @@
     }, 250);
   }
 
-  let formObserver = null;
-  let formObserveTimer = null;
   if (!childFrame) {
     window.navigation?.addEventListener?.('currententrychange', onSpaNavigation);
     window.addEventListener('popstate', onSpaNavigation);
     state.scanTimer = setTimeout(() => refreshOverlayState(), 450);
-    if (typeof MutationObserver === 'function' && document.documentElement) {
-      formObserver = new MutationObserver((mutations) => {
-        if (state.destroyed || state.jobState?.hasApplyForm) return;
-        const addedForm = mutations.some((m) =>
-          Array.from(m.addedNodes || []).some(
-            (n) =>
-              n.nodeType === 1 &&
-              (n.matches?.('form, iframe, input, select, textarea') ||
-                n.querySelector?.('form, iframe, input, select, textarea')),
-          ),
-        );
-        if (!addedForm) return;
-        clearTimeout(formObserveTimer);
-        formObserveTimer = setTimeout(() => {
-          formObserveTimer = null;
-          if (!state.destroyed && !state.jobState?.hasApplyForm)
-            refreshOverlayState({ preserve: true }).catch(() => {});
-        }, 650);
-      });
-      formObserver.observe(document.documentElement, { childList: true, subtree: true });
-    }
+    overlayTools.watchForms();
   }
 
   globalThis.__linearJobOverlayController = {
     refresh: refreshOverlayState,
     teardown() {
       state.destroyed = true;
-      formObserver?.disconnect();
-      clearTimeout(formObserveTimer);
       clearTimeout(state.scanTimer);
       toast.clear();
       clearTimeout(navRefreshTimer);

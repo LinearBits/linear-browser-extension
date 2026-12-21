@@ -459,3 +459,4 @@ export function registerExtractInsights() {
   return ns;
 }
 registerExtractInsights.isPageDep = true;
+registerExtractInsights.provides = '__ljExtract.extractJobInsights';

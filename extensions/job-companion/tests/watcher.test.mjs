@@ -187,6 +187,41 @@ test('a page that mutates faster than the debounce still gets its confirmation s
   );
 });
 
+test('a page that keeps mutating is not read again while there is nothing to report', () => {
+  const harness = createHarness('https://jobs.example.com/apply', 'Job application');
+  harness.run();
+  harness.flushTimers();
+  const before = {
+    text: harness.getBodyTextReads(),
+    forms: harness.getFormQueries(),
+    messages: harness.messages.length,
+  };
+  for (let tick = 0; tick < 20; tick += 1) {
+    harness.mutate();
+    harness.flushTimers();
+  }
+  assert.equal(harness.getBodyTextReads(), before.text, 'the page text is not read again');
+  assert.equal(harness.getFormQueries(), before.forms, 'the forms are not searched again');
+  assert.equal(harness.messages.length, before.messages, 'and nothing is sent');
+
+  // A new address is still checked and reported.
+  harness.history.pushState({}, '', '/apply/step-2');
+  harness.flushTimers();
+  assert.equal(harness.messages.at(-1).action, 'watcher:page');
+  assert.equal(harness.messages.at(-1).url, 'https://jobs.example.com/apply/step-2');
+
+  // A confirmation that appears later still gets through, once.
+  harness.setSuccessRegion('Application has been submitted');
+  harness.mutate();
+  harness.flushTimers();
+  harness.mutate();
+  harness.flushTimers();
+  assert.equal(
+    harness.messages.filter((message) => message.action === 'watcher:page' && message.successCandidate).length,
+    1,
+  );
+});
+
 test('F087: uses Navigation API without patching history, observes document.body, avoids innerText reflows, and filters before getComputedStyle', () => {
   const harness = createHarness('https://jobs.example.com/apply', 'Job application');
   harness.run();

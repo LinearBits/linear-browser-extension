@@ -17,6 +17,7 @@ export function registerDomPrimitives() {
   return ns;
 }
 registerDomPrimitives.isPageDep = true;
+registerDomPrimitives.provides = '__ljPage.setNativeElementProp';
 
 export function setNativeElementProp(el, prop, value) {
   return registerDomPrimitives().setNativeElementProp(el, prop, value);

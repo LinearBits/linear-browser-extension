@@ -2,10 +2,15 @@
 import { canonicalizeJobUrl } from './extract.js';
 import { isRecord } from './background-helpers.js';
 
+const MAINTENANCE_ALARM = 'linear-job-maintenance';
+const MAINTENANCE_MINUTES = 60;
+const RETRY_MINUTES = 5;
+
 export function registerBackgroundLifecycle(deps) {
   const {
     extensionApi,
     RETRY_ALARM,
+    OUTBOX_KEY,
     ROTATION_ALARM,
     AI_APPLY_ALARM,
     TELEMETRY_ALARM,
@@ -27,8 +32,26 @@ export function registerBackgroundLifecycle(deps) {
     withPendingSubmissionLock,
   } = deps;
 
+  let retryAlarmOn = null;
+
+  // Retries need the worker every few minutes only while something waits to be sent.
+  function keepRetryAlarm(waiting) {
+    if (retryAlarmOn === waiting) return;
+    retryAlarmOn = waiting;
+    if (waiting) extensionApi.alarms?.create?.(RETRY_ALARM, { periodInMinutes: RETRY_MINUTES });
+    else void Promise.resolve(extensionApi.alarms?.clear?.(RETRY_ALARM)).catch(() => {});
+  }
+
+  extensionApi.storage?.onChanged?.addListener?.((changes, area) => {
+    if (area === 'local' && changes?.[OUTBOX_KEY])
+      keepRetryAlarm(changes[OUTBOX_KEY].newValue?.length > 0);
+  });
+
+  /** Token rotation, clean-up and a check of the queue; hourly, and with every retry. */
   async function runMaintenance(force = false) {
-    extensionApi.alarms?.create?.(RETRY_ALARM, { periodInMinutes: 5 });
+    extensionApi.alarms?.create?.(MAINTENANCE_ALARM, { periodInMinutes: MAINTENANCE_MINUTES });
+    const stored = await extensionApi.storage.local.get(OUTBOX_KEY);
+    keepRetryAlarm(stored?.[OUTBOX_KEY]?.length > 0);
     await cleanupStaleState();
     await migratePlaintextToken().catch(() => {});
     await connectionLifecycle.maybeRotate().catch(() => {});
@@ -57,11 +80,16 @@ export function registerBackgroundLifecycle(deps) {
     if (seen) await extensionApi.storage.local.set({ linearJobSeenVersion: seen });
   }
 
-  function broadcastTabUpdated(tabId) {
+  function broadcastTabUpdated(tabId, { windowId = 0, loading = false } = {}) {
     if (!extensionApi.runtime?.sendMessage) return;
     try {
       Promise.resolve(
-        extensionApi.runtime.sendMessage({ action: 'companion:tabUpdated', tabId }),
+        extensionApi.runtime.sendMessage({
+          action: 'companion:tabUpdated',
+          tabId,
+          windowId,
+          loading,
+        }),
       ).catch(() => {});
     } catch {
       // No open popup/sidepanel listener.
@@ -112,18 +140,23 @@ export function registerBackgroundLifecycle(deps) {
 
   extensionApi.tabs?.onActivated?.addListener?.((activeInfo) => {
     if (!activeInfo?.tabId) return;
-    broadcastTabUpdated(activeInfo.tabId);
+    broadcastTabUpdated(activeInfo.tabId, { windowId: activeInfo.windowId });
     capture.handleTabActivated(activeInfo.tabId);
   });
 
   extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
     capture.handleTabUpdated(tabId, changeInfo, tab);
     if (tab?.active === false) return;
-    if (changeInfo?.status === 'complete' || changeInfo?.url) broadcastTabUpdated(tabId);
+    const complete = changeInfo?.status === 'complete';
+    if (!complete && !changeInfo?.url) return;
+    broadcastTabUpdated(tabId, {
+      windowId: tab?.windowId,
+      loading: !complete && (changeInfo.status || tab?.status) === 'loading',
+    });
   });
 
   extensionApi.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === RETRY_ALARM) {
+    if (alarm.name === RETRY_ALARM || alarm.name === MAINTENANCE_ALARM) {
       runMaintenance(false).catch(() => {});
     } else if (alarm.name === ROTATION_ALARM) {
       connectionLifecycle.maybeRotate().catch(() => {});

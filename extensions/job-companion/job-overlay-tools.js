@@ -6,6 +6,11 @@
   const JOB_LINK_RE =
     /\/(jobs?\/view|jobs?\/collections|viewjob|rc\/clk|jobs?\/[A-Za-z0-9_-]{3,}|positions?\/[A-Za-z0-9_-]{3,}|postings?\/[A-Za-z0-9_-]{3,}|career[s]?\/[A-Za-z0-9_-]{3,})/i;
 
+  const FORM_FIELDS = 'form, iframe, input, select, textarea';
+  const FORM_SETTLE_MS = 650;
+  const FORM_CHECK_GAP_MS = 3000;
+  const LATE_JOB_READS = 2;
+
   function escapeRegex(str) {
     return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
@@ -440,6 +445,58 @@
       positionAnswerChip(target);
     }
 
+    // A form can mount long after the first read. Fields added to the page cost one check of
+    // its forms, at most one every FORM_CHECK_GAP_MS and only while the page is in view; the
+    // page itself is read again when a form turns up, or a few times while it shows no job.
+    let formObserver = null;
+    let formCheckTimer = null;
+    let formCheckedAt = 0;
+    let fieldsAdded = false;
+    let lateReads = { url: '', count: 0 };
+
+    const mayCheckForm = () =>
+      fieldsAdded && !document.hidden && !state.destroyed && !state.jobState?.hasApplyForm;
+
+    function queueFormCheck() {
+      if (formCheckTimer || !mayCheckForm()) return;
+      const wait = Math.max(FORM_SETTLE_MS, formCheckedAt + FORM_CHECK_GAP_MS - Date.now());
+      formCheckTimer = setTimeout(() => {
+        formCheckTimer = null;
+        if (mayCheckForm()) checkForm().catch(() => {});
+      }, wait);
+    }
+
+    async function checkForm() {
+      fieldsAdded = false;
+      formCheckedAt = Date.now();
+      const url = location.href;
+      if (state.auto && url !== state.settledUrl) return;
+      if (lateReads.url !== url) lateReads = { url, count: 0 };
+      if (!state.jobState?.hasJob && lateReads.count < LATE_JOB_READS) {
+        lateReads.count += 1;
+        await refreshOverlayState({ preserve: true });
+        return;
+      }
+      const res = await sendRuntime({ action: 'overlay:checkForm', auto: state.auto });
+      if (res?.hasApplyForm && !state.jobState?.hasApplyForm && url === location.href)
+        await refreshOverlayState({ preserve: true, recent: true });
+    }
+
+    function watchForms() {
+      if (typeof MutationObserver !== 'function' || !document.documentElement) return;
+      formObserver = new MutationObserver((mutations) => {
+        if (fieldsAdded || state.destroyed || state.jobState?.hasApplyForm) return;
+        fieldsAdded = mutations.some((m) =>
+          Array.from(m.addedNodes || []).some(
+            (n) => n.nodeType === 1 && (n.matches?.(FORM_FIELDS) || n.querySelector?.(FORM_FIELDS)),
+          ),
+        );
+        queueFormCheck();
+      });
+      formObserver.observe(document.documentElement, { childList: true, subtree: true });
+      document.addEventListener('visibilitychange', queueFormCheck);
+    }
+
     let focusOutTimer = null;
     function onFocusOut() {
       clearTimeout(focusOutTimer);
@@ -503,6 +560,9 @@
 
     function teardown() {
       clearTimeout(focusOutTimer);
+      formObserver?.disconnect();
+      clearTimeout(formCheckTimer);
+      document.removeEventListener('visibilitychange', queueFormCheck);
       clearHighlights();
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
@@ -512,7 +572,7 @@
       highlightStyleEl?.remove();
     }
 
-    return { applyHighlights, clearHighlights, scanFeedDuplicates, teardown };
+    return { applyHighlights, clearHighlights, scanFeedDuplicates, watchForms, teardown };
   }
 
   globalThis.__linearJobOverlayTools = { createOverlayTools, createToast, captureActions };

@@ -181,3 +181,4 @@ export function registerExtractPolicy(doc) {
   return ns;
 }
 registerExtractPolicy.isPageDep = true;
+registerExtractPolicy.provides = '__ljExtract.policyEngine';

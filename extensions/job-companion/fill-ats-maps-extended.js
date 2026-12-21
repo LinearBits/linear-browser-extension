@@ -318,3 +318,4 @@ export function registerFillAtsMapsExtended() {
   return ns;
 }
 registerFillAtsMapsExtended.isPageDep = true;
+registerFillAtsMapsExtended.provides = '__ljPage.fillAtsMapsExtended';

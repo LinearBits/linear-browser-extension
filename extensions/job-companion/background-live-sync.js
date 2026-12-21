@@ -57,6 +57,7 @@ export function createLiveSync(deps) {
     STATUS_KEY,
     withStatusCacheLock,
     readStatusCache,
+    noteApplicationWrite,
   } = deps;
   const changedIds = new Set();
   const memoryHandoffs = new Map();
@@ -102,6 +103,7 @@ export function createLiveSync(deps) {
 
   // The web changed these applications: the next lookup must ask the server.
   async function forgetApplications(rawIds) {
+    noteApplicationWrite?.();
     const ids = new Set(
       (Array.isArray(rawIds) ? rawIds : [])
         .slice(0, MAX_CHANGED_IDS)
@@ -122,6 +124,7 @@ export function createLiveSync(deps) {
       if (removed) await extensionApi.storage.local.set({ [STATUS_KEY]: cache });
       return removed;
     });
+    noteApplicationWrite?.();
     return { dropped };
   }
 

@@ -18,6 +18,7 @@ import {
   validLifecycleStatus,
 } from './background-helpers.js';
 import { fitPayloadBudget } from './background-sync-model.js';
+import { createSharedRequests } from './background-page-read.js';
 
 export function createCatalogAndStatusHelpers(deps) {
   const {
@@ -210,6 +211,7 @@ export function createCatalogAndStatusHelpers(deps) {
 
   const CATALOG_MATCH_TTL_MS = 10 * 60_000;
   const catalogMatchCache = new Map();
+  const catalogMatches = createSharedRequests();
 
   async function catalogMatch(job, { force = false } = {}) {
     if (!isRecord(job)) return { matched: false, confidence: 'none', skipped: true };
@@ -227,23 +229,21 @@ export function createCatalogAndStatusHelpers(deps) {
     if (!force && cached && Date.now() - cached.at < CATALOG_MATCH_TTL_MS) {
       return { ...cached.result, cached: true };
     }
+    const query = {
+      url: canonicalUrl,
+      applyUrl: canonicalizeJobUrl(boundedText(job.applyUrl, 2000)),
+      ats: boundedText(job.ats || 'generic', 40) || 'generic',
+      externalJobId: boundedText(job.externalId, 300),
+      title,
+      company,
+      location: boundedText(job.location, 300),
+    };
+    return catalogMatches.run(JSON.stringify([key, query]), () => askCatalog(key, query, settings));
+  }
+
+  async function askCatalog(key, query, settings) {
     try {
-      const body = await apiRequest(
-        '/catalog/match',
-        {
-          method: 'POST',
-          body: {
-            url: canonicalUrl,
-            applyUrl: canonicalizeJobUrl(boundedText(job.applyUrl, 2000)),
-            ats: boundedText(job.ats || 'generic', 40) || 'generic',
-            externalJobId: boundedText(job.externalId, 300),
-            title,
-            company,
-            location: boundedText(job.location, 300),
-          },
-        },
-        settings,
-      );
+      const body = await apiRequest('/catalog/match', { method: 'POST', body: query }, settings);
       const result = isRecord(body) ? body : { matched: false, confidence: 'none' };
       if (!result.unavailable) catalogMatchCache.set(key, { at: Date.now(), result });
       if (catalogMatchCache.size > 40)
