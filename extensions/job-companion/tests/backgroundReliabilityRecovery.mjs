@@ -72,6 +72,25 @@ export async function runReliabilityRecoveryTests(harness, { job, operation, clo
   assert.equal(storage.linearJobDeadLetters[0].payload.status, 'applied');
   assert.equal(storage.linearJobLastSync.remaining, 1);
 
+  // The plan's daily job limit: kept for a retry, with a message that says why.
+  const deadLettersBeforeLimit = clone(storage.linearJobDeadLetters);
+  setFetchMode('job-limit');
+  const limited = await send({
+    action: 'save',
+    job: {
+      ...job,
+      url: 'https://jobs.example.com/job/limited',
+      canonicalUrl: 'https://jobs.example.com/job/limited',
+      fingerprint: 'limited',
+    },
+  });
+  assert.equal(limited.code, 'usage_limit');
+  assert.match(limited.error, /daily job limit/);
+  assert.equal(storage.linearJobOutbox.length, 0);
+  assert.equal(storage.linearJobDeadLetters.at(-1).lastErrorCode, 'usage_limit');
+  assert.match(storage.linearJobDeadLetters.at(-1).lastError, /Upgrade to Pro/);
+  storage.linearJobDeadLetters = deadLettersBeforeLimit;
+
   const exhausted = clone(operation);
   exhausted.id = 'retry-exhausted';
   exhausted.payload.clientEventId = exhausted.id;

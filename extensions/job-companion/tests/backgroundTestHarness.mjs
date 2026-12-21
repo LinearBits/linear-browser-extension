@@ -230,12 +230,17 @@ export async function setupReliabilityHarness(t) {
             ? 401
             : fetchMode === 'forbidden'
               ? 403
-              : 503;
+              : fetchMode === 'job-limit'
+                ? 402
+                : 503;
       return {
         ok: false,
         status,
         async json() {
-          return { error: `do not retain ${url} or super-secret-token` };
+          return {
+            error: `do not retain ${url} or super-secret-token`,
+            ...(status === 402 ? { reason: 'usage_limit_reached', key: 'tracked_jobs' } : {}),
+          };
         },
       };
     }
