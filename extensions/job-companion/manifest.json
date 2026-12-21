@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Job Companion",
   "short_name": "Job Companion",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Capture jobs, check ATS fit, autofill forms, track applications, and optionally run AI Apply with Linear Jobs.",
   "permissions": [
     "activeTab",
