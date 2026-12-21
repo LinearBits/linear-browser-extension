@@ -174,6 +174,10 @@ export function registerBackgroundLifecycle(deps) {
     }).catch(() => {});
   });
 
+  extensionApi.permissions?.onRemoved?.addListener?.(() => {
+    void capture.handleAccessRemoved().catch(() => {});
+  });
+
   extensionApi.tabs.onCreated?.addListener?.((tab) => {
     aiApplyRunner.handleTabCreated(tab);
     void liveSync.handleTabCreated(tab).catch(() => {});

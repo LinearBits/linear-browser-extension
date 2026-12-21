@@ -204,8 +204,7 @@ export function createSurfaceHandlers(deps) {
         };
       }
       case 'bridge:setCaptureMode': {
-        if (message.mode === 'automatic' && !userActivated)
-          return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        if (!userActivated) return { ok: false, error: USER_ACTIVATION_REQUIRED };
         const { captureMode, opened } = await capture.setMode(message.mode);
         return { ok: true, captureMode, ...(opened ? { opened } : {}) };
       }
@@ -326,6 +325,7 @@ export function createSurfaceHandlers(deps) {
     switch (message.action) {
       case 'overlay:getState':
         return readOverlayState(tabId, sender.tab.url);
+      case 'overlay:addJob':
       case 'overlay:undoCapture':
       case 'overlay:joinJob':
       case 'overlay:saveSeparate':

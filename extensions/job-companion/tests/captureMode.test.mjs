@@ -28,7 +28,15 @@ const JOB = {
 const TAB = { id: 9, url: JOB_URL, title: 'Platform Engineer at Acme', active: true, status: 'complete' };
 
 function capture(overrides = {}) {
-  const log = { saved: [], requests: [], notices: [], created: [], events: [], modes: [] };
+  const log = {
+    saved: [],
+    requests: [],
+    notices: [],
+    created: [],
+    events: [],
+    modes: [],
+    access: overrides.access !== false,
+  };
   const storage = {};
   let lookup = overrides.lookup || { status: 'untracked', offline: false };
   const api = {
@@ -38,7 +46,7 @@ function capture(overrides = {}) {
         set: async (values) => Object.assign(storage, structuredClone(values)),
       },
     },
-    permissions: { contains: async () => overrides.access !== false },
+    permissions: { contains: async () => log.access },
     runtime: { getURL: (path) => `chrome-extension://id/${path}` },
     tabs: {
       get: async () => ({ ...TAB, ...overrides.tab }),
@@ -60,6 +68,7 @@ function capture(overrides = {}) {
     isRunnerTab: () => overrides.runner === true,
     extractFromTab: async () => ({ ...JOB, ...overrides.job }),
     lookupStatus: async () => lookup,
+    jobFit: async () => ({ matched: true, score: 82 }),
     cachedStatus: async () => ({ applicationId: 'app-1', updatedAt: '2026-12-20T00:00:00Z' }),
     cacheStatus: async (_job, status) => log.events.push(['cached', status]),
     upsertFromPopup: async (job, status, evidence, tabId, options) => {
@@ -186,16 +195,58 @@ test('undo removes the job and keeps automatic mode from adding it again', async
   );
 });
 
-test('turning automatic on without site access opens the page that asks for it', async () => {
+test('Ask me offers a new job with its match and adds it only when told to', async () => {
+  const ask = capture({ mode: 'ask' });
+  assert.equal(await ask.review(9, JOB_URL), 'asked');
+  assert.deepEqual(ask.log.saved, []);
+  assert.deepEqual(ask.log.notices[0], {
+    action: 'overlay:showToast',
+    text: 'New job · 82% match. Add it to your pipeline?',
+    actions: ['addJob'],
+  });
+  assert.deepEqual(await ask.handleOverlayAction('overlay:addJob', 9, JOB_URL), {
+    ok: true,
+    text: 'Added to your pipeline · 82% match.',
+  });
+  assert.equal(ask.log.saved.length, 1);
+
+  const known = capture({
+    mode: 'ask',
+    lookup: { status: 'applied', application: { id: 'app-1' }, matchedBy: 'sameJob', known: { text: 'Applied Dec 3' } },
+  });
+  assert.equal(await known.review(9, JOB_URL), 'known');
+  assert.match(known.log.notices[0].text, /Already in your pipeline: Applied Dec 3/);
+});
+
+test('no page is read by itself until a mode is chosen, or once site access is gone', async () => {
+  const unchosen = capture({ mode: 'manual' });
+  assert.equal(await unchosen.covers(TAB), false);
+  assert.equal(await unchosen.review(9, JOB_URL), 'left');
+  await unchosen.handleAccessRemoved();
+  assert.deepEqual(unchosen.log.modes, []);
+
+  const automatic = capture();
+  await automatic.handleAccessRemoved();
+  assert.deepEqual(automatic.log.modes, []);
+  automatic.log.access = false;
+  await automatic.handleAccessRemoved();
+  assert.deepEqual(automatic.log.modes, ['manual']);
+});
+
+test('choosing a mode without site access opens the page that asks for it', async () => {
   const closed = capture({ mode: 'manual', access: false });
   assert.deepEqual(await closed.setMode('automatic'), { captureMode: 'manual', opened: true });
-  assert.deepEqual(closed.log.created, ['chrome-extension://id/capture-mode.html']);
+  assert.deepEqual(await closed.setMode('ask'), { captureMode: 'manual', opened: true });
+  assert.deepEqual(closed.log.created, [
+    'chrome-extension://id/capture-mode.html?mode=automatic',
+    'chrome-extension://id/capture-mode.html?mode=ask',
+  ]);
   assert.deepEqual(closed.log.modes, []);
 
   const open = capture({ mode: 'manual' });
   assert.equal((await open.setMode('automatic')).captureMode, 'automatic');
   assert.deepEqual(open.log.events, [['workspace', 'connectionChanged']]);
-  await assert.rejects(open.setMode('always'), /automatic or manual/);
+  await assert.rejects(open.setMode('always'), /automatic or ask/);
 });
 
 test('the lookup describes the job, and the page overlay learns no application id', async (t) => {
@@ -226,7 +277,7 @@ test('the lookup describes the job, and the page overlay learns no application i
   assert.equal(JSON.stringify(state).includes('app-2'), false);
 });
 
-test('Linear Jobs reads the mode and can turn automatic on only from a click', async (t) => {
+test('Linear Jobs reads the mode and can change it only from a click', async (t) => {
   const storage = { linearJobSettings: settings() };
   const { send } = await startBackground(t, {
     storage,
@@ -245,10 +296,9 @@ test('Linear Jobs reads the mode and can turn automatic on only from a click', a
   assert.deepEqual(accepted, { ok: true, captureMode: 'automatic' });
   assert.equal(storage.linearJobSettings.captureMode, 'automatic');
   assert.equal((await send({ action: 'getSettings' })).settings.captureMode, 'automatic');
-  assert.deepEqual(await send({ action: 'bridge:setCaptureMode', mode: 'manual' }, PAGE), {
-    ok: true,
-    captureMode: 'manual',
-  });
+  const asking = { action: 'bridge:setCaptureMode', mode: 'ask' };
+  assert.equal((await send(asking, PAGE)).ok, false);
+  assert.deepEqual(await send({ ...asking, userActivation: true }, PAGE), { ok: true, captureMode: 'ask' });
 });
 
 test('search results are matched by title, company and place, not only by link', async (t) => {

@@ -1,7 +1,8 @@
-// The two ways a job reaches the pipeline. Automatic: a job page the user
-// stays on is checked against Linear Jobs and added when it is new. Manual:
-// the user presses Save. Either way a job that is already saved, on this
-// website or another, is recognized instead of being added again.
+// The two ways a job reaches the pipeline. A job page the user stays on is
+// checked against Linear Jobs; when it is new, Automatic adds it and Ask me
+// offers to. Either way a job that is already saved, on this website or another,
+// is recognized instead of being added again. Until the user picks one (manual),
+// no page is read by itself, whatever access AI Apply or another feature has.
 import { canonicalizeJobUrl } from './extract.js';
 import { boundedText, isRecord, originPattern, uniqueId } from './background-helpers.js';
 import { ExtensionStateError } from './background-auth.js';
@@ -16,7 +17,7 @@ const MIN_POSTING_CHARS = 80;
 const MAX_HANDLED_JOBS = 600;
 const CAPTURE_FILES = ['watcher.js', 'job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'];
 
-/** Automatic mode adds a page only when it plainly shows one job. */
+/** A page is only acted on when it plainly shows one job. */
 export function isCertainPosting(job) {
   return Boolean(
     boundedText(job?.title, 300) &&
@@ -34,6 +35,16 @@ function handledKeys(job) {
   return [canonicalizeJobUrl(job.canonicalUrl || job.url), `${plain(job.company)}|${plain(job.title)}`];
 }
 
+function matchText(score) {
+  return Number.isFinite(score) ? ` · ${Math.round(score)}% match` : '';
+}
+
+function addedText(saved) {
+  return saved.queued
+    ? 'Added. It syncs to your pipeline shortly.'
+    : `Added to your pipeline${matchText(saved.matchScore)}.`;
+}
+
 export function createCapture(deps) {
   const {
     extensionApi,
@@ -43,6 +54,7 @@ export function createCapture(deps) {
     isRunnerTab,
     extractFromTab,
     lookupStatus,
+    jobFit,
     cachedStatus,
     cacheStatus,
     upsertFromPopup,
@@ -74,7 +86,7 @@ export function createCapture(deps) {
     if (!tab?.id || tab.incognito || !looksLikeJobTab(tab.url, tab.title)) return false;
     if (isTrustedWorkspaceSenderUrl(tab.url) || isRunnerTab(tab.id)) return false;
     const settings = await getSettings();
-    if (settings.captureMode !== 'automatic' || !settings.connectionToken) return false;
+    if (settings.captureMode === 'manual' || !settings.connectionToken) return false;
     if (siteSnoozed(await readOverlayPrefs(), tab.url)) return false;
     return hasAccess(originPattern(tab.url));
   }
@@ -147,14 +159,14 @@ export function createCapture(deps) {
       return 'asked';
     }
     if (await handledBefore(job)) return 'handled';
+    if ((await getSettings()).captureMode !== 'automatic') {
+      const fit = await jobFit(job).catch(() => null);
+      await notify(tabId, `New job${matchText(fit?.score)}. Add it to your pipeline?`, ['addJob']);
+      return 'asked';
+    }
     const saved = await upsertFromPopup(job, 'saved', 'auto-capture', tabId);
     await rememberHandled(job);
-    const score = Number.isFinite(saved.matchScore) ? ` · ${Math.round(saved.matchScore)}% match` : '';
-    await notify(
-      tabId,
-      saved.queued ? 'Added. It syncs to your pipeline shortly.' : `Added to your pipeline${score}.`,
-      saved.queued ? [] : ['undoCapture'],
-    );
+    await notify(tabId, addedText(saved), saved.queued ? [] : ['undoCapture']);
     return 'added';
   }
 
@@ -247,24 +259,36 @@ export function createCapture(deps) {
       const { ok, text } = await joinSameJob(job, tabId);
       return { ok, text };
     }
+    if (action === 'overlay:addJob') {
+      return { ok: true, text: addedText(await upsertFromPopup(job, 'saved', 'overlay-pill', tabId)) };
+    }
     await upsertFromPopup(job, 'saved', 'separate-job', tabId, { separate: true });
     return { ok: true, text: 'Added as a new job.' };
   }
 
   async function setMode(mode) {
-    if (mode !== 'automatic' && mode !== 'manual') throw new Error('Choose automatic or manual.');
-    if (mode === 'automatic') {
-      if (!(await getSettings()).connectionToken)
-        throw new Error('Connect Job Companion to Linear Jobs first.');
-      // Chrome shows its site-access prompt only from a click in an extension page.
-      if (!(await hasAccess())) {
-        await extensionApi.tabs.create({ url: extensionApi.runtime.getURL('capture-mode.html') });
-        return { captureMode: 'manual', opened: true };
-      }
+    if (mode !== 'automatic' && mode !== 'ask') throw new Error('Choose automatic or ask.');
+    const before = await getSettings();
+    if (!before.connectionToken) throw new Error('Connect Job Companion to Linear Jobs first.');
+    // Chrome shows its site-access prompt only from a click in an extension page.
+    if (!(await hasAccess())) {
+      await extensionApi.tabs.create({
+        url: extensionApi.runtime.getURL(`capture-mode.html?mode=${mode}`),
+      });
+      return { captureMode: before.captureMode, opened: true };
     }
+    return saveMode(mode);
+  }
+
+  async function saveMode(mode) {
     const settings = await saveSettings({ captureMode: mode });
     await notifyWorkspaceTabs('connectionChanged').catch(() => {});
     return { captureMode: settings.captureMode, settings };
+  }
+
+  // Without access to job sites neither mode can run, so neither stays switched on.
+  async function handleAccessRemoved() {
+    if ((await getSettings()).captureMode !== 'manual' && !(await hasAccess())) await saveMode('manual');
   }
 
   return {
@@ -273,6 +297,7 @@ export function createCapture(deps) {
     handleTabUpdated,
     handleTabActivated,
     handleTabRemoved,
+    handleAccessRemoved,
     handleOverlayAction,
     joinSameJob,
     setMode,

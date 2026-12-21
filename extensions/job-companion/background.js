@@ -819,7 +819,7 @@ const capture = createCapture({
   isTrustedWorkspaceSenderUrl,
   isRunnerTab: (tabId) => aiApplyRunner.isRunnerTab(tabId),
   extractFromTab,
-  lookupStatus,
+  lookupStatus, jobFit: fetchExtensionJobFit,
   cachedStatus,
   cacheStatus,
   upsertFromPopup,

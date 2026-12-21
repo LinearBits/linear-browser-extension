@@ -121,6 +121,7 @@ const BRIDGE_ACTIONS = new Set([
 const OVERLAY_ACTIONS = new Set([
   'overlay:getState',
   'overlay:save',
+  'overlay:addJob',
   'overlay:undoCapture',
   'overlay:joinJob',
   'overlay:saveSeparate',

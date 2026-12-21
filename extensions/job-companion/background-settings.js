@@ -3,6 +3,10 @@
 import { isRecord } from './background-helpers.js';
 import { isSealedToken } from './background-token-vault.js';
 
+function captureModeOf(value) {
+  return value === 'automatic' || value === 'ask' ? value : 'manual';
+}
+
 export function createSettingsManager(deps) {
   const {
     extensionApi,
@@ -75,7 +79,7 @@ export function createSettingsManager(deps) {
       appBase: cleanBase(value.appBase, DEFAULT_SETTINGS.appBase),
       connectionToken,
       refreshTrackedJobs: value.refreshTrackedJobs === true,
-      captureMode: value.captureMode === 'automatic' ? 'automatic' : 'manual',
+      captureMode: captureModeOf(value.captureMode),
       ...(tokenUnreadable ? { tokenUnreadable: true } : {}),
       ...(tokenUnavailable ? { tokenUnavailable: true } : {}),
     };
@@ -328,9 +332,7 @@ export function createSettingsManager(deps) {
           : false,
       captureMode: accountChanged
         ? 'manual'
-        : ['automatic', 'manual'].includes(input?.captureMode)
-          ? input.captureMode
-          : current.captureMode,
+        : captureModeOf(input?.captureMode ?? current.captureMode),
     };
     // An unreadable token stays sealed unless this save replaces or clears it:
     // a key that failed to load now may load on the next try.

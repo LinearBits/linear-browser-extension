@@ -32,6 +32,16 @@ const JOB_SITE_NAMES = [
   [/(^|\.)joinhandshake\.com$/, 'Handshake'],
   [/(^|\.)monster\.[a-z.]+$/, 'Monster'],
   [/(^|\.)dice\.com$/, 'Dice'],
+  [/(^|\.)builtin[a-z]*\.com$/, 'Built In'],
+  [/(^|\.)wellfound\.com$/, 'Wellfound'],
+  [/(^|\.)simplyhired\.[a-z.]+$/, 'SimplyHired'],
+  [/(^|\.)greenhouse\.io$/, 'Greenhouse'],
+  [/(^|\.)lever\.co$/, 'Lever'],
+  [/(^|\.)ashbyhq\.com$/, 'Ashby'],
+  [/(^|\.)(myworkdayjobs|myworkdaysite)\.com$/, 'Workday'],
+  [/(^|\.)smartrecruiters\.com$/, 'SmartRecruiters'],
+  [/(^|\.)workable\.com$/, 'Workable'],
+  [/(^|\.)icims\.com$/, 'iCIMS'],
 ];
 
 /** The website a job page belongs to, as people say it. */

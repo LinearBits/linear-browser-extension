@@ -176,6 +176,7 @@
   }
 
   const CAPTURE_ACTION_LABELS = {
+    addJob: 'Add',
     undoCapture: 'Undo',
     joinJob: 'Same job',
     saveSeparate: 'Add as new',

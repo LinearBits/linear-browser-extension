@@ -3,27 +3,27 @@
 globalThis.LinearJobPopupCapture = function createPopupCapture(ctx) {
   const { elements, state, send, withBusy, statusLabel, refresh } = ctx;
   const $ = (id) => document.getElementById(id);
-  const modes = { manual: $('captureManual'), automatic: $('captureAutomatic') };
+  const modes = { ask: $('captureAskMe'), automatic: $('captureAutomatic') };
 
   function syncCaptureMode() {
     const row = $('captureModeRow');
     if (!row) return;
     row.hidden = !state.settings?.connected;
-    const current = state.settings?.captureMode === 'automatic' ? 'automatic' : 'manual';
+    const current = state.settings?.captureMode;
     for (const [mode, button] of Object.entries(modes)) {
       button?.setAttribute('aria-pressed', String(mode === current));
     }
     const hint = $('captureModeHint');
     if (hint) {
       hint.textContent =
-        current === 'automatic'
-          ? 'Jobs you stay on are added to your pipeline.'
-          : 'Nothing is added until you press Save.';
+        {
+          ask: 'Companion asks before adding a new one.',
+          automatic: 'Those you stay on are added to your pipeline.',
+        }[current] || 'Choose how they reach your pipeline.';
     }
   }
 
   function chooseMode(mode) {
-    if (state.settings?.captureMode === mode) return undefined;
     return withBusy('Updating…', async () => {
       const result = await send('setCaptureMode', { mode });
       if (result.settings) state.settings = { ...state.settings, ...result.settings };
@@ -40,7 +40,9 @@ globalThis.LinearJobPopupCapture = function createPopupCapture(ctx) {
   }
 
   for (const [mode, button] of Object.entries(modes)) {
-    button?.addEventListener?.('click', () => chooseMode(mode));
+    button?.addEventListener?.('click', () => {
+      if (state.settings?.captureMode !== mode) return chooseMode(mode);
+    });
   }
 
   function showAlert(text, actions = []) {
