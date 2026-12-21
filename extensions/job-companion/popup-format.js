@@ -381,8 +381,7 @@ function normalizeSalaryBreakdown(salaryObj) {
     const fLo = lo !== null ? formatMoney(lo, cur) : '';
     const fHi = hi !== null ? formatMoney(hi, cur) : '';
     if (fLo && fHi && fLo !== fHi) return `${fLo}–${fHi}${suffix}`;
-    if (fLo || fHi) return `${fLo || fHi}${suffix}`;
-    return '';
+    return fLo || fHi ? `${fLo || fHi}${suffix}` : '';
   };
 
   const annualStr = formatRange(annualMin, annualMax, currency, ' / yr');
