@@ -42,6 +42,7 @@ test('F079: direction flip does not spin before commit and OS-clamped bounds cap
   let shellHeight = 80;
   Object.defineProperty(shell, 'scrollHeight', { configurable: true, get: () => shellHeight });
   Object.defineProperty(main, 'offsetHeight', { configurable: true, value: 64 });
+  Object.defineProperty(main, 'offsetWidth', { configurable: true, value: 592 });
 
   const onFirstSettle = vi.fn();
   const { result, rerender, unmount } = renderHook(
@@ -112,6 +113,68 @@ test('F079: direction flip does not spin before commit and OS-clamped bounds cap
     42,
     expect.objectContaining({ left: -360 - frameX, width: 360 + frameX }),
   );
-  expect(shell.style.getPropertyValue('--dock-tray-space')).toBe('480px');
+  expect(shell.style.getPropertyValue('--dock-tray-space')).toBe('488px');
   unmount();
 });
+
+test.each([
+  ['bottom-center', 'up', { left: 200, top: 440, width: 408, height: 368 }],
+  ['top-center', 'down', { left: 200, top: 700, width: 408, height: 368 }],
+  ['left', 'right', { left: 300, top: 532, width: 408, height: 368 }],
+  ['right', 'left', { left: 100, top: 532, width: 408, height: 368 }],
+] as const)(
+  'a menu on a %s dock opens %s and leaves the bar where it was',
+  async (edge, direction, expected) => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const vertical = edge === 'left' || edge === 'right';
+    const win = { id: 5, left: 300, top: 700, width: 208, height: 108 };
+    const update = vi.fn(async (_id: number, next: object) => Object.assign(win, next));
+    vi.stubGlobal('chrome', {
+      windows: { getCurrent: async () => ({ ...win }), update },
+    });
+    const shell = document.createElement('div');
+    const main = document.createElement('div');
+    let open = false;
+    const size = (node: HTMLElement, name: string, get: () => number) =>
+      Object.defineProperty(node, name, { configurable: true, get });
+    size(main, 'offsetWidth', () => 200);
+    size(main, 'offsetHeight', () => 100);
+    size(shell, 'scrollWidth', () => (open ? 408 : 208));
+    size(shell, 'scrollHeight', () => (open ? 368 : 108));
+    const flush = () =>
+      act(async () => {
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
+      });
+    const { result, rerender, unmount } = renderHook(
+      ({ panelOpen }) =>
+        useDockWindow(useRef(shell), useRef(main), panelOpen, () => {}, edge),
+      { initialProps: { panelOpen: false } },
+    );
+    await flush();
+    act(() =>
+      result.current.placeAt(
+        { left: 300, top: 700, width: 208, height: 108 },
+        { left: 0, top: 0, width: 1400, height: edge === 'top-center' ? 1200 : 900 },
+      ),
+    );
+    await flush();
+    open = true;
+    rerender({ panelOpen: true });
+    await flush();
+    expect(result.current.direction).toBe(direction);
+    expect({ ...win, id: undefined }).toEqual({ ...expected, id: undefined });
+    // The bar is 168px down a window that had to shift up to fit the screen.
+    if (vertical) expect(shell.style.getPropertyValue('--dock-bar-offset')).toBe('168px');
+    open = false;
+    rerender({ panelOpen: false });
+    await flush();
+    expect(win).toMatchObject({ left: 300, top: 700, width: 208, height: 108 });
+    unmount();
+  },
+);

@@ -1,27 +1,39 @@
 import { useId, useRef, useState } from 'react';
 import {
+  AppWindow,
   Camera,
+  Copy,
   ExternalLink,
   Flag,
-  LayoutTemplate,
+  Keyboard,
+  Mic,
+  MicOff,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
+  PanelTop,
   RotateCcw,
   Settings,
   Star,
+  Table,
+  Trash2,
+  Undo2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
-import { DOCK_EDGES, RECORDING_SIZES } from './catalog';
-import {
-  Chip,
-  Kbd,
-  OBSGuide,
-  Section,
-  Toggle,
-  hasPageEffects,
-  saveRetakes,
-} from './dockPrimitives';
+import { DOCK_EDGES, GROUPS, RECORDING_SIZES, type DockEdge, type MenuId } from './catalog';
+import { Cell, Kbd, Section, hasPageEffects, saveRetakes } from './dockPrimitives';
+import { DOCK_KEYS, KEY_HELP, MENU_KEYS, keyProps, keycap } from './shortcuts';
 import type { DockTrayProps } from './dockTrayTypes';
 
-/** Layout, session retake markers, and settings/shortcuts tray panels. */
+const EDGE_ICONS: Record<DockEdge, LucideIcon> = {
+  left: PanelLeft,
+  'bottom-center': PanelBottom,
+  'top-center': PanelTop,
+  right: PanelRight,
+};
+
+/** Dock edge, and the window arrangement for a recording. */
 export function DockLayoutTray({
   linked,
   cleanWindow,
@@ -52,85 +64,104 @@ export function DockLayoutTray({
   | 'arrange'
   | 'handleSnapEdge'
 >) {
+  const [obs, setObs] = useState(false);
   return (
     <>
-      <Section title="Dock position edge" wide>
-        <p className="dock-note">
-          Snap the dock to any display edge to prevent blocking UI elements.
-        </p>
-        <div className="dock-chips">
-          {DOCK_EDGES.map(([edge, label]) => (
-            <Chip key={edge} active={dockEdge === edge} onClick={() => void handleSnapEdge(edge)}>
-              {label}
-            </Chip>
-          ))}
-        </div>
-      </Section>
-      <Section title="Recording window" wide>
-        <p className="dock-note">
-          Lays the screen out for recording: prompter under the camera, the page in the middle at an
-          exact 16:9 size, the dock along the bottom. Nothing overlaps, so clicking the page never
-          hides the controls.
-        </p>
-        <div className="dock-row">
-          <div className="dock-chips" role="group" aria-label="Page size">
-            {RECORDING_SIZES.map(([id, label]) => (
-              <Chip key={id} active={size === id} onClick={() => onChangeSize(id)}>
-                {label}
-              </Chip>
-            ))}
-          </div>
-          <Toggle
-            on={cleanDefault}
-            label="Hide tabs & address bar"
-            title="Moves the page into its own chromeless window for a clean frame"
-            onClick={onToggleCleanDefault}
-          />
-        </div>
-        <div className="dock-row">
-          <button
-            type="button"
-            className="dock-primary"
-            disabled={!linked || arranging}
-            onClick={() => void arrange()}
+      <Section title="Dock position" cols={4} narrow={2} wide>
+        {DOCK_EDGES.map(([edge, label, key]) => (
+          <Cell
+            key={edge}
+            shortcut={key}
+            icon={EDGE_ICONS[edge]}
+            active={dockEdge === edge}
+            title={`Dock on the ${label.toLowerCase()}`}
+            onClick={() => handleSnapEdge(edge)}
           >
-            <LayoutTemplate size={15} aria-hidden="true" />{' '}
-            {arranging ? 'Arranging…' : 'Arrange windows'}
-          </button>
-          {cleanWindow ? (
-            <Chip onClick={() => void action('restore-window').then(onClearLayoutInfo)}>
-              Back to tabs
-            </Chip>
-          ) : null}
-        </div>
-        {layoutInfo ? (
-          <p className="dock-readout" role="status">
-            Page {layoutInfo.viewport.width}×{layoutInfo.viewport.height}
-            {layoutInfo.scale !== 1
-              ? ` · records at ${Math.round(layoutInfo.viewport.width * layoutInfo.scale)}×${Math.round(layoutInfo.viewport.height * layoutInfo.scale)} px`
-              : ''}
-            {layoutInfo.cropTop > 0
-              ? ` · crop ${Math.round(layoutInfo.cropTop * layoutInfo.scale)} px off the top in OBS`
-              : ''}
-            {layoutInfo.fitted
-              ? ''
-              : ' · that size does not fit this screen, so it uses the largest 16:9 that does'}
-          </p>
-        ) : null}
-        {layoutInfo && layoutInfo.reservedBelow > 40 && /Mac/.test(navigator.platform) ? (
-          <p className="dock-note">
-            The macOS Dock takes {layoutInfo.reservedBelow}px of this screen. Hide it (
-            <Kbd>⌥⌘D</Kbd>) and arrange again for a larger page.
-          </p>
-        ) : null}
+            {label}
+          </Cell>
+        ))}
       </Section>
-      <Section title="OBS" wide>
-        <OBSGuide />
+      <Section title="Page size" wide>
+        {RECORDING_SIZES.map(([id, label, key]) => (
+          <Cell key={id} shortcut={key} active={size === id} onClick={() => onChangeSize(id)}>
+            {label}
+          </Cell>
+        ))}
       </Section>
+      <Section title="Recording window" cols={2} wide>
+        <Cell
+          shortcut={DOCK_KEYS.arrange}
+          primary
+          disabled={!linked || arranging}
+          title="Prompter under the camera, page at an exact 16:9 size, dock clear of both"
+          onClick={() => void arrange()}
+        >
+          {arranging ? 'Arranging…' : 'Arrange windows'}
+        </Cell>
+        <Cell
+          shortcut="h"
+          active={cleanDefault}
+          title="Arrange moves the page into its own window without tabs or an address bar"
+          onClick={onToggleCleanDefault}
+        >
+          Hide tabs & bar
+        </Cell>
+        <Cell
+          shortcut="b"
+          icon={AppWindow}
+          disabled={!cleanWindow}
+          title="Put the page back in its tab"
+          onClick={() => void action('restore-window').then(onClearLayoutInfo)}
+        >
+          Back to tabs
+        </Cell>
+        <Cell shortcut="o" active={obs} title="How to capture in OBS" onClick={() => setObs(!obs)}>
+          OBS steps
+        </Cell>
+      </Section>
+      {layoutInfo ? (
+        <p className="dock-readout is-wide" role="status">
+          Page {layoutInfo.viewport.width}×{layoutInfo.viewport.height}
+          {layoutInfo.scale !== 1
+            ? ` · records at ${Math.round(layoutInfo.viewport.width * layoutInfo.scale)}×${Math.round(layoutInfo.viewport.height * layoutInfo.scale)} px`
+            : ''}
+          {layoutInfo.cropTop > 0
+            ? ` · crop ${Math.round(layoutInfo.cropTop * layoutInfo.scale)} px off the top in OBS`
+            : ''}
+          {layoutInfo.fitted
+            ? ''
+            : ' · that size does not fit this screen, so it uses the largest 16:9 that does'}
+        </p>
+      ) : null}
+      {layoutInfo && layoutInfo.reservedBelow > 40 && /Mac/.test(navigator.platform) ? (
+        <p className="dock-note is-wide">
+          The macOS Dock takes {layoutInfo.reservedBelow}px of this screen. Hide it (
+          <Kbd>⌥⌘D</Kbd>) and arrange again for a larger page.
+        </p>
+      ) : null}
+      {obs ? (
+        <ol className="dock-note is-wide">
+          <li>
+            In OBS add <b>macOS Screen Capture</b> → Method <b>Window Capture</b>, and pick the page
+            window.
+          </li>
+          <li>The dock and prompter are separate windows, so the recording never shows them.</li>
+          <li>
+            <b>Display Capture</b> records the controls too. Use Window Capture.
+          </li>
+        </ol>
+      ) : null}
     </>
   );
 }
 
+const FILTERS = [
+  ['all', 'All', 'a'],
+  ['retake', 'Retakes', 'f'],
+  ['good', 'Good takes', 'g'],
+] as const;
+
+/** Retake and good-take markers for this session. */
 export function DockRetakesTray({
   retakes,
   setRetakes,
@@ -153,34 +184,31 @@ export function DockRetakesTray({
 >) {
   const [filter, setFilter] = useState<'all' | 'good' | 'retake'>('all');
   const markerId = useId();
-  const flagRef = useRef<HTMLButtonElement>(null);
-  const activeFilterRef = useRef<HTMLButtonElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
   const visible = filter === 'all' ? retakes : retakes.filter((item) => item.type === filter);
   const good = retakes.filter((item) => item.type === 'good').length;
-  const groups = [
-    { id: 'all', label: 'All', count: retakes.length },
-    { id: 'retake', label: 'Retakes', count: retakes.length - good },
-    { id: 'good', label: 'Good takes', count: good },
-  ] as const;
+  const counts = { all: retakes.length, retake: retakes.length - good, good };
   const mark = (type: 'good' | 'retake') => {
     if (filter !== type) setFilter('all');
     addRetake(type);
   };
 
   return (
-    <Section title="Session Markers" wide>
-      <div className="dock-row">
-        <button ref={flagRef} type="button" className="dock-primary" onClick={() => mark('retake')}>
-          <Flag size={14} aria-hidden="true" /> Flag Retake (R)
-        </button>
-        <button type="button" className="dock-chip is-active" onClick={() => mark('good')}>
-          <Star size={14} aria-hidden="true" /> Good Take (⇧R)
-        </button>
-      </div>
-      {removedRetakes && (
-        <Chip
+    <div ref={trayRef} className="dock-markers is-wide">
+      <Section title="Mark a take" narrow={2} wide>
+        <Cell shortcut="r" icon={Flag} primary onClick={() => mark('retake')}>
+          Flag Retake
+        </Cell>
+        <Cell shortcut="shift+r" icon={Star} onClick={() => mark('good')}>
+          Good Take
+        </Cell>
+        <Cell
+          shortcut="z"
+          icon={Undo2}
+          disabled={!removedRetakes}
           title="Restore the last removed markers"
           onClick={() => {
+            if (!removedRetakes) return;
             const restored = [...retakes, ...removedRetakes]
               .filter(
                 (item, index, all) => all.findIndex((other) => other.id === item.id) === index,
@@ -194,44 +222,20 @@ export function DockRetakesTray({
           }}
         >
           Undo removal
-        </Chip>
-      )}
+        </Cell>
+      </Section>
       {retakes.length === 0 ? (
-        <p className="dock-note">
-          No retake markers flagged yet in this session. Flag retakes (R) or good takes (⇧R) during
-          recording to export timestamps.
-        </p>
+        <p className="dock-note">No takes marked yet in this session.</p>
       ) : (
-        <div className="dock-retakes-tray">
-          <div className="dock-marker-filters" role="group" aria-label="Filter session markers">
-            {groups.map((group) => (
-              <button
-                key={group.id}
-                type="button"
-                ref={filter === group.id ? activeFilterRef : undefined}
-                aria-pressed={filter === group.id}
-                onClick={() => setFilter(group.id)}
-              >
-                {group.label} <strong>{group.count}</strong>
-              </button>
-            ))}
-          </div>
-          <div className="dock-chips">
-            {filter !== 'all' && (
-              <span className="dock-note">Copy and clear affect all markers.</span>
-            )}
-            <Chip onClick={copyChapters} title="Copy wall-clock timestamps in recording order">
-              Copy Markers
-            </Chip>
-            <Chip
-              onClick={copyCsv}
-              title="Copy CSV table for NLE timeline markers (Premiere / DaVinci Resolve)"
-            >
-              Copy CSV
-            </Chip>
-            <Chip onClick={clearRetakes} title="Clear session markers">
-              Clear All
-            </Chip>
+        <>
+          <div role="group" aria-label="Filter session markers">
+            <Section title="Show" wide>
+              {FILTERS.map(([id, label, key]) => (
+                <Cell key={id} shortcut={key} active={filter === id} onClick={() => setFilter(id)}>
+                  {`${label} ${counts[id]}`}
+                </Cell>
+              ))}
+            </Section>
           </div>
           <div className="dock-marker-list" role="group" aria-label="Visible markers">
             {!visible.length && (
@@ -239,13 +243,13 @@ export function DockRetakesTray({
                 No markers match this filter.
               </p>
             )}
-            {visible.map((item) => (
+            {visible.map((item, index) => (
               <div key={item.id} className="dock-retake-item" data-type={item.type}>
                 <span className="dock-retake-time">{item.time}</span>
                 {item.type === 'good' ? (
-                  <Star size={14} aria-label="Good take" role="img" />
+                  <Star size={12} aria-label="Good take" role="img" />
                 ) : (
-                  <Flag size={14} aria-label="Retake" role="img" />
+                  <Flag size={12} aria-label="Retake" role="img" />
                 )}
                 <span id={`${markerId}-${item.id}`}>{item.label}</span>
                 <button
@@ -253,24 +257,56 @@ export function DockRetakesTray({
                   className="dock-mini"
                   aria-label={`Remove marker at ${item.time}`}
                   aria-describedby={`${markerId}-${item.id}`}
+                  title={index === 0 ? `Remove (${keycap('Backspace')})` : 'Remove'}
                   onClick={(event) => {
                     const next = retakes.filter((marker) => marker.id !== item.id);
                     if (document.activeElement === event.currentTarget) {
-                      (next.length ? activeFilterRef : flagRef).current?.focus();
+                      trayRef.current
+                        ?.querySelector<HTMLElement>(
+                          next.length ? '[role="group"] [aria-pressed="true"]' : '[data-key="r"]',
+                        )
+                        ?.focus();
                     }
                     setRemovedRetakes([item]);
                     setRetakes(next);
                     saveRetakes(next);
                   }}
+                  {...(index === 0 ? keyProps('Backspace') : {})}
                 >
                   <X size={12} aria-hidden="true" />
                 </button>
               </div>
             ))}
           </div>
-        </div>
+          <Section title="All markers" narrow={2} wide>
+            <Cell
+              shortcut="m"
+              icon={Copy}
+              title="Copy every wall-clock timestamp in recording order"
+              onClick={() => void copyChapters()}
+            >
+              Copy Markers
+            </Cell>
+            <Cell
+              shortcut="v"
+              icon={Table}
+              title="Copy every marker as CSV for Premiere or DaVinci Resolve"
+              onClick={() => void copyCsv()}
+            >
+              Copy CSV
+            </Cell>
+            <Cell
+              shortcut="x"
+              icon={Trash2}
+              title="Clear every session marker"
+              onClick={clearRetakes}
+            >
+              Clear All
+            </Cell>
+          </Section>
+        </>
       )}
-    </Section>
+    </div>
   );
 }
 
@@ -278,107 +314,118 @@ export function DockMoreTray({
   linked,
   studio,
   snapshot,
-  retakesCount,
+  mic,
   send,
   action,
   toggleMenu,
-}: Pick<DockTrayProps, 'linked' | 'studio' | 'snapshot' | 'send' | 'action' | 'toggleMenu'> & {
-  retakesCount: number;
-}) {
+}: Pick<
+  DockTrayProps,
+  'linked' | 'studio' | 'snapshot' | 'mic' | 'send' | 'action' | 'toggleMenu'
+>) {
+  return (
+    <Section title="Session" narrow={2} wide>
+      <Cell
+        shortcut={DOCK_KEYS.snapshot}
+        icon={Camera}
+        disabled={!linked}
+        title="Save the page and marks as a PNG"
+        onClick={() => send({ type: 'request-snapshot' })}
+      >
+        Snapshot PNG
+      </Cell>
+      <Cell
+        shortcut={DOCK_KEYS.reset}
+        icon={RotateCcw}
+        disabled={!linked || !hasPageEffects(snapshot)}
+        title="Annotations, boards, overlays, timer, filters and hidden elements"
+        onClick={() => send({ type: 'reset-all' })}
+      >
+        Clear page
+      </Cell>
+      <Cell
+        shortcut={MENU_KEYS.keys}
+        icon={Keyboard}
+        title="Every keyboard shortcut"
+        onClick={() => toggleMenu('keys')}
+      >
+        Shortcuts
+      </Cell>
+      <Cell
+        shortcut={DOCK_KEYS.mic}
+        icon={Mic}
+        active={mic.active}
+        disabled={mic.starting}
+        title={mic.active ? 'Stop the microphone meter' : 'Start the microphone meter'}
+        onClick={mic.active ? mic.stopMic : () => void mic.startMic()}
+      >
+        Mic meter
+      </Cell>
+      <Cell
+        shortcut={DOCK_KEYS.mute}
+        icon={MicOff}
+        active={mic.muted}
+        disabled={!mic.active}
+        title="Mute the microphone meter"
+        onClick={mic.toggleMute}
+      >
+        Mute meter
+      </Cell>
+      <Cell
+        shortcut={DOCK_KEYS.settings}
+        icon={Settings}
+        onClick={() => void action('open-options')}
+      >
+        Settings
+      </Cell>
+      {studio ? (
+        <Cell shortcut="o" icon={ExternalLink} onClick={() => void action('open-studio')}>
+          Script studio
+        </Cell>
+      ) : null}
+    </Section>
+  );
+}
+
+const MENU_HELP: ReadonlyArray<readonly [MenuId, string]> = [
+  ...GROUPS.map(({ id, label }) => [id, label] as const),
+  ['color', 'Ink'],
+  ['stage', 'Stage'],
+  ['scenes', 'Timer & scenes'],
+  ['prompter', 'Prompter'],
+  ['layout', 'Layout'],
+  ['retakes', 'Takes'],
+  ['more', 'More'],
+  ['keys', 'This list'],
+];
+
+function KeyList({ rows }: { rows: ReadonlyArray<readonly [string[], string]> }) {
+  return (
+    <dl className="dock-keys">
+      {rows.map(([keys, label]) => (
+        <div key={label}>
+          <dt>
+            {keys.map((key) => (
+              <Kbd key={key}>{keycap(key)}</Kbd>
+            ))}
+          </dt>
+          <dd>{label}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function DockKeysTray() {
   return (
     <>
-      <Section title="LinearBits">
-        <div className="dock-chips">
-          {studio ? (
-            <Chip onClick={() => void action('open-studio')}>
-              <ExternalLink size={13} aria-hidden="true" /> Script studio
-            </Chip>
-          ) : null}
-          <Chip
-            onClick={() => send({ type: 'reset-all' })}
-            disabled={!linked || !hasPageEffects(snapshot)}
-            title="Annotations, boards, overlays, timer, filters and hidden elements (⇧C)"
-          >
-            <RotateCcw size={13} aria-hidden="true" /> Clear everything
-          </Chip>
-          <Chip
-            onClick={() => send({ type: 'request-snapshot' })}
-            title="Export rasterized canvas PNG snapshot"
-          >
-            <Camera size={13} aria-hidden="true" /> Snapshot PNG
-          </Chip>
-          <Chip onClick={() => toggleMenu('retakes')} title="Session retake markers">
-            <Flag size={13} aria-hidden="true" /> Retake markers ({retakesCount})
-          </Chip>
-          <Chip onClick={() => void action('open-options')}>
-            <Settings size={13} aria-hidden="true" /> Settings
-          </Chip>
-        </div>
-      </Section>
-      <Section title="Keys in the dock" wide>
-        <dl className="dock-keys">
-          <div>
-            <dt>
-              <Kbd>H</Kbd> <Kbd>P</Kbd> <Kbd>A</Kbd> <Kbd>B</Kbd> …
-            </dt>
-            <dd>Pick a tool (letters on each tool)</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>Esc</Kbd>
-            </dt>
-            <dd>Back to Interact / close menu</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>1</Kbd>–<Kbd>8</Kbd>
-            </dt>
-            <dd>Colour</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>⌘Z</Kbd> <Kbd>⇧⌘Z</Kbd>
-            </dt>
-            <dd>Undo / redo</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>C</Kbd>
-            </dt>
-            <dd>Clear annotations</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>⇧C</Kbd>
-            </dt>
-            <dd>Clear everything on the page</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>Space</Kbd>
-            </dt>
-            <dd>Play / pause prompter</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>`</Kbd>
-            </dt>
-            <dd>Slim / full dock</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>R</Kbd> / <Kbd>⇧R</Kbd>
-            </dt>
-            <dd>Flag retake / good take marker</dd>
-          </div>
-          <div>
-            <dt>
-              <Kbd>⌥⇧</Kbd> + letter
-            </dt>
-            <dd>Same tools while the page has focus</dd>
-          </div>
-        </dl>
-      </Section>
+      <section className="dock-section is-wide" aria-label="Menus">
+        <h3>Menus · then press the letter on a cell</h3>
+        <KeyList rows={MENU_HELP.map(([id, label]) => [[MENU_KEYS[id]], label] as const)} />
+      </section>
+      <section className="dock-section is-wide" aria-label="Actions">
+        <h3>Anywhere in the dock · tool letters are in the tool menus</h3>
+        <KeyList rows={KEY_HELP} />
+      </section>
     </>
   );
 }

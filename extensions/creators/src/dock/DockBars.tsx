@@ -1,5 +1,4 @@
 import {
-  Camera,
   Clapperboard,
   Ellipsis,
   Flag,
@@ -11,37 +10,34 @@ import {
   MonitorPlay,
   Redo2,
   RotateCcw,
+  Timer,
   Trash2,
   Undo2,
-  X,
 } from 'lucide-react';
 import {
   HIGHLIGHT_COLORS,
   type RecordingTool,
   type RecordingToolsSnapshot,
 } from '@linearbits/recording-tools';
-import { GROUPS, TOOLS, TOOL_ICONS, type GroupId } from './catalog';
+import { GROUPS, TOOLS, TOOL_ICONS, type GroupId, type MenuId } from './catalog';
 import {
   IconButton,
   SplitButton,
-  TargetChip,
+  TargetButton,
   hasAnnotations,
   hasPageEffects,
-  type MenuId,
   type Send,
 } from './dockPrimitives';
-import type { DockActionResult, useCaptureLink } from './useCaptureLink';
-import type { useDockMicrophone } from './useDockMicrophone';
-
-type MicController = ReturnType<typeof useDockMicrophone>;
-type DockTarget = ReturnType<typeof useCaptureLink>['target'];
+import { DOCK_KEYS, MENU_KEYS, barKeyProps } from './shortcuts';
+import type { MicController } from './dockTrayTypes';
+import type { DockActionResult, DockTarget } from './useCaptureLink';
 
 interface DockBarsProps {
-  pillMode: boolean;
   slim: boolean;
+  vertical: boolean;
   linked: boolean;
   connected: boolean;
-  target: DockTarget;
+  target: DockTarget | null;
   snapshot: RecordingToolsSnapshot | null;
   tool: RecordingTool | undefined;
   lastTool: RecordingTool;
@@ -56,16 +52,37 @@ interface DockBarsProps {
   send: Send;
   toggleMenu: (id: MenuId) => void;
   toggleSlim: () => void;
-  onRestorePill: () => void;
   openPrompter: () => void;
   closePrompter: () => void;
-  addRetake: (type: 'retake' | 'good') => void;
 }
 
-/** Pill, slim, and full Creators Studio dock toolbars. */
+const Separator = () => <span className="dock-sep" aria-hidden="true" />;
+
+function MicMeter({ mic }: { mic: MicController }) {
+  if (!mic.active) return null;
+  const Icon = mic.muted ? MicOff : Mic;
+  return (
+    <button
+      type="button"
+      className={`dock-btn dock-mic ${mic.level > 85 ? 'is-hot' : mic.level > 60 ? 'is-loud' : ''}`}
+      aria-label={mic.muted ? 'Unmute microphone meter' : 'Mute microphone meter'}
+      aria-pressed={mic.muted}
+      {...barKeyProps(DOCK_KEYS.mute)}
+      title={`Mic level ${mic.level}%. Click to ${mic.muted ? 'unmute' : 'mute'} (⇧U), stop with ⇧V`}
+      onClick={mic.toggleMute}
+    >
+      <Icon size={14} aria-hidden="true" />
+      <span className="dock-vu" aria-hidden="true">
+        <span style={{ width: `${mic.muted ? 0 : mic.level}%` }} />
+      </span>
+    </button>
+  );
+}
+
+/** The dock toolbar: every tool, or the slim strip that keeps a take going. */
 export function DockBars({
-  pillMode,
   slim,
+  vertical,
   linked,
   connected,
   target,
@@ -83,208 +100,95 @@ export function DockBars({
   send,
   toggleMenu,
   toggleSlim,
-  onRestorePill,
   openPrompter,
   closePrompter,
-  addRetake,
 }: DockBarsProps) {
-  const activeTool = tool && tool !== 'pointer' ? tool : lastTool;
+  const drawing = tool && tool !== 'pointer' ? tool : null;
+  const targetButton = (
+    <TargetButton
+      connected={connected}
+      target={target}
+      onFocus={() => void action('focus-target')}
+      onOpenSite={() => void action('open-site')}
+    />
+  );
+  const undo = (
+    <IconButton
+      icon={Undo2}
+      label="Undo"
+      shortcut={DOCK_KEYS.undo}
+      disabled={!linked || snapshot?.canUndo === false}
+      onClick={() => send({ type: 'undo' })}
+    />
+  );
+  const clear = (
+    <IconButton
+      icon={Trash2}
+      label="Clear annotations: marks, spotlight, zoom and blur"
+      shortcut={DOCK_KEYS.clear}
+      disabled={!linked || !hasAnnotations(snapshot)}
+      onClick={() => send({ type: 'clear' })}
+    />
+  );
+  const toolbar = {
+    role: 'toolbar',
+    'aria-orientation': vertical ? 'vertical' : 'horizontal',
+  } as const;
 
-  if (pillMode) {
+  if (slim)
     return (
-      <div className="dock-bar is-pill" role="toolbar" aria-label="LinearBits Creators (floating pill)">
-        <button
-          type="button"
-          className={`dock-status ${linked ? 'is-linked' : 'is-missing'}`}
-          aria-label={linked ? `Linked to ${target?.host}. Show the page` : 'Open LinearBits'}
-          title={linked ? `Drawing on “${target?.title}”` : 'Open a LinearBits page to record'}
-          onClick={() => void action(linked ? 'focus-target' : 'open-site')}
-        >
-          <span className="dock-dot" aria-hidden="true" />
-        </button>
+      <div className="dock-bar" {...toolbar} aria-label="LinearBits Creators (slim)">
+        {targetButton}
         <IconButton
-          icon={TOOL_ICONS[activeTool]}
-          label={
-            tool && tool !== 'pointer'
-              ? `${TOOLS[tool].label} (click for Interact)`
-              : `${TOOLS[lastTool].label}`
-          }
-          active={Boolean(tool && tool !== 'pointer')}
+          icon={TOOL_ICONS[drawing ?? lastTool]}
+          label={drawing ? `${TOOLS[drawing].label} (click for Interact)` : TOOLS[lastTool].label}
+          shortcut={drawing ? 'Escape' : TOOLS[lastTool].key.toLowerCase()}
+          active={Boolean(drawing)}
           disabled={!linked}
-          onClick={() => select(tool && tool !== 'pointer' ? 'pointer' : lastTool)}
-        />
-        <IconButton
-          icon={Undo2}
-          label="Undo"
-          shortcut="⌘Z"
-          disabled={!linked || snapshot?.canUndo === false}
-          onClick={() => send({ type: 'undo' })}
-        />
-        <IconButton
-          icon={Flag}
-          label="Flag retake"
-          shortcut="R"
-          onClick={() => addRetake('retake')}
-        />
-        {mic.active ? (
-          <button
-            type="button"
-            aria-label={mic.muted ? 'Unmute microphone meter' : 'Mute microphone meter'}
-            aria-pressed={mic.muted}
-            className="dock-vu-dot"
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: 4,
-              background: mic.muted
-                ? '#ef4444'
-                : mic.level > 80
-                  ? '#ef4444'
-                  : mic.level > 40
-                    ? '#f59e0b'
-                    : '#10b981',
-              alignSelf: 'center',
-              cursor: 'pointer',
-            }}
-            title={`Mic: ${mic.level}% (Click to ${mic.muted ? 'unmute' : 'mute'})`}
-            onClick={mic.toggleMute}
-          />
-        ) : null}
-        <IconButton icon={Maximize2} label="Restore dock" onClick={onRestorePill} />
-      </div>
-    );
-  }
-
-  if (slim) {
-    return (
-      <div className="dock-bar is-slim" role="toolbar" aria-label="LinearBits Creators (slim)">
-        <button
-          type="button"
-          className={`dock-status ${linked ? 'is-linked' : 'is-missing'}`}
-          aria-label={linked ? `Linked to ${target?.host}. Show the page` : 'Open LinearBits'}
-          title={linked ? `Drawing on “${target?.title}”` : 'Open a LinearBits page to record'}
-          onClick={() => void action(linked ? 'focus-target' : 'open-site')}
-        >
-          <span className="dock-dot" aria-hidden="true" />
-        </button>
-        <IconButton
-          icon={TOOL_ICONS[activeTool]}
-          label={
-            tool && tool !== 'pointer'
-              ? `${TOOLS[tool].label} (click for Interact)`
-              : `${TOOLS[lastTool].label}`
-          }
-          active={Boolean(tool && tool !== 'pointer')}
-          disabled={!linked}
-          onClick={() => select(tool && tool !== 'pointer' ? 'pointer' : lastTool)}
+          onClick={() => select(drawing ? 'pointer' : lastTool)}
         />
         <button
           type="button"
-          className="dock-btn dock-color"
+          className="dock-btn"
           aria-label="Next ink colour"
-          title="Next ink colour (1–8)"
+          title="Next ink colour (1 to 8 pick one)"
           disabled={!linked}
           onClick={() => {
             const index = HIGHLIGHT_COLORS.indexOf(
               currentColor as (typeof HIGHLIGHT_COLORS)[number],
             );
-            send({
-              type: 'color',
-              color: HIGHLIGHT_COLORS[(index + 1) % HIGHLIGHT_COLORS.length]!,
-            });
+            send({ type: 'color', color: HIGHLIGHT_COLORS[(index + 1) % HIGHLIGHT_COLORS.length]! });
           }}
         >
           <span className="dock-color-dot" style={{ background: currentColor }} aria-hidden="true" />
         </button>
-        <IconButton
-          icon={Undo2}
-          label="Undo"
-          shortcut="⌘Z"
-          disabled={!linked || snapshot?.canUndo === false}
-          onClick={() => send({ type: 'undo' })}
-        />
-        <IconButton
-          icon={Trash2}
-          label="Clear annotations"
-          shortcut="C"
-          disabled={!linked || !hasAnnotations(snapshot)}
-          onClick={() => send({ type: 'clear' })}
-        />
+        {undo}
+        {clear}
+        <MicMeter mic={mic} />
         <IconButton
           icon={MonitorPlay}
           label={prompterShown ? 'Close prompter' : 'Open prompter'}
+          shortcut={DOCK_KEYS.prompter}
           active={prompterShown}
           onClick={prompterShown ? closePrompter : openPrompter}
         />
-        <IconButton icon={Maximize2} label="Show every tool" shortcut="`" onClick={toggleSlim} />
+        <IconButton
+          icon={Maximize2}
+          label="Show every tool"
+          shortcut={DOCK_KEYS.slim}
+          onClick={toggleSlim}
+        />
       </div>
     );
-  }
 
   return (
-    <div className="dock-bar" role="toolbar" aria-label="LinearBits Creators">
-      <TargetChip
-        connected={connected}
-        target={target}
-        onFocus={() => void action('focus-target')}
-        onOpenSite={() => void action('open-site')}
-      />
-      <div className="dock-mic-widget">
-        {!mic.active ? (
-          <button
-            type="button"
-            className="dock-btn"
-            aria-label="Start microphone level meter"
-            title="Microphone VU meter (one-click activation)"
-            disabled={mic.starting}
-            onClick={() => void mic.startMic()}
-          >
-            <Mic size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
-        ) : (
-          <div
-            className="dock-vu-track"
-            title={`Mic level: ${mic.level}% (Click to ${mic.muted ? 'unmute' : 'mute'})`}
-            onClick={mic.toggleMute}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                mic.toggleMute();
-              }
-            }}
-            role="button"
-            tabIndex={0}
-            aria-pressed={mic.muted}
-            aria-label={mic.muted ? 'Unmute microphone meter' : 'Mute microphone meter'}
-          >
-            <span
-              className={`dock-vu-fill ${mic.muted ? 'is-muted' : ''}`}
-              style={{
-                width: mic.muted ? '0%' : `${mic.level}%`,
-                background: mic.muted
-                  ? '#ef4444'
-                  : mic.level > 85
-                    ? '#ef4444'
-                    : mic.level > 60
-                      ? '#f59e0b'
-                      : '#10b981',
-              }}
-            />
-            {mic.muted ? (
-              <MicOff size={11} className="dock-mic-icon" aria-hidden="true" />
-            ) : (
-              <Mic size={11} className="dock-mic-icon" aria-hidden="true" />
-            )}
-          </div>
-        )}
-        {mic.active && <IconButton icon={X} label="Stop microphone meter" onClick={mic.stopMic} />}
-      </div>
-      <span className="dock-sep" aria-hidden="true" />
+    <div className="dock-bar" {...toolbar} aria-label="LinearBits Creators">
+      {targetButton}
       <IconButton
         icon={TOOL_ICONS.pointer}
         label="Interact"
-        shortcut="Esc"
-        active={tool === 'pointer' || !tool}
+        shortcut="Escape"
+        active={!drawing}
         disabled={!linked}
         onClick={() => select('pointer')}
       />
@@ -295,7 +199,8 @@ export function DockBars({
             key={group.id}
             icon={TOOL_ICONS[shown]}
             label={TOOLS[shown].label}
-            {...(TOOLS[shown].key ? { shortcut: TOOLS[shown].key } : {})}
+            shortcut={TOOLS[shown].key.toLowerCase()}
+            menuShortcut={MENU_KEYS[group.id]}
             active={Boolean(tool && group.tools.includes(tool))}
             open={menu === group.id}
             disabled={!linked}
@@ -307,85 +212,73 @@ export function DockBars({
       <IconButton
         icon={TOOL_ICONS.erase}
         label="Erase"
-        shortcut="E"
+        shortcut="e"
         active={tool === 'erase'}
         disabled={!linked}
         onClick={() => select('erase')}
       />
       <button
         type="button"
-        className={`dock-btn dock-color ${menu === 'color' ? 'is-active' : ''}`}
+        className={`dock-btn ${menu === 'color' ? 'is-active' : ''}`}
         aria-label="Ink colour and stroke"
         aria-expanded={menu === 'color'}
-        title="Ink colour and stroke (1–8)"
+        {...barKeyProps(MENU_KEYS.color)}
+        title="Ink colour and stroke (⇧I)"
         disabled={!linked}
         onClick={() => toggleMenu('color')}
       >
         <span className="dock-color-dot" style={{ background: currentColor }} aria-hidden="true" />
       </button>
-      <span className="dock-sep" aria-hidden="true" />
-      <IconButton
-        icon={Undo2}
-        label="Undo"
-        shortcut="⌘Z"
-        disabled={!linked || snapshot?.canUndo === false}
-        onClick={() => send({ type: 'undo' })}
-      />
+      <Separator />
+      {undo}
       <IconButton
         icon={Redo2}
         label="Redo"
-        shortcut="⇧⌘Z"
+        shortcut={DOCK_KEYS.redo}
         disabled={!linked || !snapshot?.canRedo}
         onClick={() => send({ type: 'redo' })}
       />
-      <IconButton
-        icon={Trash2}
-        label="Clear annotations: marks, spotlight, zoom and blur"
-        shortcut="C"
-        disabled={!linked || !hasAnnotations(snapshot)}
-        onClick={() => send({ type: 'clear' })}
-      />
+      {clear}
       <IconButton
         icon={RotateCcw}
         label="Clear everything: annotations, boards, overlays, timer, filters and hidden elements"
-        shortcut="⇧C"
+        shortcut={DOCK_KEYS.reset}
         disabled={!linked || !hasPageEffects(snapshot)}
         onClick={() => send({ type: 'reset-all' })}
       />
-      <span className="dock-sep" aria-hidden="true" />
-      <IconButton
-        icon={Camera}
-        label="Capture PNG Snapshot"
-        disabled={!linked}
-        onClick={() => send({ type: 'request-snapshot' })}
-      />
-      <button
-        type="button"
-        className={`dock-btn ${menu === 'retakes' ? 'is-active' : ''}`}
-        aria-label="Session take markers"
-        aria-expanded={menu === 'retakes'}
-        title="Take markers (R = flag, click = view markers)"
-        onClick={() => toggleMenu('retakes')}
-      >
-        <Flag size={17} strokeWidth={2} aria-hidden="true" />
-        {retakesCount > 0 ? (
-          <span className="dock-retake-badge" style={{ fontSize: 10, fontWeight: 700, marginLeft: 2 }}>
-            {retakesCount}
-          </span>
-        ) : null}
-      </button>
+      <Separator />
       <IconButton
         icon={Clapperboard}
-        label="Stage: boards, guides, overlays, timer"
+        label="Stage: boards, guides and overlays"
+        shortcut={MENU_KEYS.stage}
         expanded={menu === 'stage'}
-        active={menu === 'stage'}
         disabled={!linked}
         onClick={() => toggleMenu('stage')}
       />
-      <span className="dock-sep" aria-hidden="true" />
+      <IconButton
+        icon={Timer}
+        label="Timer and scenes"
+        shortcut={MENU_KEYS.scenes}
+        expanded={menu === 'scenes'}
+        disabled={!linked}
+        onClick={() => toggleMenu('scenes')}
+      />
+      <IconButton
+        icon={Flag}
+        label="Session take markers"
+        shortcut={MENU_KEYS.retakes}
+        expanded={menu === 'retakes'}
+        onClick={() => toggleMenu('retakes')}
+      >
+        {retakesCount > 0 ? <span className="dock-badge">{retakesCount}</span> : null}
+      </IconButton>
+      <Separator />
+      <MicMeter mic={mic} />
       <SplitButton
         icon={MonitorPlay}
         label={prompterShown ? 'Close prompter' : 'Open prompter'}
+        shortcut={DOCK_KEYS.prompter}
+        menuShortcut={MENU_KEYS.prompter}
         active={prompterShown}
         open={menu === 'prompter'}
         onMain={prompterShown ? closePrompter : openPrompter}
@@ -393,19 +286,24 @@ export function DockBars({
       />
       <IconButton
         icon={LayoutTemplate}
-        label="Layout: arrange windows for recording"
+        label="Layout: dock position and recording window"
+        shortcut={MENU_KEYS.layout}
         expanded={menu === 'layout'}
-        active={menu === 'layout'}
         onClick={() => toggleMenu('layout')}
       />
       <IconButton
         icon={Ellipsis}
         label="More"
-        expanded={menu === 'more'}
-        active={menu === 'more'}
+        shortcut={MENU_KEYS.more}
+        expanded={menu === 'more' || menu === 'keys'}
         onClick={() => toggleMenu('more')}
       />
-      <IconButton icon={Minimize2} label="Slim dock" shortcut="`" onClick={toggleSlim} />
+      <IconButton
+        icon={Minimize2}
+        label="Slim dock"
+        shortcut={DOCK_KEYS.slim}
+        onClick={toggleSlim}
+      />
     </div>
   );
 }

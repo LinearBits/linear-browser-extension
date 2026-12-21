@@ -279,7 +279,7 @@ test('the toolbar icon opens one dock window at the bottom centre and links the 
   const dockTab = [...tabs.values()].find((tab) => tab.windowId === dock.id);
   assert.equal(dockTab.url, 'chrome-extension://test/dock.html');
   assert.equal(dock.left + dock.width / 2, 1512 / 2);
-  assert.equal(dock.top + dock.height, 38 + 944);
+  assert.equal(dock.top + dock.height, 38 + 944 - 8);
   assert.equal(session.captureTargetTabId, page.id);
   assert.ok(sentOfType('capture-remote-attached').some(({ tabId }) => tabId === page.id));
 
@@ -474,7 +474,7 @@ test('arrange lays out prompter, page, and dock without overlap at an exact 16:9
     const placed = windows.get(page.windowId);
     assert.ok(prompter.top + prompter.height <= placed.top, 'page below the prompter');
     assert.ok(placed.top + placed.height <= result.dock.top, 'page above the dock');
-    assert.equal(result.dock.top + result.dock.height, 38 + 944);
+    assert.equal(result.dock.top + result.dock.height, 38 + 944 - 8);
 
     const clean = await dockAction('arrange', {
       size: '720p',
@@ -506,6 +506,47 @@ test('the dock makes room above itself only when the page window overlaps it', a
   win.height = 944;
   assert.deepEqual(await dockAction('make-room', { rect: dockRect }), { ok: true, changed: false });
   delete local.captureDockMakeRoom;
+});
+
+test('the dock snaps to any edge, and moving it gives the page back the room it took', async () => {
+  const win = windows.get(tabs.get(session.captureTargetTabId).windowId);
+  const full = { left: 0, top: 38, width: 1512, height: 944 };
+  const boundsOf = ({ left, top, width, height }) => ({ left, top, width, height });
+  Object.assign(win, full);
+
+  const bottom = await dockAction('snap-edge', {
+    position: 'bottom-center',
+    dock: { width: 580, height: 62 },
+  });
+  assert.equal(bottom.dock.top + bottom.dock.height, 38 + 944 - 8);
+  assert.equal(win.top + win.height, bottom.dock.top - 6);
+  assert.equal(local.captureDockEdge, 'bottom-center');
+
+  const left = await dockAction('snap-edge', {
+    position: 'left',
+    dock: { width: 90, height: 340 },
+  });
+  assert.equal(left.dock.left, 8);
+  assert.equal(local.captureDockEdge, 'left');
+  const beside = 8 + 90 + 6;
+  assert.deepEqual(boundsOf(win), { ...full, left: beside, width: 1512 - beside });
+
+  const right = await dockAction('snap-edge', {
+    position: 'right',
+    dock: { width: 90, height: 340 },
+  });
+  assert.equal(right.dock.left + right.dock.width, 1512 - 8);
+  assert.deepEqual(boundsOf(win), { ...full, width: 1512 - 104 });
+
+  // A page the person resized since is left as they put it.
+  Object.assign(win, { left: 200, top: 100, width: 700, height: 500 });
+  await dockAction('snap-edge', { position: 'top-center', dock: { width: 580, height: 62 } });
+  assert.deepEqual(boundsOf(win), { left: 200, top: 114, width: 700, height: 486 });
+
+  assert.equal((await dockAction('snap-edge', { position: 'middle', dock: left.dock })).ok, false);
+  delete local.captureDockEdge;
+  delete session.captureDockRoom;
+  Object.assign(win, full);
 });
 
 test("the site's popped-out prompter drives the linked tab, never its own", async () => {

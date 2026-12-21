@@ -484,6 +484,56 @@ test(
   },
 );
 
+test('Shift and an arrow key move the dock, and each edge opens its menus beside the bar', { skip }, async () => {
+  const dock = await cdp.attach(
+    (await cdp.target((info) => info.url.startsWith(ext('dock.html')))).targetId,
+  );
+  // The last test leaves a hint about pinning the prompter.
+  await cdp.evaluate(dock, `document.querySelector('button[aria-label="Dismiss"]')?.click()`);
+  const press = (key, code, modifiers = 0) =>
+    cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers }, dock);
+  const SHIFT = 8;
+  const look = () =>
+    cdp.evaluate(
+      dock,
+      `(async () => {
+        const { left, top, width, height } = await chrome.windows.getCurrent();
+        const { captureDockEdge: edge } = await chrome.storage.local.get('captureDockEdge');
+        return { left, top, width, height, edge,
+          right: screen.availLeft + screen.availWidth - left - width,
+          bottom: screen.availTop + screen.availHeight - top - height,
+          upright: document.querySelector('.dock-bar').getAttribute('aria-orientation') === 'vertical',
+          menu: Boolean(document.querySelector('.dock-tray')),
+          notice: document.querySelector('.dock-notice')?.textContent ?? '',
+          clipped: document.querySelector('.dock-shell').scrollWidth > innerWidth };
+      })()`,
+    );
+  for (const [arrow, edge, side] of [
+    ['ArrowLeft', 'left', 'left'],
+    ['ArrowRight', 'right', 'right'],
+    ['ArrowUp', 'top-center', 'top'],
+    ['ArrowDown', 'bottom-center', 'bottom'],
+  ]) {
+    await press(arrow, arrow, SHIFT);
+    const upright = edge === 'left' || edge === 'right';
+    const near = (state) => Math.abs(state[side] - 8) <= 12;
+    const closed = await waitFor(
+      look,
+      (state) => state.edge === edge && state.upright === upright && near(state) && !state.clipped,
+    );
+    assert.equal(closed.edge, edge);
+    assert.equal(closed.upright, upright, edge);
+    assert.equal(closed.notice, '', edge);
+    assert.ok(near(closed), `${edge}: ${JSON.stringify(closed)}`);
+    await press('L', 'KeyL', SHIFT);
+    const open = await waitFor(look, (state) => state.menu && state.width > closed.width && !state.clipped);
+    assert.ok(open.menu && open.width > closed.width, `${edge}: ${JSON.stringify(open)}`);
+    assert.ok(near(open), `${edge} stays put with a menu open: ${JSON.stringify(open)}`);
+    await press('Escape', 'Escape');
+    await waitFor(look, (state) => !state.menu && state.width === closed.width);
+  }
+});
+
 test('marker removal is reversible and clipboard failures are visible', { skip }, async () => {
   const { targetId } = await cdp.send('Target.createTarget', { url: ext('dock.html') });
   const dock = await cdp.attach(targetId);

@@ -1,6 +1,6 @@
 # LinearBits Creators (`@linearbits/extension-creators`)
 
-A Chrome extension for people who record their screen to teach. A separate **dock** window holds the drawing tools and a floating **teleprompter** holds the script, so a window capture of the page records your marks but not your controls.
+A Chrome extension for people who record their screen to teach. A small floating **dock** window holds the drawing tools and a floating **teleprompter** holds the script, so a window capture of the page records your marks but not your controls.
 
 - [What it does](#what-it-does)
 - [Install, update and remove](#install-update-and-remove)
@@ -21,6 +21,7 @@ A Chrome extension for people who record their screen to teach. A separate **doc
 - **Draw on any web page.** 20 tools in four groups: Mark (highlight, pen, vanishing ink, laser), Shapes (arrow, box, circle, line, step badge, callout, stamp), Focus (spotlight, zoom, magnifier, ruler) and Privacy (blur, hide element, inspect), plus erase and the plain pointer.
 - **Dress the stage.** Whiteboard, blackboard, blueprint, dot-grid and split boards, composition grids, 16:9, 9:16 and 4:3 safe frames, letterbox ratios, page filters, a countdown, a timer and saved scenes.
 - **Read a script.** The teleprompter plays pasted or written text at a set pace, stays above other windows by default, and exports SRT or VTT captions.
+- **Put the dock where you want it.** It floats along the bottom by default. Move it to the top, left or right in **Layout**, or drag it anywhere. Each menu is one compact grid, and every cell shows its shortcut.
 - **Arrange the screen.** **Layout → Arrange windows** gives the page an exact 16:9 size, places the prompter under the camera and keeps the dock clear of the page. It then shows the crop to enter in OBS.
 - **Mark takes.** Flag good takes and retakes while you record, then copy the markers as chapters or CSV.
 - **Point from the page.** Right-click an element and use the **LinearBits Creators** menu to spotlight, zoom, frame, blur or hide it. The same menu shows the dock and clears annotations.
@@ -39,7 +40,7 @@ The extension requires Chrome 116 or later.
 
 ## First recording
 
-1. Open the page you want to record and select the extension's toolbar icon. The dock opens along the bottom of the screen.
+1. Open the page you want to record and select the extension's toolbar icon. The dock opens along the bottom of the screen, or on the edge you last chose.
 2. In the dock, open **Layout** and choose **Arrange windows**.
 3. In OBS, add a window capture of the page window. A display capture also records the dock and the prompter.
 4. Apply the crop the dock shows.
@@ -57,7 +58,7 @@ These work while Chrome is in front. To use one while another app is focused, se
 | Play or pause the teleprompter | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
 | Clear annotations | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>9</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> |
 
-In the dock, single keys work without modifiers:
+In the dock, keys work without <kbd>Ctrl</kbd> or <kbd>⌘</kbd>. Press <kbd>?</kbd> to see them all.
 
 | Key | Action |
 | --- | --- |
@@ -66,10 +67,30 @@ In the dock, single keys work without modifiers:
 | <kbd>U</kbd>, <kbd>Y</kbd> | Undo, redo |
 | <kbd>C</kbd>, <kbd>Shift</kbd>+<kbd>C</kbd> | Clear annotations, clear everything |
 | <kbd>0</kbd> | Reset zoom |
+| <kbd>Shift</kbd>+<kbd>N</kbd> | Save a PNG snapshot |
 | <kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd> | Flag a retake, flag a good take |
 | <kbd>Space</kbd> | Play or pause the prompter, or open it |
+| <kbd>J</kbd> | Open or close the prompter |
+| <kbd>Shift</kbd>+<kbd>V</kbd>, <kbd>Shift</kbd>+<kbd>U</kbd> | Start or stop the microphone meter, mute it |
+| <kbd>Q</kbd> | Show the linked page, or open LinearBits |
+| <kbd>Shift</kbd>+<kbd>A</kbd> | Arrange windows |
+| <kbd>Shift</kbd>+an arrow key | Move the dock to that edge |
 | <kbd>`</kbd> | Fold the dock to a slim strip |
+| <kbd>,</kbd> | Open settings |
 | <kbd>Esc</kbd> | Close a menu, or return to the pointer |
+
+Every menu opens with <kbd>Shift</kbd> and a letter:
+
+| Key | Menu | Key | Menu |
+| --- | --- | --- | --- |
+| <kbd>Shift</kbd>+<kbd>M</kbd> | Mark | <kbd>Shift</kbd>+<kbd>T</kbd> | Timer & scenes |
+| <kbd>Shift</kbd>+<kbd>S</kbd> | Shapes | <kbd>Shift</kbd>+<kbd>P</kbd> | Prompter |
+| <kbd>Shift</kbd>+<kbd>F</kbd> | Focus | <kbd>Shift</kbd>+<kbd>L</kbd> | Layout |
+| <kbd>Shift</kbd>+<kbd>X</kbd> | Privacy | <kbd>Shift</kbd>+<kbd>K</kbd> | Take markers |
+| <kbd>Shift</kbd>+<kbd>I</kbd> | Ink | <kbd>Shift</kbd>+<kbd>O</kbd> | More |
+| <kbd>Shift</kbd>+<kbd>G</kbd> | Stage | <kbd>?</kbd> | Keyboard shortcuts |
+
+While a menu is open, the key drawn on a cell runs that cell. Those keys win over the ones above until you close the menu.
 
 While the dock is attached and a drawing tool is active, the page itself also takes tool letters, <kbd>1</kbd> to <kbd>8</kbd> and undo or redo. With the pointer selected, the page keeps its own keys.
 
@@ -114,7 +135,7 @@ Open the settings page from **Details → Extension options** in `chrome://exten
 | Page size when arranging | Largest 16:9 that fits | Also offers 1280 × 720 and 1920 × 1080 |
 | Hide tabs and address bar | On | Arrange moves the page into its own window without browser controls |
 | Keep the prompter on top | On | Pins the prompter above every app. Chrome allows one such window at a time |
-| Keep the dock clear of the page | On | Shortens a page window that would sit under the dock |
+| Keep the dock clear of the page | On | Shrinks a page window that would sit under the dock, on whichever edge the dock is |
 | Studio address | Empty | Address of an optional LinearBits creator studio that can send scripts to the prompter |
 
 ## Development
@@ -198,7 +219,9 @@ flowchart LR
 | [`public/capture-hosts.js`](public/capture-hosts.js), [`public/capture-origins.js`](public/capture-origins.js) | Which pages can be recorded, and which origins can exchange scripts |
 | [`public/content.js`](public/content.js) | Page bridge |
 | [`src/tools.tsx`](src/tools.tsx) | Injected drawing engine |
-| [`src/dock/Dock.tsx`](src/dock/Dock.tsx) | Dock session and capture connection. [`DockTrays.tsx`](src/dock/DockTrays.tsx) renders the tool menus with controls from [`dockPrimitives.tsx`](src/dock/dockPrimitives.tsx) |
+| [`src/dock/Dock.tsx`](src/dock/Dock.tsx) | Dock session and capture connection. [`DockTrays.tsx`](src/dock/DockTrays.tsx) renders the tool menus with grid cells from [`dockPrimitives.tsx`](src/dock/dockPrimitives.tsx) |
+| [`src/dock/shortcuts.ts`](src/dock/shortcuts.ts) | Menu and dock shortcuts. A menu cell declares its own key, which both labels it and runs it |
+| [`src/dock/useDockWindow.ts`](src/dock/useDockWindow.ts) | Sizes the dock window and keeps the bar in place on each edge |
 | [`src/teleprompter/TeleprompterModal.tsx`](src/teleprompter/TeleprompterModal.tsx) | Playback, script edits and window lifecycle. [`TeleprompterHeaderBar.tsx`](src/teleprompter/TeleprompterHeaderBar.tsx) holds the transport controls and [`TeleprompterViewport.tsx`](src/teleprompter/TeleprompterViewport.tsx) the script |
 | [`src/teleprompter/useTeleprompterVoiceFollow.ts`](src/teleprompter/useTeleprompterVoiceFollow.ts) | Speech recognition startup, result matching, restart limits and cleanup |
 | [`scripts/package.mjs`](scripts/package.mjs) | Origins, notices and reproducible ZIPs |

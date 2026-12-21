@@ -1,5 +1,5 @@
 // Recording layout: prompter strip under the camera, the recorded page in the middle at an
-// exact 16:9 viewport, and the control dock along the bottom. Nothing overlaps, so clicking
+// exact 16:9 viewport, and the control dock on one edge. Nothing overlaps, so clicking
 // the page never buries the controls, and an OBS Window Capture of the page sees none of them.
 // All values are Chrome window coordinates (DIPs).
 
@@ -9,6 +9,8 @@ export const RECORDING_SIZES = Object.freeze({
   '1080p': Object.freeze({ width: 1920, height: 1080 }),
 });
 const GAP = 6;
+/** The dock floats this far off the screen edge. */
+const DOCK_INSET = 8;
 const MIN_VIEWPORT = Object.freeze({ width: 640, height: 360 });
 const MAX_PROMPTER_SHARE = 0.32;
 
@@ -47,6 +49,31 @@ function centred(area, width) {
   return area.left + Math.round((area.width - width) / 2);
 }
 
+/** Centred on the screen (under the camera) unless that would leave `free`. */
+function centredIn(area, free, width) {
+  return Math.max(free.left, Math.min(centred(area, width), free.left + free.width - width));
+}
+
+/** What the dock leaves of `area` on its own edge. */
+function areaBesideDock(area, dock, position) {
+  const right = area.left + area.width;
+  const bottom = area.top + area.height;
+  switch (position) {
+    case 'top-center': {
+      const top = dock.top + dock.height + GAP;
+      return { ...area, top, height: bottom - top };
+    }
+    case 'left': {
+      const left = dock.left + dock.width + GAP;
+      return { ...area, left, width: right - left };
+    }
+    case 'right':
+      return { ...area, width: dock.left - GAP - area.left };
+    default:
+      return { ...area, height: dock.top - GAP - area.top };
+  }
+}
+
 /**
  * @param {{
  *   workArea: {left: number, top: number, width: number, height: number},
@@ -54,31 +81,34 @@ function centred(area, width) {
  *   dock: {width: number, height: number},
  *   prompter?: {width: number, height: number} | null,
  *   size?: keyof typeof RECORDING_SIZES,
+ *   position?: string,
  * }} input
  */
-export function planLayout({ workArea, frame, dock, prompter = null, size = 'fit' }) {
+export function planLayout({
+  workArea,
+  frame,
+  dock,
+  prompter = null,
+  size = 'fit',
+  position = 'bottom-center',
+}) {
   const area = workArea;
-  const dockWidth = Math.min(dock.width, area.width);
-  const dockRect = {
-    left: centred(area, dockWidth),
-    top: area.top + area.height - dock.height,
-    width: dockWidth,
-    height: dock.height,
-  };
+  const dockRect = planDockPosition(area, dock, position);
+  const free = areaBesideDock(area, dockRect, position);
   // A prompter dragged taller than a strip would starve the page; cap it to a third.
   const prompterSize = prompter
     ? {
-        width: Math.min(prompter.width, area.width),
+        width: Math.min(prompter.width, free.width),
         height: Math.min(prompter.height, Math.round(area.height * MAX_PROMPTER_SHARE)),
       }
     : null;
   const prompterRect = prompterSize
-    ? { left: centred(area, prompterSize.width), top: area.top, ...prompterSize }
+    ? { left: centredIn(area, free, prompterSize.width), top: free.top, ...prompterSize }
     : null;
-  const regionTop = prompterRect ? prompterRect.top + prompterRect.height + GAP : area.top;
-  const regionHeight = dockRect.top - GAP - regionTop;
+  const regionTop = prompterRect ? prompterRect.top + prompterRect.height + GAP : free.top;
+  const regionHeight = free.top + free.height - regionTop;
   const room = {
-    width: area.width - frame.x,
+    width: free.width - frame.x,
     height: regionHeight - frame.y,
   };
   const wanted = RECORDING_SIZES[size] ?? null;
@@ -96,7 +126,7 @@ export function planLayout({ workArea, frame, dock, prompter = null, size = 'fit
   return {
     dock: dockRect,
     prompter: prompterRect,
-    target: { left: centred(area, width), top, width, height },
+    target: { left: centredIn(area, free, width), top, width, height },
     viewport,
     // A preset that does not fit falls back to the largest 16:9 that does.
     fitted: wanted ? fitsWanted : true,
@@ -113,40 +143,23 @@ export function makeRoomAbove(bounds, obstacle, minHeight = 360) {
   return height >= minHeight ? { height } : null;
 }
 
-/** Position the dock along any display edge (bottom, top, left, right). */
+/** Float the dock just off one display edge (bottom, top, left or right). */
 export function planDockPosition(area, { width, height }, position = 'bottom-center') {
   const w = Math.min(width, area.width);
   const h = Math.min(height, area.height);
+  const insetX = Math.min(DOCK_INSET, area.width - w);
+  const insetY = Math.min(DOCK_INSET, area.height - h);
+  const middle = area.top + Math.round((area.height - h) / 2);
+  const size = { width: w, height: h };
   switch (position) {
     case 'top-center':
-      return {
-        left: centred(area, w),
-        top: area.top,
-        width: w,
-        height: h,
-      };
+      return { left: centred(area, w), top: area.top + insetY, ...size };
     case 'left':
-      return {
-        left: area.left,
-        top: area.top + Math.max(0, Math.round((area.height - h) / 2)),
-        width: w,
-        height: h,
-      };
+      return { left: area.left + insetX, top: middle, ...size };
     case 'right':
-      return {
-        left: area.left + area.width - w,
-        top: area.top + Math.max(0, Math.round((area.height - h) / 2)),
-        width: w,
-        height: h,
-      };
-    case 'bottom-center':
+      return { left: area.left + area.width - w - insetX, top: middle, ...size };
     default:
-      return {
-        left: centred(area, w),
-        top: area.top + area.height - h,
-        width: w,
-        height: h,
-      };
+      return { left: centred(area, w), top: area.top + area.height - h - insetY, ...size };
   }
 }
 

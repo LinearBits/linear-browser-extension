@@ -2,11 +2,13 @@ import { recordingUrl } from './capture-hosts.js';
 import { planDockPosition } from './layout.js';
 import {
   BRIDGE_SCRIPTS,
+  DOCK_EDGES,
   DOCK_PAGE,
   FALLBACK_AREA,
   OPTIONS_PAGE,
   PROMPTER_PAGE,
   fromPage,
+  validRect,
 } from './background-snapshot.js';
 
 export function createActionHandlers({
@@ -35,21 +37,18 @@ export function createActionHandlers({
         return layoutHandlers.restoreWindow();
       case 'make-room':
         return layoutHandlers.makeRoom(message.rect, message.position || 'bottom-center');
+      // The dock turned to fit its new edge: say where it goes. It moves its own window.
       case 'snap-edge': {
-        const position = message.position || 'bottom-center';
-        const dock = await liveWindow('captureDockWindowId');
-        if (!dock) return { ok: false };
-        const display = await displayFor(dock);
-        const area = display?.workArea ?? FALLBACK_AREA;
-        const planned = planDockPosition(
-          area,
-          { width: dock.width, height: dock.height },
-          position,
-        );
-        await chrome.windows.update(dock.id, planned);
+        const { position, dock: size } = message;
+        if (!DOCK_EDGES.includes(position) || !validRect({ left: 0, top: 0, ...size }))
+          return { ok: false, error: 'Unknown dock position.' };
+        const win = await liveWindow('captureDockWindowId');
+        if (!win) return { ok: false };
+        const workArea = (await displayFor(win))?.workArea ?? FALLBACK_AREA;
+        const dock = planDockPosition(workArea, size, position);
         await chrome.storage.local.set({ captureDockEdge: position });
-        await layoutHandlers.makeRoom(planned, position);
-        return { ok: true, position };
+        await layoutHandlers.makeRoom(dock, position);
+        return { ok: true, position, dock, workArea };
       }
       case 'focus-target':
         return layoutHandlers.focusTarget();

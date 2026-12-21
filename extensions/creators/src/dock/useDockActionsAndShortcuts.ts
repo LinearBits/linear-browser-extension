@@ -1,24 +1,35 @@
-import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
-  HIGHLIGHT_COLORS,
-  type RecordingTool,
-  type RecordingToolsCommand,
-} from '@linearbits/recording-tools';
-import { toolForKey, type RecordingSize } from './catalog';
+  useCallback,
+  useEffect,
+  useRef,
+  type Dispatch,
+  type MutableRefObject,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
+import { flushSync } from 'react-dom';
+import { HIGHLIGHT_COLORS, type RecordingTool } from '@linearbits/recording-tools';
+import { DOCK_EDGES, toolForKey, type DockEdge, type RecordingSize, type MenuId } from './catalog';
 import { dispatchPrompterKey, pictureInPictureWindow } from '../prompterKeys';
 import {
-  PROMPTER_MENU_KEYS,
   pinningSupported,
   saveRetakes,
   type LayoutInfo,
-  type MenuId,
   type RetakeMarker,
   type Send,
 } from './dockPrimitives';
+import { DOCK_KEYS, MENU_KEYS, PAGE_MENUS, eventKey } from './shortcuts';
+import type { MicController } from './dockTrayTypes';
 import type { DockActionResult } from './useCaptureLink';
+import type { Rect } from './useDockWindow';
 
 interface UseDockActionsAndShortcutsArgs {
   menu: MenuId | null;
+  trayRef: RefObject<HTMLElement | null>;
+  toggleMenu: (id: MenuId) => void;
+  linked: boolean;
+  mic: MicController;
+  dockEdge: DockEdge;
   setMenu: Dispatch<SetStateAction<MenuId | null>>;
   pinned: boolean;
   setPinned: Dispatch<SetStateAction<boolean>>;
@@ -32,7 +43,7 @@ interface UseDockActionsAndShortcutsArgs {
   setRemovedRetakes: Dispatch<SetStateAction<RetakeMarker[] | null>>;
   setLayoutInfo: Dispatch<SetStateAction<LayoutInfo | null>>;
   setArranging: Dispatch<SetStateAction<boolean>>;
-  setDockEdge: Dispatch<SetStateAction<string>>;
+  setDockEdge: Dispatch<SetStateAction<DockEdge>>;
   keyboardDriven: MutableRefObject<boolean>;
   send: Send;
   action: (name: string, extra?: Record<string, unknown>) => Promise<DockActionResult>;
@@ -40,16 +51,18 @@ interface UseDockActionsAndShortcutsArgs {
   select: (tool: RecordingTool) => void;
   toggleSlim: () => void;
   collapsedSize: () => { width: number; height: number };
-  placeAt: (
-    dock: { left: number; top: number; width: number; height: number },
-    workArea?: { left: number; top: number; width: number; height: number },
-  ) => void;
+  placeAt: (dock: Rect, workArea?: Rect) => void;
   flash: (message: string, hint?: boolean) => void;
 }
 
 /** Manages prompter bridge sync, window arrange, retake markers, and dock keyboard shortcuts. */
 export function useDockActionsAndShortcuts({
   menu,
+  trayRef,
+  toggleMenu,
+  linked,
+  mic,
+  dockEdge,
   setMenu,
   pinned,
   setPinned,
@@ -141,15 +154,14 @@ export function useDockActionsAndShortcuts({
   const arrange = useCallback(async () => {
     setArranging(true);
     try {
-      const result = await action('arrange', { size, clean: cleanDefault, dock: collapsedSize() });
+      const result = await action('arrange', {
+        size,
+        clean: cleanDefault,
+        dock: collapsedSize(),
+        position: dockEdge,
+      });
       if (result.ok) {
-        const dockRect = result.dock as {
-          left: number;
-          top: number;
-          width: number;
-          height: number;
-        };
-        placeAt(dockRect, result.workArea as typeof dockRect | undefined);
+        placeAt(result.dock as Rect, result.workArea as Rect | undefined);
         setLayoutInfo({
           viewport: result.viewport as LayoutInfo['viewport'],
           scale: Number(result.scale) || 1,
@@ -162,7 +174,7 @@ export function useDockActionsAndShortcuts({
     } finally {
       setArranging(false);
     }
-  }, [action, cleanDefault, collapsedSize, placeAt, setArranging, setLayoutInfo, size]);
+  }, [action, cleanDefault, collapsedSize, dockEdge, placeAt, setArranging, setLayoutInfo, size]);
 
   const addRetake = useCallback(
     (type: 'retake' | 'good') => {
@@ -229,107 +241,120 @@ export function useDockActionsAndShortcuts({
   }, [flash, retakes, setRemovedRetakes, setRetakes]);
 
   const handleSnapEdge = useCallback(
-    async (position: 'bottom-center' | 'top-center' | 'left' | 'right') => {
-      setDockEdge(position);
-      await action('snap-edge', { position, dock: collapsedSize() });
+    (edge: DockEdge) => {
+      // The bar turns with its edge, so it is measured after it re-renders.
+      flushSync(() => setDockEdge(edge));
+      void action('snap-edge', { position: edge, dock: collapsedSize() }).then((result) => {
+        if (result.ok) placeAt(result.dock as Rect, result.workArea as Rect);
+      });
     },
-    [action, collapsedSize, setDockEdge],
+    [action, collapsedSize, placeAt, setDockEdge],
   );
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const eventTarget = event.target;
-      if (
-        eventTarget instanceof HTMLElement &&
-        eventTarget.closest('input, textarea, select, [contenteditable="true"]')
-      ) {
-        if (event.key === 'Escape') eventTarget.blur();
-        return;
-      }
-      const key = event.key;
-      const keyboardFocus =
-        keyboardDriven.current &&
-        eventTarget instanceof HTMLElement &&
-        Boolean(eventTarget.closest('button, a, [role="button"]'));
-      if (keyboardFocus && (key === ' ' || key === 'Enter')) return;
-      if ((event.metaKey || event.ctrlKey) && key.toLowerCase() === 'z') {
-        event.preventDefault();
-        send({ type: event.shiftKey ? 'redo' : 'undo' });
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-      if (key === '`') {
-        event.preventDefault();
-        toggleSlim();
-        return;
-      }
-      if (key === 'Escape') {
-        event.preventDefault();
-        if (menu) setMenu(null);
-        else select('pointer');
-        return;
-      }
-      if (key === ' ') {
-        event.preventDefault();
-        if (prompterShown) prompterKey(' ');
-        else openPrompter();
-        return;
-      }
-      const prompterControl = menu === 'prompter' ? PROMPTER_MENU_KEYS[key] : undefined;
-      if (prompterControl) {
-        event.preventDefault();
-        prompterKey(prompterControl);
-        return;
-      }
-      if (/^[1-8]$/.test(key)) {
-        send({ type: 'color', color: HIGHLIGHT_COLORS[Number(key) - 1]! });
-        return;
-      }
-      const lower = key.toLowerCase();
-      if (lower === 'r') {
-        event.preventDefault();
-        if (event.shiftKey) {
-          addRetake('good');
-          if (prompterShown) prompterKey('g');
-        } else {
-          addRetake('retake');
-          if (prompterShown) prompterKey('r');
-        }
-        return;
-      }
-      const quick: Partial<Record<string, RecordingToolsCommand>> = {
-        c: { type: 'clear' },
-        u: { type: 'undo' },
-        y: { type: 'redo' },
-        '0': { type: 'reset-zoom' },
-      };
-      const command =
-        lower === 'c' && event.shiftKey ? ({ type: 'reset-all' } as const) : quick[lower];
-      if (command) {
-        event.preventDefault();
-        send(command);
-        return;
-      }
-      const next = toolForKey(key);
-      if (next) {
-        event.preventDefault();
-        select(next);
-      }
+  /** Shortcuts that work anywhere in the dock. An open menu's own cells win over these. */
+  const runShortcut = (key: string): boolean => {
+    if (/^[1-8]$/.test(key)) {
+      send({ type: 'color', color: HIGHLIGHT_COLORS[Number(key) - 1]! });
+      return true;
+    }
+    const opened = (Object.keys(MENU_KEYS) as MenuId[]).find((id) => MENU_KEYS[id] === key);
+    if (opened) {
+      if (PAGE_MENUS.has(opened) && !linked) flash('Open a web page to draw on it.');
+      else toggleMenu(opened);
+      return true;
+    }
+    const edge = DOCK_EDGES.find(([, , shortcut]) => shortcut === key)?.[0];
+    if (edge) {
+      handleSnapEdge(edge);
+      return true;
+    }
+    const mark = (type: 'retake' | 'good') => {
+      addRetake(type);
+      if (prompterShown) prompterKey(type === 'good' ? 'g' : 'r');
     };
+    const commands: Partial<Record<string, () => void>> = {
+      u: () => send({ type: 'undo' }),
+      y: () => send({ type: 'redo' }),
+      0: () => send({ type: 'reset-zoom' }),
+      [DOCK_KEYS.clear]: () => send({ type: 'clear' }),
+      [DOCK_KEYS.reset]: () => send({ type: 'reset-all' }),
+      [DOCK_KEYS.snapshot]: () => send({ type: 'request-snapshot' }),
+      [DOCK_KEYS.retake]: () => mark('retake'),
+      [DOCK_KEYS.good]: () => mark('good'),
+      [DOCK_KEYS.prompter]: prompterShown ? closePrompter : openPrompter,
+      [DOCK_KEYS.page]: () => void action(linked ? 'focus-target' : 'open-site'),
+      [DOCK_KEYS.arrange]: () => {
+        if (linked) void arrange();
+        else flash('Open a web page to arrange.');
+      },
+      [DOCK_KEYS.mic]: () => {
+        if (mic.active) mic.stopMic();
+        else if (!mic.starting) void mic.startMic();
+      },
+      [DOCK_KEYS.mute]: mic.toggleMute,
+      [DOCK_KEYS.settings]: () => void action('open-options'),
+      [DOCK_KEYS.slim]: toggleSlim,
+    };
+    const command = commands[key];
+    if (command) {
+      command();
+      return true;
+    }
+    const tool = toolForKey(key);
+    if (tool) select(tool);
+    return Boolean(tool);
+  };
+
+  const onShortcut = (event: KeyboardEvent) => {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+      if (event.key === 'Escape') target.blur();
+      return;
+    }
+    const focusedControl =
+      keyboardDriven.current && target?.closest('button, a, [role="button"]');
+    if (focusedControl && (event.key === ' ' || event.key === 'Enter')) return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      send({ type: event.shiftKey ? 'redo' : 'undo' });
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    const key = eventKey(event);
+    if (key === 'Escape') {
+      event.preventDefault();
+      if (menu) setMenu(null);
+      else select('pointer');
+      return;
+    }
+    if (key === ' ') {
+      event.preventDefault();
+      if (prompterShown) prompterKey(' ');
+      else openPrompter();
+      return;
+    }
+    const control = menu
+      ? trayRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+      : null;
+    if (control) {
+      event.preventDefault();
+      if (control instanceof HTMLInputElement) {
+        control.focus();
+        if (control.type === 'color') control.click();
+        else if (control.type === 'text') control.select();
+      } else control.click();
+      return;
+    }
+    if (runShortcut(key)) event.preventDefault();
+  };
+  const onShortcutRef = useRef(onShortcut);
+  onShortcutRef.current = onShortcut;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => onShortcutRef.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    addRetake,
-    keyboardDriven,
-    menu,
-    openPrompter,
-    prompterKey,
-    prompterShown,
-    select,
-    send,
-    setMenu,
-    toggleSlim,
-  ]);
+  }, []);
 
   return {
     prompterKey,

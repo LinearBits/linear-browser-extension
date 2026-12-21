@@ -1,7 +1,10 @@
 import type { RecordingTool, RecordingToolsSnapshot } from '@linearbits/recording-tools';
-import type { RecordingSize } from './catalog';
-import type { LayoutInfo, MenuId, RetakeMarker, Send } from './dockPrimitives';
+import type { DockEdge, RecordingSize, MenuId } from './catalog';
+import type { LayoutInfo, RetakeMarker, Send } from './dockPrimitives';
 import type { DockActionResult } from './useCaptureLink';
+import type { useDockMicrophone } from './useDockMicrophone';
+
+export type MicController = ReturnType<typeof useDockMicrophone>;
 
 export interface DockTrayProps {
   menu: MenuId;
@@ -24,7 +27,7 @@ export interface DockTrayProps {
   pinned: boolean;
   onTop: boolean;
   onToggleOnTop: () => void;
-  dockEdge: string;
+  dockEdge: DockEdge;
   size: RecordingSize;
   onChangeSize: (size: RecordingSize) => void;
   cleanDefault: boolean;
@@ -36,6 +39,7 @@ export interface DockTrayProps {
   setRetakes: (items: RetakeMarker[]) => void;
   removedRetakes: RetakeMarker[] | null;
   setRemovedRetakes: (items: RetakeMarker[] | null) => void;
+  mic: MicController;
   send: Send;
   action: (name: string, extra?: Record<string, unknown>) => Promise<DockActionResult>;
   pickAndClose: (tool: RecordingTool) => void;
@@ -44,7 +48,7 @@ export interface DockTrayProps {
   closePrompter: () => void;
   prompterKey: (key: string) => void;
   arrange: () => Promise<void>;
-  handleSnapEdge: (position: 'bottom-center' | 'top-center' | 'left' | 'right') => Promise<void>;
+  handleSnapEdge: (edge: DockEdge) => void;
   addRetake: (type: 'retake' | 'good') => void;
   copyChapters: () => Promise<void>;
   copyCsv: () => Promise<void>;

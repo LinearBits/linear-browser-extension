@@ -1,6 +1,12 @@
-import { Palette, Section, type MenuId } from './dockPrimitives';
-import { DockLayoutTray, DockMoreTray, DockRetakesTray } from './DockLayoutAndSessionTrays';
-import { DockPrompterTray, DockStageTray } from './DockStageAndPrompterTrays';
+import type { MenuId } from './catalog';
+import { InkSections } from './dockPrimitives';
+import {
+  DockKeysTray,
+  DockLayoutTray,
+  DockMoreTray,
+  DockRetakesTray,
+} from './DockLayoutAndSessionTrays';
+import { DockPrompterTray, DockScenesTray, DockStageTray } from './DockStageAndPrompterTrays';
 import { DockToolGroupTray } from './DockToolGroupTray';
 import type { DockTrayProps } from './dockTrayTypes';
 
@@ -16,7 +22,9 @@ const MENU_TITLE: Record<MenuId, string> = {
   prompter: 'Prompter',
   layout: 'Layout',
   more: 'More',
-  retakes: 'Take Markers',
+  retakes: 'Take markers',
+  scenes: 'Timer & scenes',
+  keys: 'Keyboard shortcuts',
 };
 
 export function getMenuTitle(menu: MenuId): string {
@@ -31,13 +39,11 @@ export function DockTrayContent(props: DockTrayProps) {
     case 'privacy':
       return <DockToolGroupTray id={props.menu} {...props} />;
     case 'color':
-      return (
-        <Section title="Colour and stroke" wide>
-          <Palette snapshot={props.snapshot} send={props.send} />
-        </Section>
-      );
+      return <InkSections snapshot={props.snapshot} send={props.send} />;
     case 'stage':
       return <DockStageTray {...props} />;
+    case 'scenes':
+      return <DockScenesTray {...props} />;
     case 'prompter':
       return <DockPrompterTray {...props} />;
     case 'layout':
@@ -45,6 +51,8 @@ export function DockTrayContent(props: DockTrayProps) {
     case 'retakes':
       return <DockRetakesTray {...props} />;
     case 'more':
-      return <DockMoreTray {...props} retakesCount={props.retakes.length} />;
+      return <DockMoreTray {...props} />;
+    case 'keys':
+      return <DockKeysTray />;
   }
 }

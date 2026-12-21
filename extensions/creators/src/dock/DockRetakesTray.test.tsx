@@ -34,7 +34,7 @@ test('marker counts filter the tray without changing which take is removed or co
   expect(list.getByText('Clean run')).toBeTruthy();
   expect(list.queryByText('Opening')).toBeNull();
   expect(props.setRetakes).not.toHaveBeenCalled();
-  expect(screen.getByText('Copy and clear affect all markers.')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'All markers' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Copy CSV' }));
   expect(props.copyCsv).toHaveBeenCalledOnce();
   const remove = list.getByRole('button', { name: 'Remove marker at 00:02' });
