@@ -1,90 +1,218 @@
 # LinearBits Creators (`@linearbits/extension-creators`)
 
-Chrome MV3 extension providing an off-page annotation dock, screen-drawing overlay (`@linearbits/recording-tools`), and floating Picture-in-Picture teleprompter for screen recordings.
+A Chrome extension for people who record their screen to teach. A separate **dock** window holds the drawing tools and a floating **teleprompter** holds the script, so a window capture of the page records your marks but not your controls.
+
+- [What it does](#what-it-does)
+- [Install, update and remove](#install-update-and-remove)
+- [First recording](#first-recording)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Supported sites](#supported-sites)
+- [Permissions](#permissions)
+- [Data](#data)
+- [Settings](#settings)
+- [Development](#development)
+- [Architecture](#architecture)
+- [Troubleshooting](#troubleshooting)
+
+![Creators settings with the OBS checklist, recording layout, shortcuts and script studio address](../../docs/creators-settings.png)
+
+## What it does
+
+- **Draw on any web page.** 20 tools in four groups: Mark (highlight, pen, vanishing ink, laser), Shapes (arrow, box, circle, line, step badge, callout, stamp), Focus (spotlight, zoom, magnifier, ruler) and Privacy (blur, hide element, inspect), plus erase and the plain pointer.
+- **Dress the stage.** Whiteboard, blackboard, blueprint, dot-grid and split boards, composition grids, 16:9, 9:16 and 4:3 safe frames, letterbox ratios, page filters, a countdown, a timer and saved scenes.
+- **Read a script.** The teleprompter plays pasted or written text at a set pace, stays above other windows by default, and exports SRT or VTT captions.
+- **Arrange the screen.** **Layout → Arrange windows** gives the page an exact 16:9 size, places the prompter under the camera and keeps the dock clear of the page. It then shows the crop to enter in OBS.
+- **Mark takes.** Flag good takes and retakes while you record, then copy the markers as chapters or CSV.
+- **Point from the page.** Right-click an element and use the **LinearBits Creators** menu to spotlight, zoom, frame, blur or hide it. The same menu shows the dock and clears annotations.
+
+## Install, update and remove
+
+**From a release.** Download `linearbits-capture-tools-<version>.zip` from the [latest release](https://github.com/LinearBits/linear-browser-extension/releases/latest) and extract it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
+
+**From source.** [Build the extension](#development), then load `extensions/creators/dist/` the same way.
+
+The extension requires Chrome 116 or later.
+
+**Update.** Replace the extracted folder, or rebuild. Chrome keeps running the copy it loaded, so open the extension's settings page and select **Reload to the new build** when it offers one. You can also select the reload icon in `chrome://extensions`.
+
+**Remove.** Select **Remove** in `chrome://extensions`. Chrome deletes the extension's stored scripts, notes and settings. Export anything you want to keep first.
+
+## First recording
+
+1. Open the page you want to record and select the extension's toolbar icon. The dock opens along the bottom of the screen.
+2. In the dock, open **Layout** and choose **Arrange windows**.
+3. In OBS, add a window capture of the page window. A display capture also records the dock and the prompter.
+4. Apply the crop the dock shows.
+5. Open the prompter, paste a script and press <kbd>Space</kbd>.
+6. Pick a tool and draw. Press <kbd>Esc</kbd> to use the page normally again.
+
+## Keyboard shortcuts
+
+These work while Chrome is in front. To use one while another app is focused, set its scope to **Global** at `chrome://extensions/shortcuts`.
+
+| Action | Windows, Linux, ChromeOS | macOS |
+| --- | --- | --- |
+| Open the dock | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> |
+| Open or close the teleprompter | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> |
+| Play or pause the teleprompter | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
+| Clear annotations | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>9</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> |
+
+In the dock, single keys work without modifiers:
+
+| Key | Action |
+| --- | --- |
+| Tool letters, such as <kbd>H</kbd> highlight, <kbd>P</kbd> pen, <kbd>A</kbd> arrow, <kbd>S</kbd> spotlight, <kbd>Z</kbd> zoom | Pick a tool |
+| <kbd>1</kbd> to <kbd>8</kbd> | Pick an ink color |
+| <kbd>U</kbd>, <kbd>Y</kbd> | Undo, redo |
+| <kbd>C</kbd>, <kbd>Shift</kbd>+<kbd>C</kbd> | Clear annotations, clear everything |
+| <kbd>0</kbd> | Reset zoom |
+| <kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd> | Flag a retake, flag a good take |
+| <kbd>Space</kbd> | Play or pause the prompter, or open it |
+| <kbd>`</kbd> | Fold the dock to a slim strip |
+| <kbd>Esc</kbd> | Close a menu, or return to the pointer |
+
+While the dock is attached and a drawing tool is active, the page itself also takes tool letters, <kbd>1</kbd> to <kbd>8</kbd> and undo or redo. With the pointer selected, the page keeps its own keys.
+
+## Supported sites
+
+The extension works on `http` and `https` pages. It does not run on the Chrome Web Store, `chrome://` pages, `file://` pages, or addresses that contain a user name or password.
+
+Script exchange is narrower than drawing. Only a creator studio on a trusted origin can send scripts to the prompter, and the studio address is empty by default. See [Settings](#settings).
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| `storage` | Keeps scripts, notes and settings in this Chrome profile |
+| `scripting` | Adds the page bridge to tabs that were open at install or update, and the drawing layer to pages that do not have their own |
+| `system.display` | Reads the screen's work area so **Arrange windows** can place the page, dock and prompter |
+| `contextMenus` | Adds the **LinearBits Creators** right-click menu |
+| `https://*/*`, `http://*/*` | Lets the bridge relay dock commands to whichever page you are recording |
+
+Chrome asks separately for the microphone or for a tab, window or screen when you start the level meter, voice follow or the prompter's own recorder.
+
+## Data
+
+| What | Where it goes |
+| --- | --- |
+| Scripts, bookmarks, retake notes and settings | `chrome.storage.local` in this profile |
+| Current dock, prompter and tab state | `chrome.storage.session`, cleared when Chrome closes |
+| Page content | Read in the page to place marks and blur regions. It is not stored or sent |
+| Microphone level meter | Measured in the dock. No audio is recorded or sent |
+| Recordings made with the prompter's recorder | Downloaded to your computer when you stop. They are not uploaded |
+| Scripts linked to a creator studio | Sent from the studio when you choose to. Later note changes go back to the matching studio tab on a trusted origin |
+| Scripts not linked to a studio | Stay in this profile. If you set a studio address, that studio's page can read up to 100 of them so that you can import them |
+
+The extension's code makes no requests to a server. One feature relies on a browser service: **Follow voice** uses Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it. Leave it off to keep audio on the device.
+
+## Settings
+
+Open the settings page from **Details → Extension options** in `chrome://extensions`.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Page size when arranging | Largest 16:9 that fits | Also offers 1280 × 720 and 1920 × 1080 |
+| Hide tabs and address bar | On | Arrange moves the page into its own window without browser controls |
+| Keep the prompter on top | On | Pins the prompter above every app. Chrome allows one such window at a time |
+| Keep the dock clear of the page | On | Shortens a page window that would sit under the dock |
+| Studio address | Empty | Address of an optional LinearBits creator studio that can send scripts to the prompter |
 
 ## Development
 
+You need Node.js `24.19.0` and the `@linearbits/recording-tools` source from `linear-bits`. A sibling `../linear-bits` checkout is used when it exists. Otherwise run `npm run prepare:sources` at the repository root. See [Development](../../docs/DEVELOPMENT.md#shared-recording-tools-source).
+
+From this directory:
+
 ```bash
-npm run build
-npm test
+npm run build         # icons, bundles, type check and dist/
+npm test              # Node and Vitest suites
 npm run typecheck
+npm run test:browser  # drives the built extension in a local Chrome
+npm run package       # build, then write the versioned ZIP to release/
 ```
 
-- Unpacked extension output: `dist/` (load via `chrome://extensions` with Developer mode enabled)
-- Run `npm run package` to write the versioned Chrome Web Store archive to `release/linearbits-capture-tools-<version>.zip`.
-- Headless Chrome CDP smoke suite (requires local Google Chrome): `npm run test:browser`
+| Output | Contents |
+| --- | --- |
+| `dist/` | Unpacked development build. It also trusts `learn-dev.linearbits.com` and loopback addresses for script exchange, and its version name carries the build time |
+| `dist/linearbits-capture-extension.zip` | Store build. It trusts `linearbits.com` and `www.linearbits.com` only |
+| `release/linearbits-capture-tools-<version>.zip` | The store build under a versioned name, from `npm run package` |
 
-Rebuild the archive after changing repository license files. A customized download must carry
-all seven current notices and a nonempty origins script. Use a separate output file to keep the
-original archive available.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CAPTURE_TRUSTED_ORIGINS` | The LinearBits origins above | Comma-separated origins that may exchange scripts, or `none`. Each must be an exact HTTPS origin or a loopback HTTP origin |
+| `VITE_PUBLIC_APP_URL` | `https://linearbits.com` | Site used for the extension's homepage link. A different origin also becomes the trusted origin unless `CAPTURE_TRUSTED_ORIGINS` is set |
+| `CAPTURE_TRUST_LOOPBACK` | `false` | `true` makes the ZIP trust `learn-dev.linearbits.com` and loopback addresses too |
+| `CREATORS_RELEASE_DIR` | `release/` | Directory for the versioned ZIP |
+| `CREATORS_EXTENSION_DIR` | `dist/` | Build that `npm run test:browser` loads |
+| `CHROME_PATH` | Google Chrome's macOS path | Browser that `npm run test:browser` starts. The suite is skipped when it is missing |
 
-To customize trusted script-exchange origins or homepage URL when packaging:
+To build for your own site:
 
 ```bash
 CAPTURE_TRUSTED_ORIGINS=https://studio.example.com VITE_PUBLIC_APP_URL=https://learn.example.com npm run package
 ```
 
-See [listing/store-listing.md](listing/store-listing.md) for store metadata, permission justifications, and privacy disclosures.
+`linear-bits` builds its site download from the ZIP with [`scripts/customize-zip.mjs`](scripts/customize-zip.mjs). A customized ZIP must carry the seven repository notices, the two recording-tools notices and a nonempty origins script. Rebuild after you change a license file, and write the result to a separate file.
 
-## UI boundaries
-
-- `src/dock/Dock.tsx` owns the dock session and capture connection; `DockTrays.tsx` renders tool menus using controls and saved preferences from `dockPrimitives.tsx`.
-- `src/teleprompter/TeleprompterModal.tsx` coordinates playback, script edits, and window lifecycle. `TeleprompterHeaderBar.tsx` renders transport controls; `TeleprompterViewport.tsx` renders the script and editing surface.
-- `useTeleprompterVoiceFollow.ts` owns speech-recognition startup, result matching, restart limits, and cleanup.
-
-Set `CREATORS_EXTENSION_DIR` when running `npm run test:browser` against an isolated build directory instead of `dist/`.
+Store metadata, permission justifications and privacy answers are in [listing/store-listing.md](listing/store-listing.md).
 
 ## Architecture
 
-The dock drives the host site's recording overlay (`@linearbits/recording-tools` in
-`../linear-bits/packages/recording-tools/`).
+```mermaid
+flowchart LR
+  dock["Dock window<br/>dock.html"]
+  prompter["Teleprompter<br/>Picture-in-Picture or prompter.html"]
+  sw["Service worker<br/>background.js"]
+  subgraph page["Recorded page"]
+    bridge["Bridge<br/>content.js"]
+    site["Site overlay, when the page has one"]
+    engine["tools.js engine, when it does not"]
+  end
+  dock -- "capture-dock port" --> sw
+  dock -- "opens and owns" --> prompter
+  sw -- "tab messages" --> bridge
+  bridge -- "linearbits:recording-tools-command" --> site
+  bridge -- "linearbits:recording-tools-command" --> engine
+  engine -- "state" --> bridge
+  bridge -- "capture-snapshot" --> sw
+```
 
-The extension supports HTTP and HTTPS websites
-(excluding Chrome internal pages and extension stores); script exchange stays restricted to trusted
-studios and keeps every control off the recorded page. Its **dock** (`dock.html`) and **floating
-prompter** (`prompter.html?surface=compact`) are separate Chrome popup windows, so an OBS _Window
-Capture_ of the page window records the page and its marks but never the controls; a Display Capture
-still records them. The page runs `content.js`, a bridge with no UI that relays dock commands as
-`linearbits:recording-tools-command` events and forwards overlay state back over a dock port. A page
-that mounts the site overlay receives those commands directly; any other LinearBits page gets the
-injected `tools.js` engine (the same `RecordingTools`, marks only) after a short grace period; the
-bridge tells the two apart by the site overlay's `.recording-tools-root` in the page DOM, and the
-engine retires if the site overlay mounts later (sign-in, SPA navigation). The site's popped-out
-teleprompter still drives the linked tab through the `linearbits-capture-app` bridge. While the dock
-is open the page is marked attached (`data-linearbits-capture-remote`), so the overlay hides its own
-panel; closing the dock detaches it and clears the marks. The dock's tool groups are split buttons
-whose menus grow the dock window upward with its bottom edge fixed, and its Layout menu tiles the
-screen (prompter under the camera, the page at an exact 16:9 viewport, dock along the bottom),
-optionally moving the page into a chromeless popup window, and reports the OBS crop. The toolbar
-icon opens the dock; Studio's capture-source request and the prompter's own recorder open it too.
-Chrome keeps one Document Picture-in-Picture window open at a time, and that is the only
-always-on-top surface an extension has, so it goes to the prompter: by default
-(`capturePrompterOnTop`) the dock (`src/dock/PinnedPrompter.tsx`, lazily loaded) opens and owns the
-Picture-in-Picture window from the opening click, and the first script is pasted inside it, so the
-prompter is on top from that click. Chrome reopens it where the creator last left it, and Arrange no
-longer reserves a strip for it. Only a click or key in the dock can open that window, so a global
-shortcut or the site asking for the prompter sets `capturePinAsk` in session storage and brings the
-dock forward, which asks for Space. The dock reports the pinned state to the service worker so the
-global prompter shortcuts reach it. A right-click menu on LinearBits pages (Spotlight, Zoom, Frame,
-Blur or Hide this, Show the dock, Clear annotations, Clear everything) sends the element's rect as
-`focus-rect` / `zap-point` commands; the bridge looks through the capture layer and widens inline
-targets to their block. While the dock owns the page and a drawing tool is up, the page itself takes
-tool letters, 1–8 ink and ⌘Z / ⇧⌘Z; in Interact the page keeps its keys. The dock folds to a slim
-strip with `` ` ``. On install or update the service worker removes the 0.8 in-page bar from
-LinearBits tabs that were already open and injects the new bridge, since Chrome only injects content
-scripts on load. An unpacked install keeps running the build it loaded; `options.html` compares the
-running `version_name` (stamped with the build time by `scripts/package.mjs`) with the one on disk
-and reloads to it (automatically with `?update=1`). The extension keeps local copies for the
-floating prompter and retains older local drafts for explicit import into the account Studio. Either
-web Studio can send a selected script version and metadata through its same-origin content script
-after a user click. The extension keeps that copy scoped by Studio origin, account, script, and
-version; a repeat send refreshes the text while preserving local bookmarks and retakes. Linked
-script text is read-only in the extension; editing returns to the account Studio. Prompter note
-changes notify an open matching Studio tab and save through its authenticated API; if the tab is
-closed, the extension keeps the notes locally until that script is opened in Studio. The extension
-never receives the Studio session cookie. The manual-install ZIP is generated with the Learn build
-and linked from `/capture-extension.html`. Extension commands use Control+Shift on macOS (D dock, P
-prompter, Space play, X clear) so they never swallow the overlay's Option+Shift tool letters. The
-script studio is optional and unset by default (Video Creatives left the public site): the prompter
-takes pasted or written scripts, and Settings can point at a creator studio such as the local Linear
-Video Studio.
+**Windows stay off the recording.** The dock (`dock.html`) and the floating prompter (`prompter.html?surface=compact`) are separate Chrome windows. A window capture of the page never contains them. A display capture does.
+
+**The bridge has no interface.** `content.js` relays dock commands to the page as `linearbits:recording-tools-command` events and sends the overlay's state back. A page that mounts its own LinearBits overlay (`.recording-tools-root`) receives those commands directly. On any other page, the bridge waits 700 ms, then asks the service worker to inject `tools.js`, which is the same `RecordingTools` component with marks only. The engine retires if the site's overlay mounts later. While the dock is attached, the page carries `data-linearbits-capture-remote`, so the site's overlay hides its own panel. Closing the dock detaches it and clears the marks.
+
+**One window can stay on top.** Chrome allows one Document Picture-in-Picture window at a time, so it goes to the prompter. With `capturePrompterOnTop` on, the dock ([`PinnedPrompter.tsx`](src/dock/PinnedPrompter.tsx)) opens and owns that window. Only a click or key press in the dock can open it. A global shortcut or a request from the site instead sets `capturePinAsk` in session storage and brings the dock forward, which asks for <kbd>Space</kbd>.
+
+**Right-click actions send a shape, not content.** The menu sends the element's rectangle as a `focus-rect` or `zap-point` command. The bridge looks through the capture layer and widens inline targets to their block.
+
+**Updates reach open tabs.** On install or update, the service worker injects the current bridge into tabs that are already open, because Chrome only injects content scripts on load. An unpacked install keeps running the build it loaded. `options.html` compares the running `version_name` with the one on disk and offers a reload, which is automatic with `?update=1`.
+
+**Studio scripts are copies.** A studio on a trusted origin can send a selected script version through its content script after a click. The extension stores the copy by studio origin, account, script and version. A repeat send refreshes the text and keeps local bookmarks and retakes. Linked script text is read-only here. Note changes go to an open matching studio tab, which saves them through its own signed-in session. If the tab is closed, the notes stay local until that script opens in the studio. The extension never receives the studio's session cookie. The configured studio can also read scripts that have no studio link, to offer them for import, and its own popped-out prompter can drive the recorded tab through the `linearbits-capture-app` messages.
+
+### Source map
+
+| Path | Role |
+| --- | --- |
+| [`public/background.js`](public/background.js) | Service worker entry: dock state, message routing and commands |
+| `public/background-*.js` | Layout, right-click menu, page snapshots and studio exchange |
+| [`public/capture-hosts.js`](public/capture-hosts.js), [`public/capture-origins.js`](public/capture-origins.js) | Which pages can be recorded, and which origins can exchange scripts |
+| [`public/content.js`](public/content.js) | Page bridge |
+| [`src/tools.tsx`](src/tools.tsx) | Injected drawing engine |
+| [`src/dock/Dock.tsx`](src/dock/Dock.tsx) | Dock session and capture connection. [`DockTrays.tsx`](src/dock/DockTrays.tsx) renders the tool menus with controls from [`dockPrimitives.tsx`](src/dock/dockPrimitives.tsx) |
+| [`src/teleprompter/TeleprompterModal.tsx`](src/teleprompter/TeleprompterModal.tsx) | Playback, script edits and window lifecycle. [`TeleprompterHeaderBar.tsx`](src/teleprompter/TeleprompterHeaderBar.tsx) holds the transport controls and [`TeleprompterViewport.tsx`](src/teleprompter/TeleprompterViewport.tsx) the script |
+| [`src/teleprompter/useTeleprompterVoiceFollow.ts`](src/teleprompter/useTeleprompterVoiceFollow.ts) | Speech recognition startup, result matching, restart limits and cleanup |
+| [`scripts/package.mjs`](scripts/package.mjs) | Origins, notices and reproducible ZIPs |
+
+Repository-wide boundaries are in [Architecture](../../docs/ARCHITECTURE.md).
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| The dock and prompter appear in the recording | The recorder captures the whole display | Capture the page window instead |
+| Drawing does nothing on a page | The page is excluded, or it was open before the extension loaded | Check [Supported sites](#supported-sites), then refresh the page |
+| A shortcut does nothing | Another app or extension uses it, or Chrome is not focused | Change it, or set its scope to **Global**, at `chrome://extensions/shortcuts` |
+| The prompter is not above other apps | **Keep the prompter on top** is off, or another Picture-in-Picture window took its place | Turn the setting on and open the prompter again from the dock |
+| `Unable to locate @linearbits/recording-tools …` during a build | The shared source is missing | Run `npm run prepare:sources` at the repository root |
+| `CAPTURE_TRUSTED_ORIGINS accepts exact HTTPS or loopback HTTP origins.` | An entry has a path, credentials or plain HTTP | List bare origins only |
+| `Outdated … in Creators ZIP. Rebuild the extension.` | A license file changed after the ZIP was built | Run the build again |
