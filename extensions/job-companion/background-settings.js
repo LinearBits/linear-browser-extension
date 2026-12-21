@@ -75,6 +75,7 @@ export function createSettingsManager(deps) {
       appBase: cleanBase(value.appBase, DEFAULT_SETTINGS.appBase),
       connectionToken,
       refreshTrackedJobs: value.refreshTrackedJobs === true,
+      captureMode: value.captureMode === 'automatic' ? 'automatic' : 'manual',
       ...(tokenUnreadable ? { tokenUnreadable: true } : {}),
       ...(tokenUnavailable ? { tokenUnavailable: true } : {}),
     };
@@ -117,6 +118,7 @@ export function createSettingsManager(deps) {
       appBase: settings.appBase,
       connected: Boolean(settings.connectionToken),
       refreshTrackedJobs: settings.refreshTrackedJobs,
+      captureMode: settings.captureMode,
       needsReconnect: health.needsReconnect,
       ...(health.reason ? { reconnectReason: health.reason } : {}),
     };
@@ -251,6 +253,7 @@ export function createSettingsManager(deps) {
           appBase: current.appBase,
           connectionToken: '',
           refreshTrackedJobs: false,
+          captureMode: 'manual',
         },
       });
       erasedConnection = current;
@@ -311,6 +314,8 @@ export function createSettingsManager(deps) {
       }
     }
 
+    const accountChanged =
+      apiBaseChanged || Boolean(accountId && storedIdentity && accountId !== storedIdentity);
     const next = {
       apiBase: nextApiBase,
       appBase: nextAppBase,
@@ -321,6 +326,11 @@ export function createSettingsManager(deps) {
             ? input.refreshTrackedJobs
             : current.refreshTrackedJobs
           : false,
+      captureMode: accountChanged
+        ? 'manual'
+        : ['automatic', 'manual'].includes(input?.captureMode)
+          ? input.captureMode
+          : current.captureMode,
     };
     // An unreadable token stays sealed unless this save replaces or clears it:
     // a key that failed to load now may load on the next try.

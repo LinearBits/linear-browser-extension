@@ -325,6 +325,13 @@
             </div>
           </div>
         </section>
+        <div id="captureModeRow" class="setting-row capture-mode" hidden>
+          <div><strong>Jobs you open</strong><span id="captureModeHint" class="muted"></span></div>
+          <div class="seg" role="group" aria-label="How jobs are added to your pipeline">
+            <button id="captureManual" type="button" class="seg-btn" aria-pressed="true">Ask me</button>
+            <button id="captureAutomatic" type="button" class="seg-btn" aria-pressed="false">Automatic</button>
+          </div>
+        </div>
 
         <div class="panel-grid">
           <details id="insightsPanel" class="sec span-full" hidden data-sec="insights" name="job-sections">
@@ -1046,6 +1053,7 @@
     <script src="popup-apply-studio.js"></script>
     <script src="popup-apply.js"></script>
     <script src="popup-portal.js"></script>
+    <script src="popup-capture.js"></script>
     <script src="popup-track-notes.js"></script>
     <script src="popup-track-today.js"></script>
     <script src="popup-track-palette.js"></script>

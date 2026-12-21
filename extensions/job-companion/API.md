@@ -285,6 +285,7 @@ A capture of a job already saved from another website updates that application (
 
 Optional enrichment fields:
 
+- Automatic captures carry `detection.evidence: "auto-capture"`. To take one back, send `PATCH /applications/{id}` with `{ "undoCapture": true }`. The server removes a job only while it is `saved`, has no notes and is under 30 minutes old; otherwise it answers `409`. The response is `{ "status": "untracked", "removed": true }`.
 - `separate` — `true` saves the page as its own application even when the same role is already saved from another website.
 - `refreshOnly` — updates an already tracked posting; returns 404 for an untracked URL. It cannot create an application, change its stage or applied date, attach a résumé, or overwrite notes. Employer apply links captured earlier also match the original application. Missing fields are filled, existing nested metadata survives sparse captures, and descriptions expand only when they include the existing text. The five latest distinct observations stay private in `capture_payload.enrichmentObservations`. Shared catalog fields are never copied from browser captures.
 

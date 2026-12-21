@@ -393,7 +393,6 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     renderInsights,
     nextActionDetails,
     updateNextAction,
-    checkDuplicate: catalog.checkDuplicate,
     renderPostStrip: catalog.renderPostStrip,
     hideCatalog: catalog.hideCatalog,
     renderCatalogAndFit: catalog.renderCatalogAndFit,

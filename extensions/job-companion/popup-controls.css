@@ -247,6 +247,24 @@
   font-size: 12px;
 }
 
+.capture-mode {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.capture-mode .seg {
+  flex-shrink: 0;
+}
+
+.capture-mode .seg-btn {
+  padding: 0 9px;
+}
+
+.banner .btn-row {
+  margin-top: 6px;
+}
+
 .stepper {
   display: flex;
   align-items: center;

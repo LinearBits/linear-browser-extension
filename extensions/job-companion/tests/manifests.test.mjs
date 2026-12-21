@@ -42,7 +42,11 @@ test('chrome manifest is MV3, scopes install-time host access to LinearBits, and
 });
 
 test('background targets the versioned bearer-token extension API contract', async () => {
-  const source = await readFile(path.join(root, 'background.js'), 'utf8');
+  const source = (
+    await Promise.all(
+      ['background.js', 'background-lookup.js'].map((file) => readFile(path.join(root, file), 'utf8')),
+    )
+  ).join('\n');
   assert.match(source, /const API_PREFIX = '\/api\/extension\/v1'/);
   assert.match(source, /apiRequest\('\/applications\/status'/);
   assert.match(source, /method: 'POST'/);

@@ -23,6 +23,7 @@ export function registerBackgroundLifecycle(deps) {
     telemetry,
     liveSync,
     pairing,
+    capture,
     withPendingSubmissionLock,
   } = deps;
 
@@ -110,12 +111,15 @@ export function registerBackgroundLifecycle(deps) {
   registerSurfaceListeners();
 
   extensionApi.tabs?.onActivated?.addListener?.((activeInfo) => {
-    if (activeInfo?.tabId) broadcastTabUpdated(activeInfo.tabId);
+    if (!activeInfo?.tabId) return;
+    broadcastTabUpdated(activeInfo.tabId);
+    capture.handleTabActivated(activeInfo.tabId);
   });
 
   extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
     if (tab?.active === false) return;
     if (changeInfo?.status === 'complete' || changeInfo?.url) broadcastTabUpdated(tabId);
+    capture.handleTabUpdated(tabId, changeInfo, tab);
   });
 
   extensionApi.alarms.onAlarm.addListener((alarm) => {
@@ -154,6 +158,7 @@ export function registerBackgroundLifecycle(deps) {
 
   extensionApi.tabs.onRemoved.addListener((tabId) => {
     aiApplyRunner.handleTabRemoved(tabId);
+    capture.handleTabRemoved(tabId);
     void liveSync.handleTabRemoved(tabId).catch(() => {});
     void withPendingSubmissionLock(async () => {
       const stored = await extensionApi.storage.local.get(PENDING_KEY);

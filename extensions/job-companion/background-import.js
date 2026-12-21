@@ -108,7 +108,10 @@ export function createTabImport(deps) {
   }
 
   async function previewMatches(jobs) {
-    const statuses = await batchStatusLookup(jobs.map((job) => job.canonicalUrl)).catch(() => ({}));
+    const statuses = await batchStatusLookup(
+      jobs.map((job) => job.canonicalUrl),
+      new Map(jobs.map((job) => [canonicalizeJobUrl(job.canonicalUrl), job])),
+    ).catch(() => ({}));
     const matches = new Array(jobs.length);
     let next = 0;
     async function worker() {

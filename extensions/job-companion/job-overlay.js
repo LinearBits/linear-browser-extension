@@ -76,6 +76,7 @@
     toastEl,
     toastTextEl,
     toastUndoEl,
+    toastAltEl,
     answerChipEl,
     hudEl,
     toggleBtn,
@@ -85,12 +86,9 @@
     saveBtn,
     fillBtn,
     queueAiBtn,
+    sameJobBtn,
+    newJobBtn,
     hlBtn,
-    hudKickerText,
-    hudBars,
-    hudTitleEl,
-    hudStepTextEl,
-    hudFieldsEl,
     hudTakeOverBtn,
     hudOpenBtn,
     hudDismissBtn,
@@ -158,24 +156,24 @@
   extApi.storage?.onChanged?.addListener?.(onStorageChange);
   syncTheme();
 
-  let toastTimer = null;
-  let pendingUndo = null;
-  function showToast(text, undo = null) {
-    if (!text) return;
+  const toast = toolsKit.createToast({
+    toastEl,
+    toastTextEl,
+    toastUndoEl,
+    toastAltEl,
+    userClick,
     // Keep feedback within the viewport even on very short application pages.
-    if (!panel.hidden) setExpanded(false);
-    toastTextEl.textContent = String(text);
-    pendingUndo = undo;
-    toastUndoEl.hidden = !undo;
-    toastEl.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(
-      () => {
-        toastEl.hidden = true;
-        pendingUndo = null;
-      },
-      undo ? 8000 : 2800,
-    );
+    beforeShow: () => {
+      if (!panel.hidden) setExpanded(false);
+    },
+  });
+  const showToast = toast.show;
+
+  async function runCaptureAction(id) {
+    const res = await sendRuntime({ action: `overlay:${id}` });
+    if (state.destroyed) return;
+    showToast(res?.ok ? res.text : res?.error || 'Could not update your pipeline.');
+    await refreshOverlayState();
   }
 
   function renderFact(id, text, title = '', tone = '') {
@@ -199,39 +197,7 @@
       (!hud.runId || state.hudDismissedRunId !== hud.runId);
     hudEl.hidden = !active;
     if (!active) return false;
-    hudEl.dataset.state = hud.state;
-    const stageIdx = Math.max(1, Math.min(5, Number(hud.stageIndex) || 1));
-    const totalStages = Number(hud.totalStages) || 5;
-    hudKickerText.textContent =
-      hud.state === 'needs_user'
-        ? `Needs you · ${hud.stageLabel || 'Review'}`
-        : hud.state === 'failed'
-          ? `AI Apply paused · ${hud.stageLabel || 'Failed'}`
-          : hud.state === 'submitted'
-            ? 'Application submitted'
-            : `AI Apply · ${stageIdx}/${totalStages} ${hud.stageLabel || ''}`.trim();
-    const segs = hudBars.querySelectorAll('.lj-hud-seg');
-    segs.forEach((seg, idx) => {
-      seg.dataset.active = String(hud.state === 'submitted' || idx < stageIdx);
-    });
-    const roleTitle = String(hud.title || 'Application');
-    const roleCompany = String(hud.company || '');
-    hudTitleEl.textContent = roleCompany ? `${roleTitle} · ${roleCompany}` : roleTitle;
-    hudStepTextEl.textContent = String(
-      hud.step ||
-        (hud.state === 'needs_user'
-          ? 'Waiting for you — finish here or open AI Apply'
-          : hud.state === 'failed'
-            ? hud.error || 'Automation stopped — open AI Apply to retry'
-            : hud.state === 'submitted'
-              ? 'Submitted and logged to your pipeline'
-              : 'Working…'),
-    );
-    const filledCount = Math.max(0, Number(hud.filledCount) || 0);
-    hudFieldsEl.hidden = filledCount === 0;
-    hudFieldsEl.textContent =
-      filledCount > 0 ? `${filledCount} field${filledCount === 1 ? '' : 's'}` : '';
-    hudTakeOverBtn.hidden = hud.state !== 'running';
+    uiKit.paintHud(dom, hud);
     return true;
   }
 
@@ -258,16 +224,25 @@
     const statusLabel = info.statusLabel || 'Untracked';
     let label = tracked ? statusLabel : 'Jobs';
     if (info.reapplyConflict) label = 'Recently applied';
+    if (info.possibleDuplicate) label = 'Already saved?';
     if (warning) label = rating?.label || 'Check posting';
     summary.textContent = label;
-    summary.dataset.tone = warning || info.reapplyConflict ? 'warn' : '';
+    summary.dataset.tone =
+      warning || info.reapplyConflict || info.possibleDuplicate ? 'warn' : '';
     toggleBtn.setAttribute('aria-label', `${summary.textContent} · Job Companion details`);
     renderFact('ljStatusBadge', info.hasJob ? statusLabel : '');
 
     // A form gets the one-click action. Saving stays in the disclosure on mixed
     // pages and disappears once tracked so it cannot overwrite a later stage.
     fillBtn.hidden = !info.hasApplyForm;
-    saveBtn.hidden = !info.hasJob || tracked;
+    saveBtn.hidden = !info.hasJob || tracked || Boolean(info.possibleDuplicate);
+    sameJobBtn.hidden = newJobBtn.hidden = !info.possibleDuplicate;
+    renderFact(
+      'ljKnownBadge',
+      info.possibleDuplicate ? `Maybe: ${info.possibleDuplicate.text}` : info.known?.text || '',
+      '',
+      info.possibleDuplicate ? 'warn' : 'good',
+    );
     if (queueAiBtn) queueAiBtn.hidden = !info.canQueueAiApply;
     if (info.hasApplyForm && saveBtn.parentElement !== tools) tools.prepend(saveBtn);
     if (!info.hasApplyForm && saveBtn.parentElement !== bar) bar.append(saveBtn);
@@ -329,15 +304,10 @@
     state,
     pillEl,
     answerChipEl,
-    toastUndoEl,
     highlightStyles: uiKit.HIGHLIGHT_STYLES,
     sendRuntime,
     userClick,
     showToast,
-    getPendingUndo: () => pendingUndo,
-    clearPendingUndo: () => {
-      pendingUndo = null;
-    },
     renderPill,
     refreshOverlayState,
   });
@@ -370,6 +340,15 @@
     }),
   );
 
+  sameJobBtn.addEventListener(
+    'click',
+    userClick(() => runCaptureAction('joinJob')),
+  );
+  newJobBtn.addEventListener(
+    'click',
+    userClick(() => runCaptureAction('saveSeparate')),
+  );
+
   fillBtn.addEventListener(
     'click',
     userClick(async () => {
@@ -383,13 +362,18 @@
           : 0;
         const undoAutofill =
           res.filled > 0
-            ? async () => {
-                const undone = await sendRuntime({ action: 'undoAutofill' });
-                showToast(
-                  undone?.ok ? 'Autofill undone.' : undone?.error || 'Could not undo autofill.',
-                );
-              }
-            : null;
+            ? [
+                {
+                  label: 'Undo',
+                  run: async () => {
+                    const undone = await sendRuntime({ action: 'overlay:undoAutofill' });
+                    showToast(
+                      undone?.ok ? 'Autofill undone.' : undone?.error || 'Could not undo autofill.',
+                    );
+                  },
+                },
+              ]
+            : [];
         showToast(
           res.filled > 0
             ? remainingCount > 0
@@ -543,6 +527,10 @@
       sendResponse({ ok: true, highlighted: state.highlighted, count });
       return false;
     }
+    if (message.action === 'overlay:ping') {
+      sendResponse({ ok: true });
+      return false;
+    }
     if (message.action === 'overlay:refreshState') {
       refreshOverlayState()
         .then(() => sendResponse({ ok: true }))
@@ -550,7 +538,10 @@
       return true;
     }
     if (message.action === 'overlay:showToast') {
-      showToast(String(message.text || 'Linear Jobs updated.'));
+      showToast(
+        String(message.text || 'Linear Jobs updated.'),
+        toolsKit.captureActions(message.actions, runCaptureAction),
+      );
       refreshOverlayState().catch(() => {});
       sendResponse({ ok: true });
       return false;
@@ -651,7 +642,7 @@
       formObserver?.disconnect();
       clearTimeout(formObserveTimer);
       clearTimeout(state.scanTimer);
-      clearTimeout(toastTimer);
+      toast.clear();
       clearTimeout(navRefreshTimer);
       overlayTools.teardown();
       window.navigation?.removeEventListener?.('currententrychange', onSpaNavigation);

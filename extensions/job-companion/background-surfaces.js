@@ -1,13 +1,12 @@
 import {
   boundedText,
   bridgeAiApplyFields,
-  deriveSkillBuckets,
   escapeOmniboxXml,
-  localAtsFallback,
   samePageSiteUrls,
   sameWorkspaceOrigin,
 } from './background-helpers.js';
 import { AI_APPLY_RUN_ID, aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
+import { messageOverlay } from './background-overlay-state.js';
 
 const USER_ACTIVATION_REQUIRED = 'Click the button again to confirm.';
 const ACCOUNT_BOUND_RUNNER_ACTIONS = new Set([
@@ -21,12 +20,12 @@ const WORKSPACE_ACTIONS = new Set([
   'bridge:listJobTabs',
   'bridge:scanTabJobs',
   'bridge:importJobs',
+  'bridge:setCaptureMode',
 ]);
 
 export function createSurfaceHandlers(deps) {
   const {
     extensionApi,
-    companionKit,
     getCachedAppBase,
     getAiApplyRunner,
     getSettings,
@@ -35,17 +34,14 @@ export function createSurfaceHandlers(deps) {
     rememberAppTheme,
     readCompanionSummary,
     extractFromTab,
-    probeApplicationFrames,
-    supportsTrackedRefresh,
-    lookupStatus,
-    cachedStatus,
-    maybeRefreshTrackedJob,
-    catalogMatch,
-    fetchExtensionJobFit,
+    readOverlayState,
+    capture,
     upsertFromPopup,
     importAndAiApply,
     runAutofill,
+    undoAutofill,
     batchStatusLookup,
+    readFeedCards,
     suggestFieldAnswer,
     readOverlayPrefs,
     writeOverlayPrefs,
@@ -114,6 +110,7 @@ export function createSurfaceHandlers(deps) {
           installed: true,
           ...(await pairing.bridgeConnectionFields()),
           connected: pub.connected,
+          captureMode: pub.captureMode,
           apiBase: pub.apiBase,
           appBase: pub.appBase,
           ...(pub.connected ? { companion: await readCompanionSummary() } : {}),
@@ -205,6 +202,12 @@ export function createSurfaceHandlers(deps) {
           ok: true,
           ...(await tabImport.importJobs(message.jobs, { evidence: 'tab-import' })),
         };
+      }
+      case 'bridge:setCaptureMode': {
+        if (message.mode === 'automatic' && !userActivated)
+          return { ok: false, error: USER_ACTIVATION_REQUIRED };
+        const { captureMode, opened } = await capture.setMode(message.mode);
+        return { ok: true, captureMode, ...(opened ? { opened } : {}) };
       }
       case 'bridge:openSidePanel': {
         const senderUrl = sender?.url || sender?.tab?.url || '';
@@ -321,130 +324,12 @@ export function createSurfaceHandlers(deps) {
     const tabId = sender?.tab?.id;
     if (!tabId) return { ok: false, error: 'Missing sender tab.' };
     switch (message.action) {
-      case 'overlay:getState': {
-        const prefs = await readOverlayPrefs();
-        let domain = '';
-        try {
-          domain = new URL(sender.tab.url || '').hostname.toLowerCase();
-        } catch {
-          domain = '';
-        }
-        const snoozed = domain
-          ? prefs.snoozedDomains.some((d) => domain === d || domain.endsWith(`.${d}`))
-          : false;
-        const aiApplyRunner = getAiApplyRunner?.();
-        const [job, frameIds, cachedBoot, aiApplyHud] = await Promise.all([
-          extractFromTab(tabId, sender.tab.url).catch(() => null),
-          probeApplicationFrames(tabId).catch(() => []),
-          readBootstrapCache(),
-          aiApplyRunner?.hudForTab?.(tabId).catch(() => null) || null,
-        ]);
-        if (!job && !frameIds.length) {
-          return {
-            ok: true,
-            pillEnabled: prefs.pillEnabled,
-            snoozed,
-            hasJob: false,
-            hasApplyForm: false,
-            aiApplyHud,
-            canQueueAiApply: false,
-          };
-        }
-        const refreshSettings = await getSettings();
-        const statusInfo = job
-          ? refreshSettings.refreshTrackedJobs && supportsTrackedRefresh(job)
-            ? await lookupStatus(job)
-            : await cachedStatus(job)
-          : { status: 'untracked' };
-        if (job) await maybeRefreshTrackedJob(job, statusInfo, refreshSettings).catch(() => {});
-        const buckets = deriveSkillBuckets(job || {}, cachedBoot);
-        const [catalog, fit] = job
-          ? await Promise.all([
-              catalogMatch(job).catch(() => ({ offline: true })),
-              fetchExtensionJobFit(job).catch(() => null),
-            ])
-          : [null, null];
-        const rating = job ? companionKit.ratePosting(job, catalog) : null;
-        const policy = job?.insights?.policySignals || null;
-        const riskLevel =
-          rating?.level === 'high' ? 'high' : rating?.level === 'caution' ? 'warn' : 'unknown';
-        let riskSummary = rating
-          ? `${rating.label}. ${rating.summary} Evidence rating, not proof of safety.`
-          : 'Posting not assessed';
-        if (
-          (policy?.sponsorship === 'no' || fit?.sponsorship === 'no') &&
-          cachedBoot?.profileSummary?.requiresSponsorship === true
-        ) {
-          riskSummary += ' Eligibility: posting states visa sponsorship is not offered.';
-        }
-        const statusLabels = {
-          untracked: 'Untracked', tentative: 'Tentative', saved: 'Saved', in_progress: 'In progress',
-          applied: 'Applied', interviewing: 'Interviewing', offer: 'Offer',
-          accepted: 'Offer accepted', rejected: 'Rejected', withdrawn: 'Withdrawn', no_response: 'No response',
-        };
-        // A Linear Jobs score and this browser's estimate are never shown as one.
-        const serverMatch =
-          fit?.matched && typeof fit.score === 'number'
-            ? fit.score
-            : typeof statusInfo.matchScore === 'number'
-              ? statusInfo.matchScore
-              : null;
-        const localMainMatch =
-          serverMatch === null && job && cachedBoot?.mainResume
-            ? companionKit.matchJobToMainResume?.(job, cachedBoot.mainResume) : null;
-        const estimate =
-          serverMatch === null && job ? (localMainMatch?.score ?? localAtsFallback(job, cachedBoot).overallScore) : null;
-        const matchSource = companionKit.fitScoreSource(
-          serverMatch === null ? { source: localMainMatch ? 'main-resume-local' : 'local-fallback' } : fit?.matched ? fit : {},
-        );
-        const aiApplySummary = aiApplyRunner?.getState
-          ? await aiApplyRunner.getState({ refresh: false }).catch(() => null)
-          : null;
-        const jobStatus = statusInfo.status || 'untracked';
-        const canQueueAiApply = Boolean(
-          job &&
-          refreshSettings?.connectionToken &&
-          aiApplySummary?.status?.entitled !== false &&
-          (jobStatus === 'untracked' || jobStatus === 'saved') &&
-          !aiApplyIsJobBoardUrl(job.applyUrl || job.url || sender.tab.url || ''),
-        );
-        return {
-          ok: true,
-          pillEnabled: prefs.pillEnabled,
-          snoozed,
-          hasJob: Boolean(job),
-          hasApplyForm: frameIds.length > 0,
-          aiApplyHud,
-          canQueueAiApply,
-          status: jobStatus,
-          statusLabel: statusLabels[statusInfo.status] || 'Untracked',
-          matchScore: serverMatch,
-          matchEstimate: estimate,
-          matchTitle: serverMatch === null && estimate === null ? '' : matchSource.title,
-          riskLevel,
-          riskSummary,
-          postingRating: rating
-            ? { score: rating.score, label: rating.label, level: rating.level }
-            : null,
-          matchedSkills:
-            Array.isArray(fit?.matchedSkills) && fit.matchedSkills.length
-              ? fit.matchedSkills
-              : Array.isArray(localMainMatch?.matchedSkills) && localMainMatch.matchedSkills.length
-                ? localMainMatch.matchedSkills
-              : buckets.matched,
-          missingSkills:
-            Array.isArray(fit?.missingSkills) && fit.missingSkills.length
-              ? fit.missingSkills
-              : buckets.missing,
-          riskTerms: buckets.risks,
-          warmContactsCount: typeof fit?.warmContactsCount === 'number' ? fit.warmContactsCount : 0,
-          warmContacts: Array.isArray(fit?.warmContacts) ? fit.warmContacts : [],
-          reapplyConflict: fit?.reapplyConflict || null,
-          ghostScore: typeof fit?.ghostScore === 'number' ? fit.ghostScore : null,
-          sponsorship: fit?.sponsorship || '',
-          recommendedResumeTitle: fit?.recommendedResumeTitle || '',
-        };
-      }
+      case 'overlay:getState':
+        return readOverlayState(tabId, sender.tab.url);
+      case 'overlay:undoCapture':
+      case 'overlay:joinJob':
+      case 'overlay:saveSeparate':
+        return capture.handleOverlayAction(message.action, tabId, sender.tab.url);
       case 'overlay:save': {
         const job = await extractFromTab(tabId, sender.tab.url);
         const res = await upsertFromPopup(job, 'saved', 'overlay-pill', tabId);
@@ -454,10 +339,11 @@ export function createSurfaceHandlers(deps) {
         const res = await runAutofill({ tabId });
         return { ok: true, filled: res.count };
       }
+      case 'overlay:undoAutofill':
+        return { ok: true, ...(await undoAutofill()) };
       case 'overlay:batchStatus': {
-        const statuses = await batchStatusLookup(
-          samePageSiteUrls(message.urls, sender.url || sender.tab.url),
-        );
+        const urls = samePageSiteUrls(message.urls, sender.url || sender.tab.url);
+        const statuses = await batchStatusLookup(urls, await readFeedCards(tabId, sender.tab.url));
         return { ok: true, statuses };
       }
       case 'overlay:suggestAnswer': {
@@ -604,25 +490,7 @@ export function createSurfaceHandlers(deps) {
         // Ignore badge update errors
       }
     }
-    if (extensionApi.tabs?.sendMessage) {
-      const first = await Promise.resolve(
-        extensionApi.tabs.sendMessage(tabId, { action: 'overlay:showToast', text }),
-      ).catch(() => null);
-      if (first?.ok) return;
-    }
-    try {
-      await extensionApi.scripting.executeScript({
-        target: { tabId },
-        files: ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'],
-      });
-      if (extensionApi.tabs?.sendMessage) {
-        await Promise.resolve(
-          extensionApi.tabs.sendMessage(tabId, { action: 'overlay:showToast', text }),
-        ).catch(() => null);
-      }
-    } catch {
-      // Ignore toast injection errors on restricted pages
-    }
+    await messageOverlay(extensionApi, tabId, { action: 'overlay:showToast', text });
   }
 
   function registerSurfaceListeners() {
