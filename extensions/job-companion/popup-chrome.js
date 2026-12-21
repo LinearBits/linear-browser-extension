@@ -174,15 +174,25 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     const hasJob = Boolean(state.job);
     const tracked = isTrackedStatus(state.currentStatus);
     const connected = state.settings.connected && !state.settings.needsReconnect;
+    // Until Linear Jobs has answered, the role may already be saved or applied.
+    const checking = hasJob && state.checkingStatus;
+    const stageLocked = !hasJob || state.busy || checking;
     if (elements.importAiApply) {
       elements.importAiApply.disabled =
-        !hasJob || state.busy || !connected || (tracked && state.currentStatus !== 'saved');
+        stageLocked || !connected || (tracked && state.currentStatus !== 'saved');
     }
-    elements.save.disabled = !hasJob || state.busy;
-    elements.save.textContent = tracked ? 'Update job details' : 'Save to pipeline';
-    elements.applied.disabled =
-      !hasJob || state.busy || (tracked && state.currentStatus !== 'saved');
-    elements.applied.textContent = state.currentStatus === 'applied' ? 'Applied' : 'Mark applied';
+    elements.save.disabled = stageLocked;
+    elements.save.textContent = checking
+      ? 'Checking…'
+      : tracked
+        ? 'Update job details'
+        : 'Save to pipeline';
+    elements.applied.disabled = stageLocked || (tracked && state.currentStatus !== 'saved');
+    elements.applied.textContent = checking
+      ? 'Checking…'
+      : state.currentStatus === 'applied'
+        ? 'Applied'
+        : 'Mark applied';
     if (elements.applied.dataset) {
       elements.applied.dataset.done = String(state.currentStatus === 'applied');
       elements.save.dataset.done = String(tracked);
@@ -204,7 +214,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     elements.rescan.disabled = state.busy;
     elements.clearRecent.disabled = state.busy || state.recentJobs.length === 0;
     elements.tracking.disabled =
-      !hasJob || state.busy || (state.tracking && !state.canDisableTracking);
+      stageLocked || (state.tracking && !state.canDisableTracking);
     elements.tracking.textContent = state.tracking
       ? state.canDisableTracking
         ? 'Disable submit detection'
@@ -215,7 +225,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       elements.statusSelect.value = state.currentStatus || 'untracked';
       if (elements.statusSelect.dataset)
         elements.statusSelect.dataset.status = state.currentStatus || 'untracked';
-      elements.statusSelect.disabled = !hasJob || state.busy;
+      elements.statusSelect.disabled = stageLocked;
     }
 
     updateConnectionIndicator();
@@ -273,6 +283,11 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     else if (id && id !== state.application?.id) state.application = { id };
     else if (status.application === null && !id) state.application = null;
     getControllers().renderAppliedState?.();
+    if (state.job && state.checkingStatus) {
+      elements.jobStatus.textContent = 'Checking…';
+      elements.jobStatus.className = 'pill';
+      return;
+    }
     elements.jobStatus.textContent = statusLabel(state.currentStatus, state.queued);
     elements.jobStatus.className = `pill ${state.queued ? 'queued' : state.currentStatus}`;
   }

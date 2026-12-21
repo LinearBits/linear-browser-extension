@@ -22,6 +22,7 @@ export class ExtensionStateError extends Error {
 
 /** Actions that must only come from this extension's UI pages (popup/sidepanel), never foreign extensions or arbitrary page content scripts. */
 const PRIVILEGED_ACTIONS = new Set([
+  'inspectJob',
   'setSettings',
   'testConnection',
   'save',
@@ -120,6 +121,7 @@ const BRIDGE_ACTIONS = new Set([
 ]);
 const OVERLAY_ACTIONS = new Set([
   'overlay:getState',
+  'overlay:checkForm',
   'overlay:save',
   'overlay:addJob',
   'overlay:undoCapture',

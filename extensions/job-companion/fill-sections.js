@@ -346,4 +346,5 @@ export function registerSectionFiller() {
   return ns;
 }
 registerSectionFiller.isPageDep = true;
+registerSectionFiller.provides = '__ljPage.createSectionFiller';
 export const createSectionFiller = (ctx) => registerSectionFiller().createSectionFiller(ctx);

@@ -11,6 +11,7 @@ export function registerAtsRegistry() {
   return ns;
 }
 registerAtsRegistry.isPageDep = true;
+registerAtsRegistry.provides = '__ljPage.isKnownAtsHost';
 
 export function isKnownAtsHost(hostname) {
   return registerAtsRegistry().isKnownAtsHost(hostname);

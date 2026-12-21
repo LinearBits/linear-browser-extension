@@ -158,6 +158,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
       : changedJob
         ? { status: 'untracked' }
         : { status: state.currentStatus, queued: state.queued };
+    if (hasStatus) state.checkingStatus = status.checking === true;
     if (changedJob) {
       state.application = null;
       state.resumeChoice = '';
@@ -221,7 +222,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
     c.syncCaptureMode();
     c.renderPostStrip(job);
     if (job) {
-      c.checkDuplicate(job, status);
+      if (!state.checkingStatus) c.checkDuplicate(job, status);
       c.loadCatalogMatch(job).catch(() => {});
       c.loadBestResumeRecommendation(job).catch(() => {});
       c.loadJobNotesTags(job);
@@ -231,7 +232,8 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
       c.hideCatalog();
     }
 
-    if (status.offline && state.settings.connected && !state.settings.needsReconnect)
+    if (state.checkingStatus) setStatus('Checking your pipeline…', '', { quiet: true });
+    else if (status.offline && state.settings.connected && !state.settings.needsReconnect)
       setStatus(status.error || 'Showing locally cached status.', 'warn');
     else if (!state.settings.connected)
       setStatus('Connect Linear Jobs to sync this role.', 'warn', { quiet: true });

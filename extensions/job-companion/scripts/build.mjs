@@ -118,6 +118,7 @@ const workerSources = [
   'background-telemetry.js',
   'background-auth.js',
   'background-settings.js',
+  'background-page-read.js',
   'background-catalog.js',
   'background-lookup.js',
   'background-overlay-state.js',
@@ -218,6 +219,7 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     cp(path.join(root, 'popup-runtime.js'), path.join(targetDir, 'popup-runtime.js')),
     cp(path.join(root, 'popup-capture.js'), path.join(targetDir, 'popup-capture.js')),
     cp(path.join(root, 'popup-chrome.js'), path.join(targetDir, 'popup-chrome.js')),
+    cp(path.join(root, 'popup-scan.js'), path.join(targetDir, 'popup-scan.js')),
     cp(
       path.join(root, 'popup-settings-actions.js'),
       path.join(targetDir, 'popup-settings-actions.js'),

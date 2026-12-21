@@ -473,3 +473,4 @@ export function registerAiApplyPageFields() {
   return ns;
 }
 registerAiApplyPageFields.isPageDep = true;
+registerAiApplyPageFields.provides = '__ljPage.createAiApplyFields';

@@ -299,6 +299,14 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
         button: 'Rescan',
       };
     }
+    if (state.checkingStatus) {
+      return {
+        action: 'save',
+        label: 'Checking your pipeline',
+        hint: 'Looking up whether this role is already saved.',
+        button: 'Checking…',
+      };
+    }
     const deadlineHint =
       deadline?.days >= 0 && deadline.days <= 14
         ? ` ${deadline.days === 0 ? 'Due today.' : `${deadline.days} days left.`}`

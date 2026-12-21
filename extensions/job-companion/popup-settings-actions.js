@@ -179,6 +179,8 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
         if (state.activeTab === 'settings') loadOutboxDetails().catch(() => {});
       }
       if (changes.linearJobStatusCache) followStageChange(changes.linearJobStatusCache);
+      if (changes.linearJobAiApply && !state.aiApply?.enabled && !state.aiApply?.active)
+        refreshAiApply(false);
       if (changes.linearJobOverlayPrefsV1 && state.activeTab === 'settings')
         loadOverlayPrefs().catch(() => {});
       if (changes[APP_THEME_KEY]) handleAppThemeChange(changes[APP_THEME_KEY].newValue);

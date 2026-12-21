@@ -507,3 +507,4 @@ export function registerFillDomOps() {
   return ns;
 }
 registerFillDomOps.isPageDep = true;
+registerFillDomOps.provides = '__ljPage.createFillDomOps';

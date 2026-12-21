@@ -400,3 +400,4 @@ export function registerExtractFeed() {
   return ns;
 }
 registerExtractFeed.isPageDep = true;
+registerExtractFeed.provides = '__ljExtract.extractPersonLead';

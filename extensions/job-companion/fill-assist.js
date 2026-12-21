@@ -283,4 +283,5 @@ export function registerFormAssist() {
   return ns;
 }
 registerFormAssist.isPageDep = true;
+registerFormAssist.provides = '__ljPage.createFormAssist';
 export const createFormAssist = (ctx) => registerFormAssist().createFormAssist(ctx);

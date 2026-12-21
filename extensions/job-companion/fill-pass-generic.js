@@ -326,3 +326,4 @@ export function registerFillPassGeneric() {
   return ns;
 }
 registerFillPassGeneric.isPageDep = true;
+registerFillPassGeneric.provides = '__ljPage.runFillGenericPasses';

@@ -13,6 +13,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   let inboxLoadSequence = 0;
   let aiApplyBusy = false;
   let aiApplyPollTimer = null;
+  let aiApplyPollWanted = false;
 
   function selectedResumeSelection() {
     const raw = String(state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId || '').trim();
@@ -329,6 +330,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         elements.aiApplyTimeline.append(li);
       }
     }
+    syncAiApplyPoll();
   }
 
   async function refreshAiApply(refresh = false) {
@@ -344,25 +346,26 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     }
   }
 
-  function stopAiApplyPoll() {
-    if (aiApplyPollTimer !== null && typeof clearInterval === 'function') {
-      clearInterval(aiApplyPollTimer);
+  // While it is off and idle, only a stored change can alter it (popup-settings-actions.js).
+  function syncAiApplyPoll() {
+    const ai = state.aiApply;
+    if (!aiApplyPollWanted || (ai && !ai.enabled && !ai.active)) {
+      if (aiApplyPollTimer !== null) clearInterval(aiApplyPollTimer);
       aiApplyPollTimer = null;
+      return;
     }
+    if (aiApplyPollTimer !== null || typeof setInterval !== 'function') return;
+    let inFlight = false;
+    aiApplyPollTimer = setInterval(() => {
+      if (inFlight || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      refreshAiApply(false).finally(() => (inFlight = false));
+    }, AI_APPLY_POLL_MS);
   }
 
-  function startAiApplyPoll() {
-    let aiApplyPollInFlight = false;
-    stopAiApplyPoll();
-    if (typeof setInterval === 'function') {
-      aiApplyPollTimer = setInterval(() => {
-        if (aiApplyPollInFlight || document.visibilityState === 'hidden') return;
-        aiApplyPollInFlight = true;
-        Promise.resolve(refreshAiApply(false)).finally(() => {
-          aiApplyPollInFlight = false;
-        });
-      }, AI_APPLY_POLL_MS);
-    }
+  function setAiApplyPoll(wanted) {
+    aiApplyPollWanted = wanted;
+    syncAiApplyPoll();
   }
 
   function bindApplyEvents() {
@@ -711,8 +714,8 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     loadInboxSummary,
     renderAiApply,
     refreshAiApply,
-    stopAiApplyPoll,
-    startAiApplyPoll,
+    stopAiApplyPoll: () => setAiApplyPoll(false),
+    startAiApplyPoll: () => setAiApplyPoll(true),
     bindApplyEvents,
   };
 };

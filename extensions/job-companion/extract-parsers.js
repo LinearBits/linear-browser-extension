@@ -569,3 +569,4 @@ export function registerExtractParsers() {
   return ns;
 }
 registerExtractParsers.isPageDep = true;
+registerExtractParsers.provides = '__ljExtract.parsers';

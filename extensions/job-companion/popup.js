@@ -72,6 +72,7 @@ let state = {
   tracking: false,
   canDisableTracking: false,
   currentStatus: 'untracked',
+  checkingStatus: false,
   queued: false,
   matchScore: null,
   matchEstimate: null,
@@ -103,9 +104,6 @@ let weeklyGoal = 10;
 let learnFlags = null;
 let resumeRecommendSeq = 0;
 let resumeRecommendKey = '';
-let inspectSequence = 0;
-let tabRefreshPending = false;
-let staleJobNotice = '';
 
 const ACTIVITY_KEY = 'linearJobActivityV1';
 const REMINDERS_KEY = 'linearJobReminders';
@@ -198,10 +196,7 @@ async function send(action, payload = {}) {
 // Save and Applied refuse when the tab moved on to another job; the panel then
 // re-scans so the next click acts on what the tab shows.
 function rescanIfStale(error) {
-  if (error?.code === 'stale_job') {
-    tabRefreshPending = true;
-    staleJobNotice = error.message;
-  }
+  if (error?.code === 'stale_job') tabScan.noteStaleJob(error.message);
   throw error;
 }
 
@@ -229,7 +224,7 @@ async function withBusy(message, task) {
     elements.retry.disabled = false;
     elements.applyEdits.disabled = false;
     syncControls();
-    if (tabRefreshPending) refreshForActiveTab();
+    tabScan.refreshIfPending();
   }
 }
 
@@ -649,10 +644,8 @@ const {
   handleAppThemeChange,
   refreshAiApply,
   refreshForActiveTab: (...args) => refreshForActiveTab(...args),
-  getInspectSequence: () => inspectSequence,
-  setTabRefreshPending: (next) => {
-    tabRefreshPending = next;
-  },
+  getInspectSequence: () => tabScan.currentScan(),
+  setTabRefreshPending: (next) => tabScan.setRefreshPending(next),
 });
 
 Object.assign(controllers, {
@@ -911,52 +904,14 @@ document.addEventListener('keydown', (event) => {
   clickIfEnabled(target);
 });
 
-function refreshForActiveTab() {
-  const sequence = (inspectSequence += 1);
-  if (state.busy) {
-    tabRefreshPending = true;
-    return;
-  }
-  tabRefreshPending = false;
-  controllers.clearPortalSecret?.();
-  if (elements.autofillPreviewDialog.open) closeModal(elements.autofillPreviewDialog);
-  state.autofillPreview = null;
-  render({ job: null, settings: state.settings, status: { status: 'untracked' } });
-  elements['panel-job'].dataset.view = 'scanning';
-  elements.roleOverview.hidden = true;
-  elements.scanProgress.hidden = false;
-  elements.role.textContent = 'Scanning this tab…';
-  send('inspect')
-    .then((res) => {
-      if (sequence !== inspectSequence) return;
-      render(res);
-      recordRecentJob(res.job).catch(() => {});
-      if (staleJobNotice) setStatus(staleJobNotice, 'warn');
-      staleJobNotice = '';
-      applyPendingHandoff().catch(() => {});
-      if (state.activeTab === 'apply' && state.settings?.connected) {
-        loadResumes().catch(() => {});
-        controllers.syncApplyStudio?.();
-        controllers.clearPortalSecret?.();
-        controllers.loadPortalCredentials?.().catch(() => {});
-        controllers.loadInboxSummary?.().catch(() => {});
-      } else if (state.activeTab === 'track' && state.settings?.connected) {
-        renderToday().catch(() => {});
-        controllers.loadInboxSummary?.().catch(() => {});
-      }
-    })
-    .catch((error) => {
-      if (sequence !== inspectSequence) return;
-      controllers.clearPortalSecret?.();
-      controllers.loadPortalCredentials?.().catch(() => {});
-      // Never leave the previous tab's job armed behind Save / Applied.
-      showInspectionFailure(error);
-    });
-}
-
-extensionApi.runtime?.onMessage?.addListener?.((message) => {
-  if (message?.action === 'companion:tabUpdated') refreshForActiveTab();
+const tabScan = globalThis.LinearJobPopupScan({
+  extensionApi, elements, state,
+  send: (...args) => send(...args),
+  render, setStatus, closeModal, recordRecentJob, applyPendingHandoff,
+  showInspectionFailure, loadResumes, renderToday,
+  getControllers: () => controllers,
 });
+const { refreshForActiveTab } = tabScan;
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('hashchange', () => openSettingsSection(currentSettingsSection()));
@@ -965,10 +920,14 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 }
 
 async function initialize() {
-  const sequence = ++inspectSequence;
+  const sequence = tabScan.beginScan();
   try {
     initTheme().catch(() => {});
-    const settingsResult = await send('getSettings');
+    const settingsRequest = send('getSettings');
+    let showEarlyJob;
+    const inspected = tabScan.scan(sequence, new Promise((resolve) => (showEarlyJob = resolve)));
+    inspected.catch(() => {});
+    const settingsResult = await settingsRequest;
     state.settings = settingsResult.settings;
     elements.apiBase.value = state.settings.apiBase;
     elements.appBase.value = state.settings.appBase;
@@ -994,9 +953,9 @@ async function initialize() {
       .catch(() => {});
     // The role can render while profile, fit and daily counts are still arriving.
     if (state.settings.connected) refreshProfile().catch(() => {});
-    if (sequence !== inspectSequence) return;
-    const result = await send('inspect');
-    if (sequence !== inspectSequence) return;
+    showEarlyJob();
+    const result = await inspected;
+    if (sequence !== tabScan.currentScan()) return;
     render(result);
     recordRecentJob(result.job).catch(() => {});
     await applyPendingHandoff();
@@ -1006,7 +965,7 @@ async function initialize() {
       setStatus('Turn on AI Apply to allow HTTPS access and start your queued applications.', 'ok');
     }
   } catch (error) {
-    if (sequence !== inspectSequence) return;
+    if (sequence !== tabScan.currentScan()) return;
     showInspectionFailure(error);
     renderRecentJobs();
   }

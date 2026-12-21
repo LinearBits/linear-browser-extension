@@ -366,5 +366,6 @@ export function registerFieldWidgets() {
   return ns;
 }
 registerFieldWidgets.isPageDep = true;
+registerFieldWidgets.provides = '__ljPage.createFieldWidgets';
 export const createFieldWidgets = (core, opts) =>
   registerFieldWidgets().createFieldWidgets(core, opts);

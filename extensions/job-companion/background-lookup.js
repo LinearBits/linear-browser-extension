@@ -9,6 +9,7 @@ import {
   normalizeStatus,
   uniqueId,
 } from './background-helpers.js';
+import { createSharedRequests } from './background-page-read.js';
 
 export const JOB_STAGE_LABELS = Object.freeze({
   untracked: 'Untracked',
@@ -107,6 +108,19 @@ export function savedJobFields(body, job) {
   };
 }
 
+const READ_ONLY_POSTS = new Set([
+  '/answers/suggest',
+  '/applications/batch-status',
+  '/applications/status',
+  '/catalog/match',
+  '/job-fit',
+]);
+
+/** Whether a request may change what the server answers about an application. */
+export function changesApplications(path, method = 'GET') {
+  return String(method).toUpperCase() !== 'GET' && !READ_ONLY_POSTS.has(path);
+}
+
 export function createStatusLookup(deps) {
   const {
     getSettings,
@@ -122,25 +136,38 @@ export function createStatusLookup(deps) {
     applicationSync,
   } = deps;
 
-  async function lookupStatus(job) {
+  const lookups = createSharedRequests();
+
+  /** An answer from before a write is never given to a caller that asks after it. */
+  function noteApplicationWrite() {
+    lookups.clear();
+  }
+
+  /** `recent` accepts an answer from moments ago, unless something was written since. */
+  async function lookupStatus(job, { recent = false } = {}) {
     const cached = await cachedStatus(job);
     if (!isValidatedJob(job)) return { ...cached, skipped: true, reason: 'not-a-job-page' };
     const settings = await getSettings();
     if (!settings.connectionToken) return { ...cached, offline: true, disconnected: true };
+    const query = {
+      url: job.canonicalUrl,
+      ats: job.ats || 'generic',
+      externalJobId: job.externalId || '',
+      ...(job.applyUrl ? { applyUrl: canonicalizeJobUrl(boundedText(job.applyUrl, 2000)) } : {}),
+      title: boundedText(job.title, 300),
+      company: boundedText(job.company, 300),
+      location: boundedText(job.location, 300),
+    };
+    return lookups.run(
+      JSON.stringify([settings.apiBase, settings.connectionToken, query]),
+      () => askStatus(job, query, cached, settings),
+      { recent },
+    );
+  }
+
+  async function askStatus(job, query, cached, settings) {
     try {
-      const statusOptions = {
-        method: 'POST',
-        body: {
-          url: job.canonicalUrl,
-          ats: job.ats || 'generic',
-          externalJobId: job.externalId || '',
-          ...(job.applyUrl ? { applyUrl: canonicalizeJobUrl(boundedText(job.applyUrl, 2000)) } : {}),
-          title: boundedText(job.title, 300),
-          company: boundedText(job.company, 300),
-          location: boundedText(job.location, 300),
-        },
-      };
-      const body = await apiRequest('/applications/status', statusOptions, settings);
+      const body = await apiRequest('/applications/status', { method: 'POST', body: query }, settings);
       const status = normalizeStatus(body);
       return withOutboxLock(async () => {
         if (!(await connectionIsCurrent(settings))) return { status: 'untracked', offline: true };
@@ -232,5 +259,5 @@ export function createStatusLookup(deps) {
       trackedRefreshCache.delete(trackedRefreshCache.keys().next().value);
   }
 
-  return { lookupStatus, supportsTrackedRefresh, maybeRefreshTrackedJob };
+  return { lookupStatus, noteApplicationWrite, supportsTrackedRefresh, maybeRefreshTrackedJob };
 }
