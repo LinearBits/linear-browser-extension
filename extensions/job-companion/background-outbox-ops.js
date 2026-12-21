@@ -189,6 +189,9 @@ export function scopeDenied(error) {
   return Number(error?.status || 0) === 403 && error?.code === 'insufficient_scope';
 }
 
+/** The code of an update the plan's job limit refused. */
+export const USAGE_LIMIT = 'usage_limit';
+
 export function retryError(error) {
   const status = Number(error?.status || 0);
   if (scopeDenied(error)) {
@@ -201,6 +204,9 @@ export function retryError(error) {
   if (status === 408) return { code: 'timeout', message: 'Request timed out; retry scheduled.' };
   if (status === 429) return { code: 'rate_limited', message: 'Service is busy; retry scheduled.' };
   if (status >= 500) return { code: 'server', message: 'Service unavailable; retry scheduled.' };
+  if (status === 402 && error?.body?.reason === 'usage_limit_reached') {
+    return { code: USAGE_LIMIT, message: 'Job limit reached. Upgrade to Pro, or retry after it resets.' };
+  }
   if (status >= 400) return { code: 'request', message: 'Request rejected; review required.' };
   return { code: 'network', message: 'Network unavailable; retry scheduled.' };
 }

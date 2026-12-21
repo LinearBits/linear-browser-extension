@@ -84,6 +84,7 @@ function capture(overrides = {}) {
     cachedStatus: async () => ({ applicationId: 'app-1', updatedAt: '2026-12-20T00:00:00Z' }),
     cacheStatus: async (_job, status) => log.events.push(['cached', status]),
     upsertFromPopup: async (job, status, evidence, tabId, options) => {
+      if (overrides.onSave) await overrides.onSave(page);
       log.saved.push({ job, status, evidence, tabId, options });
       return { status: 'saved', queued: false, matchScore: 82 };
     },
@@ -125,6 +126,47 @@ test('automatic mode adds a new job once, with its match and an undo', async () 
   await tick();
   assert.equal(await auto.review(9, JOB_URL), 'handled');
   assert.equal(auto.log.saved.length, 1);
+});
+
+test('automatic mode says once that the daily job limit is reached, then waits', async () => {
+  let tries = 0;
+  const auto = capture({
+    onSave: () => {
+      tries += 1;
+      throw Object.assign(new Error('limit'), { code: 'usage_limit', status: 402 });
+    },
+  });
+  assert.equal(await auto.review(9, JOB_URL), 'limited');
+  assert.match(auto.log.notices[0].text, /daily job limit/);
+  assert.deepEqual(auto.log.notices[0].actions, []);
+
+  // The next job is neither tried nor announced, and stays new for later.
+  auto.handleTabRemoved(9);
+  await tick();
+  assert.equal(await auto.review(9, JOB_URL), 'limited');
+  assert.equal(tries, 1);
+  assert.equal(auto.log.notices.length, 1);
+
+  // Nor after Chrome put the extension to sleep.
+  let wokenTries = 0;
+  const woken = capture({
+    session: auto.session,
+    storage: auto.storage,
+    onSave: () => {
+      wokenTries += 1;
+    },
+  });
+  woken.handleTabRemoved(9);
+  await tick();
+  assert.equal(await woken.review(9, JOB_URL), 'limited');
+  assert.equal(wokenTries, 0);
+
+  // Another account's connection has its own limit.
+  auto.page.token = 'ljx-pro';
+  auto.handleTabRemoved(9);
+  await tick();
+  assert.equal(await auto.review(9, JOB_URL), 'limited');
+  assert.equal(tries, 2);
 });
 
 test('a job already saved from another website is linked and never added again', async () => {
