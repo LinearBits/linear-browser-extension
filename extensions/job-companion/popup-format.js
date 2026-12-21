@@ -184,6 +184,7 @@ const POPUP_ELEMENT_IDS = [
   'overlayPillToggle',
   'tracking',
   'refreshTrackedJobs',
+  'shareListings',
   'telemetryToggle',
   'telemetryNote',
   'clearSnoozedDomainsBtn',

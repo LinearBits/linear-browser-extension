@@ -282,12 +282,14 @@ export function createBackgroundIntelFeatures(deps) {
       }
     }
     if (settings.connectionToken && cleanUrls.length) {
+      const share = settings.shareListings;
       try {
         const remote = await apiRequest(
           '/applications/batch-status',
           {
             method: 'POST',
             body: {
+              ...(share ? { share } : {}),
               urls: cleanUrls,
               items: cleanUrls.map((u) => {
                 const { ats, externalId } = deriveAtsIdentity(u);
@@ -297,7 +299,8 @@ export function createBackgroundIntelFeatures(deps) {
                   url: u,
                   ats,
                   externalJobId: externalId,
-                  ...(title && company
+                  // An employer's own careers page rarely repeats its name on each job.
+                  ...(title && (company || share)
                     ? {
                         title: boundedText(title, 300),
                         company: boundedText(company, 300),

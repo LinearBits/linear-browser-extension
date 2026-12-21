@@ -171,6 +171,10 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
         String(Boolean(state.settings.refreshTrackedJobs)),
       );
     }
+    if (elements.shareListings) {
+      elements.shareListings.textContent = state.settings.shareListings ? 'On' : 'Off';
+      elements.shareListings.setAttribute('aria-checked', String(Boolean(state.settings.shareListings)));
+    }
     const hasJob = Boolean(state.job);
     const tracked = isTrackedStatus(state.currentStatus);
     const connected = state.settings.connected && !state.settings.needsReconnect;
