@@ -20,7 +20,7 @@ Source of truth for the store entry. Upload the package from
 ```text
 Record browser walkthroughs with the controls off camera.
 
-LinearBits Creators puts your recording tools in a dock at the bottom of the screen and your script in a floating teleprompter under the camera. Both are separate windows, so a window capture of the website page (OBS Window Capture, for example) records the page and the marks you draw on it, never the controls.
+LinearBits Creators puts your recording tools in a small floating dock on any edge of the screen and your script in a floating teleprompter under the camera. Both are separate windows, so a window capture of the website page (OBS Window Capture, for example) records the page and the marks you draw on it, never the controls.
 
 DRAW ON THE PAGE
 • Highlight, pen, vanishing ink and laser pointer
@@ -55,7 +55,7 @@ TELEPROMPTER ON TOP, UNDER THE CAMERA
 • Check microphone levels locally, mute the meter, or stop it to release the microphone
 
 ONE-CLICK RECORDING LAYOUT
-• Arrange puts the prompter under the camera, the page in the middle at an exact 16:9 size and the dock along the bottom, with no overlaps
+• Arrange puts the prompter under the camera, the page in the middle at an exact 16:9 size and the dock on the edge you chose, with no overlaps
 • Optionally moves the page into a window without tabs or an address bar, and tells you exactly how many pixels to crop in OBS
 
 KEYBOARD
@@ -63,6 +63,8 @@ KEYBOARD
 • ` folds the dock into a slim strip
 • Control+Shift+D opens the dock, Control+Shift+P the prompter, Control+Shift+Space plays it, Control+Shift+X clears annotations (Mac; change them at chrome://extensions/shortcuts)
 • In the dock, tool letters pick tools, 1–8 pick colours, C clears annotations, Shift+C clears everything, Esc returns to Interact
+• Every menu and every option in it has its own key, shown on the button; ? lists them all
+• Shift+an arrow key moves the dock to the bottom, top, left or right
 
 Annotate HTTP and HTTPS websites from the separate dock. Chrome internal pages, extension store pages, and file URLs are excluded.
 

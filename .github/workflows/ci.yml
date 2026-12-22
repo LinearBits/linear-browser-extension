@@ -94,6 +94,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+      - name: Let Chromium create its sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run the worker browser test
         env:
           # The Makefile switches Node through nvm when it finds one; setup-node already did.

@@ -35,12 +35,38 @@ test('planLayout tiles prompter, page and dock with no overlap on a laptop scree
   assert.equal(plan.viewport.width * 9, plan.viewport.height * 16);
   assert.ok(plan.viewport.height >= 540, `viewport ${plan.viewport.width}×${plan.viewport.height}`);
   assert.equal(plan.prompter.top, MACBOOK.top);
-  assert.equal(plan.dock.top + plan.dock.height, MACBOOK.top + MACBOOK.height);
+  assert.equal(plan.dock.top + plan.dock.height, MACBOOK.top + MACBOOK.height - 8);
   assert.ok(!overlaps(plan.target, plan.prompter));
   assert.ok(!overlaps(plan.target, plan.dock));
   assert.equal(plan.target.width, plan.viewport.width);
   assert.equal(plan.target.height, plan.viewport.height + 28);
   assert.equal(plan.fitted, true);
+});
+
+test('planLayout keeps prompter, page and dock apart on every dock edge', () => {
+  for (const [position, dock] of [
+    ['bottom-center', { width: 580, height: 62 }],
+    ['top-center', { width: 580, height: 62 }],
+    ['left', { width: 90, height: 340 }],
+    ['right', { width: 90, height: 340 }],
+  ]) {
+    const plan = planLayout({
+      workArea: MACBOOK,
+      frame: { x: 0, y: 28 },
+      dock,
+      prompter: { width: 700, height: 220 },
+      position,
+    });
+    assert.ok(!overlaps(plan.target, plan.prompter), `${position}: page and prompter`);
+    assert.ok(!overlaps(plan.target, plan.dock), `${position}: page and dock`);
+    assert.ok(!overlaps(plan.prompter, plan.dock), `${position}: prompter and dock`);
+    assert.equal(plan.viewport.width * 9, plan.viewport.height * 16);
+    for (const rect of [plan.target, plan.prompter, plan.dock]) {
+      assert.ok(rect.left >= MACBOOK.left && rect.top >= MACBOOK.top, position);
+      assert.ok(rect.left + rect.width <= MACBOOK.left + MACBOOK.width, position);
+      assert.ok(rect.top + rect.height <= MACBOOK.top + MACBOOK.height, position);
+    }
+  }
 });
 
 test('a preset that does not fit falls back to the largest 16:9 that does', () => {
@@ -181,23 +207,25 @@ test('command validation accepts the dock vocabulary and nothing else', () => {
     assert.ok(!validCommand(command), JSON.stringify(command));
 });
 
-test('planDockPosition positions dock at each display edge correctly', () => {
+test('planDockPosition floats the dock just off each display edge', () => {
   const area = { left: 100, top: 50, width: 1400, height: 900 };
   const dock = { width: 800, height: 80 };
 
   const bottom = planDockPosition(area, dock, 'bottom-center');
-  assert.equal(bottom.top, area.top + area.height - dock.height);
+  assert.equal(bottom.top, area.top + area.height - dock.height - 8);
   assert.equal(bottom.left, area.left + (area.width - dock.width) / 2);
 
   const top = planDockPosition(area, dock, 'top-center');
-  assert.equal(top.top, area.top);
+  assert.equal(top.top, area.top + 8);
   assert.equal(top.left, area.left + (area.width - dock.width) / 2);
 
   const left = planDockPosition(area, dock, 'left');
-  assert.equal(left.left, area.left);
+  assert.equal(left.left, area.left + 8);
 
   const right = planDockPosition(area, dock, 'right');
-  assert.equal(right.left, area.left + area.width - dock.width);
+  assert.equal(right.left, area.left + area.width - dock.width - 8);
+
+  assert.deepEqual(planDockPosition(area, { width: 2000, height: 80 }, 'left').left, area.left);
 });
 
 test('makeRoomForDock shifts or resizes windows across all 4 edges', () => {

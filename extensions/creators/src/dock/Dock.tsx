@@ -1,7 +1,15 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { HIGHLIGHT_COLORS, type RecordingTool } from '@linearbits/recording-tools';
-import { RECORDING_SIZES, groupOf, type RecordingSize } from './catalog';
+import {
+  DEFAULT_DOCK_EDGE,
+  RECORDING_SIZES,
+  groupOf,
+  isVerticalEdge,
+  type DockEdge,
+  type RecordingSize,
+  type MenuId,
+} from './catalog';
 import { DockBars } from './DockBars';
 import { DockTrayContent, getMenuTitle } from './DockTrays';
 import {
@@ -11,7 +19,6 @@ import {
   readSavedRetakes,
   readSlim,
   type LayoutInfo,
-  type MenuId,
   type RetakeMarker,
 } from './dockPrimitives';
 import { useCaptureLink } from './useCaptureLink';
@@ -25,7 +32,7 @@ export type { RetakeMarker } from './dockPrimitives';
 const loadPinnedPrompter = () => import('./PinnedPrompter');
 const PinnedPrompter = lazy(loadPinnedPrompter);
 
-export function Dock() {
+export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEdge }) {
   const [notice, setNotice] = useState('');
   const [noticeHint, setNoticeHint] = useState(false);
   const noticeTimer = useRef(0);
@@ -65,17 +72,7 @@ export function Dock() {
   const [cleanDefault, setCleanDefault] = useState(true);
   const [layoutInfo, setLayoutInfo] = useState<LayoutInfo | null>(null);
   const [arranging, setArranging] = useState(false);
-  const [pillMode, setPillMode] = useState(false);
-  const [dockEdge, setDockEdge] = useState('bottom-center');
-  const dockEdgeRef = useRef(dockEdge);
-  dockEdgeRef.current = dockEdge;
-  const dockEdgeHydrated = useRef(false);
-  const pendingFirstSettle = useRef<{
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null>(null);
+  const [dockEdge, setDockEdge] = useState(initialEdge);
   const [retakes, setRetakes] = useState<RetakeMarker[]>(readSavedRetakes);
   const [removedRetakes, setRemovedRetakes] = useState<RetakeMarker[] | null>(null);
   const [lowerThirdTitle, setLowerThirdTitle] = useState('Presenter Name');
@@ -92,45 +89,27 @@ export function Dock() {
   const { direction, placeAt, collapsedSize } = useDockWindow(
     shellRef,
     mainRef,
-    menu !== null,
-    (rect) => {
-      if (!dockEdgeHydrated.current) {
-        pendingFirstSettle.current = rect;
-        return;
-      }
-      void action('make-room', { rect, position: dockEdgeRef.current });
-    },
+    menu !== null || notice !== '',
+    (rect) => void action('make-room', { rect, position: dockEdge }),
+    dockEdge,
   );
 
   useEffect(() => {
     let active = true;
     void chrome.storage.local
-      .get(['captureRecordingSize', 'captureCleanDefault', 'captureDockEdge'])
+      .get(['captureRecordingSize', 'captureCleanDefault'])
       .then((saved) => {
         if (!active) return;
         if (RECORDING_SIZES.some(([id]) => id === saved.captureRecordingSize))
           setSize(saved.captureRecordingSize as RecordingSize);
         if (typeof saved.captureCleanDefault === 'boolean')
           setCleanDefault(saved.captureCleanDefault);
-        if (typeof saved.captureDockEdge === 'string') {
-          dockEdgeRef.current = saved.captureDockEdge;
-          setDockEdge(saved.captureDockEdge);
-        }
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!active) return;
-        dockEdgeHydrated.current = true;
-        const rect = pendingFirstSettle.current;
-        if (rect) {
-          pendingFirstSettle.current = null;
-          void action('make-room', { rect, position: dockEdgeRef.current });
-        }
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [action]);
+  }, []);
 
   useEffect(() => {
     if (snapshot?.lowerThirdTitle) setLowerThirdTitle(snapshot.lowerThirdTitle);
@@ -195,7 +174,8 @@ export function Dock() {
       keyboardDriven.current = false;
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Tab' || event.key.startsWith('Arrow')) keyboardDriven.current = true;
+      if (event.key === 'Tab' || (event.key.startsWith('Arrow') && !event.shiftKey))
+        keyboardDriven.current = true;
     };
     const onMouseDown = (event: MouseEvent) => {
       const eventTarget = event.target instanceof Element ? event.target : null;
@@ -244,6 +224,11 @@ export function Dock() {
 
   const actions = useDockActionsAndShortcuts({
     menu,
+    trayRef,
+    toggleMenu,
+    linked,
+    mic,
+    dockEdge,
     setMenu,
     pinned,
     setPinned,
@@ -285,6 +270,7 @@ export function Dock() {
           className="dock-mini"
           aria-label="Close menu"
           title="Close (Esc)"
+          aria-keyshortcuts="Escape"
           onClick={() => setMenu(null)}
         >
           <X size={14} aria-hidden="true" />
@@ -337,6 +323,7 @@ export function Dock() {
           setRetakes={setRetakes}
           removedRetakes={removedRetakes}
           setRemovedRetakes={setRemovedRetakes}
+          mic={mic}
           send={send}
           action={action}
           pickAndClose={pickAndClose}
@@ -355,28 +342,17 @@ export function Dock() {
     </div>
   ) : null;
 
+  const vertical = isVerticalEdge(dockEdge);
+
   return (
-    <div ref={shellRef} className={`dock-shell tray-${direction}`}>
+    <div
+      ref={shellRef}
+      className={`dock-shell opens-${direction} ${vertical ? 'is-vertical' : ''}`}
+    >
       <div ref={mainRef} className="dock-main">
-        {notice ? (
-          <div
-            className={`dock-notice ${noticeHint ? 'is-hint' : ''}`}
-            role={noticeHint ? 'status' : 'alert'}
-          >
-            <span>{notice}</span>
-            <button
-              type="button"
-              className="dock-mini"
-              aria-label="Dismiss"
-              onClick={() => setNotice('')}
-            >
-              <X size={13} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
         <DockBars
-          pillMode={pillMode}
           slim={slim}
+          vertical={vertical}
           linked={linked}
           connected={connected}
           target={target}
@@ -394,13 +370,33 @@ export function Dock() {
           send={send}
           toggleMenu={toggleMenu}
           toggleSlim={toggleSlim}
-          onRestorePill={() => setPillMode(false)}
           openPrompter={actions.openPrompter}
           closePrompter={actions.closePrompter}
-          addRetake={actions.addRetake}
         />
       </div>
-      {tray}
+      {tray || notice ? (
+        <div className="dock-panel">
+          {notice ? (
+            <div
+              className={`dock-notice ${noticeHint ? 'is-hint' : ''}`}
+              role={noticeHint ? 'status' : 'alert'}
+            >
+              <span>{notice}</span>
+              <button
+                type="button"
+                className="dock-mini"
+                aria-label="Dismiss"
+                title="Dismiss (Esc)"
+                aria-keyshortcuts="Escape"
+                onClick={() => setNotice('')}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+          {tray}
+        </div>
+      ) : null}
       {pinned ? (
         <Suspense fallback={null}>
           <PinnedPrompter onClosed={() => setPinned(false)} onFailed={actions.onPinFailed} />

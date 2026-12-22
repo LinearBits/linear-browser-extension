@@ -11,10 +11,11 @@ import {
   VANISH_DURATIONS,
   type GroupId,
 } from './catalog';
-import { Chip, Palette, Section, Toggle, ToolGrid } from './dockPrimitives';
+import { Cell, Field, InkSections, Section, Swatches, ToolCells } from './dockPrimitives';
+import { keyProps } from './shortcuts';
 import type { DockTrayProps } from './dockTrayTypes';
 
-type DockToolGroupTrayProps = Pick<
+type ToolTrayProps = Pick<
   DockTrayProps,
   | 'snapshot'
   | 'tool'
@@ -24,298 +25,313 @@ type DockToolGroupTrayProps = Pick<
   | 'onChangeDarkness'
   | 'send'
   | 'pickAndClose'
-> & { id: GroupId };
+>;
 
-/** Drawing, shape/callout, zoom/spotlight, and privacy/blur tool group trays. */
-export function DockToolGroupTray({
-  id,
-  snapshot,
-  tool,
-  callout,
-  onChangeCallout,
-  darkness,
-  onChangeDarkness,
-  send,
-  pickAndClose,
-}: DockToolGroupTrayProps) {
-  const group = GROUPS.find((entry) => entry.id === id)!;
+const SPOTLIGHT_SHAPES = [
+  ['rounded', 'Rounded', 'o'],
+  ['rect', 'Square', 'b'],
+  ['circle', 'Circle', 'i'],
+] as const;
+
+function MarkOptions({ snapshot, send }: ToolTrayProps) {
   return (
     <>
-      <Section title="Tools" wide>
-        <ToolGrid tools={group.tools} current={tool} onPick={pickAndClose} />
+      <InkSections snapshot={snapshot} send={send} />
+      <Section title="Highlight blend">
+        {HIGHLIGHT_BLENDS.map(([mode, label, key]) => (
+          <Cell
+            key={mode}
+            shortcut={key}
+            active={(snapshot?.highlightBlend ?? 'multiply') === mode}
+            onClick={() => send({ type: 'highlight-blend', mode })}
+          >
+            {label}
+          </Cell>
+        ))}
       </Section>
-      {id === 'mark' ? (
-        <>
-          <Section title="Ink">
-            <Palette snapshot={snapshot} send={send} />
-          </Section>
-          <Section title="Vanishing ink duration">
-            <div className="dock-chips">
-              {VANISH_DURATIONS.map(([sec, label]) => (
-                <Chip
-                  key={sec}
-                  active={(snapshot?.vanishDuration ?? 3) === sec}
-                  onClick={() => send({ type: 'vanish-duration', duration: sec })}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </Section>
-          <Section title="Highlight blend mode">
-            <div className="dock-chips">
-              {HIGHLIGHT_BLENDS.map(([mode, label]) => (
-                <Chip
-                  key={mode}
-                  active={(snapshot?.highlightBlend ?? 'multiply') === mode}
-                  onClick={() => send({ type: 'highlight-blend', mode })}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </Section>
-        </>
-      ) : null}
-      {id === 'shape' ? (
-        <>
-          <Section title="Arrow style">
-            <div className="dock-chips">
-              {ARROW_STYLES.map(([style, label]) => (
-                <Chip
-                  key={style}
-                  active={(snapshot?.arrowStyle ?? 'straight') === style}
-                  onClick={() => send({ type: 'arrow-style', style })}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </Section>
-          <Section title="Stamp">
-            <div className="dock-stamps" role="group" aria-label="Stamps">
-              {STAMP_PRESETS.map((stamp) => (
-                <button
-                  key={stamp}
-                  type="button"
-                  className={`dock-stamp ${snapshot?.activeStamp === stamp ? 'is-active' : ''}`}
-                  aria-label={`Stamp ${stamp}`}
-                  aria-pressed={snapshot?.activeStamp === stamp}
-                  onClick={() => {
-                    send({ type: 'stamp-char', stamp });
-                    pickAndClose('stamp');
-                  }}
-                >
-                  {stamp}
-                </button>
-              ))}
-            </div>
-          </Section>
-          <Section title="Callout text">
-            <form
-              className="dock-inline-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                send({ type: 'text-prompt', text: callout.slice(0, 200) });
-                pickAndClose('text');
-              }}
-            >
-              <input
-                value={callout}
-                maxLength={200}
-                aria-label="Callout text"
-                onChange={(event) => onChangeCallout(event.target.value)}
-              />
-              <button type="submit" className="dock-chip">
-                Place
-              </button>
-            </form>
-            <div className="dock-row" style={{ marginTop: 6 }}>
-              <div className="dock-chips" role="group" aria-label="Callout size">
-                {CALLOUT_SIZES.map(([sz, label]) => (
-                  <Chip
-                    key={sz}
-                    active={(snapshot?.calloutSize ?? 'standard') === sz}
-                    onClick={() => send({ type: 'callout-style', size: sz })}
-                  >
-                    {label}
-                  </Chip>
-                ))}
-              </div>
-              <div className="dock-chips" role="group" aria-label="Callout theme">
-                {CALLOUT_THEMES.map(([th, label]) => (
-                  <Chip
-                    key={th}
-                    active={(snapshot?.calloutTheme ?? 'dark') === th}
-                    onClick={() => send({ type: 'callout-style', theme: th })}
-                  >
-                    {label}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-            <Palette snapshot={snapshot} send={send} compact />
-          </Section>
-        </>
-      ) : null}
-      {id === 'focus' ? (
-        <>
-          <Section title="Zoom">
-            <div className="dock-chips">
-              {([1.5, 2, 3] as const).map((scale) => (
-                <Chip
-                  key={scale}
-                  active={snapshot?.zoomScale === scale}
-                  onClick={() => send({ type: 'zoom-preset', scale })}
-                >
-                  {scale}×
-                </Chip>
-              ))}
-              <Chip onClick={() => send({ type: 'reset-zoom' })} title="Reset zoom (0)">
-                Reset
-              </Chip>
-            </div>
-          </Section>
-          <Section title="Magnifier loupe zoom">
-            <div className="dock-chips">
-              {LOUPE_FACTORS.map(([factor, label]) => (
-                <Chip
-                  key={factor}
-                  active={(snapshot?.loupeFactor ?? 2.5) === factor}
-                  onClick={() => send({ type: 'loupe-config', factor })}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </Section>
-          <Section title="Spotlight">
-            <div className="dock-chips">
-              {(
-                [
-                  ['rounded', 'Rounded'],
-                  ['rect', 'Square'],
-                  ['circle', 'Circle'],
-                ] as const
-              ).map(([shape, label]) => (
-                <Chip
-                  key={shape}
-                  active={snapshot?.spotlightShape === shape}
-                  onClick={() => send({ type: 'spotlight-shape', shape })}
-                >
-                  {label}
-                </Chip>
-              ))}
-              <Toggle
-                on={snapshot?.spotlightPulse}
-                label="Pulse animation"
-                title="Subtle rhythmic breathing pulse to draw viewer focus"
-                onClick={() => send({ type: 'toggle-spotlight-pulse' })}
-              />
-            </div>
-            <label className="dock-range">
-              <span>Dim {darkness}%</span>
-              <input
-                type="range"
-                min={20}
-                max={95}
-                step={5}
-                value={darkness}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  onChangeDarkness(value);
-                  send({ type: 'spotlight-darkness', darkness: value });
-                }}
-              />
-            </label>
-          </Section>
-          <Section title="Guides">
-            <div className="dock-chips">
-              <Toggle
-                on={snapshot?.readingGuide}
-                label="Reading guide"
-                onClick={() => send({ type: 'toggle-reading-guide' })}
-              />
-              <Toggle
-                on={snapshot?.crosshair}
-                label="Crosshair"
-                onClick={() => send({ type: 'toggle-crosshair' })}
-              />
-            </div>
-          </Section>
-        </>
-      ) : null}
-      {id === 'privacy' ? (
-        <>
-          <Section title="Blur style">
-            <div className="dock-chips">
-              {BLUR_STYLES.map(([style, label]) => (
-                <Chip
-                  key={style}
-                  active={(snapshot?.blurStyle ?? 'gaussian') === style}
-                  onClick={() => send({ type: 'blur-style', style })}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </Section>
-          <Section title="Hide private details">
-            <div className="dock-chips">
-              <Chip
-                onClick={() => send({ type: 'auto-redact-secrets' })}
-                title="Blur emails, keys and tokens on the page"
-              >
-                Blur secrets
-                {snapshot?.autoRedactedCount ? ` · ${snapshot.autoRedactedCount}` : ''}
-              </Chip>
-              <Chip
-                onClick={() => send({ type: 'restore-zapped' })}
-                disabled={!snapshot?.zappedCount}
-                title="Bring back elements hidden with the zapper"
-              >
-                Restore hidden{snapshot?.zappedCount ? ` · ${snapshot.zappedCount}` : ''}
-              </Chip>
-            </div>
-          </Section>
-          <Section title="Page">
-            <div className="dock-chips">
-              <Toggle
-                on={snapshot?.freezeAnimations}
-                label="Freeze motion"
-                onClick={() => send({ type: 'toggle-freeze-animations' })}
-              />
-              <Toggle
-                on={snapshot?.scrollLock}
-                label="Lock scroll"
-                onClick={() => send({ type: 'toggle-scroll-lock' })}
-              />
-              <Toggle
-                on={snapshot?.autoScroll}
-                label="Auto-scroll"
-                onClick={() => send({ type: 'toggle-auto-scroll' })}
-              />
-              <Toggle
-                on={snapshot?.designMode}
-                label="Edit text"
-                title="Type over page text for a take; Clear everything restores it"
-                onClick={() => send({ type: 'toggle-design-mode' })}
-              />
-            </div>
-            <div className="dock-chips" role="group" aria-label="Page filter">
-              {PAGE_FILTERS.map(([filter, label]) => (
-                <Chip
-                  key={filter}
-                  active={(snapshot?.pageFilter ?? 'none') === filter}
-                  onClick={() => send({ type: 'page-filter', filter })}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </Section>
-        </>
-      ) : null}
+      <Section title="Ink vanishes after" cols={4} narrow={4}>
+        {VANISH_DURATIONS.map(([duration, label, key]) => (
+          <Cell
+            key={duration}
+            shortcut={key}
+            active={(snapshot?.vanishDuration ?? 3) === duration}
+            onClick={() => send({ type: 'vanish-duration', duration })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+    </>
+  );
+}
+
+function ShapeOptions({ snapshot, send, callout, onChangeCallout, pickAndClose }: ToolTrayProps) {
+  return (
+    <>
+      <Swatches snapshot={snapshot} send={send} />
+      <Section title="Arrow style">
+        {ARROW_STYLES.map(([style, label, key]) => (
+          <Cell
+            key={style}
+            shortcut={key}
+            active={(snapshot?.arrowStyle ?? 'straight') === style}
+            onClick={() => send({ type: 'arrow-style', style })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+      <Section title="Stamp" cols={8} narrow={4} wide>
+        {STAMP_PRESETS.map((stamp, index) => (
+          <Cell
+            key={stamp}
+            shortcut={`shift+${index + 1}`}
+            label={`Stamp ${stamp}`}
+            active={snapshot?.activeStamp === stamp}
+            onClick={() => {
+              send({ type: 'stamp-char', stamp });
+              pickAndClose('stamp');
+            }}
+          >
+            {stamp}
+          </Cell>
+        ))}
+      </Section>
+      <form
+        className="dock-form is-wide"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send({ type: 'text-prompt', text: callout.slice(0, 200) });
+          pickAndClose('text');
+        }}
+      >
+        <Section title="Callout" cols={4} narrow={4} wide>
+          <Field
+            shortcut="e"
+            label="Callout text"
+            value={callout}
+            maxLength={200}
+            span={3}
+            onChange={onChangeCallout}
+          />
+          <Cell shortcut="p" type="submit" title="Place this callout on the page">
+            Place
+          </Cell>
+        </Section>
+      </form>
+      <Section title="Callout size">
+        {CALLOUT_SIZES.map(([size, label, key]) => (
+          <Cell
+            key={size}
+            shortcut={key}
+            active={(snapshot?.calloutSize ?? 'standard') === size}
+            onClick={() => send({ type: 'callout-style', size })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+      <Section title="Callout theme">
+        {CALLOUT_THEMES.map(([theme, label, key]) => (
+          <Cell
+            key={theme}
+            shortcut={key}
+            active={(snapshot?.calloutTheme ?? 'dark') === theme}
+            onClick={() => send({ type: 'callout-style', theme })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+    </>
+  );
+}
+
+function FocusOptions({ snapshot, send, darkness, onChangeDarkness }: ToolTrayProps) {
+  return (
+    <>
+      <Section title="Zoom" cols={4} narrow={4}>
+        {([1.5, 2, 3] as const).map((scale, index) => (
+          <Cell
+            key={scale}
+            shortcut={String(index + 1)}
+            active={snapshot?.zoomScale === scale}
+            onClick={() => send({ type: 'zoom-preset', scale })}
+          >
+            {`${scale}×`}
+          </Cell>
+        ))}
+        <Cell shortcut="0" title="Reset zoom" onClick={() => send({ type: 'reset-zoom' })}>
+          Reset
+        </Cell>
+      </Section>
+      <Section title="Magnifier" cols={4} narrow={4}>
+        {LOUPE_FACTORS.map(([factor, label, key]) => (
+          <Cell
+            key={factor}
+            shortcut={key}
+            active={(snapshot?.loupeFactor ?? 2.5) === factor}
+            onClick={() => send({ type: 'loupe-config', factor })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+      <Section title="Spotlight shape">
+        {SPOTLIGHT_SHAPES.map(([shape, label, key]) => (
+          <Cell
+            key={shape}
+            shortcut={key}
+            active={snapshot?.spotlightShape === shape}
+            onClick={() => send({ type: 'spotlight-shape', shape })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+      <Section title={`Spotlight dim ${darkness}%`}>
+        <label className="dock-range" data-keycap="M" title="Dim: press M, then ← and →">
+          <input
+            type="range"
+            aria-label="Spotlight dim"
+            min={20}
+            max={95}
+            step={5}
+            value={darkness}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              onChangeDarkness(value);
+              send({ type: 'spotlight-darkness', darkness: value });
+            }}
+            {...keyProps('m')}
+          />
+        </label>
+        <Cell
+          shortcut="p"
+          active={Boolean(snapshot?.spotlightPulse)}
+          title="A slow pulse that draws the eye to the spotlight"
+          onClick={() => send({ type: 'toggle-spotlight-pulse' })}
+        >
+          Pulse
+        </Cell>
+      </Section>
+      <Section title="Guides" cols={2} wide>
+        <Cell
+          shortcut="l"
+          active={Boolean(snapshot?.readingGuide)}
+          onClick={() => send({ type: 'toggle-reading-guide' })}
+        >
+          Reading guide
+        </Cell>
+        <Cell
+          shortcut="x"
+          active={Boolean(snapshot?.crosshair)}
+          onClick={() => send({ type: 'toggle-crosshair' })}
+        >
+          Crosshair
+        </Cell>
+      </Section>
+    </>
+  );
+}
+
+function PrivacyOptions({ snapshot, send }: ToolTrayProps) {
+  return (
+    <>
+      <Section title="Blur style" cols={2}>
+        {BLUR_STYLES.map(([style, label, key]) => (
+          <Cell
+            key={style}
+            shortcut={key}
+            active={(snapshot?.blurStyle ?? 'gaussian') === style}
+            onClick={() => send({ type: 'blur-style', style })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+      <Section title="Private details" cols={2}>
+        <Cell
+          shortcut="s"
+          title="Blur emails, keys and tokens on the page"
+          onClick={() => send({ type: 'auto-redact-secrets' })}
+        >
+          {`Blur secrets${snapshot?.autoRedactedCount ? ` · ${snapshot.autoRedactedCount}` : ''}`}
+        </Cell>
+        <Cell
+          shortcut="h"
+          disabled={!snapshot?.zappedCount}
+          title="Bring back hidden elements"
+          onClick={() => send({ type: 'restore-zapped' })}
+        >
+          {`Restore${snapshot?.zappedCount ? ` · ${snapshot.zappedCount}` : ''}`}
+        </Cell>
+      </Section>
+      <Section title="Page" cols={4} narrow={2} wide>
+        <Cell
+          shortcut="z"
+          active={Boolean(snapshot?.freezeAnimations)}
+          onClick={() => send({ type: 'toggle-freeze-animations' })}
+        >
+          Freeze motion
+        </Cell>
+        <Cell
+          shortcut="l"
+          active={Boolean(snapshot?.scrollLock)}
+          onClick={() => send({ type: 'toggle-scroll-lock' })}
+        >
+          Lock scroll
+        </Cell>
+        <Cell
+          shortcut="a"
+          active={Boolean(snapshot?.autoScroll)}
+          onClick={() => send({ type: 'toggle-auto-scroll' })}
+        >
+          Auto-scroll
+        </Cell>
+        <Cell
+          shortcut="t"
+          active={Boolean(snapshot?.designMode)}
+          title="Type over page text for a take; Clear everything restores it"
+          onClick={() => send({ type: 'toggle-design-mode' })}
+        >
+          Edit text
+        </Cell>
+      </Section>
+      <Section title="Page filter" cols={5} wide>
+        {PAGE_FILTERS.map(([filter, label, key]) => (
+          <Cell
+            key={filter}
+            shortcut={key}
+            active={(snapshot?.pageFilter ?? 'none') === filter}
+            onClick={() => send({ type: 'page-filter', filter })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
+    </>
+  );
+}
+
+const OPTIONS: Record<GroupId, (props: ToolTrayProps) => React.JSX.Element> = {
+  mark: MarkOptions,
+  shape: ShapeOptions,
+  focus: FocusOptions,
+  privacy: PrivacyOptions,
+};
+
+/** The tools of one group and the options that belong to them. */
+export function DockToolGroupTray({ id, ...props }: ToolTrayProps & { id: GroupId }) {
+  const Options = OPTIONS[id];
+  return (
+    <>
+      <ToolCells
+        tools={GROUPS.find((group) => group.id === id)!.tools}
+        current={props.tool}
+        onPick={props.pickAndClose}
+      />
+      <Options {...props} />
     </>
   );
 }

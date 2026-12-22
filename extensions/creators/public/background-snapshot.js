@@ -5,7 +5,12 @@ export const PROMPTER_PAGE = 'prompter.html';
 export const OPTIONS_PAGE = 'options.html';
 export const BRIDGE_SCRIPTS = ['capture-origins.js', 'content.js'];
 export const DOCK_PORT = 'capture-dock';
-export const DOCK_START = { width: 900, height: 96 };
+export const DOCK_EDGES = ['bottom-center', 'top-center', 'left', 'right'];
+/** Close to the dock's real size, so it barely moves when it measures itself. */
+export const dockStart = (position) =>
+  position === 'left' || position === 'right'
+    ? { width: 86, height: 340 }
+    : { width: 350, height: 96 };
 export const FALLBACK_AREA = { left: 0, top: 0, width: 1440, height: 900 };
 export const PROMPTER_KEYS = new Set([
   ' ',
@@ -55,7 +60,7 @@ export function validRect(rect) {
   return (
     Boolean(rect) &&
     ['left', 'top', 'width', 'height'].every((key) => Number.isFinite(rect[key])) &&
-    rect.width >= 120 &&
+    rect.width >= 40 &&
     rect.height >= 40 &&
     rect.width <= 10000 &&
     rect.height <= 10000

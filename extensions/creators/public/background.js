@@ -5,9 +5,10 @@ import {
   BRIDGE_SCRIPTS,
   DOCK_PAGE,
   DOCK_PORT,
-  DOCK_START,
+  DOCK_EDGES,
   FALLBACK_AREA,
   describe,
+  dockStart,
   fromPage,
   fromRecordingPage,
   pageUrl,
@@ -222,10 +223,9 @@ async function openDockWindow() {
     return existing.id;
   }
   const area = (await displayFor(await anchorWindow()))?.workArea ?? FALLBACK_AREA;
-  const width = Math.min(DOCK_START.width, area.width);
   const { captureDockEdge } = await chrome.storage.local.get('captureDockEdge');
-  const position = captureDockEdge || 'bottom-center';
-  const planned = planDockPosition(area, { width, height: DOCK_START.height }, position);
+  const position = DOCK_EDGES.includes(captureDockEdge) ? captureDockEdge : 'bottom-center';
+  const planned = planDockPosition(area, dockStart(position), position);
   const created = await chrome.windows.create({
     url: pageUrl(DOCK_PAGE),
     type: 'popup',

@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import {
   HIGHLIGHT_COLORS,
@@ -8,9 +8,9 @@ import {
   type RecordingToolsSnapshot,
 } from '@linearbits/recording-tools';
 import { GROUPS, TOOLS, TOOL_ICONS, type GroupId } from './catalog';
+import { barKeyProps, keyProps, keycap } from './shortcuts';
 import type { DockTarget } from './useCaptureLink';
 
-export type MenuId = GroupId | 'color' | 'stage' | 'prompter' | 'layout' | 'more' | 'retakes';
 export type Send = (command: RecordingToolsCommand) => void;
 
 export interface RetakeMarker {
@@ -33,29 +33,16 @@ export const RETAKES_KEY = 'linearbits.dock.retakes';
 export const GROUP_TOOLS_KEY = 'linearbits.dock.groupTools';
 export const SLIM_KEY = 'linearbits.dock.slim';
 
-export const PROMPTER_MENU_KEYS: Partial<Record<string, string>> = {
-  '-': '-',
-  '=': '=',
-  ArrowUp: 'ArrowUp',
-  ArrowDown: 'ArrowDown',
-  '[': '[',
-  ']': ']',
-  b: 'b',
-  B: 'b',
-  r: 'r',
-  R: 'r',
-};
-
 const WIDTHS = [
-  [4, 'Fine'],
-  [10, 'Medium'],
-  [18, 'Bold'],
+  [4, 'Fine', 'f'],
+  [10, 'Medium', 'm'],
+  [18, 'Bold', 'b'],
 ] as const;
 
 const STYLES = [
-  ['solid', 'Solid'],
-  ['dashed', 'Dashed'],
-  ['glow', 'Glow'],
+  ['solid', 'Solid', 's'],
+  ['dashed', 'Dashed', 'd'],
+  ['glow', 'Glow', 'g'],
 ] as const;
 
 export const pinningSupported = () => 'documentPictureInPicture' in window;
@@ -93,7 +80,7 @@ export function saveRetakes(items: RetakeMarker[]) {
 export function hasAnnotations(snapshot: RecordingToolsSnapshot | null): boolean {
   return Boolean(
     snapshot &&
-      (snapshot.marks > 0 || snapshot.spotlight || typeof snapshot.zoomScale === 'number'),
+    (snapshot.marks > 0 || snapshot.spotlight || typeof snapshot.zoomScale === 'number'),
   );
 }
 
@@ -161,6 +148,8 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="dock-kbd">{children}</kbd>;
 }
 
+const withKey = (label: string, key?: string) => (key ? `${label} (${keycap(key)})` : label);
+
 export function IconButton({
   icon: Icon,
   label,
@@ -168,7 +157,6 @@ export function IconButton({
   active = false,
   disabled = false,
   expanded,
-  className = '',
   onClick,
   children,
 }: {
@@ -178,23 +166,22 @@ export function IconButton({
   active?: boolean | undefined;
   disabled?: boolean | undefined;
   expanded?: boolean | undefined;
-  className?: string | undefined;
   onClick: () => void;
   children?: ReactNode;
 }) {
   return (
     <button
       type="button"
-      className={`dock-btn ${active ? 'is-active' : ''} ${className}`}
+      className={`dock-btn ${active || expanded ? 'is-active' : ''}`}
       aria-label={label}
       aria-pressed={expanded === undefined ? active : undefined}
       aria-expanded={expanded}
-      aria-keyshortcuts={shortcut}
-      title={shortcut ? `${label} (${shortcut})` : label}
+      {...barKeyProps(shortcut)}
+      title={withKey(label, shortcut)}
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon size={18} strokeWidth={2} aria-hidden="true" />
+      <Icon size={16} strokeWidth={2} aria-hidden="true" />
       {children}
     </button>
   );
@@ -204,6 +191,7 @@ export function SplitButton({
   icon,
   label,
   shortcut,
+  menuShortcut,
   active,
   open,
   disabled,
@@ -213,6 +201,7 @@ export function SplitButton({
   icon: LucideIcon;
   label: string;
   shortcut?: string | undefined;
+  menuShortcut: string;
   active: boolean;
   open: boolean;
   disabled?: boolean | undefined;
@@ -224,9 +213,9 @@ export function SplitButton({
       <IconButton
         icon={icon}
         label={label}
-        {...(shortcut ? { shortcut } : {})}
+        shortcut={shortcut}
         active={active}
-        disabled={Boolean(disabled)}
+        disabled={disabled}
         onClick={onMain}
       />
       <button
@@ -234,61 +223,88 @@ export function SplitButton({
         className="dock-caret"
         aria-label={`${label} options`}
         aria-expanded={open}
-        title={`${label} options`}
+        {...barKeyProps(menuShortcut)}
+        title={withKey(`${label} options`, menuShortcut)}
         disabled={disabled}
         onClick={onMenu}
       >
-        <ChevronDown size={12} strokeWidth={2.5} aria-hidden="true" />
+        <ChevronDown size={10} strokeWidth={2.5} aria-hidden="true" />
       </button>
     </span>
   );
 }
 
+/**
+ * A captioned grid of equal cells. `wide` spans the whole menu; `narrow` is the column count in
+ * the slimmer menu of a side dock.
+ */
 export function Section({
   title,
   children,
+  cols = 3,
+  narrow = Math.min(cols, 3),
   wide = false,
 }: {
   title: string;
   children: ReactNode;
-  wide?: boolean | undefined;
+  cols?: number;
+  narrow?: number;
+  wide?: boolean;
 }) {
   return (
     <section className={`dock-section ${wide ? 'is-wide' : ''}`} aria-label={title}>
       <h3>{title}</h3>
-      {children}
+      <div className="dock-grid" style={{ '--cols': cols, '--narrow': narrow } as CSSProperties}>
+        {children}
+      </div>
     </section>
   );
 }
 
-export function Chip({
-  active = false,
-  onClick,
+/** One action in a menu. The shortcut is required: it is drawn on the cell and runs it. */
+export function Cell({
+  shortcut,
+  icon: Icon,
+  label,
   children,
-  title,
+  active,
+  primary = false,
   disabled = false,
+  title,
+  onClick,
+  type = 'button',
 }: {
+  shortcut: string;
+  icon?: LucideIcon | undefined;
+  /** Accessible name when the visible content is not enough. */
+  label?: string | undefined;
+  children?: ReactNode;
   active?: boolean | undefined;
-  onClick: () => void;
-  children: ReactNode;
-  title?: string | undefined;
+  primary?: boolean | undefined;
   disabled?: boolean | undefined;
+  title?: string | undefined;
+  onClick?: (() => void) | undefined;
+  type?: 'button' | 'submit';
 }) {
+  const hint = title ?? label ?? (typeof children === 'string' ? children : undefined);
   return (
     <button
-      type="button"
-      className={`dock-chip ${active ? 'is-active' : ''}`}
+      type={type}
+      className={`dock-cell ${active ? 'is-active' : ''} ${primary ? 'is-primary' : ''}`}
+      aria-label={label}
       aria-pressed={active}
-      title={title}
+      title={hint ? withKey(hint, shortcut) : keycap(shortcut)}
       disabled={disabled}
       onClick={onClick}
+      {...keyProps(shortcut)}
     >
-      {children}
+      {Icon ? <Icon size={14} aria-hidden="true" /> : null}
+      {children ? <span className="dock-cell-text">{children}</span> : null}
     </button>
   );
 }
 
-export function ToolGrid({
+export function ToolCells({
   tools,
   current,
   onPick,
@@ -298,131 +314,100 @@ export function ToolGrid({
   onPick: (tool: RecordingTool) => void;
 }) {
   return (
-    <div className="dock-tool-grid" role="group" aria-label="Tools">
-      {tools.map((id) => {
-        const tool = TOOLS[id];
-        const Icon = TOOL_ICONS[id];
-        return (
-          <button
-            key={id}
-            type="button"
-            className={`dock-tool ${current === id ? 'is-active' : ''}`}
-            aria-pressed={current === id}
-            title={tool.hint}
-            onClick={() => onPick(id)}
-          >
-            <Icon size={17} aria-hidden="true" />
-            <span>{tool.label}</span>
-            {tool.key ? <Kbd>{tool.key}</Kbd> : null}
-          </button>
-        );
-      })}
-    </div>
+    <Section title="Tools" cols={4} narrow={2} wide>
+      {tools.map((id) => (
+        <Cell
+          key={id}
+          shortcut={TOOLS[id].key.toLowerCase()}
+          icon={TOOL_ICONS[id]}
+          active={current === id}
+          title={TOOLS[id].hint}
+          onClick={() => onPick(id)}
+        >
+          {TOOLS[id].label}
+        </Cell>
+      ))}
+    </Section>
   );
 }
 
-export function Palette({
-  snapshot,
-  send,
-  compact = false,
-}: {
+interface InkProps {
   snapshot: RecordingToolsSnapshot | null;
   send: Send;
-  compact?: boolean | undefined;
-}) {
-  const isCustomColor = Boolean(
-    snapshot?.color &&
-      !HIGHLIGHT_COLORS.includes(snapshot.color as (typeof HIGHLIGHT_COLORS)[number]),
-  );
+}
 
+export function Swatches({ snapshot, send }: InkProps) {
+  const color = snapshot?.color;
+  const isCustom = Boolean(
+    color && !HIGHLIGHT_COLORS.includes(color as (typeof HIGHLIGHT_COLORS)[number]),
+  );
+  const custom = color && /^#[0-9a-f]{6}$/i.test(color) ? color : '#34d399';
+  return (
+    <Section title="Ink" cols={9} narrow={9}>
+      {HIGHLIGHT_COLORS.map((hex, index) => (
+        <button
+          key={hex}
+          type="button"
+          className={`dock-swatch ${color === hex ? 'is-active' : ''}`}
+          style={{ '--swatch': hex } as CSSProperties}
+          aria-label={HIGHLIGHT_COLOR_NAMES[index]}
+          aria-pressed={color === hex}
+          title={`${HIGHLIGHT_COLOR_NAMES[index]} (${index + 1})`}
+          onClick={() => send({ type: 'color', color: hex })}
+          {...keyProps(String(index + 1))}
+        />
+      ))}
+      <label
+        className={`dock-swatch is-custom ${isCustom ? 'is-active' : ''}`}
+        style={{ '--swatch': custom } as CSSProperties}
+        title={`Custom color ${custom} (9)`}
+        data-keycap="9"
+      >
+        <input
+          type="color"
+          aria-label="Custom color"
+          value={custom}
+          onChange={(event) => send({ type: 'custom-color', color: event.target.value })}
+          {...keyProps('9')}
+        />
+      </label>
+    </Section>
+  );
+}
+
+export function InkSections({ snapshot, send }: InkProps) {
   return (
     <>
-      <div className="dock-swatches" role="group" aria-label="Colour">
-        {HIGHLIGHT_COLORS.map((hex, index) => (
-          <button
-            key={hex}
-            type="button"
-            className={`dock-swatch ${snapshot?.color === hex ? 'is-active' : ''}`}
-            style={{ '--swatch': hex } as CSSProperties}
-            aria-label={HIGHLIGHT_COLOR_NAMES[index]}
-            aria-pressed={snapshot?.color === hex}
-            title={`${HIGHLIGHT_COLOR_NAMES[index]} (${index + 1})`}
-            onClick={() => send({ type: 'color', color: hex })}
-          />
+      <Swatches snapshot={snapshot} send={send} />
+      <Section title="Stroke width">
+        {WIDTHS.map(([width, label, key]) => (
+          <Cell
+            key={width}
+            shortcut={key}
+            active={snapshot?.strokeWidth === width}
+            onClick={() => send({ type: 'stroke-width', width })}
+          >
+            {label}
+          </Cell>
         ))}
-        <label
-          className={`dock-swatch dock-swatch-custom ${isCustomColor ? 'is-active' : ''}`}
-          style={{ '--swatch': snapshot?.color || '#34d399' } as CSSProperties}
-          title={`Custom Hex Color (${snapshot?.color || '#34d399'})`}
-        >
-          <input
-            type="color"
-            value={
-              snapshot?.color && /^#[0-9a-fA-F]{6}$/i.test(snapshot.color)
-                ? snapshot.color
-                : '#34d399'
-            }
-            className="dock-color-picker-input"
-            onChange={(e) => send({ type: 'custom-color', color: e.target.value })}
-          />
-          <span className="dock-custom-plus">+</span>
-        </label>
-      </div>
-      {compact ? null : (
-        <div className="dock-row">
-          <div className="dock-chips" role="group" aria-label="Stroke width">
-            {WIDTHS.map(([width, label]) => (
-              <Chip
-                key={width}
-                active={snapshot?.strokeWidth === width}
-                onClick={() => send({ type: 'stroke-width', width })}
-              >
-                <span
-                  className="dock-stroke"
-                  style={{ height: Math.max(2, width / 3) }}
-                  aria-hidden="true"
-                />
-                {label}
-              </Chip>
-            ))}
-          </div>
-          <div className="dock-chips" role="group" aria-label="Stroke style">
-            {STYLES.map(([style, label]) => (
-              <Chip
-                key={style}
-                active={snapshot?.strokeStyle === style}
-                onClick={() => send({ type: 'stroke-style', style })}
-              >
-                {label}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      )}
+      </Section>
+      <Section title="Stroke style">
+        {STYLES.map(([style, label, key]) => (
+          <Cell
+            key={style}
+            shortcut={key}
+            active={snapshot?.strokeStyle === style}
+            onClick={() => send({ type: 'stroke-style', style })}
+          >
+            {label}
+          </Cell>
+        ))}
+      </Section>
     </>
   );
 }
 
-export function Toggle({
-  on,
-  label,
-  onClick,
-  title,
-}: {
-  on: boolean | undefined;
-  label: string;
-  onClick: () => void;
-  title?: string | undefined;
-}) {
-  return (
-    <Chip active={Boolean(on)} onClick={onClick} {...(title ? { title } : {})}>
-      <span className={`dock-led ${on ? 'is-on' : ''}`} aria-hidden="true" />
-      {label}
-    </Chip>
-  );
-}
-
-export function TargetChip({
+export function TargetButton({
   connected,
   target,
   onFocus,
@@ -435,53 +420,63 @@ export function TargetChip({
 }) {
   if (!connected)
     return (
-      <span className="dock-target is-idle" role="status">
+      <span className="dock-target is-idle" role="status" title="Connecting…">
         <span className="dock-dot" aria-hidden="true" />
-        <span className="dock-target-text">Connecting…</span>
+        <span className="dock-sr">Connecting…</span>
       </span>
-    );
-  if (!target)
-    return (
-      <button
-        type="button"
-        className="dock-target is-missing"
-        onClick={onOpenSite}
-        title="Open a LinearBits page to record"
-      >
-        <span className="dock-dot" aria-hidden="true" />
-        <span className="dock-target-text">
-          <b>Open LinearBits</b>
-          <small>No page linked</small>
-        </span>
-      </button>
     );
   return (
     <button
       type="button"
-      className="dock-target is-linked"
-      onClick={onFocus}
-      title={`Drawing on “${target.title}”. Click to show that page.`}
+      className={`dock-target ${target ? 'is-linked' : 'is-missing'}`}
+      {...barKeyProps('q')}
+      title={
+        target
+          ? `Drawing on “${target.title}”. Click to show that page. (Q)`
+          : 'No page linked. Open a LinearBits page to record (Q)'
+      }
+      onClick={target ? onFocus : onOpenSite}
     >
       <span className="dock-dot" aria-hidden="true" />
-      <span className="dock-target-text">
-        <b>{target.host}</b>
-        <small>{target.path === '/' ? target.title : target.path}</small>
+      <span className="dock-sr">
+        {target ? `Linked to ${target.host}. Show the page` : 'Open LinearBits'}
       </span>
     </button>
   );
 }
 
-export function OBSGuide() {
+/** A text input in a menu grid. Its shortcut focuses it; Enter submits, Esc leaves. */
+export function Field({
+  shortcut,
+  label,
+  value,
+  maxLength,
+  span = 1,
+  onChange,
+}: {
+  shortcut: string;
+  label: string;
+  value: string;
+  maxLength: number;
+  span?: number;
+  onChange: (value: string) => void;
+}) {
   return (
-    <ol className="dock-steps">
-      <li>
-        In OBS add <b>macOS Screen Capture</b> → Method <b>Window Capture</b>, and pick the
-        LinearBits page window.
-      </li>
-      <li>The dock and prompter are separate windows, so the recording never shows them.</li>
-      <li>
-        <b>Display Capture</b> records the whole screen, controls included. Use Window Capture.
-      </li>
-    </ol>
+    <label
+      className="dock-field"
+      style={{ gridColumn: `span ${span}` }}
+      data-keycap={keycap(shortcut)}
+      title={withKey(label, shortcut)}
+    >
+      <input
+        type="text"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        maxLength={maxLength}
+        onChange={(event) => onChange(event.target.value)}
+        {...keyProps(shortcut)}
+      />
+    </label>
   );
 }

@@ -10,6 +10,10 @@ import {
   validRect,
 } from './background-snapshot.js';
 
+const boundsOf = ({ left, top, width, height }) => ({ left, top, width, height });
+const sameBounds = (a, b) =>
+  Boolean(a) && Object.keys(boundsOf(a)).every((key) => Math.abs(a[key] - b[key]) <= 2);
+
 export function createLayoutAndPrompterHandlers({
   once,
   serial,
@@ -52,21 +56,22 @@ export function createLayoutAndPrompterHandlers({
     const win = await chrome.windows.get(tab.windowId);
     if (win.state === 'fullscreen' || win.state === 'minimized')
       return { ok: true, changed: false };
-    const room = makeRoomForDock(win, rect, position);
-    if (!room) return { ok: true, changed: false };
+    const { captureDockRoom: last } = await chrome.storage.session.get('captureDockRoom');
+    const mine = last?.windowId === win.id && sameBounds(last.after, win) ? last : null;
+    // A dock that moved to another edge first gives back the room it took on the last one.
+    const base = mine && mine.position !== position ? { ...win, ...mine.before } : win;
+    const room = makeRoomForDock(base, rect, position);
+    if (!room && base === win) return { ok: true, changed: false };
+    const before = mine?.before ?? boundsOf(win);
+    const after = { ...boundsOf(base), ...room };
     // A maximized window restores to its old bounds; pin it to the bounds measured here instead.
     await chrome.windows.update(
       win.id,
-      win.state === 'normal'
-        ? room
-        : {
-            state: 'normal',
-            left: room.left ?? win.left,
-            top: room.top ?? win.top,
-            width: room.width ?? win.width,
-            height: room.height ?? win.height,
-          },
+      win.state === 'normal' ? after : { state: 'normal', ...after },
     );
+    await chrome.storage.session.set({
+      captureDockRoom: { windowId: win.id, position, before, after },
+    });
     return { ok: true, changed: true };
   }
 
@@ -205,7 +210,7 @@ export function createLayoutAndPrompterHandlers({
     return chrome.tabs.get(tab.id);
   }
 
-  async function arrange({ size = 'fit', clean = false, dock } = {}) {
+  async function arrange({ size = 'fit', clean = false, dock, position = 'bottom-center' } = {}) {
     if (!['fit', '720p', '1080p'].includes(size)) return { ok: false, error: 'Unknown size.' };
     if (!validRect({ left: 0, top: 0, ...dock })) return { ok: false, error: 'Dock size missing.' };
     let tab = await targetTab();
@@ -237,6 +242,7 @@ export function createLayoutAndPrompterHandlers({
       dock: { width: dock.width, height: dock.height },
       prompter: prompter ? { width: prompter.width, height: prompter.height } : null,
       size,
+      position,
     });
     try {
       if (prompter && plan.prompter) await chrome.windows.update(prompter.id, plan.prompter);
