@@ -21,6 +21,7 @@ import {
   type LayoutInfo,
   type RetakeMarker,
 } from './dockPrimitives';
+import { usePrompterView } from '../prompterView';
 import { useCaptureLink } from './useCaptureLink';
 import { useDockActionsAndShortcuts } from './useDockActionsAndShortcuts';
 import { useDockMicrophone } from './useDockMicrophone';
@@ -50,6 +51,7 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
   const [pinned, setPinned] = useState(false);
   const [onTop, setOnTop] = useState(true);
   const prompterShown = prompterOpen || pinned;
+  const { view: prompterView } = usePrompterView();
   // Slim: the dock folds to link status, the current tool, undo, clear and the prompter.
   const [slim, setSlim] = useState(readSlim);
   const lastTool = useRef<RecordingTool>('highlight');
@@ -295,6 +297,7 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
           watermarkText={watermarkText}
           onChangeWatermarkText={setWatermarkText}
           prompterShown={prompterShown}
+          prompterView={prompterView}
           pinned={pinned}
           onTop={onTop}
           onToggleOnTop={() => {

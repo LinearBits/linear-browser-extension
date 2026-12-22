@@ -5,6 +5,7 @@ A Chrome extension for people who record their screen to teach. A small floating
 - [What it does](#what-it-does)
 - [Install, update and remove](#install-update-and-remove)
 - [First recording](#first-recording)
+- [Speak from points](#speak-from-points)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Supported sites](#supported-sites)
 - [Permissions](#permissions)
@@ -20,6 +21,7 @@ A Chrome extension for people who record their screen to teach. A small floating
 
 - **Draw on any web page.** 20 tools in four groups: Mark (highlight, pen, vanishing ink, laser), Shapes (arrow, box, circle, line, step badge, callout, stamp), Focus (spotlight, zoom, magnifier, ruler) and Privacy (blur, hide element, inspect), plus erase and the plain pointer.
 - **Dress the stage.** Whiteboard, blackboard, blueprint, dot-grid and split boards, composition grids, 16:9, 9:16 and 4:3 safe frames, letterbox ratios, page filters, a countdown, a timer and saved scenes.
+- **Speak from points.** The prompter shows one point at a time with its sub-points and facts, instead of every word. Paste an outline, or let it turn a script into points. See [Speak from points](#speak-from-points).
 - **Read a script.** The teleprompter plays pasted or written text at a set pace, stays above other windows by default, and exports SRT or VTT captions.
 - **Put the dock where you want it.** It floats along the bottom by default. Move it to the top, left or right in **Layout**, or drag it anywhere. Each menu is one compact grid, and every cell shows its shortcut.
 - **Arrange the screen.** **Layout → Arrange windows** gives the page an exact 16:9 size, places the prompter under the camera and keeps the dock clear of the page. It then shows the crop to enter in OBS.
@@ -44,8 +46,40 @@ The extension requires Chrome 116 or later.
 2. In the dock, open **Layout** and choose **Arrange windows**.
 3. In OBS, add a window capture of the page window. A display capture also records the dock and the prompter.
 4. Apply the crop the dock shows.
-5. Open the prompter, paste a script and press <kbd>Space</kbd>.
+5. Open the prompter and paste a script or an outline. Choose **Speak from points** (**Turn into points** for a script) or **Read every word**, then press <kbd>Space</kbd>.
 6. Pick a tool and draw. Press <kbd>Esc</kbd> to use the page normally again.
+
+## Speak from points
+
+Switch between **Points** and **Script** at the top of the prompter, or press <kbd>N</kbd>. Both views show the same script, and a recording keeps going while you switch.
+
+Paste an outline, or press <kbd>E</kbd> to write one. Each line has a kind:
+
+| Write | Kind | On screen |
+| --- | --- | --- |
+| `# Idea` | Idea | Heading, and one segment of the progress bar |
+| `- Point` | Point | The large line |
+| `  - Sub-point` | Sub-point | Under the point |
+| `  = 100,000 rows in 2 ms` | Fact | In its own box, with the figures highlighted |
+| `  ~ The time I got this wrong` | Your take | In your own color, for a story or an opinion |
+| `  > Open the visualizer` | On screen | Dimmed, as something to do rather than say |
+
+Numbered lists and titles with bullets under them also work.
+
+A pasted script becomes points on your computer, by rules and without an AI model. Spoken filler goes, long sentences break where they pause, and numbers become facts. Check the points before you record. They follow the script until you edit them, and **More options → Remake from script** starts again.
+
+| Key | Action |
+| --- | --- |
+| <kbd>Space</kbd> | Start the clock, then tick the point off and show the next |
+| <kbd>↑</kbd> | Back to the point before |
+| <kbd>[</kbd>, <kbd>]</kbd> | Previous idea, next idea |
+| <kbd>A</kbd> | Add your take under this point |
+| <kbd>E</kbd> | Edit the points |
+| <kbd>V</kbd> | Tick points off as you say them |
+| <kbd>P</kbd> | Pause or run the clock |
+| <kbd>?</kbd> | See every shortcut |
+
+At the end, the prompter lists the points you skipped. Set **Length** under **More options** to see a pace mark on the progress bar.
 
 ## Keyboard shortcuts
 
@@ -55,7 +89,7 @@ These work while Chrome is in front. To use one while another app is focused, se
 | --- | --- | --- |
 | Open the dock | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> |
 | Open or close the teleprompter | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> |
-| Play or pause the teleprompter | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
+| Play or pause the script, or go to the next point | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
 | Clear annotations | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>9</kbd> | <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> |
 
 In the dock, keys work without <kbd>Ctrl</kbd> or <kbd>⌘</kbd>. Press <kbd>?</kbd> to see them all.
@@ -69,7 +103,7 @@ In the dock, keys work without <kbd>Ctrl</kbd> or <kbd>⌘</kbd>. Press <kbd>?</
 | <kbd>0</kbd> | Reset zoom |
 | <kbd>Shift</kbd>+<kbd>N</kbd> | Save a PNG snapshot |
 | <kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd> | Flag a retake, flag a good take |
-| <kbd>Space</kbd> | Play or pause the prompter, or open it |
+| <kbd>Space</kbd> | Play or pause the script, go to the next point, or open the prompter |
 | <kbd>J</kbd> | Open or close the prompter |
 | <kbd>Shift</kbd>+<kbd>V</kbd>, <kbd>Shift</kbd>+<kbd>U</kbd> | Start or stop the microphone meter, mute it |
 | <kbd>Q</kbd> | Show the linked page, or open LinearBits |
@@ -116,7 +150,7 @@ Chrome asks separately for the microphone or for a tab, window or screen when yo
 
 | What | Where it goes |
 | --- | --- |
-| Scripts, bookmarks, retake notes and settings | `chrome.storage.local` in this profile |
+| Scripts, talking points, bookmarks, retake notes and settings | `chrome.storage.local` in this profile |
 | Current dock, prompter and tab state | `chrome.storage.session`, cleared when Chrome closes |
 | Page content | Read in the page to place marks and blur regions. It is not stored or sent |
 | Microphone level meter | Measured in the dock. No audio is recorded or sent |
@@ -124,7 +158,7 @@ Chrome asks separately for the microphone or for a tab, window or screen when yo
 | Scripts linked to a creator studio | Sent from the studio when you choose to. Later note changes go back to the matching studio tab on a trusted origin |
 | Scripts not linked to a studio | Stay in this profile. If you set a studio address, that studio's page can read up to 100 of them so that you can import them |
 
-The extension's code makes no requests to a server. One feature relies on a browser service: **Follow voice** uses Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it. Leave it off to keep audio on the device.
+The extension's code makes no requests to a server. Two features rely on a browser service: **Follow voice** in a script and **By voice** in points use Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it. Leave them off to keep audio on the device.
 
 ## Settings
 
@@ -208,7 +242,7 @@ flowchart LR
 
 **Updates reach open tabs.** On install or update, the service worker injects the current bridge into tabs that are already open, because Chrome only injects content scripts on load. An unpacked install keeps running the build it loaded. `options.html` compares the running `version_name` with the one on disk and offers a reload, which is automatic with `?update=1`.
 
-**Studio scripts are copies.** A studio on a trusted origin can send a selected script version through its content script after a click. The extension stores the copy by studio origin, account, script and version. A repeat send refreshes the text and keeps local bookmarks and retakes. Linked script text is read-only here. Note changes go to an open matching studio tab, which saves them through its own signed-in session. If the tab is closed, the notes stay local until that script opens in the studio. The extension never receives the studio's session cookie. The configured studio can also read scripts that have no studio link, to offer them for import, and its own popped-out prompter can drive the recorded tab through the `linearbits-capture-app` messages.
+**Studio scripts are copies.** A studio on a trusted origin can send a selected script version through its content script after a click. The extension stores the copy by studio origin, account, script and version. A repeat send refreshes the text and keeps local bookmarks, retakes and edited points. Linked script text is read-only here. Note changes go to an open matching studio tab, which saves them through its own signed-in session. If the tab is closed, the notes stay local until that script opens in the studio. The extension never receives the studio's session cookie. The configured studio can also read scripts that have no studio link, to offer them for import, and its own popped-out prompter can drive the recorded tab through the `linearbits-capture-app` messages.
 
 ### Source map
 
@@ -222,6 +256,8 @@ flowchart LR
 | [`src/dock/Dock.tsx`](src/dock/Dock.tsx) | Dock session and capture connection. [`DockTrays.tsx`](src/dock/DockTrays.tsx) renders the tool menus with grid cells from [`dockPrimitives.tsx`](src/dock/dockPrimitives.tsx) |
 | [`src/dock/shortcuts.ts`](src/dock/shortcuts.ts) | Menu and dock shortcuts. A menu cell declares its own key, which both labels it and runs it |
 | [`src/dock/useDockWindow.ts`](src/dock/useDockWindow.ts) | Sizes the dock window and keeps the bar in place on each edge |
+| [`src/PrompterSurface.tsx`](src/PrompterSurface.tsx) | The prompter in either window: view and script picker, and the recorder both views share |
+| [`src/points/outline.ts`](src/points/outline.ts) | Points text format. [`pointsFromScript.ts`](src/points/pointsFromScript.ts) makes points from a script, and [`PointsPrompter.tsx`](src/points/PointsPrompter.tsx) shows them |
 | [`src/teleprompter/TeleprompterModal.tsx`](src/teleprompter/TeleprompterModal.tsx) | Playback, script edits and window lifecycle. [`TeleprompterHeaderBar.tsx`](src/teleprompter/TeleprompterHeaderBar.tsx) holds the transport controls and [`TeleprompterViewport.tsx`](src/teleprompter/TeleprompterViewport.tsx) the script |
 | [`src/teleprompter/useTeleprompterVoiceFollow.ts`](src/teleprompter/useTeleprompterVoiceFollow.ts) | Speech recognition startup, result matching, restart limits and cleanup |
 | [`scripts/package.mjs`](scripts/package.mjs) | Origins, notices and reproducible ZIPs |

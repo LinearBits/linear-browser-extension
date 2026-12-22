@@ -238,6 +238,8 @@ export interface TeleprompterSettings {
   phraseChunkWords?: 1 | 2 | 3;
   countInBeep?: boolean;
   targetDurationSec?: number;
+  /** Talking points: the length to aim for, in minutes. 0 shows no target. */
+  pointsMinutes?: number;
   loopStartLine?: number | null;
   loopEndLine?: number | null;
   // Optics & Bionic Reading

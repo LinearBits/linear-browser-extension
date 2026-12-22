@@ -28,6 +28,7 @@ export const PROMPTER_KEYS = new Set([
   'm',
   'f',
   'v',
+  'n',
   'text-only',
 ]);
 

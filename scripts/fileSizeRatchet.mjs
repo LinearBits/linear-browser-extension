@@ -8,9 +8,9 @@ export const MAX_PRODUCTION_FILE_LINES = 600;
 
 export const FILE_SIZE_RATCHET = {
   'extensions/creators/src/teleprompter/promptTranscript.ts': 899,
-  'extensions/creators/src/teleprompter/TeleprompterHeaderBar.tsx': 723,
+  'extensions/creators/src/teleprompter/TeleprompterHeaderBar.tsx': 706,
   'extensions/creators/src/teleprompter/TeleprompterStudioDeck.tsx': 701,
-  'extensions/creators/src/teleprompter/TeleprompterViewport.tsx': 712,
+  'extensions/creators/src/teleprompter/TeleprompterViewport.tsx': 610,
   'extensions/job-companion/ai-apply.js': 679,
   'extensions/job-companion/background-helpers.js': 634,
   'extensions/job-companion/background-outbox.js': 673,

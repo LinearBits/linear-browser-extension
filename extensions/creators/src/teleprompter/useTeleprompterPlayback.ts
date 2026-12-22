@@ -7,6 +7,7 @@ import {
   writeProgress,
 } from './teleprompterModalHelpers';
 import { resolveRedlineText } from './promptTranscript';
+import { useScreenAwake } from './useScreenAwake';
 import { useTeleprompterVoiceFollow } from './useTeleprompterVoiceFollow';
 
 interface UseTeleprompterPlaybackArgs {
@@ -355,29 +356,7 @@ export function useTeleprompterPlayback({
     return () => window.clearInterval(t);
   }, [isPlaying, setElapsedSeconds]);
 
-  // Keep the screen awake while reading.
-  useEffect(() => {
-    if (!isPlaying) return;
-    const wakeLock = (
-      navigator as Navigator & {
-        wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> };
-      }
-    ).wakeLock;
-    if (!wakeLock) return;
-    let sentinel: { release(): Promise<void> } | null = null;
-    let cancelled = false;
-    wakeLock
-      .request('screen')
-      .then((lock) => {
-        if (cancelled) void lock.release().catch(() => undefined);
-        else sentinel = lock;
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      void sentinel?.release().catch(() => undefined);
-    };
-  }, [isPlaying]);
+  useScreenAwake(isPlaying);
 
   useTeleprompterVoiceFollow({
     voiceActive,

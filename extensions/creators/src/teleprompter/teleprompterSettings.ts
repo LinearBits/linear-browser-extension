@@ -29,6 +29,7 @@ const DEFAULT_TELEPROMPTER_SETTINGS: TeleprompterSettings = {
   phraseChunkWords: 1,
   countInBeep: false,
   targetDurationSec: 300,
+  pointsMinutes: 0,
   loopStartLine: null,
   loopEndLine: null,
   bionicReading: false,

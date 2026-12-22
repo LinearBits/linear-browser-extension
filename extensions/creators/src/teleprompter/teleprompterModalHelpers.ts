@@ -143,6 +143,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['U · Y · X · 0', 'Undo · redo · clear marks · reset zoom'],
   ['Ctrl/⌘+Z · Shift+Z', 'Undo / redo tool actions'],
   ['T', 'Transparent mode'],
+  ['N', 'Switch to talking points'],
   ['P', 'Pop out always on top / dock'],
   ['Alt+Shift+P', 'Clean view'],
   ['Alt+Shift+K · J', 'Start / stop recording · pause / resume'],
@@ -182,6 +183,29 @@ export function confirmInWindow(win: Window, message: string): boolean {
   } catch {
     return window.confirm(message);
   }
+}
+
+/** Asks before closing would end a running recording or drop an unsaved take. */
+export function confirmClosePrompter(
+  win: Window,
+  capture: { status: string; hasClip: boolean },
+  stopRecording: () => void,
+): boolean {
+  if (capture.status === 'recording' || capture.status === 'paused') {
+    if (
+      confirmInWindow(
+        win,
+        'A recording is running. Stop it now? The prompter stays open so you can save the take.',
+      )
+    )
+      stopRecording();
+    return false;
+  }
+  if (capture.status !== 'saving' && !capture.hasClip) return true;
+  return confirmInWindow(
+    win,
+    'Close the prompter? Your last take is only kept here — save it first if its download did not start.',
+  );
 }
 
 export function progressKey(scriptId: string, versionId: string): string {

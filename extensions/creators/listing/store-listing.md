@@ -46,6 +46,14 @@ STAGE THE SHOT
 RIGHT-CLICK TO FOCUS
 • Right-click anything on a website page: Spotlight this, Zoom to this, Frame this, Blur this or Hide this for the take
 
+SPEAK FROM POINTS, NOT A SCRIPT
+• One idea at a time: the point in large text, with its sub-points and the facts to get right beside it
+• Paste an outline, or turn a script into points on your own computer, with no AI service
+• Add your own take under any point while you talk
+• Space moves on; at the end you see what you skipped
+• Optional: points tick off as you say them (uses Chrome's speech recognition)
+• Switch to the word-for-word script at any time
+
 TELEPROMPTER ON TOP, UNDER THE CAMERA
 • Floats above every app by default, from the first click, so it can sit right under your camera over the page and still never appear in a window capture
 • Paste or write your script right in the floating prompter; it stays in this Chrome profile
@@ -61,7 +69,7 @@ ONE-CLICK RECORDING LAYOUT
 KEYBOARD
 • While a drawing tool is up, the page itself takes tool letters (H highlight, P pen, A arrow…), 1–8 for ink and Command+Z to undo; Esc returns to Interact
 • ` folds the dock into a slim strip
-• Control+Shift+D opens the dock, Control+Shift+P the prompter, Control+Shift+Space plays it, Control+Shift+X clears annotations (Mac; change them at chrome://extensions/shortcuts)
+• Control+Shift+D opens the dock, Control+Shift+P the prompter, Control+Shift+Space plays it or shows the next point, Control+Shift+X clears annotations (Mac; change them at chrome://extensions/shortcuts)
 • In the dock, tool letters pick tools, 1–8 pick colours, C clears annotations, Shift+C clears everything, Esc returns to Interact
 • Every menu and every option in it has its own key, shown on the button; ? lists them all
 • Shift+an arrow key moves the dock to the bottom, top, left or right
@@ -114,5 +122,6 @@ determine creditworthiness or for lending.
 
 > Open https://linearbits.com/ and click the extension icon (or press Control+Shift+D on Mac,
 > Alt+Shift+Q elsewhere). A dock window opens at the bottom of the screen. Pick Highlight and drag
-> on the page to draw. Choose the Prompter button in the dock and paste any text to read it.
+> on the page to draw. Choose the Prompter button in the dock, paste any text and choose Turn into
+> points or Read every word.
 > No account is needed.

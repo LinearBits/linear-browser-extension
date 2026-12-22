@@ -79,3 +79,49 @@ test('F078: captures storage.onChanged imports that arrive while initial storage
   );
   unmount();
 });
+
+test('a late reply to an earlier save does not undo a newer change', async () => {
+  const replies: Array<() => void> = [];
+  const script: CaptureScript = {
+    id: 'one',
+    title: 'One',
+    transcript: 'Hello',
+    bookmarks: [],
+    retakes: [],
+    createdAt: '2026-11-01T12:00:00.000Z',
+    updatedAt: '2026-11-01T12:00:00.000Z',
+  };
+  let stored = script;
+  vi.stubGlobal('chrome', {
+    storage: {
+      local: {
+        get: async () => ({ captureScriptsV2Migrated: true, 'captureScriptV2:one': script }),
+        set: async () => {},
+      },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+    runtime: {
+      sendMessage: ({ patch }: { patch: Partial<CaptureScript> }) =>
+        new Promise((resolve) =>
+          replies.push(() => {
+            // A slow worker stamps the older save with a later time.
+            stored = { ...stored, ...patch, updatedAt: new Date(Date.now() + 5000).toISOString() };
+            resolve({ ok: true, script: stored });
+          }),
+        ),
+    },
+  });
+  const { result, unmount } = renderHook(() => usePrompterScripts());
+  const tick = () => act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+  await tick();
+  act(() => result.current.updateSelected({ retakes: [] }));
+  act(() => result.current.updateSelected({ points: '- New' }));
+  await tick();
+  replies.shift()!();
+  await tick();
+  expect(result.current.selected?.points).toBe('- New');
+  replies.shift()!();
+  await tick();
+  expect(result.current.selected?.points).toBe('- New');
+  unmount();
+});

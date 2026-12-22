@@ -8,7 +8,14 @@ import {
 import { isStudioPage, recordingUrl, studioUrl } from './capture-hosts.js';
 import { DOCK_PAGE, PROMPTER_PAGE, fromPage, validId } from './background-snapshot.js';
 
-const PROMPTER_PATCH_KEYS = new Set(['title', 'transcript', 'blocks', 'bookmarks', 'retakes']);
+const PROMPTER_PATCH_KEYS = new Set([
+  'title',
+  'transcript',
+  'blocks',
+  'bookmarks',
+  'retakes',
+  'points',
+]);
 
 export function createStudioHandlers({ showPrompter, lastNormalWindowId }) {
   let importQueue = Promise.resolve();

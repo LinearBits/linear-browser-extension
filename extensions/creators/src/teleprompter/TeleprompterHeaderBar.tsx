@@ -1,4 +1,4 @@
-import { useId, useRef, type CSSProperties } from 'react';
+import { useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
   Bookmark,
   Contrast,
@@ -32,9 +32,12 @@ import {
 } from '@linearbits/recording-tools';
 import type { ParsedTranscriptLine, TeleprompterSettings } from './types';
 import { popOutFailureMessage, type PopOutHost } from './usePromptPopOut';
+import { TeleprompterRail } from './TeleprompterRail';
 import { RECORDING_TOOLS, TOOL_ICONS, clock } from './teleprompterModalHelpers';
 
 export interface TeleprompterHeaderBarProps {
+  /** Sits after Start: which view and which script. */
+  lead?: ReactNode;
   cleanView: boolean;
   isPlaying: boolean;
   countdown: number | null;
@@ -95,6 +98,7 @@ export interface TeleprompterHeaderBarProps {
 }
 
 export function TeleprompterHeaderBar({
+  lead,
   cleanView,
   isPlaying,
   countdown,
@@ -181,6 +185,7 @@ export function TeleprompterHeaderBar({
               {isPlaying ? 'Pause' : countdown !== null ? 'Cancel' : 'Start'}
             </span>
           </button>
+          {lead}
           <button
             type="button"
             className="yt-tp-icon-btn"
@@ -679,38 +684,16 @@ export function TeleprompterHeaderBar({
         </div>
       ) : null}
 
-      <div className="yt-tp-rail" hidden={cleanView} data-testid="tp-progress-rail">
-        <div className="yt-tp-rail-fill" style={{ width: `${progress * 100}%` }} />
-        {chapters.map((chapter) => (
-          <button
-            key={chapter.index}
-            type="button"
-            className={`yt-tp-rail-tick ${currentChapter?.index === chapter.index ? 'is-current' : ''}`}
-            style={{
-              left: `${totalSeconds > 0 ? (chapter.cumulativeSeconds / totalSeconds) * 100 : 0}%`,
-            }}
-            onClick={() => onJumpTo(chapter.index)}
-            aria-label={`Jump to ${chapter.text}`}
-            title={`${chapter.cumulativeTimestamp} · ${chapter.text}`}
-          />
-        ))}
-        {settings.showSubChapterMinimap
-          ? allLines
-              .filter((l) => l.kind !== 'speech' && l.kind !== 'chapter')
-              .map((cueLine) => (
-                <span
-                  key={`cue-tick-${cueLine.index}`}
-                  className={`yt-tp-rail-cue-dot is-${cueLine.kind}`}
-                  style={{
-                    left: `${
-                      totalSeconds > 0 ? (cueLine.cumulativeSeconds / totalSeconds) * 100 : 0
-                    }%`,
-                  }}
-                  title={`${cueLine.cumulativeTimestamp} · ${cueLine.text}`}
-                />
-              ))
-          : null}
-      </div>
+      <TeleprompterRail
+        hidden={cleanView}
+        progress={progress}
+        totalSeconds={totalSeconds}
+        chapters={chapters}
+        allLines={allLines}
+        currentChapter={currentChapter}
+        showCues={Boolean(settings.showSubChapterMinimap)}
+        onJumpTo={onJumpTo}
+      />
 
       {showObsTestBanner && !cleanView ? (
         <div className="yt-tp-obs-test-banner" data-testid="tp-obs-test-banner">

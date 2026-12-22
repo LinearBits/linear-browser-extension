@@ -17,6 +17,7 @@ const REMOTE_KEYS: Record<string, KeyboardEventInit> = {
   m: { key: 'm' },
   f: { key: 'f' },
   v: { key: 'v' },
+  n: { key: 'n' },
   // The prompter's own Option+Shift+P: hide its controls so the strip is all script.
   'text-only': { key: 'P', code: 'KeyP', altKey: true, shiftKey: true },
 };

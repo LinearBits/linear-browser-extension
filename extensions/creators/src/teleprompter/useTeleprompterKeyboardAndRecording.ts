@@ -8,7 +8,7 @@ import {
   PIP_PRESET_SIZES,
   POP_OUT_SIZE,
   RECORDING_TOOLS,
-  confirmInWindow,
+  confirmClosePrompter,
   isEditableTarget,
 } from './teleprompterModalHelpers';
 import type { ParsedTranscriptLine, TeleprompterSettings } from './types';
@@ -283,26 +283,8 @@ export function useTeleprompterKeyboardAndRecording({
   }, [setCountdown, setIsPlaying, stopCapture]);
 
   const requestClose = useCallback(() => {
-    if (recordingLive) {
-      if (
-        confirmInWindow(
-          hostWindow,
-          'A recording is running. Stop it now? The prompter stays open so you can save the take.',
-        )
-      )
-        stopRecording();
-      return;
-    }
-    if (
-      takeUnsaved &&
-      !confirmInWindow(
-        hostWindow,
-        'Close the prompter? Your last take is only kept here — save it first if its download did not start.',
-      )
-    )
-      return;
-    onClose();
-  }, [hostWindow, onClose, recordingLive, stopRecording, takeUnsaved]);
+    if (confirmClosePrompter(hostWindow, capture, stopRecording)) onClose();
+  }, [capture, hostWindow, onClose, stopRecording]);
 
   const previousCaptureStatus = useRef(capture.status);
   useEffect(() => {
