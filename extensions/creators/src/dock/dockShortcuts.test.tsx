@@ -170,6 +170,20 @@ test('a cell shortcut runs that cell, and an input shortcut focuses the input', 
   expect(posted.length).toBe(before);
 });
 
+test('the prompter menu follows the view, so its keys say what they do', async () => {
+  stored = { capturePrompterView: 'points' };
+  await openDock();
+  press(MENU_KEYS.prompter);
+  const body = tray()!;
+  expect(body.textContent).toContain('Next');
+  expect(body.textContent).not.toContain('Slower');
+  expect(
+    [...body.querySelectorAll<HTMLElement>('button')].some(({ dataset }) => dataset.key === 'n'),
+  ).toBe(true);
+  await act(async () => press('n'));
+  expect(actions).toContainEqual(expect.objectContaining({ key: 'n' }));
+});
+
 test('a focused slider keeps its arrow keys and leaves every other shortcut working', async () => {
   await openDock();
   press(MENU_KEYS.focus);

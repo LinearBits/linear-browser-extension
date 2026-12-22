@@ -53,6 +53,7 @@ test('reimport refreshes the source while keeping local recording notes', () => 
     ...initial,
     bookmarks: [{ id: 'bookmark-1' }],
     retakes: [{ time: '00:12', text: 'Try again' }],
+    points: '# My order\n- Start with the map',
   };
   const refreshed = mergeCaptureImport(
     edited,
@@ -65,6 +66,8 @@ test('reimport refreshes the source while keeping local recording notes', () => 
   assert.deepEqual(refreshed.metadata, normalized.metadata);
   assert.deepEqual(refreshed.bookmarks, edited.bookmarks);
   assert.deepEqual(refreshed.retakes, edited.retakes);
+  assert.equal(refreshed.points, edited.points);
+  assert.equal('points' in initial, false);
   assert.equal(refreshed.createdAt, initial.createdAt);
   assert.notEqual(
     captureSourceKey({ ...normalized.source, accountId: 'another-account' }),

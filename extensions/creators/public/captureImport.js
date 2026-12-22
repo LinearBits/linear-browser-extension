@@ -110,6 +110,8 @@ export function mergeCaptureImport(existing, transfer, id, now) {
     updatedAt,
     bookmarks: sameSource && Array.isArray(existing.bookmarks) ? existing.bookmarks : [],
     retakes: sameSource && Array.isArray(existing.retakes) ? existing.retakes : [],
+    // Edited talking points are the creator's own; a new version of the text does not replace them.
+    ...(sameSource && typeof existing.points === 'string' ? { points: existing.points } : {}),
     ...(transfer.metadata || (sameSource && existing?.metadata)
       ? { metadata: transfer.metadata || existing.metadata }
       : {}),

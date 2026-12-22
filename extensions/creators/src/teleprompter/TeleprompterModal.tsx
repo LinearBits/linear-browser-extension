@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { HIGHLIGHT_COLORS } from '@linearbits/recording-tools';
 import { loadTeleprompterSettings, persistTeleprompterSettings } from './teleprompterSettings';
@@ -9,7 +16,7 @@ import type {
   YouTubeScriptVersion,
 } from './types';
 import type { PopOutHost } from './usePromptPopOut';
-import { useStudioScreenRecorder } from './useStudioScreenRecorder';
+import type { useStudioScreenRecorder } from './useStudioScreenRecorder';
 import {
   buildPrompterTransformStyle,
   playSyncBeep,
@@ -58,6 +65,10 @@ export interface TeleprompterModalProps {
   compactPopOut?: boolean;
   compactControls?: boolean;
   embedded?: boolean;
+  /** View and script picker, shown in the bar. */
+  lead?: ReactNode;
+  /** The screen recorder, owned by the caller so a take survives a change of view. */
+  capture: ReturnType<typeof useStudioScreenRecorder>;
   onCaptureSourceReady?: (surface: 'browser' | 'window' | 'monitor' | null) => Promise<void> | void;
   onClose: () => void;
 }
@@ -81,6 +92,8 @@ export function TeleprompterModal({
   compactPopOut = false,
   compactControls = false,
   embedded = false,
+  lead,
+  capture,
   onCaptureSourceReady,
   onClose,
 }: TeleprompterModalProps) {
@@ -123,7 +136,6 @@ export function TeleprompterModal({
   const lineRefs = useRef<Map<number, HTMLElement>>(new Map());
   const noticeTimerRef = useRef<number | null>(null);
   const hostWindowRef = useRef<Window>(window);
-  const capture = useStudioScreenRecorder(script.title);
 
   useEffect(() => {
     return () => {
@@ -349,6 +361,7 @@ export function TeleprompterModal({
         ) : null}
 
         <TeleprompterHeaderBar
+          lead={lead}
           cleanView={cleanView}
           isPlaying={isPlaying}
           countdown={countdown}

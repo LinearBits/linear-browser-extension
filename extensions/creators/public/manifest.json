@@ -35,7 +35,7 @@
         "default": "Alt+Shift+Space",
         "mac": "MacCtrl+Shift+Space"
       },
-      "description": "Play or pause the teleprompter"
+      "description": "Play or pause the script, or go to the next point"
     },
     "clear-marks": {
       "suggested_key": {

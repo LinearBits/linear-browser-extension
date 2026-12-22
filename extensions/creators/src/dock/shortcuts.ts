@@ -114,7 +114,7 @@ export const KEY_HELP: ReadonlyArray<readonly [keys: string[], label: string]> =
   [['shift+n'], 'Snapshot PNG'],
   [['r'], 'Flag retake'],
   [['shift+r'], 'Good take'],
-  [[' '], 'Play or open prompter'],
+  [[' '], 'Play, next point, or open prompter'],
   [['j'], 'Open / close prompter'],
   [['shift+v'], 'Mic meter'],
   [['shift+u'], 'Mute mic meter'],

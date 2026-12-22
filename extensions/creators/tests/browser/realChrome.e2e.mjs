@@ -432,7 +432,7 @@ test(
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
       set.call(area, 'Chapter 1: Intro\\nOne pass with a hash map.\\nChapter 2: Proof\\nEverything behind us is in the map.');
       area.dispatchEvent(new Event('input', { bubbles: true }));
-      setTimeout(() => document.querySelector('form.capture-paste button[type="submit"]').click(), 50); })()`,
+      setTimeout(() => document.querySelector('[data-testid="read-full-script"]').click(), 50); })()`,
     );
     const playing = () =>
       cdp.evaluate(
@@ -464,25 +464,87 @@ test(
       'body',
       'a mouse click does not leave focus on the dock button',
     );
-    for (const type of ['keyDown', 'keyUp'])
-      await cdp.send(
-        'Input.dispatchKeyEvent',
-        {
-          type,
-          key: ' ',
-          code: 'Space',
-          windowsVirtualKeyCode: 32,
-          ...(type === 'keyDown' ? { text: ' ' } : {}),
-        },
-        dock,
-      );
+    const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+      for (const type of ['keyDown', 'keyUp'])
+        await cdp.send(
+          'Input.dispatchKeyEvent',
+          {
+            type,
+            key,
+            code,
+            windowsVirtualKeyCode,
+            modifiers,
+            ...(type === 'keyDown' ? { text: key } : {}),
+          },
+          dock,
+        );
+    };
+    await press(' ', 'Space', 32);
     assert.equal(
       await waitFor(playing, (value) => value === true),
       true,
       'Space started the prompter',
     );
+
+    // The same keys drive the points: N shows them from the prompter menu, Space moves on.
+    const point = () =>
+      cdp.evaluate(prompter, `document.querySelector('.pt-group.is-active .pt-lead')?.textContent ?? ''`);
+    const menuText = () =>
+      cdp.evaluate(dock, `document.querySelector('.dock-tray-body')?.textContent ?? ''`);
+    await press('P', 'KeyP', 80, 8);
+    await waitFor(menuText, (text) => /Slower/.test(text));
+    await press('n', 'KeyN', 78);
+    assert.equal(await waitFor(point), 'One pass with a hash map');
+    assert.match(await waitFor(menuText, (text) => /Next/.test(text)), /By voice/);
+    await press(' ', 'Space', 32);
+    await waitFor(() =>
+      cdp.evaluate(prompter, `Boolean(document.querySelector('.pt-primary.is-running'))`),
+    );
+    await press(' ', 'Space', 32);
+    assert.equal(
+      await waitFor(point, (text) => text.startsWith('Everything')),
+      'Everything behind us is in the map',
+    );
+    await press('P', 'KeyP', 80, 8);
   },
 );
+
+test('a full point fits the prompter strip and keeps every control in a tiny window', { skip }, async () => {
+  const { targetId } = await cdp.send('Target.createTarget', { url: ext('prompter.html?surface=compact') });
+  const prompter = await cdp.attach(targetId);
+  const size = (width, height) =>
+    cdp.send(
+      'Emulation.setDeviceMetricsOverride',
+      { width, height, deviceScaleFactor: 1, mobile: false },
+      prompter,
+    );
+  await size(760, 290);
+  await cdp.evaluate(
+    prompter,
+    `chrome.storage.local.set({ capturePrompterView: 'points', captureSelectedScriptV2: 'fit',
+      'captureScriptV2:fit': { id: 'fit', title: 'Fit', bookmarks: [], retakes: [],
+        createdAt: '2026-11-01T12:00:00.000Z', updatedAt: '2026-11-01T12:00:00.000Z',
+        transcript: 'Chapter 1: Fit',
+        points: '# Fit\\n- Solve Two Sum in one pass\\n  - The whole thing comes down to a single question you ask before you store anything\\n  - Most people write the double loop first\\n  = On 100,000 numbers it is about 5 billion comparisons\\n- Next' } })
+      .then(() => location.reload())`,
+  );
+  const overflow = () =>
+    cdp.evaluate(
+      prompter,
+      `(() => { const point = document.querySelector('.pt-group.is-active');
+      if (!point) return null;
+      const close = document.querySelector('[aria-label="Close prompter"]').getBoundingClientRect();
+      return { below: Math.max(0, Math.round(point.getBoundingClientRect().bottom - innerHeight)),
+        right: Math.max(0, Math.round(close.right - innerWidth)) }; })()`,
+    );
+  const fits = (value) => value && value.below === 0 && value.right === 0;
+  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0 }, '760 × 290');
+  await size(560, 213);
+  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0 }, '560 × 213');
+  await size(360, 320);
+  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0 }, '360 × 320');
+  await cdp.send('Target.closeTarget', { targetId });
+});
 
 test('Shift and an arrow key move the dock, and each edge opens its menus beside the bar', { skip }, async () => {
   const dock = await cdp.attach(

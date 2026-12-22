@@ -3,14 +3,9 @@ import {
   AlignCenter,
   Bookmark,
   Check,
-  Download,
   History,
   Keyboard,
-  Mic,
-  Pause,
-  Play,
   Repeat,
-  Square,
   Wand2,
   X,
 } from 'lucide-react';
@@ -25,11 +20,11 @@ import type {
   YouTubeScriptItem,
   YouTubeScriptVersion,
 } from './types';
+import { TeleprompterRecorder, type RecorderCapture } from './TeleprompterRecorder';
 import type { PopOutHost } from './usePromptPopOut';
 import {
   COLUMN_WIDTH,
   SHORTCUTS,
-  clock,
   isNumberOrComplexityToken,
   splitBionicWord,
 } from './teleprompterModalHelpers';
@@ -60,16 +55,7 @@ export interface TeleprompterStageAndFooterProps {
   inlineCommentText: string;
   showShortcuts: boolean;
   notice: string | null;
-  capture: {
-    status: string;
-    supported: boolean;
-    error: string | null;
-    elapsed: number;
-    hasClip: boolean;
-    surface: 'browser' | 'window' | 'monitor' | null;
-    download: () => void;
-    dismissClip: () => void;
-  };
+  capture: RecorderCapture;
   host: PopOutHost | null | undefined;
   upcomingCue: ParsedTranscriptLine | undefined;
   currentChapter: ParsedTranscriptLine | null;
@@ -558,104 +544,16 @@ export function TeleprompterViewport({
               : 'End of script'}
           </strong>
         </span>
-        <div className="yt-tp-capture" role="group" aria-label="Screen recorder">
-          {capture.status === 'idle' || capture.status === 'ready' ? (
-            <>
-              <button
-                type="button"
-                className="yt-tp-capture-record"
-                onClick={() => void onStartRecording()}
-                disabled={!capture.supported}
-                aria-label="Record Chrome screen"
-                title={
-                  !capture.supported
-                    ? 'Screen recording is unavailable in this browser'
-                    : host
-                      ? 'Choose a Chrome tab or window to keep the prompter out of the recording'
-                      : 'Pop out first to keep the prompter out of the recording'
-                }
-              >
-                <span className="yt-tp-capture-dot" /> Record
-              </button>
-              <button
-                type="button"
-                className={`yt-tp-footer-keys ${settings.recordMic ? 'is-active' : ''}`}
-                onClick={() => onUpdateSetting('recordMic', !settings.recordMic)}
-                aria-label="Include microphone in recording"
-                aria-pressed={settings.recordMic}
-                title={settings.recordMic ? 'Microphone included' : 'Include microphone audio'}
-              >
-                <Mic size={11} />
-              </button>
-              {capture.hasClip ? (
-                <>
-                  <button
-                    type="button"
-                    className="yt-tp-footer-keys"
-                    onClick={capture.download}
-                    aria-label="Save recording again"
-                    title="Save the last recording again"
-                  >
-                    <Download size={11} />
-                  </button>
-                  <button
-                    type="button"
-                    className="yt-tp-footer-keys"
-                    onClick={capture.dismissClip}
-                    aria-label="Clear saved take"
-                    title="Saved it — clear the take from memory"
-                  >
-                    <X size={11} />
-                  </button>
-                </>
-              ) : null}
-            </>
-          ) : capture.status === 'choosing' || capture.status === 'saving' ? (
-            <span className="yt-tp-capture-state" role="status">
-              {capture.status === 'choosing' ? 'Choosing…' : 'Saving…'}
-            </span>
-          ) : (
-            <>
-              <span
-                className={`yt-tp-capture-timer ${capture.status === 'paused' ? 'is-paused' : ''}`}
-                role="status"
-                title={
-                  capture.surface === 'monitor'
-                    ? 'Whole-screen capture includes the prompter'
-                    : 'Recording locally'
-                }
-              >
-                <span className="yt-tp-capture-dot" /> {clock(capture.elapsed)}
-              </span>
-              <button
-                type="button"
-                className="yt-tp-footer-keys"
-                onClick={capture.status === 'paused' ? onResumeRecording : onPauseRecording}
-                aria-label={capture.status === 'paused' ? 'Resume recording' : 'Pause recording'}
-                title="Pause / resume · Alt+Shift+J"
-              >
-                {capture.status === 'paused' ? <Play size={11} /> : <Pause size={11} />}
-              </button>
-              <button
-                type="button"
-                className="yt-tp-footer-keys"
-                onClick={onStopRecording}
-                aria-label="Stop and save recording"
-                title="Stop and save · Alt+Shift+K"
-              >
-                <Square size={10} />
-              </button>
-              {capture.surface === 'monitor' ? (
-                <span
-                  className="yt-tp-capture-warning"
-                  title="Whole-screen capture includes the floating prompter"
-                >
-                  Prompt visible
-                </span>
-              ) : null}
-            </>
-          )}
-        </div>
+        <TeleprompterRecorder
+          capture={capture}
+          popped={Boolean(host)}
+          recordMic={settings.recordMic}
+          onStart={onStartRecording}
+          onPause={onPauseRecording}
+          onResume={onResumeRecording}
+          onStop={onStopRecording}
+          onToggleMic={() => onUpdateSetting('recordMic', !settings.recordMic)}
+        />
         {currentChapter ? (
           <span className="yt-tp-footer-chapter" title={currentChapter.text}>
             {currentChapter.text}

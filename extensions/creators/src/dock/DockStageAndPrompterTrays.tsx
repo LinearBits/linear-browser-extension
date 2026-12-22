@@ -9,9 +9,11 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Download,
+  Ear,
   ExternalLink,
   Flag,
   FlipHorizontal2,
+  ListTree,
   Minus,
   Pin,
   Play,
@@ -327,6 +329,7 @@ export function DockScenesTray({ snapshot, send }: Pick<DockTrayProps, 'snapshot
 /** Teleprompter playback, takes and window controls. */
 export function DockPrompterTray({
   prompterShown,
+  prompterView,
   pinned,
   onTop,
   studio,
@@ -341,6 +344,7 @@ export function DockPrompterTray({
 }: Pick<
   DockTrayProps,
   | 'prompterShown'
+  | 'prompterView'
   | 'pinned'
   | 'onTop'
   | 'studio'
@@ -389,52 +393,108 @@ export function DockPrompterTray({
 
   return (
     <>
-      <Section title="Playback" cols={4} narrow={2} wide>
-        <Cell shortcut=" " icon={Play} title="Play or pause" onClick={() => prompterKey(' ')}>
-          Play
-        </Cell>
-        <Cell shortcut="-" icon={Minus} onClick={() => prompterKey('-')}>
-          Slower
-        </Cell>
-        <Cell shortcut="=" icon={Plus} onClick={() => prompterKey('=')}>
-          Faster
-        </Cell>
-        <Cell shortcut="b" icon={Bookmark} onClick={() => prompterKey('b')}>
-          Bookmark
-        </Cell>
-        <Cell
-          shortcut="ArrowUp"
-          icon={ArrowUp}
-          title="Previous line"
-          onClick={() => prompterKey('ArrowUp')}
-        >
-          Line
-        </Cell>
-        <Cell
-          shortcut="ArrowDown"
-          icon={ArrowDown}
-          title="Next line"
-          onClick={() => prompterKey('ArrowDown')}
-        >
-          Line
-        </Cell>
-        <Cell
-          shortcut="["
-          icon={ChevronsLeft}
-          title="Previous chapter"
-          onClick={() => prompterKey('[')}
-        >
-          Chapter
-        </Cell>
-        <Cell
-          shortcut="]"
-          icon={ChevronsRight}
-          title="Next chapter"
-          onClick={() => prompterKey(']')}
-        >
-          Chapter
-        </Cell>
-      </Section>
+      {prompterView === 'points' ? (
+        <Section title="Points" cols={3} narrow={2} wide>
+          <Cell
+            shortcut=" "
+            icon={ArrowDown}
+            title="Start, then tick this point off and show the next"
+            onClick={() => prompterKey(' ')}
+          >
+            Next
+          </Cell>
+          <Cell shortcut="ArrowUp" icon={ArrowUp} onClick={() => prompterKey('ArrowUp')}>
+            Back
+          </Cell>
+          <Cell
+            shortcut="v"
+            icon={Ear}
+            title="Tick points off as you say them"
+            onClick={() => prompterKey('v')}
+          >
+            By voice
+          </Cell>
+          <Cell
+            shortcut="["
+            icon={ChevronsLeft}
+            title="Previous idea"
+            onClick={() => prompterKey('[')}
+          >
+            Idea
+          </Cell>
+          <Cell
+            shortcut="]"
+            icon={ChevronsRight}
+            title="Next idea"
+            onClick={() => prompterKey(']')}
+          >
+            Idea
+          </Cell>
+          <Cell
+            shortcut="n"
+            icon={ScrollText}
+            title="Read every word instead"
+            onClick={() => prompterKey('n')}
+          >
+            Script
+          </Cell>
+        </Section>
+      ) : (
+        <Section title="Playback" cols={3} narrow={2} wide>
+          <Cell shortcut=" " icon={Play} title="Play or pause" onClick={() => prompterKey(' ')}>
+            Play
+          </Cell>
+          <Cell shortcut="-" icon={Minus} onClick={() => prompterKey('-')}>
+            Slower
+          </Cell>
+          <Cell shortcut="=" icon={Plus} onClick={() => prompterKey('=')}>
+            Faster
+          </Cell>
+          <Cell shortcut="b" icon={Bookmark} onClick={() => prompterKey('b')}>
+            Bookmark
+          </Cell>
+          <Cell
+            shortcut="ArrowUp"
+            icon={ArrowUp}
+            title="Previous line"
+            onClick={() => prompterKey('ArrowUp')}
+          >
+            Line
+          </Cell>
+          <Cell
+            shortcut="ArrowDown"
+            icon={ArrowDown}
+            title="Next line"
+            onClick={() => prompterKey('ArrowDown')}
+          >
+            Line
+          </Cell>
+          <Cell
+            shortcut="["
+            icon={ChevronsLeft}
+            title="Previous chapter"
+            onClick={() => prompterKey('[')}
+          >
+            Chapter
+          </Cell>
+          <Cell
+            shortcut="]"
+            icon={ChevronsRight}
+            title="Next chapter"
+            onClick={() => prompterKey(']')}
+          >
+            Chapter
+          </Cell>
+          <Cell
+            shortcut="n"
+            icon={ListTree}
+            title="Speak from points instead of every word"
+            onClick={() => prompterKey('n')}
+          >
+            Points
+          </Cell>
+        </Section>
+      )}
       <Section title="Takes">
         <Cell
           shortcut="r"

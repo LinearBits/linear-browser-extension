@@ -1,4 +1,5 @@
 import type { RecordingTool, RecordingToolsSnapshot } from '@linearbits/recording-tools';
+import type { PrompterView } from '../prompterView';
 import type { DockEdge, RecordingSize, MenuId } from './catalog';
 import type { LayoutInfo, RetakeMarker, Send } from './dockPrimitives';
 import type { DockActionResult } from './useCaptureLink';
@@ -24,6 +25,7 @@ export interface DockTrayProps {
   watermarkText: string;
   onChangeWatermarkText: (value: string) => void;
   prompterShown: boolean;
+  prompterView: PrompterView;
   pinned: boolean;
   onTop: boolean;
   onToggleOnTop: () => void;

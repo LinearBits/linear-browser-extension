@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TeleprompterModal } from './TeleprompterModal';
 import type { YouTubeScriptItem, YouTubeScriptVersion } from './types';
@@ -24,7 +25,14 @@ const script: YouTubeScriptItem = {
   createdAt: '2026-01-01', updatedAt: '2026-01-01',
 };
 
+const capture: ComponentProps<typeof TeleprompterModal>['capture'] = {
+  status: 'idle', elapsed: 0, surface: null, error: null, hasClip: false, supported: false,
+  begin: async () => false, pause: () => {}, resume: () => {}, stop: () => {},
+  download: () => {}, dismissClip: () => {},
+};
+
 const callbacks = {
+  capture,
   onSwitchVersion: vi.fn(), onAddBookmark: vi.fn(), onClose: vi.fn(),
   initialPopOut: false, recordingToolsEnabled: false,
 };

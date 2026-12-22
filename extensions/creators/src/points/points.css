@@ -1,0 +1,821 @@
+/* Talking points. The strip is usually about 760 × 290, right under the camera, so the bar is one
+   row and the point being said sits at the top of the stage. Colors come from the prompter themes. */
+
+.pt-window {
+  --pt-own: #a5b4fc;
+  --pt-pad: clamp(12px, 2.4cqi, 26px);
+}
+
+.pt-window.theme-paper-light {
+  --pt-own: #4338ca;
+}
+
+.pt-window svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.pt-window button:focus-visible,
+.pt-window textarea:focus-visible {
+  outline: 2px solid var(--tp-active);
+  outline-offset: 1px;
+}
+
+/* ---------- Bar ---------- */
+.pt-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 5px 0 6px;
+  background: var(--tp-bar);
+}
+
+.pt-bar[hidden],
+.pt-track[hidden] {
+  display: none;
+}
+
+.pt-bar .yt-tp-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.pt-primary {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 78px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tp-active);
+  color: var(--tp-active-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pt-primary:active {
+  filter: brightness(0.92);
+}
+
+.pt-clock {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tp-text);
+  font-size: 12.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-clock:hover:not(:disabled) {
+  background: var(--tp-control);
+}
+
+.pt-clock:disabled {
+  cursor: default;
+}
+
+.pt-clock svg {
+  width: 10px;
+  height: 10px;
+  color: var(--tp-dim);
+}
+
+.pt-clock small,
+.pt-count small {
+  color: var(--tp-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.pt-clock.is-over {
+  color: var(--tp-alert);
+}
+
+.pt-count {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+}
+
+.pt-actions .yt-tp-capture {
+  padding: 0 6px 0 0;
+  border: 0;
+}
+
+.pt-actions .yt-tp-capture-record,
+.pt-actions .yt-tp-capture-timer,
+.pt-actions .yt-tp-footer-keys {
+  height: 24px;
+}
+
+.pt-actions .yt-tp-capture svg {
+  width: 11px;
+  height: 11px;
+}
+
+.pt-actions .is-voice-listening {
+  animation: pt-listen 1.8s ease-in-out infinite;
+}
+
+.pt-actions .is-voice-paused {
+  color: var(--tp-cue);
+}
+
+@keyframes pt-listen {
+  50% {
+    background: color-mix(in srgb, var(--tp-active) 26%, transparent);
+  }
+}
+
+/* ---------- One segment per idea ---------- */
+.pt-track {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 0 6px 5px;
+  background: var(--tp-bar);
+}
+
+.pt-track button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 6px;
+  height: 4px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--tp-control);
+}
+
+/* A 4px bar is hard to hit; the target reaches past it. */
+.pt-track button::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.pt-track button:hover,
+.pt-track button.is-here {
+  background: color-mix(in srgb, var(--tp-active) 34%, var(--tp-control));
+}
+
+.pt-track i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--tp-active);
+  transition: width 0.25s ease;
+}
+
+.pt-pace {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--tp-text);
+}
+
+/* ---------- Stage ---------- */
+.pt-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.pt-stage {
+  /* The creator's size, unless the window is too small to hold a point at that size. */
+  --pt-share: 5.2cqi;
+  --s: min(var(--pt-size), var(--pt-share));
+
+  position: relative;
+  height: 100%;
+  overflow: hidden auto;
+  padding: 0 var(--pt-pad);
+  scrollbar-width: none;
+  overflow-wrap: anywhere;
+}
+
+/* Room for the last point to reach the top. As padding it would make the stage taller than the window. */
+.pt-stage::after {
+  content: '';
+  display: block;
+  height: 85%;
+}
+
+.pt-stage ol,
+.pt-stage ul,
+.pt-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-idea {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 calc(var(--pt-pad) * -1);
+  padding: 7px var(--pt-pad) 3px;
+  background: var(--tp-bg);
+  color: var(--tp-dim);
+  font-size: clamp(12px, calc(var(--s) * 0.42), 20px);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.pt-section + .pt-section {
+  margin-top: calc(var(--s) * 0.16);
+}
+
+.pt-section > ol:first-child {
+  padding-top: 5px;
+}
+
+.pt-idea button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.pt-idea span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.is-here > .pt-idea {
+  color: var(--tp-active);
+}
+
+.theme-transparent .pt-idea {
+  background: transparent;
+  backdrop-filter: blur(var(--tp-glass-blur, 14px));
+}
+
+.pt-lead {
+  display: block;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tp-muted);
+  font: inherit;
+  font-size: calc(var(--s) * 0.62);
+  font-weight: 550;
+  line-height: 1.3;
+  text-align: left;
+  text-wrap: pretty;
+}
+
+.pt-group.is-said:not(.is-active) .pt-lead {
+  color: var(--tp-dim);
+}
+
+.pt-group:not(.is-active) .pt-lead:hover {
+  color: var(--tp-text);
+}
+
+.pt-group.is-idea .pt-lead {
+  color: var(--tp-active);
+}
+
+.pt-tick {
+  margin-right: 7px;
+  color: var(--tp-active);
+  vertical-align: -0.1em;
+}
+
+.pt-group.is-active,
+.pt-finish {
+  --s: calc(min(var(--pt-size), var(--pt-share)) * var(--fit, 1));
+
+  padding-bottom: calc(var(--s) * 0.3);
+}
+
+.pt-group.is-active .pt-lead {
+  color: var(--tp-text);
+  font-size: var(--s);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  cursor: default;
+  user-select: text;
+}
+
+.pt-group.is-active.is-idea .pt-lead {
+  color: var(--tp-active);
+}
+
+.pt-group.is-active > * {
+  animation: pt-in 0.16s ease-out;
+}
+
+@keyframes pt-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+.pt-figure {
+  color: var(--tp-cue);
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sub-points on the left, facts beside them, so neither pushes the other off the strip. */
+.pt-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px clamp(14px, 3cqi, 34px);
+  padding-top: calc(var(--s) * 0.16);
+  font-size: calc(var(--s) * 0.6);
+  line-height: 1.32;
+}
+
+.pt-subs {
+  flex: 1 1 0;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.pt-item button,
+.pt-add {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  width: 100%;
+  padding: 0.1em 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tp-text);
+  font: inherit;
+  text-align: left;
+}
+
+.pt-item svg {
+  width: 0.72em;
+  height: 0.72em;
+  color: var(--tp-dim);
+  transform: translateY(0.06em);
+}
+
+.pt-item.is-own,
+.pt-item.is-own button,
+.pt-item.is-own svg {
+  color: var(--pt-own);
+}
+
+.pt-item.is-cue button {
+  color: var(--tp-muted);
+}
+
+.pt-item.is-cue svg {
+  color: var(--tp-cue);
+}
+
+.pt-item.is-said button {
+  color: var(--tp-dim);
+}
+
+.pt-item.is-said .pt-figure {
+  color: inherit;
+}
+
+.pt-item.is-said span {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.pt-facts {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 5px;
+  max-width: 44%;
+}
+
+.pt-facts:only-child {
+  max-width: none;
+}
+
+.pt-facts .pt-item button {
+  padding: 0.22em 0.6em;
+  background: var(--tp-cue-soft);
+  font-weight: 600;
+}
+
+.pt-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.1em 0.4em;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tp-control);
+  color: var(--tp-text);
+  font: inherit;
+}
+
+.pt-add input::placeholder {
+  color: var(--tp-dim);
+}
+
+.pt-finish {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: calc(var(--s) * 0.3) 0 40px;
+  font-size: calc(var(--s) * 0.56);
+}
+
+.pt-finish strong {
+  color: var(--tp-text);
+  font-size: calc(var(--s) * 0.9);
+  letter-spacing: -0.015em;
+}
+
+.pt-finish > span {
+  color: var(--tp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-finish ul {
+  grid-column: 1 / -1;
+}
+
+.pt-finish button {
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--tp-cue);
+  font: inherit;
+  text-align: left;
+}
+
+.pt-finish button:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Options ---------- */
+.pt-menu {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  z-index: 12;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: min(340px, calc(100% - 12px));
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--tp-line);
+  border-radius: 10px;
+  background: var(--tp-raised);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.pt-menu > button,
+.pt-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tp-control);
+  color: var(--tp-text);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.pt-menu > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tp-text) 14%, transparent);
+}
+
+.pt-menu > button[aria-pressed='true'] {
+  background: var(--tp-active-soft);
+  color: var(--tp-active);
+}
+
+.pt-menu > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pt-menu kbd {
+  color: var(--tp-muted);
+  font: inherit;
+  font-size: 11px;
+}
+
+.pt-menu > .pt-tiny-only {
+  display: none;
+}
+
+.pt-stepper {
+  gap: 0;
+  padding-right: 3px;
+}
+
+.pt-stepper span {
+  margin-right: auto;
+}
+
+.pt-stepper output {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pt-stepper button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--tp-muted);
+}
+
+.pt-stepper button:hover {
+  background: var(--tp-control);
+  color: var(--tp-text);
+}
+
+.pt-stepper svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- Editor ---------- */
+.pt-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.pt-kinds {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 0 6px 5px;
+  border-bottom: 1px solid var(--tp-line);
+  background: var(--tp-bar);
+}
+
+.pt-kinds button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tp-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.pt-kinds button:hover {
+  background: var(--tp-control);
+  color: var(--tp-text);
+}
+
+.pt-kinds button[aria-pressed='true'] {
+  background: var(--tp-active-soft);
+  color: var(--tp-active);
+}
+
+.pt-kinds svg,
+.pt-row svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pt-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 5px 8px 24px;
+  scrollbar-width: thin;
+}
+
+.pt-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
+.pt-row:focus-within {
+  background: var(--tp-control);
+}
+
+.pt-row svg {
+  margin-top: 7px;
+  color: var(--tp-dim);
+}
+
+.pt-row textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  overflow: hidden;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--tp-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: none;
+  field-sizing: content;
+}
+
+.pt-window .pt-row textarea:focus-visible {
+  outline: 0;
+}
+
+.pt-row textarea::placeholder {
+  color: var(--tp-dim);
+}
+
+.pt-row.is-idea {
+  margin-top: 5px;
+}
+
+.pt-row.is-idea :is(svg, textarea) {
+  color: var(--tp-active);
+}
+
+.pt-row.is-idea textarea {
+  font-weight: 700;
+}
+
+.pt-row.is-point {
+  margin-left: 16px;
+}
+
+.pt-row.is-point svg {
+  width: 6px;
+  height: 6px;
+  margin: 10px 3px 0;
+  fill: currentColor;
+}
+
+.pt-row:is(.is-sub, .is-fact, .is-own, .is-cue) {
+  margin-left: 36px;
+}
+
+.pt-row:is(.is-fact, .is-cue) svg {
+  color: var(--tp-cue);
+}
+
+.pt-row.is-own :is(svg, textarea) {
+  color: var(--pt-own);
+}
+
+.pt-first {
+  align-self: flex-start;
+  margin: 12px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tp-active);
+  color: var(--tp-active-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* ---------- Narrow windows ---------- */
+@container tp (max-width: 640px) {
+  .pt-bar:has(.yt-tp-capture-timer, .yt-tp-capture-state) :is(.pt-clock, .pt-count) {
+    display: none;
+  }
+
+  .pt-bar:has(.yt-tp-capture-timer, .yt-tp-capture-state) .pt-actions {
+    margin-left: auto;
+  }
+}
+
+@container tp (max-width: 700px) {
+  .pt-actions .yt-tp-capture-record {
+    gap: 0;
+    font-size: 0;
+  }
+
+  .pt-kinds span {
+    display: none;
+  }
+}
+
+@container tp (max-width: 560px) {
+  .pt-stage {
+    --pt-share: 7cqi;
+  }
+
+  /* Facts go under the sub-points, except in a strip too short to stack them. */
+  @media (min-height: 260px) {
+    .pt-detail {
+      flex-wrap: wrap;
+    }
+
+    .pt-subs {
+      flex-basis: 100%;
+    }
+
+    .pt-facts {
+      max-width: none;
+    }
+  }
+
+  .pt-count {
+    display: none;
+  }
+
+  .pt-bar {
+    gap: 4px;
+  }
+
+  .pt-primary {
+    min-width: 0;
+  }
+
+  .pt-actions .yt-tp-footer-keys[aria-label^='Include'] {
+    display: none;
+  }
+}
+
+@container tp (max-width: 430px) {
+  .pt-primary {
+    width: 36px;
+    padding: 0;
+  }
+
+  .pt-primary span,
+  .pt-roomy,
+  .pt-bar .pt-roomy,
+  .pt-bar:has(.yt-tp-capture-timer, .yt-tp-capture-state) [aria-label='Edit points'] {
+    display: none;
+  }
+
+  .pt-menu > .pt-tiny-only {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-group.is-active > *,
+  .pt-actions .is-voice-listening {
+    animation: none;
+  }
+
+  .pt-track i {
+    transition: none;
+  }
+}

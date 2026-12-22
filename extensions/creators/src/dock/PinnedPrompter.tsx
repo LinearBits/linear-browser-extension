@@ -1,11 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import {
-  PasteScript,
-  PrompterTeleprompter,
-  usePrompterScripts,
-  useStudioConfigured,
-} from '../prompterSession';
+import { PrompterSurface } from '../PrompterSurface';
+import { usePrompterScripts } from '../prompterSession';
 import { usePromptPopOut } from '../teleprompter/usePromptPopOut';
 
 export type PinFailure = 'blocked' | 'unsupported';
@@ -29,7 +24,6 @@ export default function PinnedPrompter({
   onFailed: (reason: PinFailure) => void;
 }) {
   const session = usePrompterScripts();
-  const studioConfigured = useStudioConfigured();
   const { host, open } = usePromptPopOut(onClosed);
   const onFailedRef = useRef(onFailed);
   onFailedRef.current = onFailed;
@@ -46,13 +40,5 @@ export default function PinnedPrompter({
     if (host) host.win.document.title = title ? `${title} · Teleprompter` : 'Teleprompter';
   }, [host, title]);
 
-  if (!host) return null;
-  if (!session.ready)
-    return createPortal(<main className="capture-loading">Loading scripts…</main>, host.mount);
-  if (!session.selected?.transcript.trim())
-    return createPortal(
-      <PasteScript session={session} studioConfigured={studioConfigured} compact />,
-      host.mount,
-    );
-  return <PrompterTeleprompter session={session} host={host} onClose={onClosed} />;
+  return host ? <PrompterSurface session={session} host={host} onClose={onClosed} /> : null;
 }

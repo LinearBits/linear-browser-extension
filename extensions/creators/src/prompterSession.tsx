@@ -6,8 +6,6 @@ import {
   extractChaptersFromTranscript,
   transcriptToEditorBlocks,
 } from './teleprompter/scriptSerialization';
-import { TeleprompterModal } from './teleprompter/TeleprompterModal';
-import type { PopOutHost } from './teleprompter/usePromptPopOut';
 import type {
   YouTubeScriptBookmark,
   YouTubeScriptItem,
@@ -15,10 +13,8 @@ import type {
   YouTubeScriptVersion,
 } from './teleprompter/types';
 import { dispatchPrompterKey, pictureInPictureWindow } from './prompterKeys';
-import './extension-utilities.css';
-import './prompter.css';
 
-// The prompter's scripts and teleprompter wiring, shared by the floating prompter window
+// The prompter's scripts, shared by the floating prompter window
 // (prompter.html) and the dock, which pins the teleprompter on top in Picture-in-Picture.
 
 export interface CaptureScript {
@@ -28,6 +24,8 @@ export interface CaptureScript {
   blocks?: Block[];
   bookmarks: YouTubeScriptBookmark[];
   retakes: YouTubeScriptRetake[];
+  /** Talking points the creator has edited. Without them, points are made from the transcript. */
+  points?: string;
   metadata?: CaptureScriptTransfer['metadata'];
   createdAt: string;
   updatedAt: string;
@@ -91,6 +89,7 @@ function isCaptureScript(value: unknown): value is CaptureScript {
     typeof script.transcript === 'string' &&
     Array.isArray(script.bookmarks) &&
     Array.isArray(script.retakes) &&
+    (script.points === undefined || typeof script.points === 'string') &&
     (script.createdAt === undefined ||
       (typeof script.createdAt === 'string' && Number.isFinite(Date.parse(script.createdAt)))) &&
     typeof script.updatedAt === 'string' &&
@@ -155,7 +154,7 @@ function toStudioScript(source: CaptureScript): {
   };
 }
 
-function quickScript(text: string): CaptureScript {
+export function quickScript(text: string, points?: string): CaptureScript {
   const now = new Date().toISOString();
   const transcript = text.trim();
   const firstLine = transcript.split('\n').find((line) => line.trim()) ?? 'Quick script';
@@ -166,6 +165,7 @@ function quickScript(text: string): CaptureScript {
     blocks: transcriptToEditorBlocks(transcript),
     bookmarks: [],
     retakes: [],
+    ...(points ? { points } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -408,8 +408,8 @@ export function usePrompterScripts() {
     scriptsRef.current.find((script) => script.id === selectedIdRef.current) ??
     scriptsRef.current[0];
 
-  const updateSelected = (patch: Partial<CaptureScript>) => {
-    const current = latestSelected();
+  const updateSelected = (patch: Partial<CaptureScript>, id?: string) => {
+    const current = id ? scriptsRef.current.find((script) => script.id === id) : latestSelected();
     if (!current) return;
     const updatedAt = new Date(
       Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
@@ -482,103 +482,3 @@ export function usePrompterScripts() {
 }
 
 export type PrompterScripts = ReturnType<typeof usePrompterScripts>;
-
-/** "No script yet": paste or write one to read it right away. */
-export function PasteScript({
-  session,
-  studioConfigured,
-  compact = false,
-}: {
-  session: PrompterScripts;
-  studioConfigured: boolean;
-  /** In the small always-on-top window: drop the explainer so the text box gets the room. */
-  compact?: boolean;
-}) {
-  const { error, saveScript, selectScript } = session;
-  const [draft, setDraft] = useState('');
-  return (
-    <main
-      className={`capture-prompter-popup capture-empty-prompter yt-studio-shell ${compact ? 'is-compact' : ''}`}
-    >
-      <h1>No script to read yet</h1>
-      {compact ? null : <p>Paste or write a script here to read it right away.</p>}
-      <form
-        className="capture-paste"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!draft.trim()) return;
-          const script = quickScript(draft);
-          saveScript(script);
-          selectScript(script.id);
-          setDraft('');
-        }}
-      >
-        <textarea
-          value={draft}
-          aria-label="Script text"
-          placeholder={'Chapter 1: Intro\nToday we solve Two Sum in one pass…'}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-        <div className="capture-paste-actions">
-          <button type="submit" className="capture-primary" disabled={!draft.trim()}>
-            Read this script
-          </button>
-          {studioConfigured ? (
-            <button type="button" className="capture-secondary" onClick={openStudio}>
-              Open studio
-            </button>
-          ) : null}
-        </div>
-      </form>
-      {error ? (
-        <p className="capture-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </main>
-  );
-}
-
-/**
- * The teleprompter for the selected script. With `host` it renders into that always-on-top
- * window (the dock's pinned prompter owns it); without, it stays in this page.
- */
-export function PrompterTeleprompter({
-  session,
-  host = null,
-  onClose,
-}: {
-  session: PrompterScripts;
-  host?: PopOutHost | null;
-  onClose: () => void;
-}) {
-  const { selected, studio } = session;
-  if (!selected || !studio) return null;
-  return (
-    <TeleprompterModal
-      key={selected.id}
-      script={studio.script}
-      activeVersion={studio.version}
-      initialLineIndex={0}
-      initialPopOut={false}
-      pipHost={host}
-      initialWindowMode="floating"
-      recordingToolsEnabled={false}
-      compactPopOut
-      compactControls
-      embedded
-      onSwitchVersion={() => {}}
-      onAddBookmark={session.addBookmark}
-      onRemoveBookmark={session.removeBookmark}
-      onUpdateRetakes={(retakes) => session.updateSelected({ retakes })}
-      {...(!selected.source
-        ? {
-            onUpdateTranscript: (transcript: string) =>
-              session.updateSelected({ transcript, blocks: transcriptToEditorBlocks(transcript) }),
-          }
-        : {})}
-      onCaptureSourceReady={session.prepareCapture}
-      onClose={onClose}
-    />
-  );
-}

@@ -97,57 +97,142 @@ textarea:focus-visible {
   line-height: 1.5;
 }
 
-.capture-prompter-popup-header {
-  --prompter-control-size: 32px;
+/* ---------- View and script: the first thing in the bar of either view ---------- */
+.prompter-lead {
+  position: relative;
   display: flex;
+  flex: 0 1 300px;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--yt-border);
-  background: var(--yt-surface-1);
-}
-
-.capture-prompter-popup-mark {
-  color: var(--yt-accent-bright);
-  font-size: 16px;
-}
-
-.capture-prompter-popup-header select {
-  flex: 1;
+  gap: 6px;
   min-width: 0;
-  height: var(--prompter-control-size);
-  padding: 0 9px;
-  border: 1px solid var(--yt-border-strong);
+}
+
+.prompter-views {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 2px;
   border-radius: 8px;
-  background: var(--yt-surface-2);
-  color: var(--yt-text);
-  font-size: 13px;
+  background: var(--tp-control);
+}
+
+.prompter-views button {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tp-muted);
+  font-size: 12px;
   font-weight: 600;
 }
 
-.capture-prompter-popup-header button {
+.prompter-views button[aria-pressed='true'] {
+  background: var(--tp-raised);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  color: var(--tp-text);
+}
+
+.prompter-lead select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 20px 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 7px;
+  appearance: none;
+  background: transparent;
+  color: var(--tp-muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.prompter-lead select:hover {
+  background-color: var(--tp-control);
+  color: var(--tp-text);
+}
+
+.prompter-lead::after {
+  content: '';
+  position: absolute;
+  right: 9px;
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+  border: solid var(--tp-dim);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* The word-for-word bar takes the same shape as the points bar, so changing view moves nothing. */
+.yt-teleprompter-backdrop.compact-controls .yt-teleprompter-window {
+  --tp-nav-control: 28px;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-bar {
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 5px 0 6px;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-bar-group.is-transport {
+  flex: 1 1 auto;
+  gap: 8px;
+}
+
+.yt-teleprompter-backdrop.compact-controls .yt-tp-play-btn {
   flex: 0 0 auto;
-  height: var(--prompter-control-size);
-  padding: 0 10px;
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--yt-accent-bright) 7%, var(--yt-surface-1));
-  color: var(--yt-accent-bright);
-  font-size: 13px;
-  font-weight: 700;
-  transition: all 0.14s ease;
+  justify-content: center;
+  min-width: 78px;
 }
 
-.capture-prompter-popup-header button:hover {
-  background: color-mix(in srgb, var(--yt-accent-bright) 12%, var(--yt-surface-1));
-  border-color: rgba(52, 211, 153, 0.55);
+.yt-teleprompter-backdrop.compact-controls .yt-tp-play-btn .yt-tp-label {
+  display: inline;
 }
 
-@media (pointer: coarse) {
-  .capture-prompter-popup-header {
-    --prompter-control-size: 44px;
-    padding-block: 0;
+.yt-teleprompter-backdrop.compact-controls .yt-tp-clock {
+  font-family: inherit;
+}
+
+@container tp (max-width: 620px) {
+  .prompter-lead select {
+    max-width: 110px;
+  }
+}
+
+@container tp (max-width: 520px) {
+  .prompter-lead select,
+  .prompter-lead::after {
+    display: none;
+  }
+
+  .prompter-lead {
+    flex: 0 0 auto;
+  }
+
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-bar,
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-bar-group.is-transport {
+    gap: 4px;
+  }
+
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-play-btn {
+    width: 36px;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-play-btn .yt-tp-label {
+    display: none;
+  }
+}
+
+@container tp (max-width: 430px) {
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-bar .yt-tp-stepper {
+    display: none;
   }
 }
 

@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
+import {
+  looksLikeOutline,
+  parsePoints,
+  pointsToTranscript,
+  serializePoints,
+} from './points/outline';
+import { openStudio, quickScript, type PrompterScripts } from './prompterSession';
+import type { PrompterView } from './prompterView';
+
+/** Paste or write a script or an outline, and choose how to read it. */
+export function PasteScript({
+  session,
+  studioConfigured,
+  compact = false,
+  onReady,
+  onCancel,
+}: {
+  session: PrompterScripts;
+  studioConfigured: boolean;
+  /** In the small always-on-top window: drop the explainer so the text box gets the room. */
+  compact?: boolean;
+  onReady: (view: PrompterView) => void;
+  /** Back to the script already open, when there is one. */
+  onCancel?: (() => void) | undefined;
+}) {
+  const { error, saveScript, selectScript } = session;
+  const [draft, setDraft] = useState('');
+  const outline = looksLikeOutline(draft);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+
+  const start = (view: PrompterView) => {
+    if (!draft.trim()) return;
+    const nodes = outline ? parsePoints(draft) : null;
+    const script = nodes
+      ? quickScript(pointsToTranscript(nodes), serializePoints(nodes))
+      : quickScript(draft);
+    saveScript(script);
+    selectScript(script.id);
+    setDraft('');
+    onReady(view);
+  };
+
+  // Tab makes a sub-point, as it would in any outline.
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      start('points');
+    } else if (event.key === 'Escape' && onCancel) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCancel();
+    } else if (event.key === 'Tab' && !event.shiftKey && outline) {
+      event.preventDefault();
+      const area = event.currentTarget;
+      const line = draft.lastIndexOf('\n', area.selectionStart - 1) + 1;
+      const caret = area.selectionStart + 2;
+      flushSync(() => setDraft(`${draft.slice(0, line)}  ${draft.slice(line)}`));
+      area.setSelectionRange(caret, caret);
+    }
+  };
+
+  return (
+    <main
+      className={`capture-prompter-popup capture-empty-prompter yt-studio-shell ${compact ? 'is-compact' : ''}`}
+    >
+      <h1>{onCancel ? 'New script or points' : 'What are you going to say?'}</h1>
+      {compact ? null : (
+        <p>
+          Paste a script or a list of points. You can speak from short points with your facts beside
+          them, or read every word.
+        </p>
+      )}
+      <form
+        className="capture-paste"
+        onSubmit={(event) => {
+          event.preventDefault();
+          start('points');
+        }}
+      >
+        <textarea
+          ref={field}
+          value={draft}
+          aria-label="Script or points"
+          placeholder={
+            '# Why hash maps win\n- One pass, no double loop\n  - Ask before you store\n  = 100,000 numbers: 5 billion checks down to 100,000\n\nor paste a full script'
+          }
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="capture-paste-actions">
+          <button type="submit" className="capture-primary" disabled={!draft.trim()}>
+            {draft.trim() && !outline ? 'Turn into points' : 'Speak from points'}
+          </button>
+          <button
+            type="button"
+            className="capture-secondary"
+            data-testid="read-full-script"
+            disabled={!draft.trim()}
+            onClick={() => start('script')}
+          >
+            Read every word
+          </button>
+          {onCancel ? (
+            <button type="button" className="capture-secondary" onClick={onCancel}>
+              Cancel
+            </button>
+          ) : null}
+          {studioConfigured ? (
+            <button type="button" className="capture-secondary" onClick={openStudio}>
+              Open studio
+            </button>
+          ) : null}
+        </div>
+      </form>
+      {error ? (
+        <p className="capture-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </main>
+  );
+}

@@ -1331,8 +1331,13 @@ test('F078: concurrent Studio transcript import and prompter bookmark save prese
     message(
       {
         type: 'save-prompter-script',
-        script: { ...initial, bookmarks: [bookmark], updatedAt: '2026-11-01T12:01:00.000Z' },
-        patch: { bookmarks: [bookmark] },
+        script: {
+          ...initial,
+          bookmarks: [bookmark],
+          points: '- Say this',
+          updatedAt: '2026-11-01T12:01:00.000Z',
+        },
+        patch: { bookmarks: [bookmark], points: '- Say this' },
       },
       PROMPTER,
     ),
@@ -1342,4 +1347,5 @@ test('F078: concurrent Studio transcript import and prompter bookmark save prese
   assert.equal(local[key].transcript, 'Updated transcript from Studio');
   assert.equal(local[key].bookmarks.length, 1);
   assert.equal(local[key].bookmarks[0].id, 'bm-1');
+  assert.equal(local[key].points, '- Say this');
 });

@@ -1,0 +1,177 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { PrompterSurface } from './PrompterSurface';
+import { usePrompterScripts } from './prompterSession';
+
+let stored: Record<string, unknown>;
+let saves: Array<{ script: Record<string, unknown>; patch?: Record<string, unknown> }>;
+
+beforeEach(() => {
+  stored = { captureScriptsV2Migrated: true };
+  saves = [];
+  localStorage.clear();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('chrome', {
+    storage: {
+      local: {
+        get: async () => ({ ...stored }),
+        set: async (values: Record<string, unknown>) => void Object.assign(stored, values),
+      },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+    runtime: {
+      sendMessage: vi.fn(async (message: { type: string } & (typeof saves)[number]) => {
+        if (message.type === 'save-prompter-script') saves.push(message);
+        return { ok: true };
+      }),
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function Harness() {
+  return <PrompterSurface session={usePrompterScripts()} onClose={() => {}} />;
+}
+
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+const press = (key: string) => act(async () => void fireEvent.keyDown(window, { key }));
+const field = () => screen.getByRole('textbox', { name: 'Script or points' });
+const lead = () => document.querySelector('.pt-group.is-active .pt-lead')?.textContent;
+
+async function open(text: string, button: RegExp) {
+  render(<Harness />);
+  await settle();
+  fireEvent.change(field(), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: button }));
+  await settle();
+}
+
+const OUTLINE = '# Open\n- Hook\n  = 3 steps\n- Promise\n# Close\n- Goodbye';
+
+test('an outline opens in Points, and Space moves through it to the end', async () => {
+  await open(OUTLINE, /Speak from points/);
+  expect(stored['capturePrompterView']).toBe('points');
+  expect(lead()).toBe('Hook');
+  expect(screen.getByRole('list', { name: 'Facts' }).textContent).toBe('3 steps');
+
+  await press(' '); // starts the clock
+  expect(lead()).toBe('Hook');
+  await press(' ');
+  expect(lead()).toBe('Promise');
+  await press(']');
+  expect(lead()).toBe('Goodbye');
+  await press(' ');
+  const finish = screen.getByText('Not said yet: 1').parentElement!;
+  fireEvent.click(within(finish).getByRole('button', { name: 'Promise' }));
+  expect(lead()).toBe('Promise');
+});
+
+test('a line added while speaking is saved under the point, in the points and in the script', async () => {
+  await open(OUTLINE, /Speak from points/);
+  await press('a');
+  const input = screen.getByRole('textbox', { name: 'Add your take' });
+  fireEvent.change(input, { target: { value: 'I got this wrong once' } });
+  await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }));
+  expect(document.querySelector('.pt-item.is-own')?.textContent).toBe('I got this wrong once');
+  // Leaving the view saves at once, without waiting for the typing pause.
+  await press('n');
+  const patch = saves.at(-1)?.patch;
+  expect(patch?.['points']).toContain('  = 3 steps\n  ~ I got this wrong once\n- Promise');
+  expect(patch?.['transcript']).toContain('- I got this wrong once');
+});
+
+test('a pasted script can be read in full or as points, and keeps the place between them', async () => {
+  await open(
+    'Chapter 1: Trick\nSolve Two Sum in one pass.\nChapter 2: Why\nThe order matters here.',
+    /Read every word/,
+  );
+  expect(screen.queryByTestId('points-prompter')).toBeNull();
+  expect(document.querySelector('.yt-tp-play-btn')).toBeTruthy();
+
+  await press('n');
+  expect(lead()).toBe('Solve Two Sum in one pass');
+  await press(']');
+  expect(lead()).toBe('The order matters here');
+  fireEvent.click(screen.getByRole('button', { name: 'Script' }));
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'Points' }));
+  await settle();
+  expect(lead()).toBe('The order matters here');
+  expect(saves.every(({ patch }) => !patch || !('points' in patch))).toBe(true);
+});
+
+test('editing made points leaves the script alone, and they can be made again from it', async () => {
+  const transcript = 'Chapter 1: Trick\nSolve Two Sum in one pass.';
+  await open(transcript, /Turn into points/);
+  await press('e');
+  const row = screen.getByDisplayValue('Solve Two Sum in one pass');
+  fireEvent.change(row, { target: { value: 'One pass is enough' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await settle();
+  expect(lead()).toBe('One pass is enough');
+  expect(saves.at(-1)?.patch).toEqual({ points: '# Trick\n- One pass is enough' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remake from script' }));
+  await settle();
+  expect(lead()).toBe('Solve Two Sum in one pass');
+  expect(saves.at(-1)?.patch).toEqual({ points: '' });
+});
+
+test('by voice, points tick off as they are said and the next one brings itself up', async () => {
+  type Result = {
+    resultIndex: number;
+    results: Array<{ isFinal: boolean; 0: { transcript: string } }>;
+  };
+  let hear!: (event: Result) => void;
+  vi.stubGlobal(
+    'SpeechRecognition',
+    class {
+      onstart?: () => void;
+      onresult?: (event: Result) => void;
+      start() {
+        hear = (event) => this.onresult?.(event);
+        this.onstart?.();
+      }
+      stop() {}
+    },
+  );
+  const results: Result['results'] = [];
+  const say = (transcript: string) =>
+    act(async () => {
+      results.push({ isFinal: true, 0: { transcript } });
+      hear({ resultIndex: results.length - 1, results });
+    });
+
+  await open(
+    '# Trick\n- Solve Two Sum in one pass\n  - Ask the map before you store\n- Order matters because numbers repeat',
+    /Speak from points/,
+  );
+  await press('v');
+  expect(document.querySelector('.is-voice-listening')).toBeTruthy();
+
+  await say('we can solve two sum in just one pass');
+  await say('let me tell you a story about my dog');
+  expect(lead()).toBe('Solve Two Sum in one pass');
+  expect(
+    screen.getByRole('button', { name: 'Ask the map before you store', pressed: false }),
+  ).toBeTruthy();
+  await say('you ask the map and then store');
+  expect(
+    screen.getByRole('button', { name: 'Ask the map before you store', pressed: true }),
+  ).toBeTruthy();
+  await say('and the order matters since numbers can repeat');
+  expect(lead()).toBe('Order matters because numbers repeat');
+});
