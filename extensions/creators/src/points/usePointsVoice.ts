@@ -61,7 +61,10 @@ export function usePointsVoice({
           isHeard(node.text, heard),
         );
         if (hits.length) now.onSaid(hits.map((node) => node.id));
-        if (now.next && isHeard(now.next.lead.text, heard)) now.onNext(now.next.lead.id);
+        if (now.next && isHeard(now.next.lead.text, heard)) {
+          now.onSaid([now.next.lead.id]);
+          now.onNext(now.next.lead.id);
+        }
       },
     });
     session.start();

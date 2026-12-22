@@ -792,6 +792,14 @@
 }
 
 @container tp (max-width: 430px) {
+  .pt-clock {
+    padding: 0 3px;
+  }
+
+  .pt-clock svg {
+    display: none;
+  }
+
   .pt-primary {
     width: 36px;
     padding: 0;
@@ -806,6 +814,34 @@
 
   .pt-menu > .pt-tiny-only {
     display: flex;
+  }
+}
+
+@media (pointer: coarse) {
+  .pt-actions {
+    margin-left: auto;
+  }
+
+  .pt-bar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 48px;
+  }
+
+  .pt-bar .yt-tp-icon-btn,
+  .pt-actions .yt-tp-footer-keys {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pt-primary,
+  .pt-clock,
+  .pt-actions .yt-tp-capture-record,
+  .pt-kinds button,
+  .pt-menu > button,
+  .pt-stepper,
+  .pt-stepper button {
+    height: 44px;
   }
 }
 

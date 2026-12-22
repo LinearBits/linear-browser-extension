@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { parsePoints, pointsToTranscript, serializePoints } from './points/outline';
+import { pointsToTranscript, readPoints, serializePoints } from './points/outline';
 import { contentWords } from './points/heard';
 import { pointsFromScript } from './points/pointsFromScript';
 import { PointsPrompter } from './points/PointsPrompter';
@@ -112,6 +112,8 @@ export function PrompterSurface({
   const studioConfigured = useStudioConfigured();
   const { selected } = session;
   const [composing, setComposing] = useState(false);
+  // Owned here, so a recording keeps going while the view or the script changes.
+  const capture = useStudioScreenRecorder(selected?.title ?? 'recording');
   const place = (node: ReactNode) => (host ? createPortal(node, host.mount) : node);
 
   if (!session.ready || !ready)
@@ -124,6 +126,7 @@ export function PrompterSurface({
           key={selected.id}
           script={selected}
           session={session}
+          capture={capture}
           host={host}
           view={view}
           hidden={composing}
@@ -154,6 +157,7 @@ export function PrompterSurface({
 function ScriptPrompter({
   script,
   session,
+  capture,
   host,
   view,
   hidden,
@@ -164,6 +168,7 @@ function ScriptPrompter({
 }: {
   script: CaptureScript;
   session: PrompterScripts;
+  capture: ReturnType<typeof useStudioScreenRecorder>;
   host: PopOutHost | null;
   view: PrompterView;
   hidden: boolean;
@@ -172,8 +177,6 @@ function ScriptPrompter({
   onNew: () => void;
   onClose: () => void;
 }) {
-  // Owned here, so a recording keeps going while the view changes.
-  const capture = useStudioScreenRecorder(script.title);
   const { studio } = session;
   const { points, transcript } = script;
   const source = useMemo(() => points || madePoints(transcript), [points, transcript]);
@@ -205,8 +208,8 @@ function ScriptPrompter({
   if (view === 'points') {
     const savePoints = (text: string) => {
       // Points that began as an outline have no other script, so the script keeps up with them.
-      const wrote = points && pointsToTranscript(parsePoints(points)) === transcript;
-      const next = wrote && text ? pointsToTranscript(parsePoints(text)) : null;
+      const wrote = points && pointsToTranscript(readPoints(points)) === transcript;
+      const next = wrote && text ? pointsToTranscript(readPoints(text)) : null;
       session.updateSelected(
         {
           points: text,
@@ -225,7 +228,7 @@ function ScriptPrompter({
         capture={capture}
         onSave={savePoints}
         onRebuild={
-          points && pointsToTranscript(parsePoints(points)) === transcript
+          points && pointsToTranscript(readPoints(points)) === transcript
             ? undefined
             : () => session.updateSelected({ points: '' }, script.id)
         }

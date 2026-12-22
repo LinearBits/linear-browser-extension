@@ -534,15 +534,16 @@ test('a full point fits the prompter strip and keeps every control in a tiny win
       `(() => { const point = document.querySelector('.pt-group.is-active');
       if (!point) return null;
       const close = document.querySelector('[aria-label="Close prompter"]').getBoundingClientRect();
+      const picker = document.querySelector('[aria-label="Prompter script"]').getBoundingClientRect();
       return { below: Math.max(0, Math.round(point.getBoundingClientRect().bottom - innerHeight)),
-        right: Math.max(0, Math.round(close.right - innerWidth)) }; })()`,
+        right: Math.max(0, Math.round(close.right - innerWidth)), picker: picker.width >= 20 }; })()`,
     );
-  const fits = (value) => value && value.below === 0 && value.right === 0;
-  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0 }, '760 × 290');
+  const fits = (value) => value && value.below === 0 && value.right === 0 && value.picker;
+  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0, picker: true }, '760 × 290');
   await size(560, 213);
-  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0 }, '560 × 213');
+  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0, picker: true }, '560 × 213');
   await size(360, 320);
-  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0 }, '360 × 320');
+  assert.deepEqual(await waitFor(overflow, fits), { below: 0, right: 0, picker: true }, '360 × 320');
   await cdp.send('Target.closeTarget', { targetId });
 });
 

@@ -187,6 +187,7 @@ function QuickAdd({ onAdd }: { onAdd: (node: PointNode | null) => void }) {
   const input = useRef<HTMLInputElement>(null);
   // Removing the field blurs it, which must not add the line twice.
   const sent = useRef(false);
+  const typedText = useRef('');
   const Icon = KIND_ICON.own;
   useEffect(() => input.current?.focus(), []);
   const submit = (raw: string) => {
@@ -199,6 +200,12 @@ function QuickAdd({ onAdd }: { onAdd: (node: PointNode | null) => void }) {
     if (/^[-•*]\s+/.test(text)) return onAdd(pointNode('sub', text.replace(/^[-•*]\s+/, '')));
     onAdd(pointNode('own', text));
   };
+  // Moving on takes the field away without a blur; what was typed still belongs to this point.
+  const leave = useRef(() => {});
+  leave.current = () => {
+    if (typedText.current.trim()) submit(typedText.current);
+  };
+  useLayoutEffect(() => () => leave.current(), []);
   return (
     <label className="pt-add">
       <Icon aria-hidden="true" />
@@ -211,6 +218,9 @@ function QuickAdd({ onAdd }: { onAdd: (node: PointNode | null) => void }) {
           event.preventDefault();
           event.stopPropagation();
           submit(event.key === 'Enter' ? event.currentTarget.value : '');
+        }}
+        onChange={(event) => {
+          typedText.current = event.currentTarget.value;
         }}
         onBlur={(event) => submit(event.currentTarget.value)}
       />

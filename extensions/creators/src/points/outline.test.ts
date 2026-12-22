@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 import {
   looksLikeOutline,
+  parsePasted,
   parsePoints,
   pointsToTranscript,
+  readPoints,
   sectionPoints,
   serializePoints,
 } from './outline';
@@ -92,4 +94,44 @@ test('points become a script the word-for-word view can read', () => {
   expect(pointsToTranscript(parsePoints('# Open\n> ON CAMERA\n- Hook\n  = 3 steps\n> wave'))).toBe(
     'Chapter 1: Open\n[ON CAMERA]\n- Hook\n- 3 steps\n[ACTION: wave]',
   );
+});
+
+test('saved points read back exactly, with no guessing', () => {
+  const saved = [
+    '- Most people write the double loop first',
+    '  - Because it is obvious',
+    '  - Stats: maps are everywhere',
+    '- Me: a point that starts with a word',
+    '# 1. An idea',
+    '  > ON CAMERA',
+  ].join('\n');
+  expect(readPoints(saved).map((node) => `${node.kind}: ${node.text}`)).toEqual([
+    'point: Most people write the double loop first',
+    'sub: Because it is obvious',
+    'sub: Stats: maps are everywhere',
+    'point: Me: a point that starts with a word',
+    'idea: 1. An idea',
+    'cue: ON CAMERA',
+  ]);
+  expect(serializePoints(readPoints(saved))).toBe(saved);
+  expect(serializePoints(readPoints(OUTLINE))).toBe(OUTLINE);
+});
+
+test('two levels of bullets are a point and its sub-point', () => {
+  expect(shape('- Pick a map\n  - Not a list')).toEqual(['point: Pick a map', 'sub: Not a list']);
+});
+
+test('a script with bullets in it is still a script', () => {
+  expect(
+    looksLikeOutline(
+      'Chapter 1: Intro\n- hook\n- promise\nToday we solve Two Sum together, and it takes one pass.',
+    ),
+  ).toBe(false);
+  expect(looksLikeOutline('Setup:\n- Pick a map\nWhy does it work?\n- Order matters')).toBe(true);
+});
+
+test('plain lines pasted into a line keep its kind; marked ones keep their own', () => {
+  const kinds = (source: string) => parsePasted(source, 'sub').map((node) => node.kind);
+  expect(kinds('eggs\nmilk\n\nbread')).toEqual(['sub', 'sub', 'sub']);
+  expect(kinds('# Shop\n- eggs')).toEqual(['idea', 'point']);
 });

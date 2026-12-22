@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   KIND_LABEL,
-  parsePoints,
+  parsePasted,
   pointNode,
   typedKind,
   type PointKind,
@@ -225,7 +225,7 @@ export function PointsEditor({
                   const text = event.clipboardData.getData('text/plain');
                   if (!/\n/.test(text.trim())) return;
                   event.preventDefault();
-                  const pasted = parsePoints(text);
+                  const pasted = parsePasted(text, node.kind);
                   const last = pasted[pasted.length - 1];
                   if (!last) return;
                   wanted.current = { id: last.id };

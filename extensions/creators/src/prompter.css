@@ -169,8 +169,17 @@ textarea:focus-visible {
 }
 
 /* The word-for-word bar takes the same shape as the points bar, so changing view moves nothing. */
-.yt-teleprompter-backdrop.compact-controls .yt-teleprompter-window {
-  --tp-nav-control: 28px;
+@media not (pointer: coarse) {
+  .yt-teleprompter-backdrop.compact-controls .yt-teleprompter-window {
+    --tp-nav-control: 28px;
+  }
+}
+
+@media (pointer: coarse) {
+  .prompter-views button,
+  .prompter-lead select {
+    height: 44px;
+  }
 }
 
 .yt-teleprompter-backdrop.compact-controls .yt-tp-bar {
@@ -205,13 +214,28 @@ textarea:focus-visible {
 }
 
 @container tp (max-width: 520px) {
-  .prompter-lead select,
+  /* Only the arrow is left of the script picker. */
+  .prompter-lead select {
+    flex: 0 0 22px;
+    padding: 0;
+    color: transparent;
+  }
+
+  .prompter-lead select:hover {
+    color: transparent;
+  }
+
+  .prompter-lead option {
+    color: var(--tp-text);
+  }
+
   .prompter-lead::after {
-    display: none;
+    right: 8px;
   }
 
   .prompter-lead {
     flex: 0 0 auto;
+    gap: 2px;
   }
 
   .yt-teleprompter-backdrop.compact-controls .yt-tp-bar,
@@ -231,6 +255,7 @@ textarea:focus-visible {
 }
 
 @container tp (max-width: 430px) {
+  .yt-teleprompter-backdrop.compact-controls .yt-tp-bar .yt-tp-clock,
   .yt-teleprompter-backdrop.compact-controls .yt-tp-bar .yt-tp-stepper {
     display: none;
   }

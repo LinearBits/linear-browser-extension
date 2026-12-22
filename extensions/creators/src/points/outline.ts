@@ -49,6 +49,8 @@ const PREFIX: Record<PointKind, string> = {
   cue: '  > ',
 };
 
+const KINDS = Object.keys(PREFIX) as PointKind[];
+
 const CHAPTER_RE =
   /^(?:\[(?:\d+:)?\d+:[0-5]\d\]\s*)?(?:chapter\s+\d+\s*[:—–-]\s*)(.+)$|^\[(?:\d+:)?\d+:[0-5]\d\]\s+(.+)$/i;
 const CUE_RE = /^\[([A-Z][A-Z0-9\s_-]{1,28}(?::\s*[^\]]+)?)\]\s*(.*)$/;
@@ -101,6 +103,33 @@ function readLine(raw: string): RawLine | null {
   return { text: body, indent, bullet: bullet ? (bullet[1] ? 'number' : 'dash') : null };
 }
 
+/** Lines pasted into a line of the outline. Without any marks they take that line's kind. */
+export function parsePasted(source: string, kind: PointKind): PointNode[] {
+  const lines = source.split(/\r\n?|\n/).filter((line) => line.trim());
+  const marked = lines.some((line) => {
+    const read = readLine(line);
+    return read?.kind || read?.bullet;
+  });
+  return marked ? parsePoints(source) : lines.map((line) => pointNode(kind, line));
+}
+
+/**
+ * Reads what `serializePoints` wrote, and nothing looser: guessing at saved points would turn
+ * "- Stats: …" into a fact, or a point with no idea above it into an idea.
+ */
+export function readPoints(saved: string): PointNode[] {
+  return saved
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => {
+      const kind = KINDS.find((item) => line.startsWith(PREFIX[item])) ?? 'point';
+      return pointNode(
+        kind,
+        line.startsWith(PREFIX[kind]) ? line.slice(PREFIX[kind].length) : line,
+      );
+    });
+}
+
 /** Reads any reasonable outline: Markdown, numbered lists, or titles with bullets under them. */
 export function parsePoints(source: string): PointNode[] {
   const lines = source
@@ -114,7 +143,10 @@ export function parsePoints(source: string): PointNode[] {
   // "1. Idea" with "- point" beside it, or a list with nothing above it but nested bullets.
   const numbersLead =
     top.some((line) => line.bullet === 'number') && top.some((line) => line.bullet === 'dash');
-  const bulletsLead = !titled && !numbersLead && bullets.some((line) => line.indent > base);
+  // Two levels of bullets are a point and its sub-points; numbers or a third level are ideas.
+  const depth = new Set(bullets.map((line) => line.indent)).size;
+  const numbered = top.every((line) => line.bullet === 'number');
+  const bulletsLead = !titled && !numbersLead && depth > (numbered ? 1 : 2);
 
   const indents: number[] = [];
   return lines.map((line) => {
@@ -140,13 +172,20 @@ export function serializePoints(nodes: readonly PointNode[]): string {
     .join('\n');
 }
 
-/** A pasted text is an outline when most of its lines are list items or marked lines. */
+/** A heading is short and does not end like a sentence. */
+const isProse = (text: string) => /[.!;,]$/.test(text) || text.split(/\s+/).length > 10;
+
+/**
+ * A pasted text is an outline when most of its lines are list items or marked lines and none of
+ * the others is a sentence to read out.
+ */
 export function looksLikeOutline(source: string): boolean {
   const lines = source
     .split(/\r\n?|\n/)
     .map(readLine)
     .filter((line) => line !== null);
   const listed = lines.filter((line) => line.bullet || (line.kind && line.kind !== 'cue')).length;
+  if (lines.some((line) => !line.bullet && !line.kind && isProse(line.text))) return false;
   const marked = lines.some((line) => line.bullet || line.kind === 'fact' || line.kind === 'own');
   return lines.length > 1 && marked && listed / lines.length >= 0.5;
 }

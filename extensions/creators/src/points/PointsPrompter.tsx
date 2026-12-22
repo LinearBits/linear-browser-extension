@@ -145,8 +145,15 @@ export function PointsPrompter({
     setEditing({ focusId });
   };
   const closeEditor = () => {
-    points.change(points.nodes.filter((node) => node.text.trim()));
-    points.flush();
+    const kept = points.nodes.filter((node) => node.text.trim());
+    if (kept.length) {
+      points.change(kept);
+      points.flush();
+    } else if (points.revert()) flash('Nothing was written, so your last points are back');
+    else {
+      flash('Write a point first');
+      return;
+    }
     setEditing(null);
     win.focus();
   };

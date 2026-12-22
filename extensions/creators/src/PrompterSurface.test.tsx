@@ -174,4 +174,65 @@ test('by voice, points tick off as they are said and the next one brings itself 
   ).toBeTruthy();
   await say('and the order matters since numbers can repeat');
   expect(lead()).toBe('Order matters because numbers repeat');
+  // Hearing it is what moved here, so it counts as said.
+  expect(document.querySelector('.pt-group.is-active')?.classList.contains('is-said')).toBe(true);
+});
+
+test('a script without chapters keeps its points as points', async () => {
+  await open(
+    'Most people write the double loop first, because it is the obvious way to do it. The map remembers what you saw.',
+    /Turn into points/,
+  );
+  expect(lead()).toBe('Most people write the double loop first');
+  expect(document.querySelector('.pt-idea')).toBeNull();
+});
+
+test('a line still being typed is kept when the prompter moves on', async () => {
+  await open(OUTLINE, /Speak from points/);
+  await press(' ');
+  await press('a');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Add your take' }), {
+    target: { value: 'Half a story' },
+  });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+  expect(lead()).toBe('Promise');
+  expect(screen.queryByRole('textbox', { name: 'Add your take' })).toBeNull();
+  await press('n');
+  expect(saves.at(-1)?.patch?.['points']).toContain('  = 3 steps\n  ~ Half a story\n- Promise');
+});
+
+test('a held key moves one point only', async () => {
+  await open(OUTLINE, /Speak from points/);
+  await press(' ');
+  await press(' ');
+  for (let i = 0; i < 5; i += 1)
+    await act(async () => void fireEvent.keyDown(window, { key: ' ', repeat: true }));
+  expect(lead()).toBe('Promise');
+});
+
+test('an emptied outline stays empty while it is rewritten, and Done brings the last one back', async () => {
+  await open('- Only point\n- Other', /Speak from points/);
+  await press('e');
+  for (const text of ['Only point', 'Other'])
+    fireEvent.change(screen.getByDisplayValue(text), { target: { value: '' } });
+  await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
+  expect(screen.queryByDisplayValue('Only point')).toBeNull();
+  expect(saves.some(({ patch }) => patch?.['points'] === '')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await settle();
+  expect(lead()).toBe('Only point');
+});
+
+test('one recorder outlives a change of script', async () => {
+  const mounted = vi.spyOn(window, 'removeEventListener');
+  await open(OUTLINE, /Speak from points/);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Prompter script' }), {
+    target: { value: 'action:new' },
+  });
+  fireEvent.change(field(), { target: { value: '- Second script\n- More' } });
+  fireEvent.click(screen.getByRole('button', { name: /Speak from points/ }));
+  await settle();
+  expect(lead()).toBe('Second script');
+  // The recorder lets go of pagehide only when it unmounts, which ends a recording.
+  expect(mounted.mock.calls.filter(([type]) => type === 'pagehide')).toEqual([]);
 });

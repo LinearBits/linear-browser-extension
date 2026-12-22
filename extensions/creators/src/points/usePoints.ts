@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  parsePoints,
+  readPoints,
   sectionPoints,
   serializePoints,
   type PointGroup,
@@ -56,7 +56,7 @@ function useTalkClock(initial: number) {
 }
 
 export function usePoints(scriptId: string, source: string, onSave: (text: string) => void) {
-  const [nodes, setNodes] = useState(() => parsePoints(source));
+  const [nodes, setNodes] = useState(() => readPoints(source));
   const [place] = useState(() => places.get(scriptId));
   const sections = useMemo(() => sectionPoints(nodes), [nodes]);
   const groups = useMemo(() => sections.flatMap((section) => section.groups), [sections]);
@@ -88,7 +88,8 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
     if (!pending.current) return;
     const text = serializePoints(pending.current);
     pending.current = null;
-    if (text === synced.current) return;
+    // An outline emptied to start again is not finished, and an empty one is never stored.
+    if (!text || text === synced.current) return;
     synced.current = text;
     onSaveRef.current(text);
   }, []);
@@ -106,9 +107,18 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
   useEffect(() => {
     if (source === synced.current || pending.current) return;
     synced.current = source;
-    setNodes(parsePoints(source));
+    setNodes(readPoints(source));
     setSaid(new Set());
   }, [source]);
+
+  /** Drops what is on screen for what was last saved. False when that is empty too. */
+  const revert = useCallback(() => {
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    const saved = readPoints(synced.current);
+    if (saved.length) setNodes(saved);
+    return saved.length > 0;
+  }, []);
 
   const latest = useRef({ index, said, nodes, elapsed });
   latest.current = { index, said, nodes, elapsed };
@@ -185,6 +195,7 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
     nodes,
     change,
     flush,
+    revert,
     sections,
     groups,
     index,

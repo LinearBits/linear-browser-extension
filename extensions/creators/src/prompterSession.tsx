@@ -213,6 +213,13 @@ export function usePrompterScripts() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const writeQueue = useRef(new Map<string, Promise<void>>());
+  // Changes still on their way to storage. An older copy coming back must not undo them.
+  const unsaved = useRef(new Map<string, Array<Partial<CaptureScript>>>());
+  const withUnsaved = useCallback(
+    (script: CaptureScript): CaptureScript =>
+      Object.assign({}, script, ...(unsaved.current.get(script.id) ?? [])),
+    [],
+  );
   const scriptsRef = useRef<CaptureScript[]>([]);
   const selectedIdRef = useRef('');
   scriptsRef.current = scripts;
@@ -242,7 +249,13 @@ export function usePrompterScripts() {
                 (incoming.updatedAt === previous.updatedAt &&
                   JSON.stringify(incoming) !== JSON.stringify(previous))
               )
-                byId.set(id, { ...incoming, createdAt: incoming.createdAt || incoming.updatedAt });
+                byId.set(
+                  id,
+                  withUnsaved({
+                    ...incoming,
+                    createdAt: incoming.createdAt || incoming.updatedAt,
+                  }),
+                );
             } else byId.delete(id);
           }
           const sorted = sortScripts(Array.from(byId.values()));
@@ -325,7 +338,7 @@ export function usePrompterScripts() {
       live = false;
       chrome.storage.onChanged.removeListener(onStorageChanged);
     };
-  }, []);
+  }, [withUnsaved]);
 
   const selected = scripts.find((script) => script.id === selectedId) ?? scripts[0];
   const studio = useMemo(() => (selected ? toStudioScript(selected) : null), [selected]);
@@ -340,6 +353,12 @@ export function usePrompterScripts() {
       scriptsRef.current = sorted;
       return sorted;
     });
+    if (patch) unsaved.current.set(next.id, [...(unsaved.current.get(next.id) ?? []), patch]);
+    const settled = () =>
+      unsaved.current.set(
+        next.id,
+        (unsaved.current.get(next.id) ?? []).filter((item) => item !== patch),
+      );
     const previous = writeQueue.current.get(next.id) ?? Promise.resolve();
     const write = previous
       .catch(() => {})
@@ -355,10 +374,11 @@ export function usePrompterScripts() {
           const reply = response as { ok?: boolean; script?: unknown };
           if (!reply.ok) throw new Error('save-failed');
           if (isCaptureScript(reply.script)) {
-            const merged = {
+            settled();
+            const merged = withUnsaved({
               ...reply.script,
               createdAt: reply.script.createdAt || reply.script.updatedAt,
-            };
+            });
             setScripts((current) => {
               const sorted = sortScripts([
                 merged,
@@ -388,6 +408,7 @@ export function usePrompterScripts() {
         await chrome.storage.local.set({ [key]: toStore });
       });
     writeQueue.current.set(next.id, write);
+    void write.then(settled, settled);
     write
       .then(() => {
         if (next.source)
@@ -396,7 +417,7 @@ export function usePrompterScripts() {
             .catch(() => {});
       })
       .catch(() => setError('Chrome could not save your notes. Try again before closing.'));
-  }, []);
+  }, [withUnsaved]);
 
   const selectScript = (id: string) => {
     selectedIdRef.current = id;

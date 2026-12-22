@@ -56,6 +56,8 @@ export function usePointsKeys(host: Window, keys: PointsKeys) {
       const run = latest.current[ALIASES[key] ?? key];
       if (!run) return;
       event.preventDefault();
+      // A key held a moment too long must not run through the points.
+      if (event.repeat && !/^[-_=+]$/.test(key)) return;
       run();
     };
     host.addEventListener('keydown', onKeyDown);
