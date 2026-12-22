@@ -981,7 +981,7 @@ async function runE2E(testDir) {
     // the last focused window's active tab! So if we activate `jobTabTargetId` right before popup calls `inspect`,
     // `tabs.query({ active: true, currentWindow: true })` in the Service Worker returns `jobTabTargetId`!!
     const { targetId: popupTargetId } = await cdp.send('Target.createTarget', {
-      url: `chrome-extension://${extensionId}/popup.html`,
+      url: 'about:blank',
       newWindow: true,
       width: 680,
       height: 860,
@@ -992,6 +992,17 @@ async function runE2E(testDir) {
     });
     await cdp.send('Page.enable', {}, popupSession);
     await cdp.send('Runtime.enable', {}, popupSession);
+    // A docked side panel belongs to the window of the tab beside it, and the panel ignores
+    // tab changes from any other window. Here it has its own, so it reports the job tab's.
+    const jobWindowId = await cdp.evalInSession(
+      swSession,
+      `chrome.tabs.query({}).then((tabs) => tabs.find((tab) => tab.url === ${JSON.stringify(jobUrl)})?.windowId)`,
+    );
+    assert.ok(Number.isInteger(jobWindowId), 'The job tab has a window');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `if (globalThis.chrome?.windows) chrome.windows.getCurrent = async () => ({ id: ${jobWindowId} });`,
+    }, popupSession);
+    await cdp.send('Page.navigate', { url: `chrome-extension://${extensionId}/popup.html` }, popupSession);
 
     const popupErrors = [];
     cdp.on('Runtime.exceptionThrown', (params, sid) => {
