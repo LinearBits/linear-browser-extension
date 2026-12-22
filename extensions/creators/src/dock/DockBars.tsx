@@ -150,8 +150,8 @@ export function DockBars({
         <button
           type="button"
           className="dock-btn"
-          aria-label="Next ink colour"
-          title="Next ink colour (1 to 8 pick one)"
+          aria-label="Next ink color"
+          title="Next ink color (1 to 8 pick one)"
           disabled={!linked}
           onClick={() => {
             const index = HIGHLIGHT_COLORS.indexOf(
@@ -227,10 +227,10 @@ export function DockBars({
       <button
         type="button"
         className={`dock-btn ${menu === 'color' ? 'is-active' : ''}`}
-        aria-label="Ink colour and stroke"
+        aria-label="Ink color and stroke"
         aria-expanded={menu === 'color'}
         {...barKeyProps(MENU_KEYS.color)}
-        title="Ink colour and stroke (⇧I)"
+        title="Ink color and stroke (⇧I)"
         disabled={!linked}
         onClick={() => toggleMenu('color')}
       >

@@ -105,7 +105,7 @@ export function eventKey(event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey'>
 
 export const KEY_HELP: ReadonlyArray<readonly [keys: string[], label: string]> = [
   [['Escape'], 'Interact / close menu'],
-  [['1', '8'], 'Ink colour (1 to 8)'],
+  [['1', '8'], 'Ink color (1 to 8)'],
   [['mod+z', 'u'], 'Undo'],
   [['mod+shift+z', 'y'], 'Redo'],
   [['c'], 'Clear annotations'],

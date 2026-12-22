@@ -360,12 +360,12 @@ export function Swatches({ snapshot, send }: InkProps) {
       <label
         className={`dock-swatch is-custom ${isCustom ? 'is-active' : ''}`}
         style={{ '--swatch': custom } as CSSProperties}
-        title={`Custom colour ${custom} (9)`}
+        title={`Custom color ${custom} (9)`}
         data-keycap="9"
       >
         <input
           type="color"
-          aria-label="Custom colour"
+          aria-label="Custom color"
           value={custom}
           onChange={(event) => send({ type: 'custom-color', color: event.target.value })}
           {...keyProps('9')}

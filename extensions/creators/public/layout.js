@@ -45,13 +45,13 @@ export function fitSixteenNine(width, height) {
   return { width: Math.max(0, units * 16), height: Math.max(0, units * 9) };
 }
 
-function centred(area, width) {
+function centered(area, width) {
   return area.left + Math.round((area.width - width) / 2);
 }
 
-/** Centred on the screen (under the camera) unless that would leave `free`. */
-function centredIn(area, free, width) {
-  return Math.max(free.left, Math.min(centred(area, width), free.left + free.width - width));
+/** Centered on the screen (under the camera) unless that would leave `free`. */
+function centeredIn(area, free, width) {
+  return Math.max(free.left, Math.min(centered(area, width), free.left + free.width - width));
 }
 
 /** What the dock leaves of `area` on its own edge. */
@@ -103,7 +103,7 @@ export function planLayout({
       }
     : null;
   const prompterRect = prompterSize
-    ? { left: centredIn(area, free, prompterSize.width), top: free.top, ...prompterSize }
+    ? { left: centeredIn(area, free, prompterSize.width), top: free.top, ...prompterSize }
     : null;
   const regionTop = prompterRect ? prompterRect.top + prompterRect.height + GAP : free.top;
   const regionHeight = free.top + free.height - regionTop;
@@ -126,7 +126,7 @@ export function planLayout({
   return {
     dock: dockRect,
     prompter: prompterRect,
-    target: { left: centredIn(area, free, width), top, width, height },
+    target: { left: centeredIn(area, free, width), top, width, height },
     viewport,
     // A preset that does not fit falls back to the largest 16:9 that does.
     fitted: wanted ? fitsWanted : true,
@@ -153,13 +153,13 @@ export function planDockPosition(area, { width, height }, position = 'bottom-cen
   const size = { width: w, height: h };
   switch (position) {
     case 'top-center':
-      return { left: centred(area, w), top: area.top + insetY, ...size };
+      return { left: centered(area, w), top: area.top + insetY, ...size };
     case 'left':
       return { left: area.left + insetX, top: middle, ...size };
     case 'right':
       return { left: area.left + area.width - w - insetX, top: middle, ...size };
     default:
-      return { left: centred(area, w), top: area.top + area.height - h - insetY, ...size };
+      return { left: centered(area, w), top: area.top + area.height - h - insetY, ...size };
   }
 }
 

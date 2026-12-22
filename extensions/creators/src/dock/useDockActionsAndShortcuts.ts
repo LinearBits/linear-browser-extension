@@ -57,7 +57,7 @@ interface UseDockActionsAndShortcutsArgs {
 
 const RANGE_KEYS = /^(Arrow|Home$|End$|Page)/;
 
-/** Typing belongs to a text field; a slider or colour input keeps only the keys that drive it. */
+/** Typing belongs to a text field; a slider or color input keeps only the keys that drive it. */
 function ownsKey(target: HTMLElement, event: KeyboardEvent): boolean {
   const field = target.closest('input, textarea, select, [contenteditable="true"]');
   if (!(field instanceof HTMLInputElement)) return Boolean(field);
