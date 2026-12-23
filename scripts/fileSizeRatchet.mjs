@@ -6,18 +6,4 @@
  */
 export const MAX_PRODUCTION_FILE_LINES = 600;
 
-export const FILE_SIZE_RATCHET = {
-  'extensions/creators/src/teleprompter/promptTranscript.ts': 899,
-  'extensions/creators/src/teleprompter/TeleprompterHeaderBar.tsx': 706,
-  'extensions/creators/src/teleprompter/TeleprompterStudioDeck.tsx': 701,
-  'extensions/creators/src/teleprompter/TeleprompterViewport.tsx': 610,
-  'extensions/job-companion/ai-apply.js': 679,
-  'extensions/job-companion/background-helpers.js': 634,
-  'extensions/job-companion/background-outbox.js': 673,
-  'extensions/job-companion/background-surfaces.js': 656,
-  'extensions/job-companion/background.js': 953,
-  'extensions/job-companion/job-overlay.js': 658,
-  'extensions/job-companion/popup-apply.js': 726,
-  'extensions/job-companion/popup-format.js': 797,
-  'extensions/job-companion/popup.js': 1018,
-};
+export const FILE_SIZE_RATCHET = {};

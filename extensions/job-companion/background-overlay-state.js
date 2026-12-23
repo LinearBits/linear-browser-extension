@@ -4,7 +4,7 @@ import { boundedText, deriveSkillBuckets, localAtsFallback } from './background-
 import { aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
 import { JOB_STAGE_LABELS } from './background-lookup.js';
 
-const OVERLAY_FILES = ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'];
+const OVERLAY_FILES = ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay-render.js', 'job-overlay.js'];
 const MIN_POSTING_CHARS = 80;
 
 /** A page is only acted on by itself when it plainly shows one job. */

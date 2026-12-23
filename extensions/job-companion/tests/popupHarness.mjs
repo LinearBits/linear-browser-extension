@@ -14,6 +14,7 @@ const kitOutreachSource = readFileSync(
   'utf8',
 );
 const kitSource = readFileSync(new URL('../companion-kit.js', import.meta.url), 'utf8');
+const popupElementsSource = readFileSync(new URL('../popup-elements.js', import.meta.url), 'utf8');
 const popupFormatSource = readFileSync(new URL('../popup-format.js', import.meta.url), 'utf8');
 const kitMatchSource = readFileSync(new URL('../companion-kit-match.js', import.meta.url), 'utf8');
 const popupMatchSource = readFileSync(new URL('../popup-match.js', import.meta.url), 'utf8');
@@ -22,6 +23,10 @@ const popupInsightsCatalogSource = readFileSync(
   'utf8',
 );
 const popupInsightsSource = readFileSync(new URL('../popup-insights.js', import.meta.url), 'utf8');
+const popupApplyRunnerSource = readFileSync(
+  new URL('../popup-apply-runner.js', import.meta.url),
+  'utf8',
+);
 const popupApplySource = readFileSync(new URL('../popup-apply.js', import.meta.url), 'utf8');
 const popupTrackNotesSource = readFileSync(
   new URL('../popup-track-notes.js', import.meta.url),
@@ -44,6 +49,8 @@ const popupSettingsActionsSource = readFileSync(
   new URL('../popup-settings-actions.js', import.meta.url),
   'utf8',
 );
+const popupHelpersSource = readFileSync(new URL('../popup-helpers.js', import.meta.url), 'utf8');
+const popupActionsSource = readFileSync(new URL('../popup-actions.js', import.meta.url), 'utf8');
 
 export const popupScriptUrl = new URL('../popup.js', import.meta.url);
 
@@ -197,12 +204,16 @@ export function popupRuntime(source, overrides = {}, pageUrl) {
   new vm.Script(kitOutreachSource, { filename: 'companion-kit-outreach.js' }).runInContext(context);
   new vm.Script(kitMatchSource, { filename: 'companion-kit-match.js' }).runInContext(context);
   new vm.Script(kitSource, { filename: 'companion-kit.js' }).runInContext(context);
+  new vm.Script(popupElementsSource, { filename: 'popup-elements.js' }).runInContext(context);
   new vm.Script(popupFormatSource, { filename: 'popup-format.js' }).runInContext(context);
   new vm.Script(popupInsightsCatalogSource, { filename: 'popup-insights-catalog.js' }).runInContext(
     context,
   );
   new vm.Script(popupMatchSource, { filename: 'popup-match.js' }).runInContext(context);
   new vm.Script(popupInsightsSource, { filename: 'popup-insights.js' }).runInContext(context);
+  new vm.Script(popupApplyRunnerSource, { filename: 'popup-apply-runner.js' }).runInContext(
+    context,
+  );
   new vm.Script(popupApplySource, { filename: 'popup-apply.js' }).runInContext(context);
   new vm.Script(popupTrackNotesSource, { filename: 'popup-track-notes.js' }).runInContext(context);
   new vm.Script(popupTrackTodaySource, { filename: 'popup-track-today.js' }).runInContext(context);
@@ -217,6 +228,8 @@ export function popupRuntime(source, overrides = {}, pageUrl) {
   new vm.Script(popupSettingsActionsSource, { filename: 'popup-settings-actions.js' }).runInContext(
     context,
   );
+  new vm.Script(popupHelpersSource, { filename: 'popup-helpers.js' }).runInContext(context);
+  new vm.Script(popupActionsSource, { filename: 'popup-actions.js' }).runInContext(context);
   new vm.Script(source, { filename: 'popup.js' }).runInContext(context);
   return { context, nodes, storageValues, chrome };
 }

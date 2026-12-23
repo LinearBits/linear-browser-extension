@@ -44,7 +44,7 @@ test('chrome manifest is MV3, scopes install-time host access to LinearBits, and
 test('background targets the versioned bearer-token extension API contract', async () => {
   const source = (
     await Promise.all(
-      ['background.js', 'background-lookup.js', 'background-page-read.js'].map((file) =>
+      ['background.js', 'background-lookup.js', 'background-page-read.js', 'background-tabs.js'].map((file) =>
         readFile(path.join(root, file), 'utf8'),
       ),
     )

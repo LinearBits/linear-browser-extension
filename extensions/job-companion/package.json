@@ -31,6 +31,7 @@
     "ai-apply-form.js",
     "ai-apply-recovery.js",
     "ai-apply-surface.js",
+    "ai-apply-page-driver.js",
     "ai-apply.js",
     "ai-apply-helpers.js",
     "ai-apply-controls.js",
