@@ -444,29 +444,43 @@ chrome.runtime.onConnect.addListener((port) => {
     .then((tab) => (tab ? attach(tab.id, true) : undefined))
     .then(() => dockState())
     .then((state) => port.postMessage(state))
-    .catch(() => {});
+    .catch((err) => {
+      console.warn('Could not send initial dock state:', err);
+    });
 });
 
 // ── Browser events ────────────────────────────────────────────────────────────────────
 
 chrome.action.onClicked.addListener((tab) => {
-  void openDock(tab).catch(() => {});
+  void openDock(tab).catch((err) => {
+    console.warn('Could not open capture dock:', err);
+  });
 });
 
 chrome.commands.onCommand.addListener((command) => {
-  if (command === 'toggle-prompter') void layoutHandlers.togglePrompter().catch(() => {});
-  else if (command === 'prompter-play') void layoutHandlers.prompterKey(' ').catch(() => {});
+  if (command === 'toggle-prompter')
+    void layoutHandlers.togglePrompter().catch((err) => {
+      console.warn('Could not toggle prompter:', err);
+    });
+  else if (command === 'prompter-play')
+    void layoutHandlers.prompterKey(' ').catch((err) => {
+      console.warn('Could not toggle prompter playback:', err);
+    });
   else if (command === 'clear-marks')
     void liveWindow('captureDockWindowId')
       .then((dock) => deliver({ type: 'clear' }, { attach: Boolean(dock), inject: Boolean(dock) }))
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('Could not clear capture marks:', err);
+      });
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   void chrome.tabs
     .get(tabId)
     .then(setTarget)
-    .catch(() => {});
+    .catch((err) => {
+      console.warn('Could not update active capture target:', err);
+    });
 });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {

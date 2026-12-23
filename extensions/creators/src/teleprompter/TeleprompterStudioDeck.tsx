@@ -76,18 +76,20 @@ export function TeleprompterStudioDeck({
   return (
     <div className="yt-tp-drawer" aria-label="Teleprompter visual settings">
       <div className="yt-tp-drawer-row">
-        <select
-          className="yt-tp-select"
-          value={activeVersion.id}
-          onChange={(e) => onSwitchVersion(e.target.value)}
-          aria-label="Teleprompter script version"
-        >
-          {versions.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.versionLabel} ({v.durationLabel})
-            </option>
-          ))}
-        </select>
+        {versions.length > 1 && (
+          <select
+            className="yt-tp-select"
+            value={activeVersion.id}
+            onChange={(e) => onSwitchVersion(e.target.value)}
+            aria-label="Teleprompter script version"
+          >
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.versionLabel} ({v.durationLabel})
+              </option>
+            ))}
+          </select>
+        )}
         <select
           className="yt-tp-select"
           value={settings.mode}

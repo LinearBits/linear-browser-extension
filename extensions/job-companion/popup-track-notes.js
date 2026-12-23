@@ -181,8 +181,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       setCurrentTags(Array.isArray(res.tags) ? res.tags : []);
       renderTags();
       renderNotesConflict(res.conflict || null);
-    } catch {
-      // Ignore initial error.
+    } catch (err) {
+      console.warn('Could not load initial notes/tags:', err);
     }
   }
 
