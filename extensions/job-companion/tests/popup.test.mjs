@@ -141,7 +141,13 @@ test('the connection prompt focuses the available pairing control', async () => 
 });
 
 test('popup script covers the additive insight, editing, history, copy, and rescan contracts', async () => {
-  const source = await readFile(popupScriptUrl, 'utf8');
+  const source = (
+    await Promise.all([
+      readFile(popupScriptUrl, 'utf8'),
+      readFile(new URL('../popup-helpers.js', import.meta.url), 'utf8'),
+      readFile(new URL('../popup-actions.js', import.meta.url), 'utf8'),
+    ])
+  ).join('\n');
   for (const field of [
     'employmentTypes',
     'workplaceType',

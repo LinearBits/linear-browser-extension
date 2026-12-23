@@ -26,7 +26,7 @@ export function createBackgroundIntelFeatures(deps) {
     extractFromTab,
     readBootstrapCache,
     savedAnswersForLookup,
-    overlayFiles = ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay.js'],
+    overlayFiles = ['job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay-render.js', 'job-overlay.js'],
   } = deps;
 
   const suggestCache = new Map();

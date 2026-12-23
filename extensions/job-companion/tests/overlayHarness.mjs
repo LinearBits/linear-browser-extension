@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const uiSource = readFileSync(new URL('../job-overlay-ui.js', import.meta.url), 'utf8');
 const toolsSource = readFileSync(new URL('../job-overlay-tools.js', import.meta.url), 'utf8');
+const renderSource = readFileSync(new URL('../job-overlay-render.js', import.meta.url), 'utf8');
 
 export function loadOverlay(window, source) {
   const attachShadow = window.Element.prototype.attachShadow;
@@ -21,6 +22,7 @@ export function loadOverlay(window, source) {
   try {
     window.eval(uiSource);
     window.eval(toolsSource);
+    window.eval(renderSource);
     window.eval(source);
   } finally {
     window.Element.prototype.attachShadow = attachShadow;
