@@ -49,7 +49,9 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
       });
       if (notes || currentTags.length) {
         const key = state.job.canonicalUrl || state.job.url;
-        await send('saveNotesTags', { key, notes, tags: currentTags }).catch(() => {});
+        await send('saveNotesTags', { key, notes, tags: currentTags }).catch((err) => {
+          console.warn('Could not sync notes/tags cache after import:', err);
+        });
       }
       render({ ...result, job: state.job, settings: state.settings });
       await recordRecentJob(state.job);

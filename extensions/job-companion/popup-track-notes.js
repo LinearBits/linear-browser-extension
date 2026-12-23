@@ -181,8 +181,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       setCurrentTags(Array.isArray(res.tags) ? res.tags : []);
       renderTags();
       renderNotesConflict(res.conflict || null);
-    } catch {
-      // Ignore initial error.
+    } catch (err) {
+      console.warn('Could not load initial notes/tags:', err);
     }
   }
 
@@ -432,9 +432,13 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
         `Delete failed update for ${cleanText(item.title || 'this job', 60)}`,
       );
       del.addEventListener('click', async () => {
-        await send('deleteDeadLetter', { id: item.id }).catch(() => {});
-        await loadDeadLetters();
-        setStatus('Failed update deleted.', 'ok');
+        try {
+          await send('deleteDeadLetter', { id: item.id });
+          await loadDeadLetters();
+          setStatus('Failed update deleted.', 'ok');
+        } catch (err) {
+          setStatus(err?.message || 'Could not delete failed update.', 'err');
+        }
       });
       row.append(text, del);
       elements.deadLettersList.append(row);
@@ -445,7 +449,9 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     try {
       const res = await send('getDeadLetters');
       renderDeadLetters(Array.isArray(res.items) ? res.items : []);
-    } catch {}
+    } catch (err) {
+      setStatus(err?.message || 'Could not load failed updates.', 'err');
+    }
   }
 
   async function loadOutboxDetails() {
@@ -453,7 +459,9 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       const res = await send('getOutboxDetails');
       const items = Array.isArray(res.items) ? res.items : [];
       renderOutboxDetails(items);
-    } catch {}
+    } catch (err) {
+      setStatus(err?.message || 'Could not load queued updates.', 'err');
+    }
     await loadDeadLetters();
   }
 
