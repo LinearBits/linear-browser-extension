@@ -195,7 +195,9 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
       const res = await send('getCustomFieldRules');
       const rules = Array.isArray(res.rules) ? res.rules : [];
       renderCustomRules(rules);
-    } catch {}
+    } catch (err) {
+      setStatus(err?.message || 'Could not load custom field rules.', 'err');
+    }
   }
 
   async function loadOverlayPrefs() {
@@ -214,7 +216,9 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
             : 'No domains snoozed.';
         }
       }
-    } catch {}
+    } catch (err) {
+      setStatus(err?.message || 'Could not load overlay preferences.', 'err');
+    }
   }
 
   function buildCommands() {
