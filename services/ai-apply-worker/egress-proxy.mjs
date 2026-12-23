@@ -299,6 +299,7 @@ export async function createEgressProxy({
           err.code = 'ETIMEDOUT';
           fail(err);
         }, Number(connectTimeoutMs));
+        timer.unref?.();
       }
     });
   }
@@ -352,7 +353,13 @@ export async function createEgressProxy({
         res.end('Bad Gateway');
         return;
       }
-      if (!upstreamSocket) return;
+      if (!upstreamSocket) {
+        if (!res.destroyed && !res.headersSent) {
+          res.writeHead(502, { Connection: 'close' });
+          res.end('Bad Gateway');
+        }
+        return;
+      }
       const headers = { ...req.headers, connection: 'close' };
       delete headers['proxy-connection'];
       delete headers['proxy-authorization'];
@@ -400,7 +407,7 @@ export async function createEgressProxy({
       return;
     }
     const resolved = await resolvePublicTarget(authority.hostname, authority.port);
-    if (clientSocket.destroyed) return;
+    if (clientSocket.destroyed || closed) return;
     if (!resolved) {
       clientSocket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;

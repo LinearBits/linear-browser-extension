@@ -527,7 +527,9 @@ chrome.tabs.onRemoved.addListener((tabId) => {
       if (stale.length)
         await serial(async () => {
           const next = { ...(await bridgeHolds()) };
-          for (const [prompterTab] of stale) delete next[prompterTab];
+          for (const [prompterTab] of stale) {
+            if (next[prompterTab] === tabId) delete next[prompterTab];
+          }
           await chrome.storage.session.set({ captureBridgeHolds: next });
         });
     })
