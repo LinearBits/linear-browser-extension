@@ -242,6 +242,24 @@ test('labeled DOM fields infer conservative employment, workplace, salary, and s
   assert.ok(job.insights.signals.includes('Compensation from labeled page text'));
 });
 
+test('structured pay keeps a currency that is not a common one', () => {
+  const posting = {
+    '@type': 'JobPosting',
+    title: 'Engineer',
+    hiringOrganization: { name: 'Acme' },
+    description: 'Build useful things.',
+    baseSalary: { currency: 'pln', value: { minValue: 18000, maxValue: 25000, unitText: 'MONTH' } },
+  };
+  const job = extractJobPage('https://jobs.example.com/engineer', {
+    title: 'Fallback',
+    querySelectorAll: (selector) =>
+      selector.includes('ld+json') ? [{ textContent: JSON.stringify(posting) }] : [],
+    querySelector: () => null,
+  });
+  assert.equal(job.insights.salary.currency, 'PLN');
+  assert.equal(job.insights.salary.display, 'PLN 18000–25000 per month');
+});
+
 test('malformed optional JSON-LD never invents insight values', () => {
   const posting = {
     '@type': 'JobPosting',

@@ -76,6 +76,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
     elements.roleOverview.hidden = true;
     elements.scanProgress.hidden = false;
     elements.role.textContent = 'Scanning this tab…';
+    getControllers().renderHomeJob?.();
     blankedFor = sequence;
     return true;
   }

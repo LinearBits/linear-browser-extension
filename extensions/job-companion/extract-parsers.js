@@ -168,7 +168,11 @@ export function registerExtractParsers() {
     );
     const min = salaryNumber(quantitative.minValue);
     const max = salaryNumber(quantitative.maxValue);
-    const currency = salaryCurrency(baseSalary.currency || fallbackCurrency);
+    const statedCurrency = text(baseSalary.currency || fallbackCurrency, 12);
+    // Structured data names any currency by its code, not only the common ones.
+    const currency =
+      salaryCurrency(statedCurrency) ||
+      (/^[a-z]{3}$/i.test(statedCurrency) ? statedCurrency.toUpperCase() : '');
     const unit = salaryUnit(quantitative.unitText || quantitative.unitCode || baseSalary.unitText);
     if (exact === null && min === null && max === null) return empty;
     const numberText = (number) =>

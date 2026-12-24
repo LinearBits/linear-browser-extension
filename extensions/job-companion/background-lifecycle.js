@@ -1,6 +1,7 @@
 // Service-worker lifecycle, alarm, tab, window, and notification listeners.
 import { canonicalizeJobUrl } from './extract.js';
 import { isRecord } from './background-helpers.js';
+import { SITES_ALARM } from './background-sites.js';
 
 const MAINTENANCE_ALARM = 'linear-job-maintenance';
 const MAINTENANCE_MINUTES = 60;
@@ -29,6 +30,7 @@ export function registerBackgroundLifecycle(deps) {
     liveSync,
     pairing,
     capture,
+    sites,
     withPendingSubmissionLock,
   } = deps;
 
@@ -111,7 +113,9 @@ export function registerBackgroundLifecycle(deps) {
 
   async function applySidePanelBehavior() {
     if (!extensionApi.sidePanel?.setPanelBehavior) return;
-    const stored = await extensionApi.storage.local.get('linearJobSidePanelDefault').catch(() => ({}));
+    const stored = await extensionApi.storage.local
+      .get('linearJobSidePanelDefault')
+      .catch(() => ({}));
     await extensionApi.sidePanel
       .setPanelBehavior({ openPanelOnActionClick: stored?.linearJobSidePanelDefault === true })
       .catch(() => {});
@@ -124,6 +128,7 @@ export function registerBackgroundLifecycle(deps) {
     runMaintenance(false).catch(() => {});
     aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
     restoreReminderAlarms().catch(() => {});
+    sites.remind().catch(() => {});
     telemetry.resume().catch(() => {});
   });
 
@@ -133,6 +138,7 @@ export function registerBackgroundLifecycle(deps) {
     runMaintenance(false).catch(() => {});
     aiApplyRunner.resume().catch(() => {});
     restoreReminderAlarms().catch(() => {});
+    sites.remind().catch(() => {});
     telemetry.resume().catch(() => {});
   });
 
@@ -164,6 +170,8 @@ export function registerBackgroundLifecycle(deps) {
       aiApplyRunner.tick().catch(() => {});
     } else if (alarm.name === TELEMETRY_ALARM) {
       telemetry.flush().catch(() => {});
+    } else if (alarm.name === SITES_ALARM) {
+      sites.remind().catch(() => {});
     } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
       const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
       extensionApi.storage.local
@@ -224,6 +232,10 @@ export function registerBackgroundLifecycle(deps) {
   extensionApi.notifications?.onClicked?.addListener?.((id) => {
     if (String(id).startsWith(REMINDER_ALARM_PREFIX)) {
       openReminderRole(String(id).slice(REMINDER_ALARM_PREFIX.length)).catch(() => {});
+      return;
+    }
+    if (id === SITES_ALARM) {
+      sites.handleNotificationClicked().catch(() => {});
       return;
     }
     aiApplyRunner.handleNotificationClicked(id).catch(() => {});

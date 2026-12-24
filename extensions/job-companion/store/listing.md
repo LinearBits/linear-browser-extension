@@ -10,8 +10,12 @@ Capture jobs, check ATS fit, autofill forms, track applications, and optionally 
 
 ## Full description
 
-Job Companion brings your job capture, résumé switching, ATS fit scoring, portal logins, and autofill directly to the application page you are viewing, in a compact four-tab companion (Role, Apply, Track, Settings) paired with the full Linear Job web app.
+Job Companion brings your job capture, résumé switching, ATS fit scoring, portal logins, and autofill directly to the application page you are viewing, in a compact companion that opens on a simple Home paired with the full Linear Job web app.
 
+- Open 97 job sites, or your own, from one Home view. Drag them into any order as a grid or a list, and send one search to all of them.
+- Work through your sites each day: open the next one or all of them, and choose a daily reminder.
+- Check every job against your must-haves, copy questions for what the posting leaves out, compare up to four jobs, and skip companies.
+- Save all the job pages you have open together.
 - See fit at a glance: a match ring, pay range, workplace type, seniority, and days left to apply, plus the next best action for the role.
 - Pair in 1 click from Linear Job on linearbits.com or connect with a revocable token, in both popup and Chrome Side Panel modes.
 - Detect the role, company, location, source, pay, deadline, seniority, and skill signals across 26+ ATS platforms and job boards.
@@ -47,7 +51,7 @@ job tracker, application tracker, job search, job insights, salary, deadline, au
 
 ## Screenshot plan
 
-1. Role tab: detected job with the fit ring, pay and deadline chips, the next best action, the LinearBits Jobs database match, and skill match.
+1. Home: the detected job with its match and must-haves, one search, and the job sites.
 2. Track tab: applied role with the weekly goal, day streak, follow-ups due, and notes.
 3. Autofill preview: every field and value listed for review before anything is filled; the user submits.
 4. Apply tab: AI Apply runner, Apply Studio résumé picker, portal login, ATS fit, and Apply codes.

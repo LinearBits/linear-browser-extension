@@ -1,5 +1,6 @@
 // Runtime message dispatch for popup, side panel, bridge, overlay, and submit watcher.
 import { canonicalizeJobUrl } from './extract.js';
+import { PRIVILEGED_ACTIONS } from './background-auth.js';
 import { boundedText, sanitizeLeadFields } from './background-helpers.js';
 
 export function createMessageRouter(deps) {
@@ -36,6 +37,7 @@ export function createMessageRouter(deps) {
     features,
     portal,
     capture,
+    sites,
   } = deps;
 
   return async function handleMessage(message, sender) {
@@ -46,6 +48,9 @@ export function createMessageRouter(deps) {
     }
     if (String(message?.action || '').startsWith('overlay:')) {
       return handleOverlayMessage(message, sender);
+    }
+    if (PRIVILEGED_ACTIONS.has(message?.action) && message.action.startsWith('sites:')) {
+      return sites.handle(message);
     }
     switch (message?.action) {
       case 'inspect':
@@ -269,7 +274,7 @@ export function createMessageRouter(deps) {
       case 'getTodayCounts':
         return { ok: true, ...(await dailyPlan.todayCounts()) };
       case 'consumePendingHandoff':
-        return { ok: true, ...(await features.consumePendingHandoff()) };
+        return { ok: true, ...(await features.consumePendingHandoff(message.windowId)) };
       case 'getInboxSummary':
         return { ok: true, ...(await features.getInboxSummary()) };
       case 'getPortalCredentials':

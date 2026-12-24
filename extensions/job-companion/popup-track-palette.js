@@ -19,6 +19,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
     openModal,
     closeModal,
     appPathForJob,
+    getControllers,
   } = ctx;
 
   let commandActiveIndex = 0;
@@ -261,6 +262,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
         kbd: 'Week',
         run: () => activateTab('track'),
       },
+      { label: 'Go to Home', kbd: 'H', run: () => activateTab('home') },
       { label: 'Go to Role', kbd: '1', run: () => activateTab('job') },
       { label: 'Go to Apply', kbd: '2', run: () => activateTab('apply') },
       { label: 'Go to Track', kbd: '3', run: () => activateTab('track') },
@@ -314,6 +316,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
       ({ kbd }) =>
         (state.job || !roleOnly.includes(kbd)) && (kbd !== 'A' || !elements.applied.disabled),
     );
+    base.push(...(getControllers?.().homeCommands?.() || []));
     for (const r of state.recentJobs) {
       base.push({
         label: `Revisit: ${r.title} at ${r.company}`,

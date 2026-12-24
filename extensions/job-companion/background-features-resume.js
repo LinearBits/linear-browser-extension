@@ -14,6 +14,7 @@ import {
 export function createBackgroundResumeFeatures(deps) {
   const {
     extensionApi,
+    companionKit,
     API_PREFIX,
     API_FETCH_TIMEOUT_MS,
     BOOTSTRAP_CACHE_KEY,
@@ -151,8 +152,12 @@ export function createBackgroundResumeFeatures(deps) {
         ? body.searchRoles.slice(0, 12).map((role) => ({
             id: boundedText(role?.id, 80),
             name: boundedText(role?.name, 80),
-            query: boundedText(role?.query, 160),
-            employmentType: boundedText(role?.employmentType, 40),
+            isDefault: role?.isDefault === true,
+            paused: role?.paused === true,
+            titles: boundedStringList(role?.targeting?.titles, 10, 120),
+            locations: boundedStringList(role?.targeting?.locations, 10, 120),
+            remotePref: boundedText(role?.targeting?.remotePref, 20),
+            jobTypes: boundedStringList(role?.targeting?.jobTypes, 8, 40),
           }))
         : [],
       profileSummary: {
@@ -168,6 +173,7 @@ export function createBackgroundResumeFeatures(deps) {
         skills,
       },
       ...(Array.isArray(body.scopes) ? { scopes: boundedStringList(body.scopes, 20, 60) } : {}),
+      ...(isRecord(body.features) ? { features: companionKit.normalizeAccess(body.features) } : {}),
       ...(Array.isArray(body.capabilities)
         ? { serverCapabilities: boundedStringList(body.capabilities, 40, 60) }
         : {}),

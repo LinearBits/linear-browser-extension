@@ -21,7 +21,7 @@ export class ExtensionStateError extends Error {
 }
 
 /** Actions that must only come from this extension's UI pages (popup/sidepanel), never foreign extensions or arbitrary page content scripts. */
-const PRIVILEGED_ACTIONS = new Set([
+export const PRIVILEGED_ACTIONS = new Set([
   'inspectJob',
   'setSettings',
   'testConnection',
@@ -95,6 +95,17 @@ const PRIVILEGED_ACTIONS = new Set([
   'eraseLocalData',
   'getPendingPairing',
   'confirmPairing',
+  'sites:getHome',
+  'sites:save',
+  'sites:saveSearch',
+  'sites:open',
+  'sites:markOpened',
+  'sites:resetRounds',
+  'sites:setReminder',
+  'sites:setSkipped',
+  'sites:setCompare',
+  'sites:getOpenJobs',
+  'sites:saveOpenJobs',
 ]);
 
 const CONTENT_SCRIPT_ACTIONS = new Set([

@@ -46,6 +46,7 @@ function lifecycle(storage = {}) {
     liveSync: {},
     pairing: {},
     capture: {},
+    sites: { remind: noop },
     withPendingSubmissionLock: (task) => task(),
   });
   const write = (items) => {

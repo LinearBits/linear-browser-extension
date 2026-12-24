@@ -72,7 +72,7 @@ test('settings navigation opens a collapsed section and focuses its disclosure',
   const settingsNavigation = html.match(/<nav id="settingsSectionNav"[^>]*>(.*?)<\/nav>/s)?.[1];
   assert.ok(settingsNavigation);
   const targets = [...settingsNavigation.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(targets.length, 5);
+  assert.equal(targets.length, 6);
   for (const id of targets) assert.match(html, new RegExp(`<details id="${id}"`));
 
   const { context, nodes } = popupRuntime(
@@ -639,11 +639,12 @@ test('popup AI Apply toggle asks for HTTPS access from the click and renders the
   assert.equal(nodes.get('aiApplyQueue').textContent, '3 queued · 1 needs you');
 });
 
-test('popup 4-tab workspace, Posting Health (F6), Policy Radar (F10), and Command Palette (F15) work cleanly', async () => {
+test('popup 5-tab workspace, Posting Health (F6), Policy Radar (F10), and Command Palette (F15) work cleanly', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   const { context, nodes } = popupRuntime(source);
 
-  // 1. Role · Apply · Track · Settings update aria-selected, tabIndex, and hidden="until-found"
+  // 1. Home · Role · Apply · Track · Settings update aria-selected, tabIndex, and hidden="until-found"
+  assert.equal(vm.runInContext(`state.activeTab`, context), 'home');
   for (const tabName of ['apply', 'track', 'settings', 'job']) {
     vm.runInContext(`activateTab('${tabName}', false)`, context);
     assert.equal(vm.runInContext(`state.activeTab`, context), tabName);
@@ -653,7 +654,7 @@ test('popup 4-tab workspace, Posting Health (F6), Policy Radar (F10), and Comman
   assert.equal(nodes.get('tab-job').getAttribute('aria-selected'), 'false');
   assert.equal(nodes.get('panel-job').getAttribute('hidden'), 'until-found');
   vm.runInContext(`activateTab('unknown', false)`, context);
-  assert.equal(vm.runInContext(`state.activeTab`, context), 'job');
+  assert.equal(vm.runInContext(`state.activeTab`, context), 'home');
 
   // 2. Posting Health & Policy Radar flag visa sponsorship dealbreaker against user preferences
   vm.runInContext(
@@ -827,7 +828,7 @@ test('popup shows what is new once after an upgrade and never on a fresh install
   const source = await readFile(popupScriptUrl, 'utf8');
   const { context, nodes, storageValues, chrome } = popupRuntime(source);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  chrome.runtime.getManifest = () => ({ version: '0.9.1' });
+  chrome.runtime.getManifest = () => ({ version: '0.10.0' });
   const card = nodes.get('whatsNewCard') || vm.runInContext(`elements.whatsNewCard`, context);
   card.hidden = true;
 
@@ -835,7 +836,7 @@ test('popup shows what is new once after an upgrade and never on a fresh install
   delete storageValues.linearJobSeenVersion;
   await vm.runInContext(`maybeShowWhatsNew()`, context);
   assert.equal(card.hidden, true, 'fresh install skips the card');
-  assert.equal(storageValues.linearJobSeenVersion, '0.9.1');
+  assert.equal(storageValues.linearJobSeenVersion, '0.10.0');
 
   // The worker recorded the version an update came from.
   storageValues.linearJobSeenVersion = '0.8.0';
@@ -845,7 +846,7 @@ test('popup shows what is new once after an upgrade and never on a fresh install
   nodes.get('dismissWhatsNew').click();
   assert.equal(card.hidden, true);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(storageValues.linearJobSeenVersion, '0.9.1');
+  assert.equal(storageValues.linearJobSeenVersion, '0.10.0');
 
   card.hidden = true;
   await vm.runInContext(`maybeShowWhatsNew()`, context);

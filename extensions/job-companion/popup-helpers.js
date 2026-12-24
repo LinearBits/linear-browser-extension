@@ -29,7 +29,9 @@ const POPUP_STATUS_LABELS = {
   no_response: 'No response',
 };
 
-const POPUP_TAB_KEYS = ['job', 'apply', 'track', 'settings'];
+const POPUP_TAB_KEYS = ['home', 'job', 'apply', 'track', 'settings'];
+// Keys 1 to 4; Home has H.
+const POPUP_NUMBER_TABS = ['job', 'apply', 'track', 'settings'];
 
 const POPUP_SETTINGS_SECTION_IDS = new Set([
   'settingsPanel',
@@ -37,11 +39,13 @@ const POPUP_SETTINGS_SECTION_IDS = new Set([
   'onPagePanel',
   'customRulesPanel',
   'outboxInspectorPanel',
+  'jobSitesPanel',
+  'planPanel',
 ]);
 
 function createInitialPopupState(defaultWorkspaceOrigin) {
   return {
-    activeTab: 'job',
+    activeTab: 'home',
     scanError: '',
     resumeChoice: '',
     job: null,
@@ -282,4 +286,22 @@ function createPopupLoaders({
   }
 
   return { loadLearnFlags, loadBestResumeRecommendation, resetResumeRecommendation };
+}
+
+/**
+ * Replaces the contents of box and keeps the keyboard where it was: on the same
+ * control by its data-focus-key, or on the one that took the place of a removed one.
+ */
+function redrawKeepingFocus(box, nodes) {
+  const controls = () => [...box.querySelectorAll('[data-focus-key]')];
+  const at = controls().indexOf(document.activeElement);
+  const { focusKey, action } = document.activeElement?.dataset || {};
+  box.replaceChildren(...nodes);
+  if (at < 0) return;
+  const after = controls();
+  const next =
+    after.find(({ dataset }) => dataset.focusKey === focusKey) ||
+    after.slice(at).find(({ dataset }) => dataset.action === action) ||
+    after.at(-1);
+  next?.focus({ preventScroll: true });
 }

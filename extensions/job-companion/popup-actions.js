@@ -239,7 +239,12 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
       }
       if (['1', '2', '3', '4'].includes(key)) {
         event.preventDefault();
-        activateTab(TAB_KEYS[Number(key) - 1], { focusTab: true });
+        activateTab(POPUP_NUMBER_TABS[Number(key) - 1], { focusTab: true });
+        return;
+      }
+      if (key === 'h') {
+        event.preventDefault();
+        activateTab('home', { focusTab: true });
         return;
       }
       const shortcuts = {

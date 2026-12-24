@@ -23,6 +23,7 @@ export const COMPANION_BRIDGE_CAPABILITIES = Object.freeze([
   'scanTabJobs',
   'importJobs',
   'captureMode',
+  'jobSites',
 ]);
 
 export function createPairing(deps) {

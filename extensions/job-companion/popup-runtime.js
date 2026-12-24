@@ -121,9 +121,23 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
     return send('enableTracking', { urls });
   }
 
+  const samePage = (left, right) =>
+    String(left || '').replace(/\/$/, '') === right.replace(/\/$/, '');
+
+  /** Goes to a Linear Jobs page: the tab already showing it, or a new one. */
   async function openApp(subpath = '') {
     const base = serviceBase(state.settings.appBase || elements.appBase.value.trim());
-    await extensionApi.tabs.create({ url: `${base}${subpath}` });
+    const url = `${base}${subpath}`;
+    const tabs = extensionApi.tabs.query ? await extensionApi.tabs.query({}).catch(() => []) : [];
+    const open = tabs.find((tab) => samePage(tab.url, url));
+    if (!open) {
+      await extensionApi.tabs.create({ url });
+      return;
+    }
+    await extensionApi.tabs.update(open.id, { active: true });
+    await Promise.resolve(extensionApi.windows?.update?.(open.windowId, { focused: true })).catch(
+      () => {},
+    );
   }
 
   function render(result = {}) {

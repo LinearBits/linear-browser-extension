@@ -1041,6 +1041,44 @@ async function runE2E(testDir) {
     );
     assert.equal(extractedTitle, 'Staff Distributed Systems Engineer');
 
+    console.log('5b. Opening on Home: this job, one search, and job sites that move by dragging...');
+    const homeState = () => cdp.evalInSession(popupSession, `(async () => ({
+      selected: document.getElementById('tab-home').getAttribute('aria-selected'),
+      job: document.getElementById('homeJobTitle').textContent,
+      action: document.getElementById('homeJobAction').textContent,
+      unfolded: ['siteFilters', 'siteEditor'].filter((id) => !document.getElementById(id).hidden),
+      names: [...document.querySelectorAll('#siteList .site-name')].map((node) => node.textContent),
+      stored: (await chrome.storage.local.get('linearJobSitesV1')).linearJobSitesV1?.order || null,
+      opened: (await chrome.tabs.query({})).filter(({ url }) => /linkedin\\.com|indeed\\.com|glassdoor\\.com/.test(url)).length,
+    }))()`);
+    await waitFor(async () => (await homeState()).names.length === 8, { label: 'job sites shown' });
+    const firstView = await homeState();
+    assert.equal(firstView.selected, 'true');
+    assert.equal(firstView.job, 'Staff Distributed Systems Engineer');
+    assert.equal(firstView.action, 'Save');
+    assert.deepEqual(firstView.unfolded, []);
+    assert.equal(firstView.names[0], 'LinkedIn');
+    await captureScreenshotIfRequested(cdp, popupSession, '00-home.png');
+    const tileCentre = (index) => cdp.evalInSession(popupSession, `(() => {
+      const box = document.querySelectorAll('#siteList .site-tile')[${index}].getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`);
+    const from = await tileCentre(0);
+    const to = await tileCentre(2);
+    const mouse = (type, x, y) => cdp.send('Input.dispatchMouseEvent',
+      { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }, popupSession);
+    await mouse('mousePressed', from.x, from.y);
+    for (let step = 1; step <= 10; step += 1)
+      await mouse('mouseMoved', from.x + ((to.x - from.x) * step) / 10, from.y + ((to.y - from.y) * step) / 10);
+    await mouse('mouseReleased', to.x, to.y);
+    await waitFor(async () => (await homeState()).stored?.[2] === 'linkedin', { label: 'dragged job site order saved' });
+    const moved = await homeState();
+    assert.deepEqual(moved.names.slice(0, 3), ['Indeed', 'Glassdoor', 'LinkedIn']);
+    assert.equal(moved.opened, 0, 'dragging a job site never opens it');
+    await cdp.evalInSession(popupSession, `document.getElementById('homeJobOpen').click()`);
+    assert.equal(await cdp.evalInSession(popupSession, `state.activeTab`), 'job');
+    console.log('   -> Home opened first, and a dragged job site kept its place!');
+
     // Verify Adaptive 2-Column Side Panel layout at 680px width + zero FOUC theme-init
     await cdp.send(
       'Emulation.setDeviceMetricsOverride',
@@ -1096,7 +1134,7 @@ async function runE2E(testDir) {
           return rect.width > 0 && rect.height > 0 && rect.left >= parent.left && rect.right <= parent.right;
         }).length;
       })()`);
-      assert.equal(visibleIcons, 5, `Brand and four workspace icons fit at ${width}px`);
+      assert.equal(visibleIcons, 6, `Brand and five workspace icons fit at ${width}px`);
       await waitFor(() => cdp.evalInSession(popupSession, `(() => {
         const header = document.getElementById('appbar');
         const tabs = document.querySelector('.tabs');

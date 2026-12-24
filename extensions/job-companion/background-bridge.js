@@ -217,7 +217,7 @@ export function createBridgeHandler(deps) {
               message.handoff && typeof message.handoff === 'object'
                 ? message.handoff
                 : { tab: message.tab };
-            return savePendingHandoff(payload).catch(() => {});
+            return savePendingHandoff(payload, windowId).catch(() => {});
           }
           return Promise.resolve();
         };

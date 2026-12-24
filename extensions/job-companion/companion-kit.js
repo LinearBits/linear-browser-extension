@@ -20,13 +20,13 @@
   const ACCENT_IDS = new Set(ACCENTS.map((accent) => accent.id));
 
   const WHATS_NEW = Object.freeze({
-    version: '0.9.1',
+    version: '0.10.0',
     items: Object.freeze([
-      'Apply Studio in the Side Panel: switch base résumés and tailored variants with search and best-fit picks',
-      'Upload a PDF, DOCX, or TXT résumé directly from Apply Studio and attach it right away',
-      'Manual Portal login card: copy your apply email or reveal/fill passwords on HTTPS sites with a 30s auto-clear',
-      'Apply codes & address with verified employer links and direct access to full threads in Linear Jobs',
-      'Always open in Side Panel toggle in Settings for a persistent docked workspace',
+      'Companion now opens on Home: the job on this page, one search and your job sites',
+      'Choose from 97 job sites or add your own. Drag them into any order, as a grid or a list',
+      'Search every site at once, save searches, and open the ones you have not checked today',
+      'Your must-haves are checked on each job, and you can compare up to four jobs',
+      'Skip a company, or save all the job pages you have open together',
     ]),
   });
 

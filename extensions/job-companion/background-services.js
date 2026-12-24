@@ -38,6 +38,7 @@ import { createSurfaceHandlers } from './background-surfaces.js';
 import { createTrackingAndAutofill } from './background-tracking.js';
 import { createUpsertAndSubmissionHandlers } from './background-upsert.js';
 import { createPortalController } from './background-portal.js';
+import { createSites } from './background-sites.js';
 
 export function createCompanionServices(deps) {
   const {
@@ -275,8 +276,26 @@ export function createCompanionServices(deps) {
     MAX_OUTBOX_ITEMS,
   });
 
+  const sites = createSites({
+    extensionApi,
+    companionKit,
+    withStorageKeyLock,
+    apiRequest,
+    readBootstrapCache: () => getFeatures().readBootstrapCache(),
+    getSettings,
+    connectionIsCurrent,
+    // Saved answers come back with the summary and are never written to disk.
+    cacheBootstrap: ({ answers: _sessionOnly, ...summary }) =>
+      extensionApi.storage.local.set({ [BOOTSTRAP_CACHE_KEY]: summary }),
+    lookupStatuses: (...args) => getFeatures().batchStatusLookup(...args),
+    openJobPages: tabImport.openJobPages,
+    readTabJob: tabImport.readTabJob,
+    importJobs: tabImport.importJobs,
+  });
+
   const capture = createCapture({
     extensionApi,
+    skipsCompany: sites.skipsCompany,
     getSettings,
     saveSettings,
     isTrustedWorkspaceSenderUrl,
@@ -377,6 +396,7 @@ export function createCompanionServices(deps) {
     pairing,
     tabImport,
     capture,
+    sites,
     portal,
     handleBridgeMessage: surfaces.handleBridgeMessage,
     handleOverlayMessage: surfaces.handleOverlayMessage,
