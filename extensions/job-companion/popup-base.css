@@ -1,15 +1,17 @@
+@import './tokens.css';
+
 :root {
   color-scheme: light dark;
-  --a: light-dark(#06734d, #3ecf8e);
+  --a: var(--lb-accent);
   --a-2: light-dark(#097553, #7bd9ab);
-  --bg: light-dark(#fafafa, #171717);
-  --surface: light-dark(#fff, #202020);
-  --surface-2: light-dark(#f3f3f3, #262626);
+  --bg: var(--lb-bg);
+  --surface: var(--lb-surface);
+  --surface-2: var(--lb-surface-2);
   --surface-3: light-dark(#ededed, #2b2b2b);
-  --ink: light-dark(#171717, #f2f2f2);
-  --ink-2: light-dark(#404040, #d4d4d4);
-  --muted: light-dark(#626262, #afafaf);
-  --line: light-dark(#e4e4e4, #333);
+  --ink: var(--lb-text);
+  --ink-2: var(--lb-text-2);
+  --muted: var(--lb-text-3);
+  --line: var(--lb-border);
   --line-strong: light-dark(#d4d4d4, #444444);
   --control-border: light-dark(#898989, #777777);
   --accent-strong: color-mix(in oklab, var(--a) 82%, light-dark(black, white));
@@ -31,12 +33,12 @@
   --r-lg: 8px;
   --r-md: 6px;
   --accent: var(--a);
-  --accent-ink: light-dark(white, #062c1e);
-  --good: light-dark(#067647, #3ddc97);
+  --accent-ink: var(--lb-accent-contrast);
+  --good: var(--lb-good);
   --good-soft: color-mix(in srgb, var(--good) 10%, transparent);
-  --warn: light-dark(#9a4608, #f5b84b);
+  --warn: var(--lb-warn);
   --warn-soft: color-mix(in srgb, var(--warn) 10%, transparent);
-  --bad: light-dark(#c8263b, #ff7a8a);
+  --bad: var(--lb-bad);
   --bad-soft: light-dark(rgba(200, 38, 59, 0.09), rgba(255, 122, 138, 0.13));
   --info: light-dark(#2563eb, #7aa7ff);
   --info-soft: light-dark(rgba(37, 99, 235, 0.09), rgba(122, 167, 255, 0.13));

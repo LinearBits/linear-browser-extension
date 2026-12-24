@@ -282,9 +282,15 @@ export function useTeleprompterKeyboardAndRecording({
     setCountdown(null);
   }, [setCountdown, setIsPlaying, stopCapture]);
 
+  const latestCapture = useRef(capture);
+  latestCapture.current = capture;
   const requestClose = useCallback(() => {
-    if (confirmClosePrompter(hostWindow, capture, stopRecording)) onClose();
-  }, [capture, hostWindow, onClose, stopRecording]);
+    void confirmClosePrompter(hostWindow, () => latestCapture.current, stopRecording).then(
+      (close) => {
+        if (close) onClose();
+      },
+    );
+  }, [hostWindow, onClose, stopRecording]);
 
   const previousCaptureStatus = useRef(capture.status);
   useEffect(() => {

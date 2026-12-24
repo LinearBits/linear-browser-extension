@@ -1,21 +1,23 @@
 /* LinearBits Creators dock: a small floating control strip in its own window. It never paints
    on the recorded page. The window is the dock's frame, so nothing here draws a second one. */
 
+@import '../styles/tokens.css';
+
 :root {
   color-scheme: light dark;
-  --dock-bg: light-dark(#fcfcfc, #171717);
-  --dock-surface: light-dark(#ffffff, #1f1f1f);
-  --dock-raised: light-dark(#f3f3f3, #262626);
+  --dock-bg: var(--lb-bg);
+  --dock-surface: var(--lb-surface);
+  --dock-raised: var(--lb-surface-2);
   --dock-hover: light-dark(#eaeaea, #303030);
-  --dock-line: light-dark(#e6e6e6, #2e2e2e);
+  --dock-line: var(--lb-border);
   --dock-line-strong: light-dark(#d4d4d4, #444444);
-  --dock-text: light-dark(#171717, #f2f2f2);
-  --dock-muted: light-dark(#525252, #b4b4b4);
-  --dock-accent: light-dark(#06734d, #3ecf8e);
+  --dock-text: var(--lb-text);
+  --dock-muted: var(--lb-text-2);
+  --dock-accent: var(--lb-accent);
   --dock-accent-soft: color-mix(in srgb, var(--dock-accent) 12%, transparent);
-  --dock-accent-ink: light-dark(#ffffff, #09271a);
-  --dock-warn: light-dark(#934607, #fbbf24);
-  --dock-danger: light-dark(#b91c1c, #fb7185);
+  --dock-accent-ink: var(--lb-accent-contrast);
+  --dock-warn: var(--lb-warn);
+  --dock-danger: var(--lb-bad);
   --dock-radius: 6px;
   --dock-control-size: 26px;
   --dock-cell-height: 26px;

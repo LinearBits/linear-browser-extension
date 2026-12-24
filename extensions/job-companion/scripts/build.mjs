@@ -202,6 +202,7 @@ for (const [target, manifestFile] of Object.entries(targets)) {
     cp(path.join(root, 'job-overlay.js'), path.join(targetDir, 'job-overlay.js')),
     cp(path.join(root, 'linearbits-bridge.js'), path.join(targetDir, 'linearbits-bridge.js')),
     cp(path.join(root, 'popup.css'), path.join(targetDir, 'popup.css')),
+    cp(path.join(root, 'tokens.css'), path.join(targetDir, 'tokens.css')),
     cp(path.join(root, 'popup-base.css'), path.join(targetDir, 'popup-base.css')),
     cp(path.join(root, 'popup-panels.css'), path.join(targetDir, 'popup-panels.css')),
     cp(path.join(root, 'popup-controls.css'), path.join(targetDir, 'popup-controls.css')),
