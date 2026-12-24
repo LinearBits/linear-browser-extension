@@ -274,7 +274,7 @@ export function createMessageRouter(deps) {
       case 'getTodayCounts':
         return { ok: true, ...(await dailyPlan.todayCounts()) };
       case 'consumePendingHandoff':
-        return { ok: true, ...(await features.consumePendingHandoff()) };
+        return { ok: true, ...(await features.consumePendingHandoff(message.windowId)) };
       case 'getInboxSummary':
         return { ok: true, ...(await features.getInboxSummary()) };
       case 'getPortalCredentials':

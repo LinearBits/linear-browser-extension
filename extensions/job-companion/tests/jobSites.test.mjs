@@ -66,6 +66,52 @@ test('a site says which parts of the search it will not apply', () => {
   assert.deepEqual(kit.leftOut(site('remotive'), { role: 'Nurse', remote: true }), []);
 });
 
+test('a search without a job title still narrows the sites that can take it', () => {
+  const link = (id, search) => new URL(kit.siteLink(site(id), search).url);
+  assert.equal(link('linkedin', { place: 'Denver' }).searchParams.get('location'), 'Denver');
+  assert.equal(link('linkedin', { place: 'Denver' }).searchParams.has('keywords'), false);
+  assert.equal(link('indeed', { place: 'Denver', posted: 'day' }).searchParams.get('l'), 'Denver');
+  assert.deepEqual(kit.leftOut(site('linkedin'), { remote: true, posted: 'week' }), []);
+  // Its address needs a title, so the member is told to search there.
+  assert.equal(kit.siteLink(site('reed'), { place: 'Leeds' }).url, site('reed').url);
+  assert.deepEqual(kit.leftOut(site('reed'), { place: 'Leeds' }), ['search']);
+  assert.deepEqual(kit.leftOut(site('wellfound'), { remote: true }), ['search']);
+});
+
+test('links keep every alphabet, and never hold an empty title', () => {
+  const path = (id, search) =>
+    decodeURIComponent(new URL(kit.siteLink(site(id), search).url).pathname);
+  assert.equal(
+    path('stepstone', { role: 'Bürokaufmann', place: 'München' }),
+    '/jobs/bürokaufmann/in-münchen',
+  );
+  assert.equal(path('naukri', { role: 'नर्स' }), '/नर्स-jobs');
+  assert.equal(path('seek', { role: '간호사' }), '/간호사-jobs');
+  assert.equal(
+    path('bayt', { role: 'مُمَرِّض' }),
+    '/en/international/jobs/مُمَرِّض-jobs/'.normalize('NFC'),
+  );
+  assert.equal(path('reed', { role: 'Registered  Nurse / RN' }), '/jobs/registered-nurse-rn-jobs');
+  assert.equal(kit.siteLink(site('reed'), { role: '!!!' }).url, site('reed').url);
+});
+
+test('an own site keeps every part of its address, and a full list takes no more', () => {
+  const template = kit.searchTemplate('https://jobs.test/find?q=nurse&tag=a&tag=b', {
+    role: 'Nurse',
+  });
+  const mine = kit.normalizeCustomSite({ url: 'https://jobs.test/find?q=nurse', search: template });
+  assert.equal(
+    kit.siteLink(mine, { role: 'Cook' }).url,
+    'https://jobs.test/find?q=Cook&tag=a&tag=b',
+  );
+  let full = sites(undefined);
+  for (let index = 0; index < kit.MAX_CUSTOM_SITES; index += 1)
+    full = kit.addSite(full, { url: `https://site${index}.test/` });
+  assert.equal(full.custom.length, kit.MAX_CUSTOM_SITES);
+  assert.equal(kit.addSite(full, { url: 'https://more.test/' }), full);
+  assert.notEqual(kit.addSite(full, { url: 'https://site3.test/', name: 'Third' }), full);
+});
+
 test('the member’s list starts with the Linear Jobs boards and keeps its own order', () => {
   const first = sites(undefined);
   assert.deepEqual(first.order, [...kit.DEFAULT_SITE_IDS]);
@@ -213,6 +259,59 @@ test('pay in another currency, and a different town, are left for the member', (
     answer({ locations: ['York'] }, { ...posting, location: 'New Yorkshire' }),
     'unknown',
   );
+});
+
+const need = (id, wants, job) =>
+  kit.checkNeeds({ company: 'Acme', ...job }, wants).find((check) => check.id === id);
+
+test('pay counts for or against a job only when it can really be compared', () => {
+  const wants = { minSalary: 100000, salaryCurrency: 'USD' };
+  const pay = (salary) => need('pay', wants, { title: 'Nurse', insights: { salary } });
+  const cases = [
+    [
+      {
+        display: 'PLN 18000–25000 per month',
+        min: 18000,
+        max: 25000,
+        currency: 'PLN',
+        unit: 'month',
+      },
+      'unknown',
+    ],
+    [{ display: '600000 per year', value: 600000, currency: '', unit: 'year' }, 'unknown'],
+    [{ display: 'USD from 90000 per year', min: 90000, currency: 'USD', unit: 'year' }, 'unknown'],
+    [{ display: 'USD from 110000 per year', min: 110000, currency: 'USD', unit: 'year' }, 'yes'],
+    [{ display: 'USD 65–80', min: 65, max: 80, currency: 'USD', unit: '' }, 'unknown'],
+    [{ display: '$90,000 - $120,000', min: 90000, max: 120000, currency: '', unit: '' }, 'yes'],
+    [{ display: '$80,000 - $90,000', min: 80000, max: 90000, currency: '', unit: '' }, 'no'],
+    [{ display: 'C$150,000 a year', value: 150000, currency: '', unit: 'year' }, 'unknown'],
+    [{ display: 'up to $95,000 a year', max: 95000, currency: 'USD', unit: 'year' }, 'no'],
+  ];
+  for (const [salary, answer] of cases) assert.equal(pay(salary).answer, answer, salary.display);
+  assert.equal(pay(cases[0][0]).question, undefined, 'the posting already gave its pay');
+  assert.match(pay(cases[2][0]).question, /top of the pay range/);
+  assert.match(pay(cases[4][0]).question, /USD 65–80 per hour, month or year/);
+  assert.match(pay({}).question, /What is the pay range/);
+  const only = kit.checkNeeds({ title: 'Nurse', insights: { salary: cases[0][0] } }, wants);
+  assert.equal(kit.needsSummary(only).label, 'Must-haves to check');
+});
+
+test('a level word that is part of the job itself never counts against it', () => {
+  const level = (title, seniority, ...wanted) =>
+    need('level', { experienceLevels: wanted }, { title, insights: { seniority } });
+  for (const [title, seniority, wanted, answer] of [
+    ['Senior Product Manager', 'Manager', 'senior', 'yes'],
+    ['Senior Staff Engineer', 'Staff', 'senior', 'yes'],
+    ['Project Manager', 'Manager', 'mid', 'unknown'],
+    ['Staff Nurse', 'Staff', 'senior', 'unknown'],
+    ['Lead Generation Specialist', 'Lead', 'senior', 'unknown'],
+    ['Engineering Manager', 'Manager', 'manager', 'yes'],
+    ['Junior Designer', 'Entry level', 'senior', 'no'],
+    ['Director of Sales', 'Director', 'mid', 'no'],
+    ['Designer', '', 'mid', 'unknown'],
+  ])
+    assert.equal(level(title, seniority, wanted).answer, answer, title);
+  assert.equal(level('Senior Product Manager', 'Manager', 'mid').says, 'Senior, Manager');
 });
 
 test('a skipped company matches however its name is written', () => {

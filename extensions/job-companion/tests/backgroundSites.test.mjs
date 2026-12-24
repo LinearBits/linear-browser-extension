@@ -52,6 +52,8 @@ function setup({
     cacheBootstrap: async (next) => {
       bootstrap = next;
     },
+    getSettings: async () => ({}),
+    connectionIsCurrent: async () => true,
     apiRequest: async (path, options) => {
       calls.requests.push([path, options]);
       return { excludedCompanies: options.body.add };
@@ -198,6 +200,57 @@ test('a skipped company goes to Linear Jobs when it can keep the list, and stays
   await assert.rejects(newer.run('setSkipped', { company: '  ', skip: true }), /no company name/);
 });
 
+test('a company can be taken off a full list while others still wait to be added', async () => {
+  let stored = Array.from({ length: 50 }, (_, index) => `Company ${index}`);
+  const page = setup({
+    storage: { linearJobSkippedCompaniesV1: ['Acme', 'Globex'] },
+    bootstrap: {
+      serverCapabilities: ['excluded-companies'],
+      preferences: { excludedCompanies: stored },
+    },
+    apiRequest: async (_path, { body }) => {
+      const next = [...stored.filter((name) => !body.remove.includes(name)), ...body.add];
+      if (next.length > 50 && next.length > stored.length) throw new Error('409');
+      stored = next;
+      return { excludedCompanies: stored };
+    },
+  });
+  const result = await page.run('setSkipped', { company: 'Company 7', skip: false });
+  assert.deepEqual([result.synced, result.stillSkipped], [true, false]);
+  assert.equal(stored.includes('Company 7'), false);
+  assert.deepEqual(page.storage.linearJobSkippedCompaniesV1, ['Acme', 'Globex']);
+});
+
+test('names waiting for one account are not kept for another that connects meanwhile', async () => {
+  const page = setup({
+    storage: { linearJobSkippedCompaniesV1: [] },
+    connectionIsCurrent: async () => false,
+  });
+  await assert.rejects(
+    page.run('setSkipped', { company: 'Acme', skip: true }),
+    /connection changed/,
+  );
+  assert.deepEqual(page.storage.linearJobSkippedCompaniesV1, []);
+});
+
+test('the reminder opens the search Home shows, also one that comes from Linear Jobs', async () => {
+  const bootstrap = {
+    searchRoles: [
+      { name: 'Paused', titles: ['Baker'], paused: true },
+      { name: 'Care', titles: ['Nurse'], locations: ['Leeds'], isDefault: true },
+    ],
+  };
+  const fresh = setup({ bootstrap });
+  await fresh.sites.handleNotificationClicked();
+  assert.match(fresh.calls.created[0].url, /keywords=Nurse&location=Leeds/);
+  const own = setup({
+    bootstrap,
+    storage: { linearJobSiteSearchV1: { current: { role: 'Welder' } } },
+  });
+  await own.sites.handleNotificationClicked();
+  assert.match(own.calls.created[0].url, /keywords=Welder/);
+});
+
 test('open job tabs save together, and one that cannot be read is named', async () => {
   const pages = [
     { id: 1, title: 'Nurse at Acme', url: 'https://jobs.test/1', job: { title: 'Nurse' } },
@@ -213,7 +266,7 @@ test('open job tabs save together, and one that cannot be read is named', async 
   await assert.rejects(run('saveOpenJobs', { tabIds: [] }), /Pick at least one/);
 });
 
-test('search and list pages are not counted as open jobs', async () => {
+test('search pages, list pages and private windows are not counted as open jobs', async () => {
   const urls = [
     ['https://www.linkedin.com/jobs/view/123', true],
     ['https://www.linkedin.com/jobs/collections/recommended/?currentJobId=9', true],
@@ -228,12 +281,18 @@ test('search and list pages are not counted as open jobs', async () => {
     ['https://jobs.lever.co/acme/5f3a', true],
     ['https://acme.icims.com/jobs/1234/designer/job', true],
     ['https://builtin.com/job/designer/77', true],
+    ['https://builtin.com/job/private/78', false, { incognito: true }],
   ];
   const { openJobPages } = createTabImport({
     extensionApi: {
       tabs: {
         query: async () =>
-          urls.map(([url], index) => ({ id: index + 1, url, title: 'Designer job' })),
+          urls.map(([url, , more], index) => ({
+            id: index + 1,
+            url,
+            title: 'Designer job',
+            ...more,
+          })),
       },
     },
     isTrustedWorkspaceSenderUrl: () => false,

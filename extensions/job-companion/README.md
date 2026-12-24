@@ -161,9 +161,9 @@ Home starts with the eight boards that Linear Jobs links to. **Add or edit** lis
 | Daily rounds | A site is ticked when you open it from Companion. **Open** takes the next one, and **Open the other** opens up to twelve in a tab group. The ticks clear each day |
 | Reminder | **Settings → Job sites** sends one notice a day when sites are left |
 | Open job pages | When two or more job pages are open, **Save together** lists them and saves the ones you tick |
-| Must-haves | Companion checks the job against the workplace, places, pay, job types, levels and sponsorship you set in Linear Jobs. **Copy questions** turns what the posting leaves out into questions for the recruiter |
+| Must-haves | Companion checks the job against the workplace, places, pay, job types, levels and sponsorship you set in Linear Jobs. **Copy questions** turns what the posting leaves open into questions for the recruiter. Pay in another currency, or a level that is not clear from the title, is marked **Check** instead of counting against the job |
 | Compare | **More job actions → Compare** puts up to four jobs side by side |
-| Skip company | Ask me and Automatic stop offering jobs there. The list is the same as **Companies to skip** in Linear Jobs |
+| Skip company | Ask me and Automatic stop offering jobs there. The list is the same as **Excluded companies** in Linear Jobs |
 
 The catalog is in [`companion-kit-sites.js`](companion-kit-sites.js). A site whose search address could not be confirmed opens on its jobs page instead. Site icons come from Chrome's own cache, so Companion ships no logos and contacts no icon service.
 

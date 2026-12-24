@@ -206,23 +206,8 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     renderQuickSearches();
   }
 
-  /** The roles set up in Linear Jobs, as searches. */
-  function roleSearches() {
-    const roles = state.settings.connected ? state.bootstrap?.searchRoles : null;
-    return (Array.isArray(roles) ? roles : [])
-      .filter((role) => !role.paused)
-      .sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)))
-      .map((role) => ({
-        name: role.name,
-        search: kit.normalizeSearch({
-          role: role.titles?.[0] || role.name,
-          place: role.locations?.[0] || '',
-          remote: role.remotePref === 'remote',
-          type: role.jobTypes?.length === 1 ? role.jobTypes[0] : '',
-        }),
-      }))
-      .filter((role) => role.search.role);
-  }
+  const roleSearches = () =>
+    kit.roleSearches(state.settings.connected ? state.bootstrap?.searchRoles : null);
 
   function renderQuickSearches() {
     const row = $('quickSearches');
@@ -350,11 +335,13 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
   }
 
   function remove(site) {
-    const before = home.sites;
-    saveSites(kit.removeSite(before, site.id)).then(renderPicker).catch(fail);
-    setStatus(`${site.name} removed.`, 'ok', {
-      action: { label: 'Undo', run: () => saveSites(before).then(renderPicker) },
-    });
+    const index = home.sites.order.indexOf(site.id);
+    const undo = () => {
+      const added = kit.addSite(home.sites, site.group === 'own' ? site : site.id);
+      return saveSites(kit.moveSite(added, site.id, index)).then(renderPicker);
+    };
+    saveSites(kit.removeSite(home.sites, site.id)).then(renderPicker).catch(fail);
+    setStatus(`${site.name} removed.`, 'ok', { action: { label: 'Undo', run: undo } });
     if (!list.children.length) $('siteFind').focus();
   }
 
@@ -427,6 +414,10 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     }
     const template = kit.searchTemplate(url, search);
     const next = kit.addSite(home.sites, { name: $('ownSiteName').value, url, search: template });
+    if (next === home.sites) {
+      setStatus(`You can add ${kit.MAX_CUSTOM_SITES} sites of your own. Remove one first.`, 'warn');
+      return;
+    }
     await saveSites(next);
     $('ownSiteUrl').value = '';
     $('ownSiteName').value = '';

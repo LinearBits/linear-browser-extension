@@ -75,7 +75,7 @@ export function createSurfaceHandlers(deps) {
         if (windowId && extensionApi.sidePanel?.open) {
           // Opened first: Chrome accepts it only straight after the click.
           const opened = extensionApi.sidePanel.open({ windowId });
-          await Promise.all([opened, savePendingHandoff?.({ tab: 'job' })]);
+          await Promise.all([opened, savePendingHandoff?.({ tab: 'job' }, windowId)]);
           return { ok: true };
         }
         return { ok: false, error: 'Side panel unavailable.' };

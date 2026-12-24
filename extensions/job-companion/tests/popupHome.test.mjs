@@ -369,9 +369,14 @@ test('sites are added from the list, by address, and removed with undo', async (
   $('siteList').querySelector('[aria-label="Remove LinkedIn"]').click();
   await tick();
   assert.equal(names().includes('LinkedIn'), false);
+  $('siteFind').value = 'reed';
+  fire($('siteFind'), 'input');
+  $('siteChoices').querySelector('button').click();
+  await tick();
   $('toastAction').click();
   await tick();
   assert.equal(names()[0], 'LinkedIn');
+  assert.ok(names().includes('Reed (UK)'), 'what was added since stays');
 });
 
 test('the search starts from the role in Linear Jobs, and saved ones are one click away', async (t) => {
@@ -447,6 +452,18 @@ test('must-haves, skipping and comparing act on the job on this page', async (t)
   assert.match($('compareRows').textContent, /On-site/);
 });
 
+test('a comparison shows closing dates in the member’s own time', async (t) => {
+  const entry = (id, deadline) =>
+    kit.compareEntry({ url: `https://jobs.test/${id}`, title: `Job ${id}`, deadline });
+  const late = '2027-01-04T23:59:59-08:00';
+  const { $ } = await mount(t, { home: { compare: [entry(1, '2027-01-04'), entry(2, late)] } });
+  $('homeCompare').click();
+  const shown = [...$('compareRows').querySelectorAll('td')].map((node) => node.textContent);
+  const day = (date) =>
+    date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  assert.deepEqual(shown, [day(new Date(2027, 0, 4)), day(new Date(late))]);
+});
+
 test('open job pages are reviewed before any is saved', async (t) => {
   const jobs = [
     { id: 4, title: 'Nurse', host: 'a.test', url: 'https://a.test/jobs/1', status: 'untracked' },
@@ -516,6 +533,33 @@ test('a link from Linear Jobs also moves a panel that is already open', async (t
   await tick();
   assert.equal($('tab-home').getAttribute('aria-selected'), 'true');
   assert.equal($('siteRole').value, 'Welder');
+});
+
+test('a link without a search leaves the member’s own in place', async (t) => {
+  const { $, sent } = await mount(t, {
+    replies: {
+      consumePendingHandoff: () => ({ handoff: { tab: 'home', search: { role: '', place: '' } } }),
+    },
+  });
+  await tick();
+  assert.equal($('siteRole').value, 'Nurse');
+  assert.equal(
+    sent.some(({ action }) => action === 'sites:saveSearch'),
+    false,
+  );
+});
+
+test('clearing the reminder time does not save another one', async (t) => {
+  const { $, fire, sent } = await mount(t, {
+    home: { reminder: { on: true, time: '17:30', weekdaysOnly: true } },
+  });
+  $('siteReminderTime').value = '';
+  fire($('siteReminderTime'), 'change');
+  assert.equal($('siteReminderTime').value, '17:30');
+  assert.equal(
+    sent.some(({ action }) => action === 'sites:setReminder'),
+    false,
+  );
 });
 
 test('the Plan row shows only what Linear Jobs reports', async (t) => {

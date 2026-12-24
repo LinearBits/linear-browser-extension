@@ -255,7 +255,7 @@ export function createBackgroundPipelineFeatures(deps) {
     return extensionApi.storage?.session || extensionApi.storage?.local;
   }
 
-  async function savePendingHandoff(raw = {}) {
+  async function savePendingHandoff(raw = {}, windowId = null) {
     if (!isRecord(raw)) return;
     const storage = handoffStorage();
     if (!storage?.set) return;
@@ -270,16 +270,25 @@ export function createBackgroundPipelineFeatures(deps) {
       tab: ['home', 'job', 'apply', 'track', 'settings'].includes(raw.tab) ? raw.tab : '',
       ...(isRecord(raw.search) ? { search: companionKit.normalizeSearch(raw.search) } : {}),
       url: boundedText(raw.url, 1200),
+      // The window it was opened from; a panel in another one leaves it alone.
+      ...(Number.isInteger(windowId) ? { windowId } : {}),
       createdAt: Date.now(),
     };
     await storage.set({ [PENDING_HANDOFF_KEY]: sanitized });
   }
 
-  async function consumePendingHandoff() {
+  async function consumePendingHandoff(windowId = null) {
     const storage = handoffStorage();
     if (!storage?.get) return { handoff: null };
     const stored = await storage.get(PENDING_HANDOFF_KEY);
     const entry = isRecord(stored?.[PENDING_HANDOFF_KEY]) ? stored[PENDING_HANDOFF_KEY] : null;
+    if (
+      Number.isInteger(entry?.windowId) &&
+      Number.isInteger(windowId) &&
+      entry.windowId !== windowId
+    ) {
+      return { handoff: null };
+    }
     if (entry && storage.remove) {
       await storage.remove(PENDING_HANDOFF_KEY).catch(() => {});
     }

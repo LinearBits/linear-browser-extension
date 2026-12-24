@@ -23,12 +23,12 @@
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, max);
+  // Letters stay as typed: StepStone finds 627 jobs for bürokaufmann and none for burokaufmann.
   const slug = (value) =>
     words(value)
       .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^\p{L}\p{N}+#]+/gu, '-')
+      .normalize('NFC')
+      .replace(/[^\p{L}\p{M}\p{N}+#]+/gu, '-')
       .replace(/^-+|-+$/g, '');
 
   /** An http(s) address with no sign-in details in it, or ''. */
@@ -94,6 +94,24 @@
       .slice(0, MAX_SAVED_SEARCHES);
   }
 
+  /** The roles set up in Linear Jobs, as searches, the main one first. */
+  function roleSearches(roles) {
+    return list(roles)
+      .map(record)
+      .filter((role) => !role.paused)
+      .sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)))
+      .map((role) => ({
+        name: role.name,
+        search: normalizeSearch({
+          role: role.titles?.[0] || role.name,
+          place: role.locations?.[0] || '',
+          remote: role.remotePref === 'remote',
+          type: role.jobTypes?.length === 1 ? role.jobTypes[0] : '',
+        }),
+      }))
+      .filter((role) => role.search.role);
+  }
+
   /** Puts typed words into a template, then drops every parameter that stayed empty. */
   function fillTemplate(template, { role, place }) {
     const [path, query = ''] = template.split('?');
@@ -106,7 +124,7 @@
     );
     for (const [key, raw] of new URLSearchParams(query)) {
       const value = words(raw.replaceAll('{role}', role).replaceAll('{place}', place), 300);
-      if (value) url.searchParams.set(key, value);
+      if (value) url.searchParams.append(key, value);
     }
     return url;
   }
@@ -136,15 +154,22 @@
   function siteLink(target, rawSearch = {}) {
     const search = normalizeSearch(rawSearch);
     const { role, place, posted, remote, type } = search;
-    const template = (place && target.placed) || target.search || '';
-    if (!template || !role) return { url: target.url, carries: [] };
+    // Words that are part of the path are needed; ones in the query can be left out.
+    const usable = (template) =>
+      template &&
+      [
+        ['{role', role],
+        ['{place', place],
+      ].every(([part, typed]) => slug(typed) || !template.split('?')[0].includes(part));
+    const template = [place && target.placed, target.search].find(usable);
+    if (!template) return { url: target.url, carries: [] };
     const takesPlace = /\{place(?:-slug)?\}/.test(template);
     const remotePlace = remote && !place && target.remotePlace ? target.remotePlace : '';
     const url = fillTemplate(template, {
-      role: remote && target.remoteWord ? `${role} remote` : role,
+      role: remote && target.remoteWord ? `${role} remote`.trim() : role,
       place: place || remotePlace,
     });
-    const carries = ['role', ...(place && takesPlace ? ['place'] : [])];
+    const carries = [...(role ? ['role'] : []), ...(place && takesPlace ? ['place'] : [])];
     const add = (part, params) => {
       if (!params) return;
       for (const [key, value] of new URLSearchParams(params)) url.searchParams.set(key, value);
@@ -156,7 +181,7 @@
       if (target.remote) add('remote', target.remote);
       else if (target.remoteOnly || remotePlace || target.remoteWord) carries.push('remote');
     }
-    return { url: url.href, carries };
+    return carries.length ? { url: url.href, carries } : { url: target.url, carries };
   }
 
   const PART_NAMES = { place: 'place', posted: 'date posted', type: 'job type', remote: 'remote' };
@@ -165,7 +190,7 @@
   function leftOut(target, rawSearch) {
     const search = normalizeSearch(rawSearch);
     const { carries } = siteLink(target, search);
-    if (!search.role) return [];
+    if (searchKey(search) === searchKey({})) return [];
     if (!carries.length) return ['search'];
     return Object.keys(PART_NAMES)
       .filter((part) => search[part] && !carries.includes(part))
@@ -235,9 +260,9 @@
     }
     const own = normalizeCustomSite(site);
     if (!own) return sites;
-    const custom = [...sites.custom.filter(({ id }) => id !== own.id), own].slice(
-      -MAX_CUSTOM_SITES,
-    );
+    const known = sites.custom.some(({ id }) => id === own.id);
+    if (!known && sites.custom.length >= MAX_CUSTOM_SITES) return sites;
+    const custom = [...sites.custom.filter(({ id }) => id !== own.id), own];
     const order = sites.order.includes(own.id) ? sites.order : [...sites.order, own.id];
     return { ...sites, custom, order };
   }
@@ -325,6 +350,8 @@
     siteHost,
     normalizeSearch,
     normalizeSavedSearches,
+    roleSearches,
+    MAX_CUSTOM_SITES,
     searchKey,
     searchLabel,
     searchTemplate,

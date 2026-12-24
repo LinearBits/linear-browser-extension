@@ -1152,4 +1152,17 @@ test('F086: commands.onCommand, openSidePanel(windowId), and bridge:openSidePane
   assert.deepEqual(await open({ action: 'overlay:openSidePanel' }), { ok: true });
   assert.deepEqual(opened.at(-1), { windowId: 96 });
   assert.equal(storage.linearJobPendingHandoffV1.tab, 'job');
+
+  // 5. Only a panel in the window it was opened from takes it.
+  const consume = (windowId) =>
+    new Promise((resolve) =>
+      onMessage(
+        { action: 'consumePendingHandoff', windowId },
+        { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' },
+        resolve,
+      ),
+    );
+  assert.equal((await consume(5)).handoff, null);
+  assert.equal((await consume(96)).handoff.tab, 'job');
+  assert.equal((await consume(96)).handoff, null);
 });

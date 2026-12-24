@@ -30,6 +30,17 @@
     director: 'Director',
     executive: 'Executive',
   };
+  const TITLE_LEVELS = [
+    [/\b(?:senior|sr)\b/i, ['senior']],
+    [/\bmid(?:[\s-]?level|[\s-]?senior)?\b/i, ['mid']],
+    [/\b(?:junior|jr|graduate|entry[\s-]?level)\b/i, ['entry', 'junior']],
+    [/\bintern(?:ship)?\b/i, ['intern']],
+  ];
+  // In a title these are as often the job itself: Project Manager, Staff Nurse, Lead Generation.
+  const LOOSE_LEVELS = ['manager', 'staff', 'lead'];
+  // Where a yearly amount without a unit is plain from its size.
+  const LARGE_UNITS = ['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF'];
+  const DOLLARS = ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD'];
   const TYPE_NAMES = {
     full_time: 'Full-time',
     part_time: 'Part-time',
@@ -70,15 +81,62 @@
     return currency === 'USD' || !currency ? `$${amount}` : `${amount} ${currency}`;
   };
 
-  function yearly(salary, bound) {
-    const value = Number(record(salary)[bound] ?? record(salary).value);
-    const unit = words(record(salary).unit, 12).toLowerCase() || 'year';
-    return Number.isFinite(value) && value > 0 && YEARLY[unit] ? value * YEARLY[unit] : 0;
+  /** The posting's pay against a yearly floor, and what to ask when it cannot be told. */
+  function checkPay(raw, floor, wantedCurrency) {
+    const salary = record(raw);
+    const display = words(salary.display, 60);
+    const wanted = wantedCurrency || 'USD';
+    const bare = !words(salary.currency, 3) && /(?:^|[^a-z])\$/i.test(display);
+    const currency =
+      words(salary.currency, 3).toUpperCase() || (bare && DOLLARS.includes(wanted) ? wanted : '');
+    const amount = (value) => (Number(value) > 0 ? Number(value) : 0);
+    const low = amount(salary.min);
+    const top = amount(salary.max) || amount(salary.value);
+    const stated = top || low;
+    const says = display || (stated ? `${money(stated, currency)}` : '');
+    if (!stated)
+      return { says, answer: 'unknown', question: 'What is the pay range for this role?' };
+    // The member can compare another currency; the posting has already said all it can.
+    if (currency !== wanted) return { says, answer: 'unknown', question: '' };
+    const unit =
+      YEARLY[words(salary.unit, 12).toLowerCase()] ||
+      (stated >= 20000 && LARGE_UNITS.includes(currency) ? YEARLY.year : 0);
+    if (!unit)
+      return {
+        says,
+        answer: 'unknown',
+        question: `Is the stated pay of ${says} per hour, month or year?`,
+      };
+    if (stated * unit >= floor) return { says, answer: 'yes' };
+    if (!top)
+      return {
+        says,
+        answer: 'unknown',
+        question: 'What is the top of the pay range for this role?',
+      };
+    return { says, answer: 'no' };
+  }
+
+  /** Every level the posting names. Only a clear one can count against the member. */
+  function checkLevel(title, seniority, wanted) {
+    const found = new Set(LEVELS[seniority] || []);
+    for (const [pattern, levels] of TITLE_LEVELS)
+      if (pattern.test(words(title))) levels.forEach((level) => found.add(level));
+    const names = Object.keys(LEVEL_NAMES).filter((level) => found.has(level));
+    return {
+      says: names.map((level) => LEVEL_NAMES[level]).join(', '),
+      answer: names.some((level) => wanted.includes(level))
+        ? 'yes'
+        : names.some((level) => !LOOSE_LEVELS.includes(level))
+          ? 'no'
+          : 'unknown',
+    };
   }
 
   /**
    * One line per thing the member asked for in Linear Jobs. `answer` is yes, no or
-   * unknown: a posting that says nothing about pay never counts as a bad match.
+   * unknown: a posting that says nothing about pay, or says it in a way that cannot
+   * be compared, never counts as a bad match.
    */
   function checkNeeds(job, preferences, profile = {}) {
     if (!job) return [];
@@ -91,7 +149,8 @@
         want,
         says: says || 'Not stated',
         answer,
-        ...(answer === 'unknown' ? { question } : {}),
+        stated: Boolean(says),
+        ...(answer === 'unknown' && question ? { question } : {}),
       });
 
     const where = placeKey(insights.workplaceType) || placeKey(job.location);
@@ -132,24 +191,14 @@
       );
     }
 
-    const salary = record(insights.salary);
-    const currency = words(salary.currency, 3).toUpperCase();
     const wanted = words(wants.salaryCurrency, 3).toUpperCase();
     const floor = Number(wants.minSalary) || (Number(wants.minHourlyRate) || 0) * YEARLY.hour;
     if (floor > 0) {
-      const top = yearly(salary, 'max') || yearly(salary, 'min');
-      const comparable = top > 0 && (!currency || !wanted || currency === wanted);
-      const says = words(salary.display, 60) || (top ? `${money(top, currency)} a year` : '');
+      const pay = checkPay(insights.salary, floor, wanted);
       const want = Number(wants.minSalary)
         ? `${money(floor, wanted)} a year or more`
         : `${money(Number(wants.minHourlyRate), wanted)} an hour or more`;
-      add(
-        'pay',
-        want,
-        says,
-        !comparable ? 'unknown' : top >= floor ? 'yes' : 'no',
-        'What is the pay range for this role?',
-      );
+      add('pay', want, pay.says, pay.answer, pay.question);
     }
 
     const types = list(wants.jobTypes).filter((item) => TYPE_NAMES[item]);
@@ -166,12 +215,12 @@
 
     const levels = list(wants.experienceLevels).filter((item) => LEVEL_NAMES[item]);
     if (levels.length) {
-      const found = LEVELS[insights.seniority] || [];
+      const level = checkLevel(job.title, insights.seniority, levels);
       add(
         'level',
         levels.map((item) => LEVEL_NAMES[item]).join(' or '),
-        words(insights.seniority, 40),
-        !found.length ? 'unknown' : found.some((item) => levels.includes(item)) ? 'yes' : 'no',
+        level.says,
+        level.answer,
         'What level is this role?',
       );
     }
@@ -199,7 +248,9 @@
       : missed
         ? `${missed} must-have${missed === 1 ? '' : 's'} not met`
         : unknown === checks.length
-          ? 'Must-haves not stated'
+          ? checks.some(({ stated }) => stated)
+            ? 'Must-haves to check'
+            : 'Must-haves not stated'
           : `${met} of ${checks.length} must-haves met`;
     return {
       met,
@@ -211,7 +262,7 @@
     };
   }
 
-  /** Questions to send a recruiter: only what the posting left out. */
+  /** Questions to send a recruiter: only what the posting left open. */
   function questionsText(job, checks) {
     const questions = checks
       .filter((check) => check.question)

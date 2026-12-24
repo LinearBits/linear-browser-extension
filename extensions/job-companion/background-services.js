@@ -282,7 +282,11 @@ export function createCompanionServices(deps) {
     withStorageKeyLock,
     apiRequest,
     readBootstrapCache: () => getFeatures().readBootstrapCache(),
-    cacheBootstrap: (summary) => extensionApi.storage.local.set({ [BOOTSTRAP_CACHE_KEY]: summary }),
+    getSettings,
+    connectionIsCurrent,
+    // Saved answers come back with the summary and are never written to disk.
+    cacheBootstrap: ({ answers: _sessionOnly, ...summary }) =>
+      extensionApi.storage.local.set({ [BOOTSTRAP_CACHE_KEY]: summary }),
     lookupStatuses: (...args) => getFeatures().batchStatusLookup(...args),
     openJobPages: tabImport.openJobPages,
     readTabJob: tabImport.readTabJob,

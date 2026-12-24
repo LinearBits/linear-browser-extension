@@ -22,6 +22,8 @@ export function createSites(deps) {
     readBootstrapCache,
     cacheBootstrap,
     apiRequest,
+    getSettings,
+    connectionIsCurrent,
     openJobPages,
     readTabJob,
     lookupStatuses,
@@ -41,6 +43,14 @@ export function createSites(deps) {
       current: kit.normalizeSearch(value.current),
       saved: kit.normalizeSavedSearches(value.saved),
     };
+  }
+
+  /** The search Home shows: the member's own, or the first role set up in Linear Jobs. */
+  async function currentSearch() {
+    const { set, current } = await readSearch();
+    if (set) return current;
+    const bootstrap = await readBootstrapCache().catch(() => null);
+    return kit.roleSearches(bootstrap?.searchRoles)[0]?.search || current;
   }
 
   /** The companies to skip: this browser's list and the one kept in Linear Jobs. */
@@ -137,7 +147,7 @@ export function createSites(deps) {
       .filter(Boolean);
     if (!wanted.length) throw new Error('Pick a job site to open.');
     const batch = wanted.slice(0, MAX_OPEN_AT_ONCE);
-    const query = search ? kit.normalizeSearch(search) : (await readSearch()).current;
+    const query = search ? kit.normalizeSearch(search) : await currentSearch();
     const several = batch.length > 1;
     const opened = [];
     for (const site of batch) {
@@ -207,21 +217,19 @@ export function createSites(deps) {
     await openNextSite({ focus: true });
   }
 
-  /**
-   * Keeps the list in Linear Jobs, which stops the companies in its own search too.
-   * Names chosen while it could not be reached go along with the next change.
-   */
-  async function syncSkipped({ add, remove }) {
+  /** Changes the list kept with the member's preferences in Linear Jobs. */
+  async function syncSkipped(settings, { add = [], remove = [] }) {
     const bootstrap = await readBootstrapCache();
     if (!bootstrap?.serverCapabilities?.includes('excluded-companies')) return false;
     // Linear Jobs removes a name as it was written there, such as "Acme, Inc.".
     const written = (bootstrap.preferences?.excludedCompanies || []).filter((name) =>
       kit.isSkipped(remove, name),
     );
-    const { excludedCompanies } = await apiRequest('/excluded-companies', {
-      method: 'PATCH',
-      body: { add, remove: [...new Set([...remove, ...written])] },
-    });
+    const { excludedCompanies } = await apiRequest(
+      '/excluded-companies',
+      { method: 'PATCH', body: { add, remove: [...new Set([...remove, ...written])] } },
+      settings,
+    );
     if (!Array.isArray(excludedCompanies)) return false;
     const latest = (await readBootstrapCache()) || bootstrap;
     await cacheBootstrap({
@@ -238,11 +246,22 @@ export function createSites(deps) {
     const name = boundedText(company, 120);
     if (!kit.companyKey(name)) throw new Error('This posting has no company name to skip.');
     return withStorageKeyLock(SKIPPED_KEY, async () => {
+      const settings = await getSettings();
+      const sync = (change) => syncSkipped(settings, change).catch(() => false);
       const own = kit.setSkipped(await read(SKIPPED_KEY), name, skip);
-      const synced = await syncSkipped({ add: own, remove: skip ? [] : [name] }).catch(() => false);
-      await write(SKIPPED_KEY, synced ? [] : own);
+      // A removal goes alone and first: the names still waiting here may not fit a full list.
+      const removed = !skip && (await sync({ remove: [name] }));
+      const added = own.length > 0 && (await sync({ add: own }));
+      if (!(await connectionIsCurrent(settings))) {
+        throw new Error('The connection changed. Try again.');
+      }
+      await write(SKIPPED_KEY, added ? [] : own);
       const skipped = await readSkipped();
-      return { skipped, synced, stillSkipped: !skip && kit.isSkipped(skipped, name) };
+      return {
+        skipped,
+        synced: skip ? added : removed,
+        stillSkipped: !skip && kit.isSkipped(skipped, name),
+      };
     });
   }
 

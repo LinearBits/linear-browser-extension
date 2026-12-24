@@ -17,7 +17,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
   } = ctx;
   const $ = (id) => document.getElementById(id);
   const PREFERENCES_PATH = '/apply/ai?view=setup#apply-preferences';
-  const ANSWERS = { yes: ['Yes', 'good'], no: ['No', 'danger'], unknown: ['Not stated', ''] };
+  const ANSWERS = { yes: ['Yes', 'good'], no: ['No', 'danger'] };
   let home = { skipped: [], compare: [], reminder: kit.normalizeReminder(null) };
 
   const element = (tag, className = '', text = '') => {
@@ -45,7 +45,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
     $('needsList').replaceChildren(
       ...checks.map((check) => {
         const row = element('li', 'need');
-        const [label, tone] = ANSWERS[check.answer];
+        const [label, tone] = ANSWERS[check.answer] || [check.stated ? 'Check' : 'Not stated', ''];
         const copy = element('div', 'need-copy');
         copy.append(
           element('strong', '', check.want),
@@ -129,7 +129,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
       update({ skipped: result.skipped });
       if (result.stillSkipped) {
         setStatus(
-          `Linear Jobs still skips ${company}. Remove it there under Apply preferences.`,
+          `${company} is still excluded in Linear Jobs. Remove it there under Apply preferences.`,
           'warn',
           {
             action: { label: 'Open', run: () => openApp(PREFERENCES_PATH) },
@@ -139,7 +139,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
       }
       setStatus(
         skip
-          ? `Companion will not ask about ${company}${result.synced ? ', and Linear Jobs skips it too' : ''}.`
+          ? `Companion will not ask about ${company}.${result.synced ? ' Saved in your Linear Jobs preferences.' : ''}`
           : `${company} is no longer skipped.`,
         'ok',
         skip ? { action: { label: 'Undo', run: () => setSkipped(company, false) } } : {},
@@ -229,9 +229,8 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
 
   /** 2027-01-04 as the member's own Jan 4, 2027; anything else as the posting wrote it. */
   function dayName(value) {
-    const day = /^\d{4}-\d{2}-\d{2}/.exec(value || '');
-    if (!day) return value;
-    const date = new Date(`${day[0]}T12:00:00`);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(value || '')) return value;
+    const date = new Date(value.length === 10 ? `${value}T12:00:00` : value);
     return Number.isNaN(date.getTime())
       ? value
       : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -246,7 +245,11 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
     openModal($('compareDialog'));
   }
 
-  const saveReminder = () =>
+  function saveReminder() {
+    if (!$('siteReminderTime').value) {
+      $('siteReminderTime').value = home.reminder.time;
+      return;
+    }
     send('sites:setReminder', {
       reminder: {
         on: $('siteReminder').getAttribute('aria-checked') === 'true',
@@ -256,6 +259,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
     })
       .then(({ reminder }) => update({ reminder }))
       .catch(fail);
+  }
 
   function render() {
     renderNeeds();

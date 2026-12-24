@@ -70,6 +70,7 @@ export function createTabImport(deps) {
     return (Array.isArray(tabs) ? tabs : []).filter(
       (tab) =>
         Number.isInteger(tab?.id) &&
+        !tab.incognito &&
         tab.id !== excludeTabId &&
         !isTrustedWorkspaceSenderUrl(tab.url) &&
         looksLikeJobTab(tab.url, tab.title),

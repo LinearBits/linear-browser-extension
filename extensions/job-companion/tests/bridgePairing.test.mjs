@@ -126,6 +126,28 @@ test('pairing verifies once, replies at once, and caches the verified scopes (X6
   assert.equal(storage.linearJobBootstrapCache.profileSummary.fullName, 'p1');
 });
 
+test('skipping a company keeps saved answers off the disk', async (t) => {
+  const storage = { linearJobSettings: settings('ljx_a'), linearJobAccountIdV1: ACCOUNT_P1 };
+  const { fetch, calls } = server((token, path) => {
+    if (path === '/bootstrap')
+      return [200, {
+        ...bootstrap('p1', ['applications:read', 'applications:write']),
+        capabilities: ['excluded-companies'],
+        answers: [{ id: 'a1', question: 'Notice period?', answer: 'My private answer' }],
+      }];
+    if (path === '/excluded-companies') return [200, { excludedCompanies: ['Acme'] }];
+    return [404, {}];
+  });
+  const send = await startBackground(t, { storage, fetch });
+  const boot = await send({ action: 'getCompanionBootstrap', refresh: true }, POPUP);
+  assert.match(JSON.stringify(boot), /My private answer/, 'the popup still gets them');
+  const result = await send({ action: 'sites:setSkipped', company: 'Acme', skip: true }, POPUP);
+  assert.equal(result.synced, true, JSON.stringify(result));
+  assert.ok(calls.some((call) => call.startsWith('PATCH /excluded-companies')));
+  assert.deepEqual(storage.linearJobBootstrapCache.preferences.excludedCompanies, ['Acme']);
+  assert.doesNotMatch(JSON.stringify(storage), /My private answer/);
+});
+
 test('a legacy install re-pairs another account only when its old token is revoked (401)', async (t) => {
   let oldToken = [503, { error: 'Unavailable' }];
   const storage = { linearJobSettings: settings('ljx_old') };

@@ -134,14 +134,16 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
   async function applyPendingHandoff() {
     const sequence = getInspectSequence();
     try {
-      const res = await send('consumePendingHandoff');
+      const here = await Promise.resolve(extensionApi?.windows?.getCurrent?.()).catch(() => null);
+      const res = await send('consumePendingHandoff', { windowId: here?.id });
       const handoff = res?.handoff;
       if (!handoff || sequence !== getInspectSequence()) return false;
       if (handoff.resumeId && state.handoff?.state !== 'mismatch') state.resumeChoice = handoff.resumeId;
       if (handoff.tab && TAB_KEYS.includes(handoff.tab)) {
         if (handoff.tab === 'apply' && handoff.resumeId) openSection('apply', 'applyResumeStudio');
         else activateTab(handoff.tab);
-        if (handoff.search) getControllers().setHomeSearch?.(handoff.search);
+        if (handoff.search?.role || handoff.search?.place)
+          getControllers().setHomeSearch?.(handoff.search);
         return true;
       }
       return false;

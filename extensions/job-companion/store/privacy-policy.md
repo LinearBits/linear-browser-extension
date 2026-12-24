@@ -31,7 +31,7 @@ Browser-captured descriptions and personal application data are not published to
 
 The user's chosen job sites, their order, the searches they save, the sites they opened today, the reminder and the jobs they compare stay in the browser. When the user opens a job site from the extension, the search they typed becomes part of that site's address, as if they had typed it there. The extension does not read the site's results or send the search to Linear Job. Site icons come from Chrome's own cache.
 
-When the user skips a company, its name is added to the list of companies to skip in their Linear Job account. When the user chooses to save the job pages they have open, the extension lists the titles and site names of the open tabs that look like job pages, and reads only the ones the user ticks.
+When the user skips a company, its name is added to the excluded companies in their Linear Job account. When the user chooses to save the job pages they have open, the extension lists the titles and site names of the open tabs that look like job pages, sends the addresses of those pages to Linear Job to show which are already in the user's pipeline, and reads only the ones the user ticks. Tabs in private windows are left out.
 
 ## Checking the jobs you open (optional)
 
