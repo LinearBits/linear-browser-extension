@@ -147,6 +147,7 @@ function unrefTimeout(ms, value) {
   let timer;
   const promise = new Promise((resolve) => {
     timer = setTimeout(() => resolve(value), ms);
+    timer.unref?.();
   });
   return { promise, cancel: () => clearTimeout(timer) };
 }
