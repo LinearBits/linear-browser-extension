@@ -1,5 +1,5 @@
 /** One question in the window that hosts the prompter, which may be a pop-out. */
-export interface WindowQuestion {
+interface WindowQuestion {
   title: string;
   body: string;
   confirmLabel: string;
