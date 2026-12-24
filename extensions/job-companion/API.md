@@ -4,7 +4,7 @@ All production requests use the configured HTTPS API origin plus `/api/extension
 
 Every `/api/extension/v1` request, the AI Apply runner's and the self-hosted worker's included, also sends:
 
-- `X-Companion-Version`: the manifest version (`0.9.1`), or the worker package's version.
+- `X-Companion-Version`: the manifest version (`0.10.0`), or the worker package's version.
 - `X-Companion-Build`: `store` for a Chrome Web Store install, `workspace` for a build pointed at a self-hosted workspace, `dev` for an unpacked development build, or `worker` for `services/ai-apply-worker`.
 
 The AI Apply routes (`/api/extension/v1/ai-apply/*`, worker included) refuse a version below the server's minimum with `426 { "code": "upgrade_required", "minExtensionVersion": "0.9.0" }`. The AI Apply runner then turns itself off with pause reason `update`; the popup shows "Update Job Companion to 0.9.0 or later to keep using AI Apply…", and turning it back on is refused until the extension updates. Once the running version is at least `minExtensionVersion` (or, when the server named none, after the extension updates), the pause clears by itself on the next state read, start, or update, and the runner goes back on if it was on when the `426` arrived.
@@ -66,7 +66,8 @@ Returns the API version, connection state, stable `profile.profileId`, applicant
   "profile": { "profileId": "profile-1", "fullName": "Sam Rivera", "email": "sam@careers.linearbits.com" },
   "answers": [{ "id": "ans-1", "question": "Why this role?", "answer": "Saved answer", "category": "motivation" }],
   "applyInboxAddress": "sam@careers.linearbits.com",
-  "preferences": { "weeklyGoal": 10 },
+  "preferences": { "weeklyGoal": 10, "excludedCompanies": ["Initech"] },
+  "features": { "auto_apply": { "allowed": true, "state": "granted" }, "ai_resume": { "allowed": false, "state": "upgrade" } },
   "unreadMailCount": 1,
   "applicationCounts": { "saved": 4, "applied": 7, "interviewing": 2 },
   "activeResumeId": "res-1",
@@ -298,6 +299,11 @@ Optional enrichment fields:
 - Lead organizer fields — `priority` (`1..3`), `leadSource`, `employmentType`, `contractType` (`w2`, `c2c`, `1099`, `contract_to_hire`, `freelance`, `fractional`), `workMode`, `compMin`, `compMax`, `compCurrency`, `compUnit`, `tags`, `nextFollowUpAt`, `nextAction`, and `snoozedUntil`. When omitted on the real database store, `employmentType`, `contractType`, `workMode`, compensation, and `leadSource` are auto-derived from the captured posting metadata.
 
 `GET /bootstrap` also includes `weeklyGoal`, `searchRoles`, `followUpsDueCount`, and `dailyPlanSummary` so the popup and side panel stay synced on load.
+
+### Plan access and skipped companies
+
+- **`features`** (`feature-access`) has the same shape as `GET /api/jobs/access`. `state` is `granted`, `upgrade` (a plan includes it), `unavailable` (no plan does yet), `signin` or `unknown`. The extension shows it and never decides it, so every Pro route still checks the plan. See [PRO.md](PRO.md).
+- **`PATCH /excluded-companies`** (`excluded-companies`, scope `applications:write`) takes `{ "add": ["Acme"], "remove": ["Initech"] }` and answers `{ "excludedCompanies": ["Acme"] }`. Names match without regard to case. The list is `excludedCompanies` in the member's job preferences and holds 50 names; one more answers `409`. Without the capability, or while Linear Jobs cannot be reached, the names wait in the browser and go along with the next change.
 
 The server should return the resulting status and application record. When the profile has an active resume, the response also carries `matchScore` (0–100) and `matchVerdict` — the extension caches them and the popup shows them as a "Match" fact. `detection` stays below 8 KB. Repeating `clientEventId` or the matching `Idempotency-Key` header must not create a duplicate.
 

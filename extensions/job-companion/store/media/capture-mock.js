@@ -172,8 +172,97 @@
     ],
     appUrl: 'https://linearbits.com/jobs/apply/ai',
   };
+  const siteOrder = [
+    'linkedin',
+    'indeed',
+    'glassdoor',
+    'ziprecruiter',
+    'google',
+    'dice',
+    'builtin',
+    'wellfound',
+  ];
+  let home = {
+    sites: { view: params.get('view') === 'list' ? 'list' : 'grid', order: siteOrder, custom: [] },
+    search: {
+      set: true,
+      current: { role: 'Product engineer', place: '', posted: 'week', remote: true, type: '' },
+      saved: [
+        { role: 'Product engineer', place: '', posted: 'week', remote: true, type: '' },
+        { role: 'Design engineer', place: 'Austin, TX', posted: '', remote: false, type: '' },
+      ],
+    },
+    rounds: { day: new Date().toLocaleDateString('en-CA'), done: ['linkedin', 'indeed'] },
+    reminder: { on: true, time: '09:00', weekdaysOnly: true },
+    skipped: ['Initech'],
+    compare: [
+      {
+        url: 'https://careers.brightline.example/design-engineer',
+        title: 'Design Engineer',
+        company: 'Brightline Studio',
+        place: 'Remote',
+        workplace: 'Remote',
+        pay: '$150,000–$175,000 per year',
+        match: 78,
+        needs: { met: 3, total: 4 },
+      },
+    ],
+    openJobCount: 3,
+  };
+  const keepHome = (next) => {
+    home = { ...home, ...next };
+    return { ok: true, ...next };
+  };
   const sendMessage = async (message) => {
     switch (message?.action) {
+      case 'sites:getHome':
+        return { ok: true, ...home };
+      case 'sites:save':
+        return keepHome({ sites: message.sites });
+      case 'sites:saveSearch':
+        return keepHome({ search: { ...home.search, ...message.search, set: true } });
+      case 'sites:open':
+      case 'sites:markOpened':
+        return {
+          ...keepHome({
+            rounds: { ...home.rounds, done: [...new Set([...home.rounds.done, ...message.ids])] },
+          }),
+          opened: message.ids,
+          left: 0,
+        };
+      case 'sites:resetRounds':
+        return keepHome({ rounds: { ...home.rounds, done: [] } });
+      case 'sites:setReminder':
+        return keepHome({ reminder: message.reminder });
+      case 'sites:setCompare':
+        return keepHome({ compare: message.compare });
+      case 'sites:getOpenJobs':
+        return {
+          ok: true,
+          jobs: [
+            {
+              id: 1,
+              title: 'Senior Product Engineer',
+              host: 'jobs.northstarlabs.example',
+              url: job.url,
+              status: 'untracked',
+            },
+            {
+              id: 2,
+              title: 'Platform Engineer',
+              host: 'cobalt.example',
+              url: 'https://cobalt.example/2',
+              status: 'untracked',
+            },
+            {
+              id: 3,
+              title: 'Design Engineer',
+              host: 'careers.brightline.example',
+              url: 'https://careers.brightline.example/3',
+              status: 'saved',
+            },
+          ],
+        };
       case 'getSettings':
         return { ok: true, settings };
       case 'inspect':
@@ -193,6 +282,13 @@
           ok: true,
           activeResumeId: 'r-1',
           profileSummary: { skills: ['TypeScript', 'React', 'Node.js', 'Accessibility', 'CSS'] },
+          preferences: {
+            remotePref: 'remote',
+            minSalary: 150000,
+            salaryCurrency: 'USD',
+            jobTypes: ['full_time'],
+          },
+          features: { auto_apply: 'granted', ai_resume: 'upgrade' },
         };
       case 'aiApply:getState':
         return aiState;

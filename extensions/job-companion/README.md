@@ -23,9 +23,10 @@ An optional **AI Apply** runner can submit applications you queued in Linear Job
 
 | Area | What you can do |
 | --- | --- |
+| Find | Open [97 job sites](#home-and-job-sites), or your own, with one search. Drag them into any order, as a grid or a list |
 | Capture | Read a job posting or a LinkedIn hiring post, edit the details and save it to your pipeline. Choose [Ask me or Automatic](#ask-me-or-automatic) to have Companion check the jobs you open |
 | Recognize | See when a job is already in your pipeline, even when you saved it from another website |
-| Review | Check the résumé match, posting credibility, visa and work eligibility wording, pay and closing date |
+| Review | Check the résumé match, your must-haves, posting credibility, visa and work eligibility wording, pay and closing date. Compare up to four jobs, and skip companies |
 | Apply | Pick a résumé version, preview each field, autofill, undo, and attach your résumé or cover letter |
 | Finish | List what autofill left empty, draft answers to required questions and copy verification codes from your apply inbox |
 | Track | Mark a job in progress or applied, add notes and tags, and act on follow-ups |
@@ -39,7 +40,7 @@ Longer work, such as managing the pipeline, contacts, interviews, cover letters 
 
 **From a release.** Download `linear-job-chrome-v<version>.zip` from the [latest release](https://github.com/LinearBits/linear-browser-extension/releases/latest) and extract it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
 
-**From source.** The source is version `0.9.1`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
+**From source.** The source is version `0.10.0`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
 
 **Pair.** Saving, matching and autofill need a Linear Jobs account.
 
@@ -70,7 +71,7 @@ An applicant tracking system (ATS) is the software an employer uses to run its a
 | `activeTab` | Reads the current tab after you open Companion there |
 | `scripting` | Runs the extraction, autofill, **Fill login** and submit-detection code on pages you allowed |
 | `storage` | Keeps settings, the encrypted connection token, the offline queue and local history |
-| `alarms` | Retries queued updates, runs reminders, renews the connection and, while AI Apply is on, checks the queue every minute |
+| `alarms` | Retries queued updates, runs follow-up and job site reminders, renews the connection and, while AI Apply is on, checks the queue every minute |
 | `sidePanel` | Docks the same interface beside the page |
 | `tabs` | Follows the current tab in the side panel and opens job and Linear Jobs pages |
 | `contextMenus` | Adds save, autofill, highlight, clip contact and side panel to the right-click menu |
@@ -100,7 +101,7 @@ You can remove optional access at any time in `chrome://extensions`. Ask me and 
 
 The popup also reads public feature flags from the same server, without your token.
 
-Nothing goes to any other server, with one exception that you control: autofill and AI Apply put your details into the employer's form.
+Nothing goes to any other server, with two exceptions that you control: autofill and AI Apply put your details into the employer's form, and opening a job site puts your search in that site's address.
 
 **Kept in the browser:**
 
@@ -113,6 +114,7 @@ Nothing goes to any other server, with one exception that you control: autofill 
 | What the last autofill left empty in each tab, and answers you filled from **Finish this form** | Session storage | Chrome closes |
 | Offline queue and failed updates (100 each) | Extension storage | Sent, deleted or erased |
 | Job status cache (500 jobs, 14 days), notes, tags, reminders, recent jobs | Extension storage | Erased or expired |
+| Job sites, their order and today's ticks, the reminder, searches, jobs to compare, and skipped companies that Linear Jobs has not received | Extension storage | Erased |
 | Activity log for the weekly goal (180 days) | Extension storage | Erased or expired |
 | Jobs added or undone by Automatic (600) | Extension storage | Erased |
 | Data for up to five accounts you switched away from | Extension storage | Erased |
@@ -127,23 +129,45 @@ The full policy is in [store/privacy-policy.md](store/privacy-policy.md).
 
 ### Adaptive companion
 
-Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> for the popup or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> for the side panel. Both open on **Role** with the sections collapsed. A link from Jobs can
-open the requested tool directly and carry over a selected résumé. Without a posting, the
+Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> for the popup or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> for the side panel. Both open on
+**Home**. The control on a job page opens the panel on **Role**. A link from Jobs can
+open the requested tool directly and carry over a selected résumé or a search. Without a posting, the
 companion offers to connect or find jobs. On a posting, the main action changes from **Save
 to pipeline** to **Mark applied**, then **View application** when the application ID is known.
 The stage menu updates the tracked role. Use **More job actions** (•••) to highlight skills, edit details, copy a clean link, or copy a summary.
 
-In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>1</kbd> to <kbd>4</kbd> switch tabs, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
+In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>H</kbd> opens Home, <kbd>1</kbd> to <kbd>4</kbd> open the other tabs, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
 
+- **Home** shows the job on this page with its next step, one search and your job sites. See [Home and job sites](#home-and-job-sites).
 - **Role** shows the company, job title, pay, posting date and the employer's website, then the **Match** card: the résumé match percentage, the skills you have, and the skills missing from your résumé. **Save to pipeline** keeps all of it with the role; **AI Apply** and **Apply manually** sit below it. Expand **Job details**, **Credibility**, or **Visa & eligibility** for evidence (an eligibility conflict promotes **Visa & eligibility** above job details). Links jump to **Salaries**, **Companies**, **Network**, and **Interviews** in Linear Jobs.
 - **Apply** starts with **Assisted Apply** (an inline **Résumé version** switcher showing all base résumés and tailored variants with role filtering, best-fit recommendation, live attached-version badge, **Set default / PDF / DOCX / Tailor in app** actions, **Open Apply page** when a posting links out, **Smart Fill & Attach**, and **Applied +3d / +7d / custom follow-up** logging back to Linear Jobs), **Linear Jobs login & portal** (copy your apply email, username, and shared or saved site password; explicit **Fill login** on HTTPS pages with hostname confirmation; **Save for this site** back to Linear Jobs), **Finish this form**, **ATS fit**, **AI Apply**, and **Apply codes & address** (copy your apply address and verification OTP codes, with deep-links to read and reply to recruiter threads in Linear Jobs → Inbox). Deep-links open the Writing Kit (**Cover letters**, **Answers**, **Templates**) in Linear Jobs.
 - **Track** shows the weekly goal ring, streak, **Follow-ups due** (Done, +3d), quick notes/tags with conflict resolution, and up to five recent roles, with deep-links to **Pipeline**, **Follow-ups**, and **Work Search Log** in Linear Jobs.
-- **Settings** holds the connection, reliability counts, local data, appearance, **Always open in Side Panel** and on-page helpers, autofill rules and the offline queue.
+- **Settings** holds the connection, the job site reminder, skipped companies, your plan, reliability counts, local data, appearance, **Always open in Side Panel** and on-page helpers, autofill rules and the offline queue.
 
 Changing browser tabs clears actions and any open autofill preview while the next page loads.
 The panel follows pairing, queue and stage changes from the other surfaces. On sites where
 on-page helpers are enabled, the compact control offers Save on a listing and Autofill on
 a form. Expand it for posting details, more actions and site preferences.
+
+### Home and job sites
+
+Home starts with the eight boards that Linear Jobs links to. **Add or edit** lists all 97 sites by kind, and adds any other site by its address.
+
+| Feature | How it works |
+| --- | --- |
+| Order and layout | Drag a site to move it. On a touch screen, press and hold first. From the keyboard, press <kbd>Alt</kbd> and an arrow key, or use the arrows in **Add or edit**. The grid and list buttons change the layout |
+| One search | The title, place, date posted, job type and **Remote only** go into each site's own search. The list, and the button's tooltip, say what a site leaves for you to set |
+| Saved searches | **Save this search** keeps up to 20. Your target roles from Linear Jobs are offered beside them |
+| Daily rounds | A site is ticked when you open it from Companion. **Open** takes the next one, and **Open the other** opens up to twelve in a tab group. The ticks clear each day |
+| Reminder | **Settings → Job sites** sends one notice a day when sites are left |
+| Open job pages | When two or more job pages are open, **Save together** lists them and saves the ones you tick |
+| Must-haves | Companion checks the job against the workplace, places, pay, job types, levels and sponsorship you set in Linear Jobs. **Copy questions** turns what the posting leaves out into questions for the recruiter |
+| Compare | **More job actions → Compare** puts up to four jobs side by side |
+| Skip company | Ask me and Automatic stop offering jobs there. The list is the same as **Companies to skip** in Linear Jobs |
+
+The catalog is in [`companion-kit-sites.js`](companion-kit-sites.js). A site whose search address could not be confirmed opens on its jobs page instead. Site icons come from Chrome's own cache, so Companion ships no logos and contacts no icon service.
+
+Pro features and how to add one are described in [PRO.md](PRO.md).
 
 ### Ask me, or automatic
 

@@ -1,6 +1,6 @@
 # Job Companion privacy policy
 
-**Last updated: December 20, 2026**
+**Last updated: December 23, 2026**
 
 Job Companion helps a user save job postings, track applications, explicitly autofill application forms, and, only if the user turns on AI Apply, submit queued applications on the user's behalf through the user's Linear Job account.
 
@@ -26,6 +26,12 @@ Submit detection reads page text locally to recognize common confirmation signal
 Update job details refreshes an already tracked job without changing its application stage, notes, or résumé. An optional setting, off by default and reset on reconnection, refreshes tracked jobs while Companion inspects supported Greenhouse, Lever, Ashby, or SmartRecruiters pages. It does not create jobs from browsing, read application form answers, or track general browsing history. You can turn it off in Settings. Up to five recent job-detail observations, including source and observation time, are kept privately with the application for source history.
 
 Browser-captured descriptions and personal application data are not published to the shared catalog. A capture linked to an existing shared job may request a refresh from its independently configured employer source only after that exact source has been approved for this use; normal provider controls and collection checks still apply.
+
+## Job sites and searches
+
+The user's chosen job sites, their order, the searches they save, the sites they opened today, the reminder and the jobs they compare stay in the browser. When the user opens a job site from the extension, the search they typed becomes part of that site's address, as if they had typed it there. The extension does not read the site's results or send the search to Linear Job. Site icons come from Chrome's own cache.
+
+When the user skips a company, its name is added to the list of companies to skip in their Linear Job account. When the user chooses to save the job pages they have open, the extension lists the titles and site names of the open tabs that look like job pages, and reads only the ones the user ticks.
 
 ## Checking the jobs you open (optional)
 

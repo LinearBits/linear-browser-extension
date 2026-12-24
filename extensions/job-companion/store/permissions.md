@@ -14,7 +14,7 @@ Stores API/app settings, the bearer connection token (encrypted with AES-GCM via
 
 ## `alarms`
 
-Retries failed idempotent outbox writes every five minutes while the browser is available, with bounded exponential backoff and jitter. Also powers scheduled candidate follow-up reminders and, only while the user has AI Apply turned on, a one-minute check of the user's AI Apply queue. Install, startup, and browser-online events also attempt a safe flush. It does not collect browsing history or wake a remote service for unrelated work.
+Retries failed idempotent outbox writes every five minutes while the browser is available, with bounded exponential backoff and jitter. Also powers scheduled candidate follow-up reminders and, only while the user has AI Apply turned on, a one-minute check of the user's AI Apply queue. Install, startup, and browser-online events also attempt a safe flush. It does not collect browsing history or wake a remote service for unrelated work. It also runs the optional once-a-day reminder for job sites the user has not opened, which is off by default.
 
 ## `sidePanel`
 
@@ -26,11 +26,11 @@ Provides right-click shortcut options on job pages for instant saving, triggerin
 
 ## `notifications`
 
-Delivers local system notifications when a candidate's scheduled follow-up reminder expires, and when an AI Apply run needs the user ("AI Apply needs you to finish <title> at <company>") because of a CAPTCHA, a required consent box, an email verification, or a question it cannot answer. Clicking the notification focuses that tab.
+Delivers local system notifications when a candidate's scheduled follow-up reminder expires, and when an AI Apply run needs the user ("AI Apply needs you to finish <title> at <company>") because of a CAPTCHA, a required consent box, an email verification, or a question it cannot answer. Clicking the notification focuses that tab. It also shows the optional daily job site reminder; clicking that one opens the next job site.
 
 ## `tabs`
 
-Allows the docked Chrome Side Panel to refresh current-job context when the user switches tabs or navigates within an active tab, and opens selected pipeline jobs or Linear Job pages in a tab when clicked. It is never used to record or transmit browsing history.
+Allows the docked Chrome Side Panel to refresh current-job context when the user switches tabs or navigates within an active tab, and opens selected pipeline jobs or Linear Job pages in a tab when clicked. It is never used to record or transmit browsing history. It also opens the job sites the user picks, up to twelve at a time in a tab group, and finds the job pages open in Chrome when the user chooses to save them together.
 
 ## `favicon`
 
