@@ -30,6 +30,7 @@ const expectedFiles = [
   'pair-confirm.html',
   'pair-confirm.js',
   'popup.css',
+  'tokens.css',
   'popup-base.css',
   'popup-panels.css',
   'popup-controls.css',

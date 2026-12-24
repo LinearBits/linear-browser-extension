@@ -190,8 +190,12 @@ export function PointsPrompter({
         : elapsed
           ? 'Resume'
           : 'Start';
+  const latestCapture = useRef(capture);
+  latestCapture.current = capture;
   const requestClose = () => {
-    if (confirmClosePrompter(win, capture, stopRecording)) onClose();
+    void confirmClosePrompter(win, () => latestCapture.current, stopRecording).then((close) => {
+      if (close) onClose();
+    });
   };
   const closeTop = () => {
     if (panel) setPanel(null);

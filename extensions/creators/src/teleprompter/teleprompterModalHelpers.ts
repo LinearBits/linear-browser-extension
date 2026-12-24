@@ -24,6 +24,7 @@ import {
 import type { CSSProperties } from 'react';
 import type { RecordingTool } from '@linearbits/recording-tools';
 import type { TeleprompterSettings } from './types';
+import { askInWindow } from './askInWindow';
 
 export type SettingsDeckTab = 'pacing' | 'optics' | 'takes' | 'captions';
 
@@ -176,36 +177,30 @@ export function speechRecognitionCtor(): (new () => unknown) | null {
   return speech.SpeechRecognition || speech.webkitSpeechRecognition || null;
 }
 
-/** A pop-out window may refuse modal dialogs; the page then asks instead. */
-export function confirmInWindow(win: Window, message: string): boolean {
-  try {
-    return win.confirm(message);
-  } catch {
-    return window.confirm(message);
-  }
-}
-
 /** Asks before closing would end a running recording or drop an unsaved take. */
-export function confirmClosePrompter(
+export async function confirmClosePrompter(
   win: Window,
-  capture: { status: string; hasClip: boolean },
+  capture: () => { status: string; hasClip: boolean },
   stopRecording: () => void,
-): boolean {
-  if (capture.status === 'recording' || capture.status === 'paused') {
-    if (
-      confirmInWindow(
-        win,
-        'A recording is running. Stop it now? The prompter stays open so you can save the take.',
-      )
-    )
-      stopRecording();
+): Promise<boolean> {
+  const isRecording = () => ['recording', 'paused'].includes(capture().status);
+  if (isRecording()) {
+    const stop = await askInWindow(win, {
+      title: 'Stop the recording?',
+      body: 'The prompter stays open so you can save the take.',
+      confirmLabel: 'Stop recording',
+      cancelLabel: 'Keep recording',
+    });
+    if (stop && isRecording()) stopRecording();
     return false;
   }
-  if (capture.status !== 'saving' && !capture.hasClip) return true;
-  return confirmInWindow(
-    win,
-    'Close the prompter? Your last take is only kept here — save it first if its download did not start.',
-  );
+  if (capture().status !== 'saving' && !capture().hasClip) return true;
+  return askInWindow(win, {
+    title: 'Close the prompter?',
+    body: 'Your last take is only kept here. Save it first if its download did not start.',
+    confirmLabel: 'Close prompter',
+    cancelLabel: 'Keep open',
+  });
 }
 
 export function progressKey(scriptId: string, versionId: string): string {
