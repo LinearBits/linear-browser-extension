@@ -72,6 +72,7 @@ export function createCapture(deps) {
     apiRequest,
     applicationPayload,
     withStorageKeyLock,
+    skipsCompany = async () => false,
     readOverlayPrefs,
     trackingEnabled,
     peekHandoff,
@@ -255,6 +256,7 @@ export function createCapture(deps) {
       return 'known';
     }
     if (status.status !== 'untracked') return 'pending';
+    if (await skipsCompany(job.company).catch(() => false)) return 'skipped';
     if (status.possibleDuplicate) {
       const { applicationId, text } = status.possibleDuplicate;
       await notify(tabId, pageUrl, `Is this a job you already have? ${text}`, {

@@ -271,7 +271,7 @@ test('ping reports Phase 2 capabilities, the connection id, and needsReconnect a
   });
   const send = await startBackground(t, { storage, fetch });
   const ping = await send({ action: 'bridge:ping' });
-  for (const capability of ['pairing-codes', 'applicationsChanged', 'listJobTabs', 'scanTabJobs', 'importJobs']) {
+  for (const capability of ['pairing-codes', 'applicationsChanged', 'listJobTabs', 'scanTabJobs', 'importJobs', 'jobSites']) {
     assert.ok(ping.capabilities.includes(capability), capability);
   }
   assert.equal(ping.version, '0.9.0');

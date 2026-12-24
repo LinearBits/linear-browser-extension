@@ -65,14 +65,9 @@ import {
   TRACKING_SCRIPT_PREFIX,
   WEEKLY_GOAL_KEY,
 } from './background-constants.js';
-import './companion-kit-policy.js';
-import './companion-kit-rating.js';
-import './companion-kit-outreach.js';
-import './companion-kit-match.js';
-import './companion-kit.js';
+import { companionKit } from './background-kit.js';
 
 const extensionApi = globalThis.browser || globalThis.chrome;
-const companionKit = globalThis.LinearJobKit;
 const configuredWorkspaceUrl = extensionApi.runtime?.getManifest?.()?.homepage_url;
 const configuredWorkspaceOrigin = configuredWorkspaceUrl
   ? new URL(configuredWorkspaceUrl).origin
@@ -514,6 +509,7 @@ const {
   pairing,
   tabImport,
   capture,
+  sites,
   portal,
   handleBridgeMessage,
   handleOverlayMessage,
@@ -552,7 +548,7 @@ const handleMessage = createMessageRouter({
   upsertFromPopup, refreshJobOverlay, getActiveTab, cachedStatus, catalogMatch,
   fetchExtensionJobFit, getDiagnostics, flushOutbox, retryDeadLetters, handleWatcher,
   getSettings, localDataSummary, eraseLocalData, pairing, tabImport, telemetry,
-  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal, capture,
+  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal, capture, sites,
 });
 
 extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -591,5 +587,6 @@ registerBackgroundLifecycle({
   liveSync,
   pairing,
   capture,
+  sites,
   withPendingSubmissionLock,
 });

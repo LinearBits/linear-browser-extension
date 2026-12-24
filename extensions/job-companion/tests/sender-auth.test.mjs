@@ -1129,4 +1129,27 @@ test('F086: commands.onCommand, openSidePanel(windowId), and bridge:openSidePane
   );
   assert.deepEqual(opened.at(-1), { windowId: 95 });
   assert.deepEqual(await bridgePromise, { ok: true });
+
+  // 4. Jobs hands Home a search, kept to its known parts; the control on a job page opens Role.
+  const open = (message) =>
+    new Promise((resolve) =>
+      onMessage(
+        message,
+        {
+          id: 'linear-job-extension',
+          frameId: 0,
+          tab: { id: 15, windowId: 96, url: 'https://linearbits.com/jobs' },
+          url: 'https://linearbits.com/jobs',
+        },
+        resolve,
+      ),
+    );
+  const search = { role: ' Nurse ', place: 'Leeds', remote: 'yes', script: '<b>' };
+  assert.deepEqual(await open({ action: 'bridge:openSidePanel', handoff: { tab: 'home', search } }), { ok: true });
+  const saved = storage.linearJobPendingHandoffV1;
+  assert.equal(saved.tab, 'home');
+  assert.deepEqual(saved.search, { role: 'Nurse', place: 'Leeds', posted: '', remote: false, type: '' });
+  assert.deepEqual(await open({ action: 'overlay:openSidePanel' }), { ok: true });
+  assert.deepEqual(opened.at(-1), { windowId: 96 });
+  assert.equal(storage.linearJobPendingHandoffV1.tab, 'job');
 });

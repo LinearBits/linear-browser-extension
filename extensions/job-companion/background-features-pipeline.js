@@ -267,7 +267,8 @@ export function createBackgroundPipelineFeatures(deps) {
       employmentType: boundedText(raw.employmentType, 40),
       contractType: boundedText(raw.contractType, 40),
       resumeId: boundedText(raw.resumeId, 120),
-      tab: ['job', 'apply', 'track', 'settings'].includes(raw.tab) ? raw.tab : '',
+      tab: ['home', 'job', 'apply', 'track', 'settings'].includes(raw.tab) ? raw.tab : '',
+      ...(isRecord(raw.search) ? { search: companionKit.normalizeSearch(raw.search) } : {}),
       url: boundedText(raw.url, 1200),
       createdAt: Date.now(),
     };

@@ -234,6 +234,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
 
     updateConnectionIndicator();
     getControllers().updateNextAction?.();
+    getControllers().renderHomeJob?.();
   }
 
   function showJobTools(open) {
@@ -341,7 +342,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
   }
 
   function activateTab(tabKey, { focusTab = false } = {}) {
-    const next = TAB_KEYS.includes(tabKey) ? tabKey : 'job';
+    const next = TAB_KEYS.includes(tabKey) ? tabKey : 'home';
     if (next !== 'settings' && currentSettingsSection()) replaceSettingsSection('');
     if (state.activeTab !== next) {
       globalThis.scrollTo?.({ top: 0, behavior: 'instant' });
@@ -369,7 +370,9 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     }
     const c = getControllers();
     if (next !== 'apply') c.clearPortalSecret?.();
-    if (next === 'apply') {
+    if (next === 'home') {
+      c.loadHome?.().catch(() => {});
+    } else if (next === 'apply') {
       c.loadResumes?.().catch(() => {});
       c.syncApplyStudio?.();
       c.loadPortalCredentials?.().catch(() => {});

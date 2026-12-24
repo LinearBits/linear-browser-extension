@@ -4,6 +4,14 @@
 import { AI_APPLY_STATE_KEY } from './ai-apply.js';
 import { DAILY_PLAN_KEY } from './background-daily-plan.js';
 import { CAPTURE_STATE_KEY } from './background-capture.js';
+import {
+  COMPARE_KEY,
+  SITES_KEY,
+  SITE_REMINDER_KEY,
+  SITE_ROUNDS_KEY,
+  SITE_SEARCH_KEY,
+  SKIPPED_KEY,
+} from './background-sites.js';
 
 export const SETTINGS_KEY = 'linearJobSettings';
 export const OUTBOX_KEY = 'linearJobOutbox';
@@ -39,7 +47,14 @@ export const ACCOUNT_SCOPED_KEYS = [
   AI_APPLY_STATE_KEY,
   DAILY_PLAN_KEY,
   CAPTURE_STATE_KEY,
+  SITE_SEARCH_KEY,
+  SKIPPED_KEY,
+  COMPARE_KEY,
 ];
+// Can be filled in before the first connection, and then belongs to that account.
+export const ADOPTED_KEYS = [SITE_SEARCH_KEY, SKIPPED_KEY, COMPARE_KEY];
+// This browser's own layout, whichever account is connected.
+export const DEVICE_SITE_KEYS = [SITES_KEY, SITE_ROUNDS_KEY, SITE_REMINDER_KEY];
 export const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
   (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY && key !== DAILY_PLAN_KEY,
 );

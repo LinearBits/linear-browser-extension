@@ -20,6 +20,10 @@ const BOARD_HOST =
 // Developer and cloud consoles have /job/ and /roles pages that are not postings.
 const NON_JOB_HOST =
   /(^|\.)(github\.com|gitlab\.com|bitbucket\.org|console\.cloud\.google\.com|cloud\.google\.com|portal\.azure\.com|console\.aws\.amazon\.com|vercel\.com|netlify\.com|circleci\.com|travis-ci\.(?:com|org)|buildkite\.com|dash\.cloudflare\.com|app\.datadoghq\.com|sentry\.io|atlassian\.net|dev\.azure\.com|herokuapp\.com|dashboard\.heroku\.com|app\.terraform\.io)$|^(?:jenkins|ci|build|airflow|argo|grafana|kibana)[.-]/i;
+const JOB_ID_PARAM =
+  /^(?:currentJobId|jk|vjk|gh_jid|jl|jobListingId|job_?id|lk|ashby_jid|lever-)$/i;
+const LIST_PATH =
+  /(?:^|\/)(?:search|search-results|results|jobs|careers|openings|positions|vacancies|job-?search|jobs-search|collections(?:\/[\w-]+)?|index\.html?|[\w-]+-jobs)\/?$/i;
 const JOB_TITLE =
   /\b(?:jobs?|careers?|hiring|openings?|positions?|vacanc(?:y|ies)|apply|engineer(?:ing)?|developer|designer|manager|analyst|scientist|intern(?:ship)?|recruit(?:er|ing)?|full[- ]?time|part[- ]?time|remote)\b/i;
 
@@ -229,5 +233,28 @@ export function createTabImport(deps) {
     };
   }
 
-  return { listJobTabs, scanTabJobs, importJobs };
+  // A posting has its own path or a job id in its link; a search page has neither.
+  function isOneJob(rawUrl) {
+    const url = new URL(rawUrl);
+    if ([...url.searchParams.keys()].some((key) => JOB_ID_PARAM.test(key))) return true;
+    // An employer's own page on an ATS, such as jobs.lever.co/acme, lists its openings.
+    if (ATS_HOST.test(url.hostname) && url.pathname.split('/').filter(Boolean).length < 2)
+      return false;
+    return !LIST_PATH.test(url.pathname);
+  }
+
+  /** The job pages open in this browser, without pages that list many jobs. */
+  const openJobPages = async () => (await jobTabs()).filter((tab) => isOneJob(tab.url));
+
+  async function readTabJob(tab) {
+    const results = await executeScriptWithDeps(extensionApi.scripting, {
+      target: { tabId: tab.id },
+      func: extractJobPage,
+      args: [tab.url || ''],
+    });
+    const job = results?.[0]?.result;
+    return job && isValidatedJob(job) ? job : null;
+  }
+
+  return { listJobTabs, scanTabJobs, importJobs, openJobPages, readTabJob };
 }

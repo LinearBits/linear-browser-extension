@@ -246,6 +246,7 @@ const {
   renderCatalogAndFit,
   loadCatalogMatch,
   renderRoleEmptyState,
+  fitScore,
   bindInsightsEvents,
 } = globalThis.LinearJobPopupInsights({
   extensionApi,
@@ -330,6 +331,7 @@ const {
   weekStats,
   elements,
   state,
+  getControllers: () => controllers,
   ACCENT_KEY,
   APP_THEME_KEY,
   SEEN_VERSION_KEY,
@@ -429,6 +431,7 @@ const {
   handleAppThemeChange,
   refreshAiApply,
   refreshForActiveTab: (...args) => refreshForActiveTab(...args),
+  getControllers: () => controllers,
   getInspectSequence: () => tabScan.currentScan(),
   setTabRefreshPending: (next) => tabScan.setRefreshPending(next),
 });
@@ -437,6 +440,11 @@ Object.assign(controllers, {
   ...globalThis.LinearJobPopupCapture({ elements, state, send: (...args) => send(...args), withBusy: (...args) => withBusy(...args), statusLabel, refresh: () => refreshForActiveTab() }),
   ...(globalThis.LinearJobPopupPortal?.({ extensionApi, state, send: (...args) => send(...args), setStatus, openApp, writeClipboard, requestOrigins }) || {}),
   ...((globalThis.__applyStudio = globalThis.LinearJobPopupApplyStudio?.({ extensionApi, state, elements, send: (...args) => send(...args), setStatus, openApp, openSection, loadResumes, markAppliedWithFollowUp: (...args) => globalThis.__applyFinish?.markAppliedWithFollowUp?.(...args) })) || {}),
+  ...(globalThis.LinearJobPopupHome?.({
+    extensionApi, kit, elements, state, send: (...args) => send(...args), setStatus, openApp,
+    activateTab, requestOrigins, openModal, closeModal, writeClipboard, serviceBase, fitScore,
+    statusLabel, isTrackedStatus,
+  }) || {}),
   updateNextAction, loadResumes, loadInboxSummary,
   renderToday, loadOverlayPrefs,
   loadCustomRules, loadOutboxDetails, refreshProfile, setEditorOpen,
@@ -512,6 +520,7 @@ async function initialize() {
     elements.appBase.value = state.settings.appBase;
     updateConnectionIndicator();
     refreshPendingPairing().catch(() => {});
+    controllers.loadHome?.().catch(() => {});
     await loadRecentJobs().catch(() => renderRecentJobs());
     maybeShowWhatsNew().catch(() => {});
     refreshTelemetry().catch(() => {});

@@ -248,6 +248,7 @@
 }
 
 .capture-mode {
+  margin-bottom: 10px;
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -258,7 +259,9 @@
 }
 
 .capture-mode .seg-btn {
+  flex: 0 0 auto;
   padding: 0 9px;
+  white-space: nowrap;
 }
 
 .banner .btn-row {

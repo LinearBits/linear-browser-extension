@@ -2,6 +2,8 @@
 // and local data erasure for the Job Companion service worker.
 import { isRecord } from './background-helpers.js';
 import { isSealedToken } from './background-token-vault.js';
+import { ADOPTED_KEYS, DEVICE_SITE_KEYS } from './background-constants.js';
+import { SITES_ALARM } from './background-sites.js';
 
 function captureModeOf(value) {
   return value === 'automatic' || value === 'ask' ? value : 'manual';
@@ -244,9 +246,11 @@ export function createSettingsManager(deps) {
       for (const key of Object.keys(stored[REMINDERS_KEY] || {})) {
         await extensionApi.alarms?.clear?.(`${REMINDER_ALARM_PREFIX}${key}`);
       }
+      await extensionApi.alarms?.clear?.(SITES_ALARM);
       const current = await getSettings();
       await extensionApi.storage.local.remove([
         ...ACCOUNT_SCOPED_KEYS,
+        ...DEVICE_SITE_KEYS,
         ACCOUNT_DATA_KEY,
         ACCOUNT_ID_KEY,
         WEEKLY_GOAL_KEY,
@@ -396,7 +400,9 @@ export function createSettingsManager(deps) {
           previousId = verifiedPreviousId;
         }
       }
-      const hasLocalData = ACCOUNT_SCOPED_KEYS.some((key) => stored[key] != null);
+      const hasLocalData = ACCOUNT_SCOPED_KEYS.some(
+        (key) => stored[key] != null && !ADOPTED_KEYS.includes(key),
+      );
       const switching = (previousId && previousId !== accountId) || (!previousId && hasLocalData);
       if (switching) {
         if (aiApplyBlocksAccountChange(stored[AI_APPLY_STATE_KEY])) {
@@ -438,7 +444,13 @@ export function createSettingsManager(deps) {
           [AI_APPLY_STATE_KEY]: { enabled: false },
         };
         const scoped = Object.fromEntries(
-          ACCOUNT_SCOPED_KEYS.map((key) => [key, restored[key] ?? defaults[key] ?? null]),
+          ACCOUNT_SCOPED_KEYS.map((key) => [
+            key,
+            restored[key] ??
+              (!previousId && ADOPTED_KEYS.includes(key) ? stored[key] : null) ??
+              defaults[key] ??
+              null,
+          ]),
         );
         scoped[AI_APPLY_STATE_KEY] = { ...scoped[AI_APPLY_STATE_KEY], enabled: false };
         await telemetry.clear();

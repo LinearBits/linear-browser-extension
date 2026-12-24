@@ -50,6 +50,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     handleAppThemeChange,
     refreshAiApply,
     refreshForActiveTab,
+    getControllers,
     getInspectSequence,
     setTabRefreshPending,
   } = ctx;
@@ -78,6 +79,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     state.bootstrap = boot;
     state.activeResumeId = boot.activeResumeId || '';
     if (state.job) renderInsights(state.job);
+    getControllers().renderHomeProfile?.();
     if (boot.weeklyGoal) await loadWeeklyGoal().then(() => renderToday());
   }
 
@@ -139,6 +141,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       if (handoff.tab && TAB_KEYS.includes(handoff.tab)) {
         if (handoff.tab === 'apply' && handoff.resumeId) openSection('apply', 'applyResumeStudio');
         else activateTab(handoff.tab);
+        if (handoff.search) getControllers().setHomeSearch?.(handoff.search);
         return true;
       }
       return false;
@@ -163,6 +166,10 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
   function bindSettingsAndToolEvents() {
     // The popup, docked panel, page overlay and Jobs web app can all be active.
     extensionApi?.storage?.onChanged?.addListener?.((changes, area) => {
+      // A link from Linear Jobs also moves a panel that is already open. One with
+      // an address waits for that page to be read.
+      const handoff = changes?.linearJobPendingHandoffV1?.newValue;
+      if (handoff?.tab && !handoff.url) applyPendingHandoff();
       if (area !== 'local' || !changes) return;
       if (changes.linearJobAccountIdV1?.oldValue && globalThis.location?.reload) {
         // Never carry a draft (including a pending debounce) to a different account.

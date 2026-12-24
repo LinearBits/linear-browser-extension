@@ -57,12 +57,16 @@ async function mount(t, replies = {}, path = '') {
   return { $, window, document, handlers, actions, changed, opened, settings, changeTab };
 }
 
-test('cold open starts on the role and progresses from Save to the exact Jobs application', async (t) => {
+test('cold open starts simple, and the role progresses from Save to the exact Jobs application', async (t) => {
   const { $, opened, document } = await mount(t, {
     inspect: () => ({ job, status: { status: 'untracked', matchScore: 84 } }),
     save: () => ({ status: 'saved', applicationId: 'job/1' }),
     markApplied: () => ({ status: 'applied' }),
   });
+  assert.equal($('tab-home').getAttribute('aria-selected'), 'true');
+  assert.equal($('homeJobTitle').textContent, job.title);
+  assert.equal($('homeJobAction').textContent, 'Save');
+  $('homeJobOpen').click();
   assert.equal($('tab-job').getAttribute('aria-selected'), 'true');
   assert.equal(document.querySelectorAll('#panel-job details[open]').length, 0);
   assert.equal($('jobTools').hidden, true);

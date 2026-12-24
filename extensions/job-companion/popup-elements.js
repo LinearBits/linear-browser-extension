@@ -36,6 +36,8 @@ const POPUP_ELEMENT_IDS = [
   'shortcutHelp',
   'shortcutHelpSummary',
   'workspaceTablist',
+  'tab-home',
+  'panel-home',
   'tab-job',
   'tab-apply',
   'tab-settings',

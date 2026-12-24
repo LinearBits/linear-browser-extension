@@ -30,6 +30,7 @@ export function createSurfaceHandlers(deps) {
     listApplicationsForSearch,
     exportApplicationData,
     getActiveTab,
+    savePendingHandoff,
   } = deps;
 
   const handleBridgeMessage = createBridgeHandler(deps);
@@ -72,7 +73,9 @@ export function createSurfaceHandlers(deps) {
       case 'overlay:openSidePanel': {
         const windowId = sender.tab.windowId;
         if (windowId && extensionApi.sidePanel?.open) {
-          await extensionApi.sidePanel.open({ windowId });
+          // Opened first: Chrome accepts it only straight after the click.
+          const opened = extensionApi.sidePanel.open({ windowId });
+          await Promise.all([opened, savePendingHandoff?.({ tab: 'job' })]);
           return { ok: true };
         }
         return { ok: false, error: 'Side panel unavailable.' };
