@@ -7,6 +7,7 @@ import { CAPTURE_STATE_KEY } from './background-capture.js';
 import {
   COMPARE_KEY,
   SITES_KEY,
+  SITE_REMINDED_KEY,
   SITE_REMINDER_KEY,
   SITE_ROUNDS_KEY,
   SITE_SEARCH_KEY,
@@ -54,7 +55,7 @@ export const ACCOUNT_SCOPED_KEYS = [
 // Can be filled in before the first connection, and then belongs to that account.
 export const ADOPTED_KEYS = [SITE_SEARCH_KEY, SKIPPED_KEY, COMPARE_KEY];
 // This browser's own layout, whichever account is connected.
-export const DEVICE_SITE_KEYS = [SITES_KEY, SITE_ROUNDS_KEY, SITE_REMINDER_KEY];
+export const DEVICE_SITE_KEYS = [SITES_KEY, SITE_ROUNDS_KEY, SITE_REMINDER_KEY, SITE_REMINDED_KEY];
 export const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
   (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY && key !== DAILY_PLAN_KEY,
 );

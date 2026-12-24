@@ -7,6 +7,8 @@ export const SITES_KEY = 'linearJobSitesV1';
 export const SITE_SEARCH_KEY = 'linearJobSiteSearchV1';
 export const SITE_ROUNDS_KEY = 'linearJobSiteRoundsV1';
 export const SITE_REMINDER_KEY = 'linearJobSiteReminderV1';
+// The day the reminder was last given, so it comes once a day.
+export const SITE_REMINDED_KEY = 'linearJobSiteRemindedV1';
 export const SKIPPED_KEY = 'linearJobSkippedCompaniesV1';
 export const COMPARE_KEY = 'linearJobCompareV1';
 export const SITES_ALARM = 'linear-job-site-rounds';
@@ -116,8 +118,19 @@ export function createSites(deps) {
       return { rounds };
     });
 
+  async function openTab(options) {
+    try {
+      return await extensionApi.tabs.create(options);
+    } catch (error) {
+      // A reminder can be clicked while the browser has no window.
+      const opened = await extensionApi.windows?.create?.({ url: options.url, focused: true });
+      if (!opened) throw error;
+      return opened.tabs?.[0];
+    }
+  }
+
   /** Opens sites with the search in place: one in front, or several behind this tab in a group. */
-  async function openSites(ids, { search, windowId } = {}) {
+  async function openSites(ids, { search, focus = false } = {}) {
     const sites = await readSites();
     const wanted = [...new Set(Array.isArray(ids) ? ids : [])]
       .map((id) => kit.findSite(sites, id))
@@ -128,11 +141,12 @@ export function createSites(deps) {
     const several = batch.length > 1;
     const opened = [];
     for (const site of batch) {
-      const tab = await extensionApi.tabs.create({
-        url: kit.siteLink(site, query).url,
-        active: !several,
-        ...(Number.isInteger(windowId) ? { windowId } : {}),
-      });
+      const tab = await openTab({ url: kit.siteLink(site, query).url, active: !several });
+      if (focus && Number.isInteger(tab?.windowId)) {
+        await Promise.resolve(
+          extensionApi.windows?.update?.(tab.windowId, { focused: true }),
+        ).catch(() => {});
+      }
       opened.push({ site: site.id, tabId: tab?.id });
     }
     const tabIds = opened.map(({ tabId }) => tabId).filter(Number.isInteger);
@@ -160,17 +174,22 @@ export function createSites(deps) {
     return when;
   }
 
-  const saveReminder = (raw) =>
+  const saveReminder = (raw, now = new Date()) =>
     withStorageKeyLock(SITE_REMINDER_KEY, async () => {
       const reminder = kit.normalizeReminder(raw);
       await write(SITE_REMINDER_KEY, reminder);
-      return { reminder, nextAt: await scheduleReminder() };
+      // A time that has already passed today starts tomorrow.
+      await write(SITE_REMINDED_KEY, kit.reminderDue(reminder, '', now) ? kit.dateKey(now) : '');
+      return { reminder, nextAt: await scheduleReminder(now) };
     });
 
-  async function handleAlarm() {
-    await scheduleReminder();
-    const { left, total } = kit.roundsProgress(await readSites(), await readRounds());
-    if (!left.length || !(await readReminder()).on) return;
+  /** Reminds once a day: at the chosen time, or when Chrome starts later that day. */
+  async function remind(now = new Date()) {
+    await scheduleReminder(now);
+    if (!kit.reminderDue(await readReminder(), await read(SITE_REMINDED_KEY), now)) return;
+    await write(SITE_REMINDED_KEY, kit.dateKey(now));
+    const { left, total } = kit.roundsProgress(await readSites(), await readRounds(), now);
+    if (!left.length) return;
     await extensionApi.notifications?.create?.(SITES_ALARM, {
       type: 'basic',
       iconUrl: extensionApi.runtime?.getURL?.('icons/icon128.png') || '',
@@ -185,7 +204,7 @@ export function createSites(deps) {
 
   async function handleNotificationClicked() {
     extensionApi.notifications?.clear?.(SITES_ALARM);
-    await openNextSite();
+    await openNextSite({ focus: true });
   }
 
   /**
@@ -288,8 +307,7 @@ export function createSites(deps) {
   return {
     handle: async (message) => ({ ok: true, ...(await actions[message.action](message)) }),
     skipsCompany,
-    scheduleReminder,
-    handleAlarm,
+    remind,
     handleNotificationClicked,
   };
 }

@@ -75,10 +75,12 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
 
   function renderSkipList() {
     $('skipListEmpty').hidden = home.skipped.length > 0;
-    $('skipList').replaceChildren(
-      ...home.skipped.map((name) => {
+    redrawKeepingFocus(
+      $('skipList'),
+      home.skipped.map((name) => {
         const row = element('li', 'list-row');
         const button = element('button', 'btn btn-xs', 'Remove');
+        button.dataset.focusKey = name;
         button.setAttribute('aria-label', `Stop skipping ${name}`);
         button.addEventListener('click', () => setSkipped(name, false));
         row.append(element('span', '', name), button);
@@ -199,6 +201,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
       link.rel = 'noopener noreferrer';
       const drop = element('button', 'icon-btn', '×');
       drop.setAttribute('aria-label', `Remove ${entry.title}`);
+      drop.dataset.focusKey = entry.url;
       drop.addEventListener('click', () =>
         saveCompare(entries.filter(({ url }) => url !== entry.url))
           .then(() => home.compare.length || closeModal($('compareDialog')))
@@ -220,7 +223,7 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
       );
       return line;
     });
-    $('compareHead').replaceChildren(head);
+    redrawKeepingFocus($('compareHead'), [head]);
     $('compareRows').replaceChildren(...rows);
   }
 

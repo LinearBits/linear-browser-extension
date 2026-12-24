@@ -233,10 +233,11 @@ test('dragging a site moves it, does not open it, and Escape puts it back', asyn
 test('sites move by keyboard and by button, for anyone who cannot drag', async (t) => {
   const page = await mount(t);
   const { $, document, names, tile, fire } = page;
+  tile('LinkedIn').focus();
   layOut(page);
   fire(tile('LinkedIn'), 'keydown', { key: 'ArrowRight', altKey: true });
   assert.deepEqual(names(), ['Indeed', 'LinkedIn', 'Dice', 'Wellfound']);
-  assert.equal(document.activeElement, tile('LinkedIn'));
+  assert.ok(document.activeElement === tile('LinkedIn'));
   layOut(page);
   fire(tile('LinkedIn'), 'keydown', { key: 'ArrowDown', altKey: true });
   assert.deepEqual(names(), ['Indeed', 'Dice', 'Wellfound', 'LinkedIn']);
@@ -245,6 +246,91 @@ test('sites move by keyboard and by button, for anyone who cannot drag', async (
   later.click();
   assert.deepEqual(names(), ['Dice', 'Indeed', 'Wellfound', 'LinkedIn']);
   assert.equal(document.activeElement.getAttribute('aria-label'), 'Move Indeed later');
+});
+
+test('a redraw after saving keeps the keyboard where it was', async (t) => {
+  const page = await mount(t, { home: { skipped: ['Acme', 'Globex', 'Hooli'] } });
+  const { $, document, names, tile, fire, changed } = page;
+  const label = () => document.activeElement.getAttribute('aria-label');
+  const redraw = async () => {
+    changed({ linearJobSitesV1: {} });
+    await tick();
+  };
+  layOut(page);
+  tile('LinkedIn').focus();
+  for (const place of [1, 2, 3]) {
+    fire(tile('LinkedIn'), 'keydown', { key: 'ArrowRight', altKey: true });
+    await redraw();
+    assert.equal(names().indexOf('LinkedIn'), place);
+    assert.ok(document.activeElement === tile('LinkedIn'));
+    layOut(page);
+  }
+  $('editSites').click();
+  const removeDice = $('siteList').querySelector('[aria-label="Remove Dice"]');
+  removeDice.focus();
+  removeDice.click();
+  await redraw();
+  assert.equal(label(), 'Remove Wellfound');
+  const stop = $('skipList').querySelector('[aria-label="Stop skipping Acme"]');
+  stop.focus();
+  stop.click();
+  await redraw();
+  assert.equal(label(), 'Stop skipping Globex');
+});
+
+test('quick moves are kept in order while their saves are still on the way', async (t) => {
+  const waiting = [];
+  const page = await mount(t);
+  const { names, tile, fire, handlers, changed, sent } = page;
+  handlers['sites:save'] = ({ sites }) =>
+    new Promise((resolve) => waiting.push(() => resolve({ sites: structuredClone(sites) })));
+  const right = () => {
+    layOut(page);
+    fire(tile('LinkedIn'), 'keydown', { key: 'ArrowRight', altKey: true });
+  };
+  right();
+  right();
+  waiting.shift()();
+  changed({ linearJobSitesV1: {} });
+  await tick();
+  assert.deepEqual(names(), ['Indeed', 'Dice', 'LinkedIn', 'Wellfound']);
+  right();
+  waiting.splice(0).forEach((finish) => finish());
+  await tick();
+  assert.deepEqual(names(), ['Indeed', 'Dice', 'Wellfound', 'LinkedIn']);
+  assert.deepEqual(sent.at(-1).sites?.order || [], ['indeed', 'dice', 'wellfound', 'linkedin']);
+});
+
+test('a typed search is saved before the popup closes behind the site it opens', async (t) => {
+  const { $, fire, sent } = await mount(t);
+  $('siteRole').value = 'Welder';
+  fire($('siteRole'), 'input');
+  fire($('siteSearch'), 'submit');
+  const actions = sent.map(({ action }) => action).slice(-2);
+  assert.deepEqual(actions, ['sites:saveSearch', 'sites:open']);
+  assert.equal(sent.at(-2).search.current.role, 'Welder');
+});
+
+test('a list changed on another surface shows here, even while the first read is on its way', async (t) => {
+  const { $, handlers, changed } = await mount(t, { home: { skipped: ['Acme'] } });
+  let answer;
+  handlers['sites:getHome'] = () => new Promise((resolve) => (answer = resolve));
+  const { sites, search, rounds, reminder } = {
+    sites: kit.normalizeSites(null),
+    search: { set: false, current: kit.normalizeSearch(null), saved: [] },
+    rounds: kit.normalizeRounds(null),
+    reminder: kit.normalizeReminder(null),
+  };
+  const read = (skipped) => ({ sites, search, rounds, reminder, skipped, compare: [] });
+  changed({ linearJobBootstrapCache: {} });
+  await tick();
+  changed({ linearJobSkippedCompaniesV1: {} });
+  answer(read(['Acme']));
+  await tick();
+  answer(read(['Globex']));
+  await tick();
+  assert.doesNotMatch($('skipList').textContent, /Acme/);
+  assert.match($('skipList').textContent, /Globex/);
 });
 
 test('the layout switches between grid and list, and the list explains each site', async (t) => {

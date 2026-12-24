@@ -18,9 +18,11 @@ globalThis.LinearJobPopupHome = function createPopupHome(ctx) {
   } = ctx;
   const $ = (id) => document.getElementById(id);
   if (!$('panel-home')) return null;
-  const KEYS = /^linearJob(?:Site|Sites|Skipped|Compare)[A-Za-z]*V1$/;
+  // The skip list is also kept in the cached account summary.
+  const KEYS = /^linearJob(?:(?:Site|Sites|Skipped|Compare)[A-Za-z]*V1|BootstrapCache)$/;
   let openJobs = [];
   let loading = null;
+  let changedWhileLoading = false;
 
   const fail = (error) => setStatus(error?.message || String(error), 'err');
 
@@ -37,10 +39,22 @@ globalThis.LinearJobPopupHome = function createPopupHome(ctx) {
   const sites = globalThis.LinearJobPopupSites(ctx);
 
   async function loadHome() {
-    loading ||= send('sites:getHome').finally(() => {
+    if (loading) {
+      changedWhileLoading = true;
+      return loading;
+    }
+    loading = readHome().finally(() => {
       loading = null;
     });
-    const home = await loading;
+    return loading;
+  }
+
+  async function readHome() {
+    let home;
+    do {
+      changedWhileLoading = false;
+      home = await send('sites:getHome');
+    } while (changedWhileLoading);
     if (!home?.sites) return;
     sites.render(home);
     decide.update({ skipped: home.skipped, compare: home.compare, reminder: home.reminder });

@@ -4,6 +4,7 @@
 globalThis.LinearJobPopupSortable = function createSortable({
   list,
   onMove,
+  onRest = () => {},
   isEnabled = () => true,
 }) {
   const START_DISTANCE = 6;
@@ -88,6 +89,8 @@ globalThis.LinearJobPopupSortable = function createSortable({
     drag = null;
     if (!done) return;
     clearTimeout(done.timer);
+    // After the click that ends a plain press, which needs the item it started on.
+    setTimeout(onRest);
     if (!done.active) return;
     // The click that follows a drag must not open the site.
     const swallow = (event) => {
@@ -103,7 +106,7 @@ globalThis.LinearJobPopupSortable = function createSortable({
     const finish = () => {
       settling = false;
       clear(done);
-      onMove(done.item.dataset.sortId, done.to, { by: 'pointer' });
+      onMove(done.item.dataset.sortId, done.to);
     };
     if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       finish();
@@ -199,8 +202,8 @@ globalThis.LinearJobPopupSortable = function createSortable({
     const all = items();
     const from = all.indexOf(item);
     const to = Math.max(0, Math.min(all.length - 1, from + step));
-    if (to !== from) onMove(item.dataset.sortId, to, { by: 'keyboard' });
+    if (to !== from) onMove(item.dataset.sortId, to);
   });
 
-  return { isDragging: () => Boolean(drag?.active) };
+  return { isBusy: () => Boolean(drag) || settling };
 };

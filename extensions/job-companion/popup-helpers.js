@@ -287,3 +287,21 @@ function createPopupLoaders({
 
   return { loadLearnFlags, loadBestResumeRecommendation, resetResumeRecommendation };
 }
+
+/**
+ * Replaces the contents of box and keeps the keyboard where it was: on the same
+ * control by its data-focus-key, or on the one that took the place of a removed one.
+ */
+function redrawKeepingFocus(box, nodes) {
+  const controls = () => [...box.querySelectorAll('[data-focus-key]')];
+  const at = controls().indexOf(document.activeElement);
+  const { focusKey, action } = document.activeElement?.dataset || {};
+  box.replaceChildren(...nodes);
+  if (at < 0) return;
+  const after = controls();
+  const next =
+    after.find(({ dataset }) => dataset.focusKey === focusKey) ||
+    after.slice(at).find(({ dataset }) => dataset.action === action) ||
+    after.at(-1);
+  next?.focus({ preventScroll: true });
+}

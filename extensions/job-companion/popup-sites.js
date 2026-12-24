@@ -9,6 +9,8 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
   let search = kit.normalizeSearch(null);
   let editing = false;
   let saveTimer = null;
+  let savingSites = 0;
+  let listIsStale = false;
   let searchTouched = false;
   const icons = new Map();
   let blankIcon = null;
@@ -90,12 +92,13 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     const item = element('li', 'site');
     item.dataset.sortId = site.id;
     const link = element('a', 'site-tile');
-    const opened = home.rounds.done.includes(site.id);
+    const opened = kit.normalizeRounds(home.rounds).done.includes(site.id);
     const note = siteNote(site);
     link.href = kit.siteLink(site, search).url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.draggable = false;
+    link.dataset.focusKey = `open ${site.id}`;
     link.title = [site.name, note, opened ? 'Opened today.' : ''].filter(Boolean).join('\n');
     link.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
     const copy = element('span', 'site-copy');
@@ -133,6 +136,7 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     const control = (action, label, icon, disabled, run) => {
       const button = element('button', 'icon-btn');
       button.dataset.action = action;
+      button.dataset.focusKey = `${action} ${site.id}`;
       button.setAttribute('aria-label', label);
       button.title = label;
       button.disabled = disabled;
@@ -151,10 +155,16 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
   }
 
   function renderList() {
+    // Items under a finger or on their way to a new place stay until they rest.
+    listIsStale = sortable.isBusy();
+    if (listIsStale) return;
     const mine = kit.mySites(home.sites);
     list.dataset.view = home.sites.view;
     list.dataset.editing = String(editing);
-    list.replaceChildren(...mine.map((site, index) => siteTile(site, index, mine.length)));
+    redrawKeepingFocus(
+      list,
+      mine.map((site, index) => siteTile(site, index, mine.length)),
+    );
     list.hidden = !mine.length;
     $('siteEmpty').hidden = mine.length > 0;
     for (const view of ['grid', 'list']) {
@@ -231,9 +241,11 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     // One suggestion that is already in the box is nothing to choose from.
     const current = kit.searchKey(search);
     row.hidden = !quick.some((item) => kit.searchKey(item.search) !== current);
-    row.replaceChildren(
-      ...quick.slice(0, 12).map((item) => {
+    redrawKeepingFocus(
+      row,
+      quick.slice(0, 12).map((item) => {
         const button = element('button', 'quick-search', item.name);
+        button.dataset.focusKey = kit.searchKey(item.search);
         button.title = `${item.from}: ${kit.searchLabel(item.search)}`;
         button.setAttribute('aria-pressed', String(kit.searchKey(item.search) === current));
         button.addEventListener('click', () => setSearch(item.search, { now: true }));
@@ -243,19 +255,23 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
   }
 
   function render(next) {
-    if (next?.sites || home) home = { ...home, ...next };
+    if (next?.sites || home) {
+      // What was read while a change is being saved is older than the change.
+      home = { ...home, ...next, ...(savingSites ? { sites: home.sites } : {}) };
+    }
     if (!home) return;
     if (!searchTouched) {
       search = home.search.set ? home.search.current : roleSearches()[0]?.search || search;
     }
     renderSearch();
-    if (!sortable.isDragging()) renderList();
+    renderList();
     renderRounds();
     if (editing) renderPicker();
   }
 
   async function saveSearch(next) {
     clearTimeout(saveTimer);
+    saveTimer = null;
     const result = await send('sites:saveSearch', { search: next });
     home.search = result.search;
     renderSearch();
@@ -290,11 +306,18 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     home.sites = sites;
     renderList();
     renderRounds();
-    const result = await send('sites:save', { sites });
-    home.sites = result.sites;
+    savingSites += 1;
+    try {
+      const result = await send('sites:save', { sites });
+      if (savingSites === 1) home.sites = result.sites;
+    } finally {
+      savingSites -= 1;
+    }
   }
 
   async function open(ids) {
+    // Opening a site closes the popup, and a save still waiting with it.
+    if (saveTimer) saveSearch({ current: search }).catch(() => {});
     const result = await send('sites:open', { ids, search });
     home.rounds = result.rounds;
     renderList();
@@ -309,12 +332,11 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
       .catch(() => {});
   }
 
-  function move(id, index, { by = 'button', action = '' } = {}) {
+  function move(id, index, { action = '' } = {}) {
     const before = home.sites.order.indexOf(id);
     const sites = kit.moveSite(home.sites, id, index);
     saveSites(sites).catch(fail);
     const item = [...list.children].find(({ dataset }) => dataset.sortId === id);
-    if (by === 'keyboard') item?.querySelector('.site-tile')?.focus();
     if (action) {
       const same = item?.querySelector(`[data-action="${action}"]`);
       (same?.disabled ? item.querySelector('[data-action="remove"]') : same)?.focus();
@@ -333,10 +355,14 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
     setStatus(`${site.name} removed.`, 'ok', {
       action: { label: 'Undo', run: () => saveSites(before).then(renderPicker) },
     });
-    ($('siteList').querySelector('[data-action="remove"]') || $('siteFind')).focus();
+    if (!list.children.length) $('siteFind').focus();
   }
 
-  const sortable = globalThis.LinearJobPopupSortable({ list, onMove: move });
+  const sortable = globalThis.LinearJobPopupSortable({
+    list,
+    onMove: move,
+    onRest: () => listIsStale && renderList(),
+  });
 
   function setEditing(next) {
     editing = next;
@@ -356,11 +382,13 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
         ? `${site.name} ${kit.siteHost(site.url)}`.toLowerCase().includes(find)
         : !group || site.group === group,
     );
-    $('siteChoices').replaceChildren(
-      ...found.map((site) => {
+    redrawKeepingFocus(
+      $('siteChoices'),
+      found.map((site) => {
         const added = home.sites.order.includes(site.id);
         const button = element('button', 'site-choice');
         button.dataset.site = site.id;
+        button.dataset.focusKey = site.id;
         button.setAttribute('aria-pressed', String(added));
         button.title = kit.siteHost(site.url);
         button.append(iconFor(site), element('span', '', site.name));
@@ -370,7 +398,6 @@ globalThis.LinearJobPopupSites = function createPopupSites(ctx) {
             : kit.addSite(home.sites, site.id);
           saveSites(next).catch(fail);
           renderPicker();
-          [...$('siteChoices').children].find(({ dataset }) => dataset.site === site.id)?.focus();
           announce(added ? `${site.name} removed.` : `${site.name} added.`);
         });
         return button;

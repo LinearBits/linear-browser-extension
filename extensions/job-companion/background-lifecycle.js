@@ -113,7 +113,9 @@ export function registerBackgroundLifecycle(deps) {
 
   async function applySidePanelBehavior() {
     if (!extensionApi.sidePanel?.setPanelBehavior) return;
-    const stored = await extensionApi.storage.local.get('linearJobSidePanelDefault').catch(() => ({}));
+    const stored = await extensionApi.storage.local
+      .get('linearJobSidePanelDefault')
+      .catch(() => ({}));
     await extensionApi.sidePanel
       .setPanelBehavior({ openPanelOnActionClick: stored?.linearJobSidePanelDefault === true })
       .catch(() => {});
@@ -126,7 +128,7 @@ export function registerBackgroundLifecycle(deps) {
     runMaintenance(false).catch(() => {});
     aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
     restoreReminderAlarms().catch(() => {});
-    sites.scheduleReminder().catch(() => {});
+    sites.remind().catch(() => {});
     telemetry.resume().catch(() => {});
   });
 
@@ -136,7 +138,7 @@ export function registerBackgroundLifecycle(deps) {
     runMaintenance(false).catch(() => {});
     aiApplyRunner.resume().catch(() => {});
     restoreReminderAlarms().catch(() => {});
-    sites.scheduleReminder().catch(() => {});
+    sites.remind().catch(() => {});
     telemetry.resume().catch(() => {});
   });
 
@@ -169,7 +171,7 @@ export function registerBackgroundLifecycle(deps) {
     } else if (alarm.name === TELEMETRY_ALARM) {
       telemetry.flush().catch(() => {});
     } else if (alarm.name === SITES_ALARM) {
-      sites.handleAlarm().catch(() => {});
+      sites.remind().catch(() => {});
     } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
       const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
       extensionApi.storage.local

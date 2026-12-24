@@ -309,6 +309,14 @@
     return 0;
   }
 
+  /** Whether today's reminder has come up and was not given yet. */
+  function reminderDue(raw, remindedOn, now = new Date()) {
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const at = nextReminderAt(raw, new Date(midnight.getTime() - 1));
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    return at > 0 && at <= now.getTime() && at < tomorrow && remindedOn !== dateKey(now);
+  }
+
   globalThis.__linearJobKitParts = {
     ...globalThis.__linearJobKitParts,
     POSTED,
@@ -335,5 +343,7 @@
     siteForUrl,
     normalizeReminder,
     nextReminderAt,
+    reminderDue,
+    dateKey,
   };
 })();

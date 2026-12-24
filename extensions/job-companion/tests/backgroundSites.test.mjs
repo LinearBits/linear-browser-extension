@@ -9,6 +9,8 @@ function setup({
   bootstrap = null,
   pages = [],
   failCreate = false,
+  windows,
+  tabs = {},
   ...overrides
 } = {}) {
   const calls = {
@@ -33,7 +35,9 @@ function setup({
         return { id: calls.created.length };
       },
       group: async ({ tabIds }) => calls.groups.push(tabIds),
+      ...tabs,
     },
+    windows,
     alarms: {
       create: async (name, info) => calls.alarms.set(name, info),
       clear: async (name) => calls.alarms.delete(name),
@@ -95,23 +99,68 @@ test('a site that could not open is not marked as opened', async () => {
 });
 
 test('the reminder rings only while sites are left, and its click opens the next one', async () => {
-  const { sites, run, calls } = setup({
+  const { sites, run, calls, storage } = setup({
     storage: { linearJobSitesV1: { order: ['linkedin', 'indeed'] } },
   });
   const { nextAt } = await run('setReminder', {
-    reminder: { on: true, time: '09:00', weekdaysOnly: false },
+    reminder: { on: true, time: '00:00', weekdaysOnly: false },
   });
   assert.equal(calls.alarms.get(SITES_ALARM).when, nextAt);
+  await sites.remind();
+  assert.equal(calls.notices.length, 0, 'a time already past when it was set starts tomorrow');
+  storage.linearJobSiteRemindedV1 = '';
   await run('markOpened', { ids: ['linkedin', 'nowhere'] });
-  await sites.handleAlarm();
+  await sites.remind();
   assert.match(calls.notices[0][1].message, /1 of 2 sites left today\. Click to open Indeed\./);
   await sites.handleNotificationClicked();
   assert.match(calls.created[0].url, /indeed\.com/);
-  await sites.handleAlarm();
+  storage.linearJobSiteRemindedV1 = '';
+  await sites.remind();
   assert.equal(calls.notices.length, 1);
   assert.ok(calls.alarms.has(SITES_ALARM));
   await run('setReminder', { reminder: { on: false } });
   assert.equal(calls.alarms.has(SITES_ALARM), false);
+});
+
+test('a reminder missed while Chrome was closed comes once when it starts, on its days only', async () => {
+  const start = (now, reminded = '') => {
+    const page = setup({
+      storage: {
+        linearJobSiteReminderV1: { on: true, time: '09:00', weekdaysOnly: true },
+        linearJobSiteRemindedV1: reminded,
+      },
+    });
+    return page.sites.remind(now).then(() => page);
+  };
+  const thursday = (hour, minute = 0) => new Date(2026, 11, 24, hour, minute);
+  assert.equal((await start(thursday(8, 59))).calls.notices.length, 0);
+  const late = await start(thursday(11));
+  assert.equal(late.calls.notices.length, 1);
+  assert.equal(late.calls.alarms.get(SITES_ALARM).when, new Date(2026, 11, 25, 9).getTime());
+  await late.sites.remind(thursday(12));
+  assert.equal(late.calls.notices.length, 1, 'once a day');
+  assert.equal((await start(new Date(2026, 11, 26, 11))).calls.notices.length, 0, 'Saturday');
+  assert.equal((await start(thursday(11), '2026-12-23')).calls.notices.length, 1);
+});
+
+test('a reminder clicked with no window open opens one, and otherwise brings its window forward', async () => {
+  const focused = [];
+  const { sites, calls } = setup({
+    windows: { update: async (id, options) => focused.push([id, options]) },
+    tabs: { create: async (options) => (calls.created.push(options), { id: 1, windowId: 7 }) },
+  });
+  await sites.handleNotificationClicked();
+  assert.deepEqual(focused, [[7, { focused: true }]]);
+  const windows = [];
+  const closed = setup({
+    failCreate: true,
+    windows: {
+      create: async (options) => (windows.push(options), { tabs: [{ id: 2, windowId: 8 }] }),
+    },
+  });
+  await closed.sites.handleNotificationClicked();
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].focused, true);
 });
 
 test('a skipped company goes to Linear Jobs when it can keep the list, and stays here when it cannot', async () => {
