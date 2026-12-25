@@ -58,6 +58,8 @@ const storeManifest = structuredClone(manifest);
 delete storeManifest.version_name;
 storeManifest.host_permissions = PRODUCTION_HOSTS;
 for (const script of storeManifest.content_scripts) script.matches = PRODUCTION_HOSTS;
+// The camera frame may only be framed by the pages the extension itself can reach.
+for (const entry of storeManifest.web_accessible_resources ?? []) entry.matches = PRODUCTION_HOSTS;
 
 async function filesUnder(directory) {
   const entries = await readdir(directory, { withFileTypes: true });

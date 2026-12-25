@@ -12,11 +12,14 @@ export const MENU_KEYS: Record<MenuId, string> = {
   color: 'shift+i',
   stage: 'shift+g',
   scenes: 'shift+t',
+  session: 'shift+e',
+  studio: 'shift+d',
   prompter: 'shift+p',
   layout: 'shift+l',
   retakes: 'shift+k',
   more: 'shift+o',
   keys: '?',
+  palette: '/',
 };
 
 /** Menus that only make sense with a page to draw on. */
@@ -28,6 +31,7 @@ export const PAGE_MENUS: ReadonlySet<MenuId> = new Set([
   'color',
   'stage',
   'scenes',
+  'studio',
 ]);
 
 export const DOCK_KEYS = {
@@ -45,6 +49,10 @@ export const DOCK_KEYS = {
   slim: '`',
   retake: 'r',
   good: 'shift+r',
+  clock: '.',
+  chapter: 'w',
+  runNext: '>',
+  runPrev: '<',
 } as const;
 
 const isMac = () => /Mac/.test(navigator.platform);
@@ -112,6 +120,10 @@ export const KEY_HELP: ReadonlyArray<readonly [keys: string[], label: string]> =
   [['shift+c'], 'Clear everything'],
   [['0'], 'Reset zoom'],
   [['shift+n'], 'Snapshot PNG'],
+  [['/', 'mod+k'], 'Search every command'],
+  [['.'], 'Start / pause the take clock'],
+  [['w'], 'Mark a chapter'],
+  [['<', '>'], 'Run sheet: previous / next page'],
   [['r'], 'Flag retake'],
   [['shift+r'], 'Good take'],
   [[' '], 'Play, next point, or open prompter'],

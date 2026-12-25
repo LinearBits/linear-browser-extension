@@ -1,4 +1,5 @@
 import { LOCAL_VIDEO_STUDIO_URL, studioUrl } from './capture-hosts.js';
+import './options-history.js';
 
 // An unpacked install keeps running the manifest Chrome loaded until the extension reloads,
 // even after a rebuild on disk. Show both versions and offer the reload (automatic with

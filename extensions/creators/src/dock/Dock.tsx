@@ -23,6 +23,9 @@ import {
 } from './dockPrimitives';
 import { usePrompterView } from '../prompterView';
 import { useCaptureLink } from './useCaptureLink';
+import { useDesk } from './useDesk';
+import { useDockCamera } from './useDockCamera';
+import { useDockCaptions } from './useDockCaptions';
 import { useDockActionsAndShortcuts } from './useDockActionsAndShortcuts';
 import { useDockMicrophone } from './useDockMicrophone';
 import { useDockWindow } from './useDockWindow';
@@ -47,6 +50,7 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
   const link = useCaptureLink(flash);
   const { snapshot, target, connected, prompterOpen, cleanWindow, studio, send, action, tell } =
     link;
+  const { session, kit } = link;
   // Chrome keeps one window above every app; by default the prompter gets it (Picture-in-Picture).
   const [pinned, setPinned] = useState(false);
   const [onTop, setOnTop] = useState(true);
@@ -87,6 +91,25 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
   const mainRef = useRef<HTMLDivElement>(null);
   const linked = connected && Boolean(target);
   const tool = snapshot?.tool;
+  const desk = useDesk({
+    session,
+    kit,
+    action,
+    flash,
+    watching: menu === 'session' || menu === 'studio' || menu === 'palette',
+  });
+  const captions = useDockCaptions({ on: linked && kit?.captions.on === true, action });
+  // No page, no bubble: the camera is released rather than left on with nothing to show.
+  const camera = useDockCamera({
+    on: linked && kit?.camera.on === true,
+    action,
+    listen: link.listen,
+  });
+  /** Clear everything: the page's own effects, and whatever the studio put on it. */
+  const resetAll = useCallback(async () => {
+    send({ type: 'reset-all' });
+    await action('kit:reset');
+  }, [action, send]);
 
   const { direction, placeAt, collapsedSize } = useDockWindow(
     shellRef,
@@ -195,10 +218,10 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
   }, []);
 
   const toggleMenu = useCallback((id: MenuId) => {
-    menuOpener.current =
-      keyboardDriven.current && document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // A menu that closes itself, or opens another one, keeps the button the first was opened from.
+    if (!active || !trayRef.current?.contains(active))
+      menuOpener.current = keyboardDriven.current ? active : null;
     setMenu((current) => (current === id ? null : id));
   }, []);
 
@@ -207,7 +230,9 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
     if (menu) {
       if (!menuOpener.current) return;
       trayRef.current
-        ?.querySelector<HTMLElement>('.dock-tray-body button:not(:disabled), .dock-tray-body input')
+        ?.querySelector<HTMLElement>(
+          '.dock-tray-body [aria-pressed="true"], .dock-tray-body button:not(:disabled), .dock-tray-body input',
+        )
         ?.focus({ preventScroll: true });
       return;
     }
@@ -254,6 +279,8 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
     collapsedSize,
     placeAt,
     flash,
+    desk,
+    resetAll,
   });
 
   const currentColor = snapshot?.color ?? HIGHLIGHT_COLORS[0];
@@ -327,6 +354,11 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
           removedRetakes={removedRetakes}
           setRemovedRetakes={setRemovedRetakes}
           mic={mic}
+          desk={desk}
+          captions={captions}
+          camera={camera}
+          flash={flash}
+          resetAll={resetAll}
           send={send}
           action={action}
           pickAndClose={pickAndClose}
@@ -368,9 +400,11 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
           retakesCount={retakes.length}
           prompterShown={prompterShown}
           mic={mic}
+          desk={desk}
           action={action}
           select={select}
           send={send}
+          resetAll={resetAll}
           toggleMenu={toggleMenu}
           toggleSlim={toggleSlim}
           openPrompter={actions.openPrompter}

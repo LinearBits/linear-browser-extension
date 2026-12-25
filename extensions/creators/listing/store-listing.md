@@ -43,6 +43,24 @@ STAGE THE SHOT
 • Lower third, watermark, Big-O badge, agenda card, letterbox
 • Countdown timer and stopwatch; save and recall three scenes
 
+TIME THE TAKE, THEN PUBLISH IT
+• A take clock on the dock notes each page you show and each chapter you mark
+• Copy ready-made YouTube chapters, the links you showed and a description
+• A run sheet of the pages to show, in order, with a cue for each; one key opens the next
+• A pre-flight check before you record: page text size, window size, sound, microphone, marks left on the page
+• The last 30 sessions stay in this Chrome profile; delete them at any time
+
+PUT YOURSELF AND YOUR WORDS ON THE PAGE
+• Camera bubble in a circle, square or wide frame; drag it anywhere
+• Live captions of what you say (uses Chrome's speech recognition)
+• Title, chapter and end cards; Subscribe, Like and Link below pop-ups; reactions and confetti
+• Progress bar with a tick for each chapter
+• Larger pointer that hides when still, zoom on every click, and one switch that hides cookie banners and chat bubbles
+• Typewriter that types saved text at a steady pace, and a step guide that writes the steps as you click
+
+FIND ANYTHING
+• Press / in the dock and type a few letters to run any command
+
 RIGHT-CLICK TO FOCUS
 • Right-click anything on a website page: Spotlight this, Zoom to this, Frame this, Blur this or Hide this for the take
 
@@ -80,7 +98,9 @@ Recording tip: use your recorder's window capture on the website page window. A 
 ```
 
 **Screenshots** (1280×800, in this order): `listing/dock.png`, `listing/menus.png`,
-`listing/prompter.png`.
+`listing/session.png`, `listing/studio.png`, `listing/prompter.png`. The dock and menu
+pictures are captures of the 1.1.0 build in Chrome. The figure in the camera bubble is a drawn
+placeholder fed to Chrome as a test camera, not a person.
 
 **Store icon** (128×128): `public/icons/icon128.png`, rendered from `icon.svg` by
 `scripts/prepare-assets.mjs` during `npm run build -w @linearbits/extension-creators` (the "Highlighter" mark since 1.0.1).
@@ -100,17 +120,25 @@ Replace any promo tile that still shows the old icon.
 
 | Permission | Justification |
 | --- | --- |
-| `storage` | Saves the creator's scripts, prompter bookmarks and retake notes, and layout settings in this Chrome profile. Nothing is sent anywhere. |
-| `scripting` | Injects the extension's page bridge into website tabs that were already open when the extension was installed or updated, and its drawing layer on website pages that do not provide their own. On the selected HTTP or HTTPS page. |
+| `storage` | Saves the creator's scripts, prompter bookmarks and retake notes, layout settings and finished recording sessions (chapters and the pages shown while the take clock ran) in this Chrome profile. Nothing is sent anywhere. |
+| `scripting` | Injects the extension's page bridge into website tabs that were already open when the extension was installed or updated, its drawing layer on website pages that do not provide their own, and its camera, caption and card layer when the creator switches one on. On the selected HTTP or HTTPS page. |
 | `contextMenus` | Adds the "LinearBits Creators" right-click menu on website pages (Spotlight, Zoom, Frame, Blur or Hide this, Show the dock, Clear annotations, Clear everything). Available on HTTP and HTTPS pages. |
 | `system.display` | Reads the screen's work area so Arrange can place the dock, the teleprompter and the page window side by side without overlapping, and keep them on screen. |
-| Host permissions `https://*/*`, `http://*/*` | The content script relays dock drawing commands and renders annotations on the selected website. Broad host access keeps the bridge available as the user changes tabs; no browsing history is collected or transmitted. |
+| Host permissions `https://*/*`, `http://*/*` | The content script relays dock drawing commands and renders annotations on the selected website. Broad host access keeps the bridge available as the user changes tabs. While the creator runs the take clock, with the dock open, the address and title of the recorded tab are noted in this Chrome profile so the extension can write the video's link list. Sign-in values and tracking parameters are removed from the address. This is never done in a private window, and nothing is transmitted. |
+| Web-accessible `camera.html`, `camera.js` | The camera bubble is an extension frame placed on the recorded page. The frame never opens the camera. The extension's own dock window opens it and sends the picture to the frame, and only to a frame on the page being recorded while the creator has the camera switched on. |
 
 **Remote code:** No, I am not using remote code. Every script is in the package.
 
-**Data usage:** the extension collects none of the listed data types. It does not transmit any
-user data off the device. Scripts, notes and settings stay in `chrome.storage.local`. Page
-content is read only on website pages, locally, to place marks and blur regions.
+**Data usage:** the extension does not transmit any user data off the device. Scripts, notes,
+settings and finished sessions stay in `chrome.storage.local`. Page content is read only on
+website pages, locally, to place marks and blur regions. The camera picture is shown on the
+page and never stored. The website cannot read it and is never given the camera.
+
+Version 1.1.0 keeps the addresses and titles of pages shown while the take clock runs. That is
+"Web history" in the store's list, even though it stays on the device. Decide with the store's
+wording whether to tick **Web history**. The privacy page (`web/public/capture-extension.html`
+in linear-bits) needs its 1.1.0 paragraphs about the take clock, the step guide and the camera
+published before the upload.
 
 Certify all three: not sold or transferred to third parties outside the approved use cases, not
 used or transferred for purposes unrelated to the single purpose, and not used or transferred to

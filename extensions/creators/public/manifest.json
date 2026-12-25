@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LinearBits Creators",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "description": "Annotate websites with off-camera drawing controls, highlights and a floating teleprompter for your screen recordings.",
   "homepage_url": "https://linearbits.com/capture-extension.html",
   "minimum_chrome_version": "116",
@@ -60,6 +60,18 @@
     "type": "module"
   },
   "options_page": "options.html",
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "camera.html",
+        "camera.js"
+      ],
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ]
+    }
+  ],
   "content_scripts": [
     {
       "matches": [
