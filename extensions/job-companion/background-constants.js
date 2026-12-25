@@ -13,6 +13,7 @@ import {
   SITE_SEARCH_KEY,
   SKIPPED_KEY,
 } from './background-sites.js';
+import { TOOLKIT_KEYS } from './background-toolkit.js';
 
 export const SETTINGS_KEY = 'linearJobSettings';
 export const OUTBOX_KEY = 'linearJobOutbox';
@@ -51,6 +52,7 @@ export const ACCOUNT_SCOPED_KEYS = [
   SITE_SEARCH_KEY,
   SKIPPED_KEY,
   COMPARE_KEY,
+  ...TOOLKIT_KEYS,
 ];
 // Can be filled in before the first connection, and then belongs to that account.
 export const ADOPTED_KEYS = [SITE_SEARCH_KEY, SKIPPED_KEY, COMPARE_KEY];

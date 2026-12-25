@@ -326,6 +326,7 @@ export function createSites(deps) {
   return {
     handle: async (message) => ({ ok: true, ...(await actions[message.action](message)) }),
     skipsCompany,
+    readSkipped,
     remind,
     handleNotificationClicked,
   };

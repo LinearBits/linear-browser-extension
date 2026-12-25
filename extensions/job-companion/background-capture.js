@@ -73,6 +73,7 @@ export function createCapture(deps) {
     applicationPayload,
     withStorageKeyLock,
     skipsCompany = async () => false,
+    recordVisit = async () => null,
     readOverlayPrefs,
     trackingEnabled,
     peekHandoff,
@@ -224,6 +225,7 @@ export function createCapture(deps) {
       if (again) schedule(tabId, pageUrl, attempt + 1);
       return 'not-a-posting';
     }
+    await recordVisit(job, tabId).catch(() => {});
     const seen = {
       owner: shortHash((await getSettings()).connectionToken),
       url: shortHash(pageUrl),

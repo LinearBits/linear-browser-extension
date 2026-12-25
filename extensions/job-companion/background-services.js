@@ -38,7 +38,8 @@ import { createSurfaceHandlers } from './background-surfaces.js';
 import { createTrackingAndAutofill } from './background-tracking.js';
 import { createUpsertAndSubmissionHandlers } from './background-upsert.js';
 import { createPortalController } from './background-portal.js';
-import { createSites } from './background-sites.js';
+import { COMPARE_KEY, SITES_KEY, SITE_REMINDER_KEY, SITE_SEARCH_KEY, createSites } from './background-sites.js';
+import { createToolkit } from './background-toolkit.js';
 
 export function createCompanionServices(deps) {
   const {
@@ -293,9 +294,43 @@ export function createCompanionServices(deps) {
     importJobs: tabImport.importJobs,
   });
 
+  const toolkit = createToolkit({
+    extensionApi,
+    companionKit,
+    withStorageKeyLock,
+    getSettings,
+    canonicalizeJobUrl,
+    isValidatedJob: deps.isValidatedJob,
+    openJobPages: tabImport.openJobPages,
+    readPageJob,
+    readSkipped: sites.readSkipped,
+    readBootstrapCache: () => getFeatures().readBootstrapCache(),
+    listPipelineItems: (...args) => getFeatures().listPipelineItems(...args),
+    applicationSync,
+    activityKey: ACTIVITY_KEY,
+    afterRestore: () => sites.remind(),
+    // Kept in the backup file with the tools' own lists; each is checked again on the way back in.
+    backupCleaners: {
+      [SITES_KEY]: companionKit.normalizeSites,
+      [COMPARE_KEY]: companionKit.normalizeCompare,
+      [SITE_REMINDER_KEY]: companionKit.normalizeReminder,
+      [WEEKLY_GOAL_KEY]: companionKit.normalizeGoal,
+      [SITE_SEARCH_KEY]: (value) => ({
+        current: companionKit.normalizeSearch(value?.current),
+        saved: companionKit.normalizeSavedSearches(value?.saved),
+      }),
+      [CUSTOM_RULES_KEY]: (value) => (Array.isArray(value) ? value.filter(isRecord).slice(0, 200) : []),
+      [ACTIVITY_KEY]: (value) =>
+        (Array.isArray(value) ? value : [])
+          .filter((entry) => isRecord(entry) && ACTIVITY_STATUSES.has(entry.status) && entry.key)
+          .slice(-MAX_ACTIVITY_ENTRIES),
+    },
+  });
+
   const capture = createCapture({
     extensionApi,
     skipsCompany: sites.skipsCompany,
+    recordVisit: toolkit.recordVisit,
     getSettings,
     saveSettings,
     isTrustedWorkspaceSenderUrl,
@@ -365,6 +400,7 @@ export function createCompanionServices(deps) {
     connection: connectionLifecycle,
     liveSync,
     tabImport,
+    toolkit,
   });
 
   const portal = createPortalController({
@@ -397,6 +433,7 @@ export function createCompanionServices(deps) {
     tabImport,
     capture,
     sites,
+    toolkit,
     portal,
     handleBridgeMessage: surfaces.handleBridgeMessage,
     handleOverlayMessage: surfaces.handleOverlayMessage,
