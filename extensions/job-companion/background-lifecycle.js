@@ -2,6 +2,7 @@
 import { canonicalizeJobUrl } from './extract.js';
 import { isRecord } from './background-helpers.js';
 import { SITES_ALARM } from './background-sites.js';
+import { SPRINT_ALARM } from './background-toolkit.js';
 
 const MAINTENANCE_ALARM = 'linear-job-maintenance';
 const MAINTENANCE_MINUTES = 60;
@@ -31,6 +32,7 @@ export function registerBackgroundLifecycle(deps) {
     pairing,
     capture,
     sites,
+    toolkit,
     withPendingSubmissionLock,
   } = deps;
 
@@ -172,6 +174,8 @@ export function registerBackgroundLifecycle(deps) {
       telemetry.flush().catch(() => {});
     } else if (alarm.name === SITES_ALARM) {
       sites.remind().catch(() => {});
+    } else if (alarm.name === SPRINT_ALARM) {
+      toolkit.finishSprint().catch(() => {});
     } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
       const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
       extensionApi.storage.local
@@ -236,6 +240,10 @@ export function registerBackgroundLifecycle(deps) {
     }
     if (id === SITES_ALARM) {
       sites.handleNotificationClicked().catch(() => {});
+      return;
+    }
+    if (id === SPRINT_ALARM) {
+      extensionApi.notifications?.clear?.(id);
       return;
     }
     aiApplyRunner.handleNotificationClicked(id).catch(() => {});

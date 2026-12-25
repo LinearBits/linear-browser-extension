@@ -24,6 +24,8 @@ An optional **AI Apply** runner can submit applications you queued in Linear Job
 | Area | What you can do |
 | --- | --- |
 | Find | Open [97 job sites](#home-and-job-sites), or your own, with one search. Drag them into any order, as a grid or a list |
+| Understand | Read each posting [in brief](#tools-and-the-newer-role-sections), with what to check, how long it has been open and a copy you can keep |
+| Organize | Use the [Tools tab](#tools-and-the-newer-role-sections): history, a later list, your numbers, snippets, a pay converter, a focus sprint and backup |
 | Capture | Read a job posting or a LinkedIn hiring post, edit the details and save it to your pipeline. Choose [Ask me or Automatic](#ask-me-or-automatic) to have Companion check the jobs you open |
 | Recognize | See when a job is already in your pipeline, even when you saved it from another website |
 | Review | Check the résumé match, your must-haves, posting credibility, visa and work eligibility wording, pay and closing date. Compare up to four jobs, and skip companies |
@@ -40,7 +42,7 @@ Longer work, such as managing the pipeline, contacts, interviews, cover letters 
 
 **From a release.** Download `linear-job-chrome-v<version>.zip` from the [latest release](https://github.com/LinearBits/linear-browser-extension/releases/latest) and extract it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
 
-**From source.** The source is version `0.10.0`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
+**From source.** The source is version `0.11.0`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
 
 **Pair.** Saving, matching and autofill need a Linear Jobs account.
 
@@ -116,6 +118,7 @@ Nothing goes to any other server, with two exceptions that you control: autofill
 | Job status cache (500 jobs, 14 days), notes, tags, reminders, recent jobs | Extension storage | Erased or expired |
 | Job sites, their order and today's ticks, the reminder, searches, jobs to compare, and skipped companies that Linear Jobs has not received | Extension storage | Erased |
 | Activity log for the weekly goal (180 days) | Extension storage | Erased or expired |
+| History of job postings you opened (600), jobs kept for later (200), saved copies of postings (25), checklists, stories, snippets, the sprint timer and the Tools settings | Extension storage | You clear them, or erased |
 | Jobs added or undone by Automatic (600) | Extension storage | Erased |
 | Data for up to five accounts you switched away from | Extension storage | Erased |
 
@@ -136,7 +139,7 @@ companion offers to connect or find jobs. On a posting, the main action changes 
 to pipeline** to **Mark applied**, then **View application** when the application ID is known.
 The stage menu updates the tracked role. Use **More job actions** (•••) to highlight skills, edit details, copy a clean link, or copy a summary.
 
-In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>H</kbd> opens Home, <kbd>1</kbd> to <kbd>4</kbd> open the other tabs, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
+In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>H</kbd> opens Home, <kbd>1</kbd> to <kbd>5</kbd> open the other tabs, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
 
 - **Home** shows the job on this page with its next step, one search and your job sites. See [Home and job sites](#home-and-job-sites).
 - **Role** shows the company, job title, pay, posting date and the employer's website, then the **Match** card: the résumé match percentage, the skills you have, and the skills missing from your résumé. **Save to pipeline** keeps all of it with the role; **AI Apply** and **Apply manually** sit below it. Expand **Job details**, **Credibility**, or **Visa & eligibility** for evidence (an eligibility conflict promotes **Visa & eligibility** above job details). Links jump to **Salaries**, **Companies**, **Network**, and **Interviews** in Linear Jobs.
@@ -168,6 +171,29 @@ Home starts with the eight boards that Linear Jobs links to. **Add or edit** lis
 The catalog is in [`companion-kit-sites.js`](companion-kit-sites.js). A site whose search address could not be confirmed opens on its jobs page instead. Site icons come from Chrome's own cache, so Companion ships no logos and contacts no icon service.
 
 Pro features and how to add one are described in [PRO.md](PRO.md).
+
+### Tools and the newer Role sections
+
+All of these are free and work without a connection, except Quiet applications. What they keep stays in this browser and is never sent anywhere.
+
+| Where | Feature | How it works |
+| --- | --- | --- |
+| Role | In brief | Sorts the posting's lines into what you would do, what they want and what they offer, from its own headings. Flags come from a fixed list of wordings, each shown with the sentence it was found in. Your deal-breaker words are flagged too |
+| Role | Posting record | Counts the days since the posting's date or your first visit. A role seen before under another link, or dated after your first visit, is marked **Posted again**. **Keep a copy** stores the text, then lists what changed |
+| Role | Company & people | Links to searches on other sites, opened only when you click. Email guesses are the usual address shapes; nothing is looked up or checked |
+| Role | Get ready | A checklist for each job, likely interview questions from the posting, and calendar entries as a Google Calendar link or an `.ics` file |
+| Role | Later, Pay | **Later** keeps the job in the later list. **Pay** shows the posting's pay in every period |
+| Tools | History | Each posting Companion reads is noted: link, title, company, place, pay, dates and a count. Search, export to CSV, clear, or turn it off. Never in Incognito |
+| Tools | For later | Jobs to come back to. **Keep my open job tabs** adds every open job page and closes those tabs |
+| Tools | Your numbers | Built from the activity log: applications each week, stages reached, reply rate, typical wait and best day |
+| Tools | Quiet applications | Lists applications in Linear Jobs with no change for 14 to 60 days and moves the ones you tick to **No response** |
+| Tools | Focus sprint | A timer and a target. Jobs you mark applied count, and a notification says when time is up |
+| Tools | Snippets | Text with `{company}`, `{role}`, `{recruiter}`, `{name}`, `{firstName}`, `{skills}`, `{site}` and `{today}`. Copy one, or right-click a text box and choose **Insert a snippet** |
+| Tools | Interview stories | Your examples as situation, task, action and result |
+| Tools | Tidy job boards | Where the on-page companion marks a list, jobs you applied to, opened, skip or that hold a deal-breaker word are dimmed or hidden. A bar on the page shows them again. Off until you turn it on |
+| Tools | Backup | Downloads one JSON file with the job sites, searches and everything above, and restores it. It never holds the connection |
+
+The helpers are in `companion-kit-history.js`, `companion-kit-brief.js`, `companion-kit-people.js`, `companion-kit-prep.js` and `companion-kit-tools.js`. Storage and the `tools:*` messages are in [`background-toolkit.js`](background-toolkit.js).
 
 ### Ask me, or automatic
 
@@ -380,6 +406,7 @@ The package has no runtime dependencies. Source modules sit in this directory an
 | `background-capture.js`, `background-checked-tabs.js`, `background-lookup.js`, `background-overlay-state.js` | Ask me and Automatic modes, what Linear Jobs knows about a page, and the on-page companion's state. `capture-mode.html` asks for site access |
 | `background-catalog.js`, `background-features*.js`, `background-daily-plan.js`, `background-portal.js`, `background-fill-report.js` | Catalog and fit lookups, résumés, notes, follow-ups, goals, portal logins and the Finish this form actions |
 | `background-surfaces.js`, `background-live-sync.js`, `background-import.js`, `background-tracking.js` | Bridge, overlay, menus and address-bar search, live updates, bulk import, submit detection and autofill |
+| `background-toolkit.js` | The Tools tab: history, later list, saved copies, checklists, stories, snippets, sprint, numbers, board marks and backup |
 | `background-telemetry.js` | Optional reliability counts |
 | `extract.js`, `extract-*.js` | Reads postings, feeds, hiring posts, pay, policy wording and contacts |
 | `fill.js`, `fill-*.js`, `field-engine.js`, `field-widgets.js` | Autofill, preview, undo and form detection. The field engine is shared with AI Apply |

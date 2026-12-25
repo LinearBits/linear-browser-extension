@@ -267,6 +267,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
       { label: 'Go to Apply', kbd: '2', run: () => activateTab('apply') },
       { label: 'Go to Track', kbd: '3', run: () => activateTab('track') },
       { label: 'Go to Settings', kbd: '4', run: () => activateTab('settings') },
+      { label: 'Go to Tools', kbd: '5', run: () => activateTab('tools') },
       { label: 'Switch theme (Auto / Dark / Light)', kbd: 'Theme', run: () => cycleTheme() },
       { label: 'Copy clean job link', kbd: 'L', run: () => clickIfEnabled(elements.copyLinkBtn) },
       {

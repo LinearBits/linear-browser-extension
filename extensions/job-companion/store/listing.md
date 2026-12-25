@@ -16,6 +16,11 @@ Job Companion brings your job capture, résumé switching, ATS fit scoring, port
 - Work through your sites each day: open the next one or all of them, and choose a daily reminder.
 - Check every job against your must-haves, copy questions for what the posting leaves out, compare up to four jobs, and skip companies.
 - Save all the job pages you have open together.
+- Read every posting in brief: what you would do, what they want, what they offer, and wording worth a closer look, with your own deal-breaker words flagged.
+- See how long a posting has been open and whether it was posted before, keep a copy of its text, and see what changed.
+- Find someone who could refer you, research the company in one click, get likely interview questions, and add dates to your calendar.
+- Use the Tools tab: a searchable history of the jobs you opened, a later list, your numbers, quiet applications, a focus sprint, snippets with a right-click insert, a pay converter, interview stories, and backup. They stay in your browser.
+- Dim or hide jobs you already dealt with on job boards.
 - See fit at a glance: a match ring, pay range, workplace type, seniority, and days left to apply, plus the next best action for the role.
 - Pair in 1 click from Linear Job on linearbits.com or connect with a revocable token, in both popup and Chrome Side Panel modes.
 - Detect the role, company, location, source, pay, deadline, seniority, and skill signals across 26+ ATS platforms and job boards.
@@ -51,7 +56,7 @@ job tracker, application tracker, job search, job insights, salary, deadline, au
 
 ## Screenshot plan
 
-1. Home: the detected job with its match and must-haves, one search, and the job sites.
+1. Home: the detected job as a card with its match and what to check, four numbers, one search, and the job sites.
 2. Track tab: applied role with the weekly goal, day streak, follow-ups due, and notes.
 3. Autofill preview: every field and value listed for review before anything is filled; the user submits.
 4. Apply tab: AI Apply runner, Apply Studio résumé picker, portal login, ATS fit, and Apply codes.

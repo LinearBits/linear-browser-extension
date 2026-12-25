@@ -4,7 +4,7 @@ All production requests use the configured HTTPS API origin plus `/api/extension
 
 Every `/api/extension/v1` request, the AI Apply runner's and the self-hosted worker's included, also sends:
 
-- `X-Companion-Version`: the manifest version (`0.10.0`), or the worker package's version.
+- `X-Companion-Version`: the manifest version (`0.11.0`), or the worker package's version.
 - `X-Companion-Build`: `store` for a Chrome Web Store install, `workspace` for a build pointed at a self-hosted workspace, `dev` for an unpacked development build, or `worker` for `services/ai-apply-worker`.
 
 The AI Apply routes (`/api/extension/v1/ai-apply/*`, worker included) refuse a version below the server's minimum with `426 { "code": "upgrade_required", "minExtensionVersion": "0.9.0" }`. The AI Apply runner then turns itself off with pause reason `update`; the popup shows "Update Job Companion to 0.9.0 or later to keep using AI Apply…", and turning it back on is refused until the extension updates. Once the running version is at least `minExtensionVersion` (or, when the server named none, after the extension updates), the pause clears by itself on the next state read, start, or update, and the runner goes back on if it was on when the `426` arrived.

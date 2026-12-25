@@ -31,6 +31,7 @@ export function createSurfaceHandlers(deps) {
     exportApplicationData,
     getActiveTab,
     savePendingHandoff,
+    toolkit,
   } = deps;
 
   const handleBridgeMessage = createBridgeHandler(deps);
@@ -59,8 +60,10 @@ export function createSurfaceHandlers(deps) {
       case 'overlay:batchStatus': {
         if (message.auto === true && !(await capture.covers(sender.tab))) return { ok: true, statuses: {} };
         const urls = samePageSiteUrls(message.urls, sender.url || sender.tab.url);
-        const statuses = await batchStatusLookup(urls, await readFeedCards(tabId, sender.tab.url));
-        return { ok: true, statuses };
+        const cards = await readFeedCards(tabId, sender.tab.url);
+        const statuses = await batchStatusLookup(urls, cards);
+        const marks = await toolkit.boardVerdicts(urls, cards, statuses).catch(() => ({}));
+        return { ok: true, statuses, marks };
       }
       case 'overlay:suggestAnswer': {
         const job = await extractFromTab(tabId, sender.tab.url).catch(() => ({}));
@@ -190,6 +193,7 @@ export function createSurfaceHandlers(deps) {
           title: 'Open Linear Jobs Side Panel',
           contexts: ['action', 'page'],
         });
+        toolkit.setupMenus();
       });
     } catch {
       // Ignore context menu initialization error
@@ -216,6 +220,7 @@ export function createSurfaceHandlers(deps) {
       extensionApi.contextMenus.onClicked.addListener(async (info, tab) => {
         if (!tab?.id) return;
         try {
+          if (await toolkit.handleMenuClicked(info, tab)) return;
           if (info.menuItemId === 'linear-job-sidepanel') {
             if (extensionApi.sidePanel?.open && tab.windowId) {
               await extensionApi.sidePanel.open({ windowId: tab.windowId });

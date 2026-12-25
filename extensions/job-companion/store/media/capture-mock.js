@@ -72,7 +72,7 @@
     ats: 'greenhouse',
     externalId: 'NS-2048',
     applyUrl: 'https://jobs.northstarlabs.example/product-engineer',
-    description: parent.document?.querySelector('.job-copy .copy')?.textContent.trim(),
+    description: parent.document?.querySelector('.job-copy .copy')?.innerText?.trim() || undefined,
     title: 'Senior Product Engineer',
     company: 'Northstar Labs',
     location: 'Austin, TX · Remote',
@@ -504,7 +504,7 @@
       case 'setSettings':
         return { ok: true, settings: { ...settings, connected: !message.settings?.clearToken } };
       default:
-        return { ok: true };
+        return globalThis.__captureTools?.(message, { storage, job }) || { ok: true };
     }
   };
 

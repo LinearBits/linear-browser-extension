@@ -38,6 +38,7 @@ export function createMessageRouter(deps) {
     portal,
     capture,
     sites,
+    toolkit,
   } = deps;
 
   return async function handleMessage(message, sender) {
@@ -52,9 +53,16 @@ export function createMessageRouter(deps) {
     if (PRIVILEGED_ACTIONS.has(message?.action) && message.action.startsWith('sites:')) {
       return sites.handle(message);
     }
+    if (PRIVILEGED_ACTIONS.has(message?.action) && message.action.startsWith('tools:')) {
+      return toolkit.handle(message);
+    }
     switch (message?.action) {
-      case 'inspect':
-        return { ok: true, ...(await inspectActiveTab()), settings: await publicSettings() };
+      case 'inspect': {
+        const inspected = await inspectActiveTab();
+        // The history is a convenience: it never stands between the member and the job.
+        await toolkit.recordVisit(inspected.job, inspected.tabId).catch(() => {});
+        return { ok: true, ...inspected, settings: await publicSettings() };
+      }
       case 'inspectJob':
         return { ok: true, ...(await inspectActiveJob()) };
       case 'getSettings':

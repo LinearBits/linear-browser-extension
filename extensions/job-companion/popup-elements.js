@@ -227,6 +227,8 @@ const POPUP_ELEMENT_IDS = [
   'heroChips',
   'tab-track',
   'panel-track',
+  'tab-tools',
+  'panel-tools',
   'applyTabBadge',
   'trackTabBadge',
   'skillMeter',
