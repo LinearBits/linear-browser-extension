@@ -171,7 +171,6 @@
     const source = `${chrome.runtime.getURL('camera.html')}#${camera.mirror === false ? 'plain' : 'mirror'}`;
     if (fresh) {
       const frame = document.createElement('iframe');
-      frame.allow = 'camera';
       frame.title = 'Camera';
       frame.src = source;
       bubble.append(frame);
@@ -391,6 +390,13 @@
     renderCamera(desired.camera);
     renderProgress(desired.progress);
     if (!desired.captions?.on) drop('captions');
+    // Nothing left to draw: the page gets its own DOM back until something is shown again.
+    if (!visible && layer && !layer.childElementCount) {
+      host?.remove();
+      host = null;
+      root = null;
+      layer = null;
+    }
     pointer.apply(desired.pointer);
     tidy.apply(desired.tidy);
     clickZoom.apply(desired.clickZoom);

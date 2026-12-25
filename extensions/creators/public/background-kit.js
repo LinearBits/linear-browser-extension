@@ -99,13 +99,15 @@ export function createKitHandlers({
   dockOpen,
   session,
   colorOf,
-  notify,
+  tellDock = () => {},
   broadcast,
   now = () => Date.now(),
 }) {
   let cached = null;
   let typing = false;
   let cameraFault = '';
+  // Camera frames on the recorded page that asked for the picture, by the id each one made up.
+  const cameraFrames = new Map();
   // Tabs this worker has put the kit in, and tabs whose zoom or sound it changed.
   const kitted = new Set();
   const touched = new Set();
@@ -335,6 +337,10 @@ export function createKitHandlers({
         return oneShot({ op: 'type-stop' }, false);
       case 'kit:reset':
         return reset();
+      case 'kit:camera-offer':
+        return cameraOffer(message);
+      case 'kit:camera-fault':
+        return cameraFailed(message.fault === 'missing' ? 'missing' : 'blocked');
       case 'kit:check':
         return check();
       default:
@@ -373,6 +379,48 @@ export function createKitHandlers({
     return { ok: true };
   }
 
+  /**
+   * The dock holds the camera and offers its picture to a frame on the recorded page. The
+   * frame never opens the camera itself: inside a web page, Chrome would ask for it in that
+   * website's name, and many sites forbid it outright.
+   */
+  async function cameraOffer(message) {
+    const frame = cameraFrames.get(message.peer);
+    const [kit, tab] = await Promise.all([read(), targetTab()]);
+    if (!frame || !kit.camera.on || tab?.id !== frame.tabId) return { ok: false };
+    if (typeof message.sdp !== 'string' || message.sdp.length > 20_000) return { ok: false };
+    const reply = await chrome.tabs
+      .sendMessage(
+        frame.tabId,
+        { type: 'creators-camera', op: 'offer', peer: message.peer, sdp: message.sdp },
+        frame.documentId ? { documentId: frame.documentId } : { frameId: frame.frameId },
+      )
+      .catch(() => null);
+    return reply?.ok === true && typeof reply.sdp === 'string'
+      ? { ok: true, sdp: reply.sdp }
+      : { ok: false };
+  }
+
+  /** The dock could not open the camera: an empty bubble has no place in a recording. */
+  async function cameraFailed(fault) {
+    await serial(async () => {
+      const current = await read();
+      return write({ ...current, camera: { ...current.camera, on: false } });
+    });
+    cameraFault = fault;
+    cameraFrames.clear();
+    tellDock({
+      type: 'error',
+      error:
+        fault === 'blocked'
+          ? 'Chrome blocked the camera. Allow it for LinearBits Creators, then show the camera again.'
+          : 'No camera was found.',
+    });
+    await sync();
+    broadcast();
+    return { ok: true };
+  }
+
   /** Messages from the page kit and from the camera frame. Returns undefined when not ours. */
   async function onEvent(message, sender) {
     const tabId = sender?.tab?.id;
@@ -381,21 +429,27 @@ export function createKitHandlers({
     const fromCamera =
       sender.id === chrome.runtime.id && Boolean(sender.url?.startsWith(pageUrl(CAMERA_PAGE)));
     switch (message.event) {
-      case 'camera-hello':
-        return {
-          ok: fromCamera && kit.camera.on && tab?.id === tabId && Boolean(await dockOpen()),
-        };
-      case 'camera-state':
-        if (!fromCamera) return { ok: false };
-        cameraFault = message.ok === true ? '' : message.blocked ? 'blocked' : 'missing';
-        if (cameraFault)
-          notify(
-            cameraFault === 'blocked'
-              ? 'Chrome blocked the camera. Allow it for LinearBits Creators, then switch the camera on again.'
-              : 'No camera was found.',
-          );
-        broadcast();
+      case 'camera-hello': {
+        const peer = message.peer;
+        if (
+          !fromCamera ||
+          !kit.camera.on ||
+          tab?.id !== tabId ||
+          typeof peer !== 'string' ||
+          !/^[\w-]{8,64}$/.test(peer) ||
+          !(await dockOpen())
+        )
+          return { ok: false };
+        cameraFrames.delete(peer);
+        cameraFrames.set(peer, {
+          tabId,
+          frameId: sender.frameId,
+          documentId: sender.documentId,
+        });
+        for (const old of [...cameraFrames.keys()].slice(0, -4)) cameraFrames.delete(old);
+        tellDock({ type: 'camera', op: 'want', peer });
         return { ok: true };
+      }
       case 'camera-moved': {
         const at = message.at;
         if (!kit.camera.on || tab?.id !== tabId || unit(at?.x) === null || unit(at?.y) === null)
@@ -449,6 +503,7 @@ export function createKitHandlers({
     cached = null;
     typing = false;
     cameraFault = '';
+    cameraFrames.clear();
     await chrome.storage.session.remove(KIT_KEY);
     await Promise.all(
       [...kitted].map((tabId) =>

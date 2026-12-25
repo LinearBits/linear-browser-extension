@@ -123,8 +123,13 @@ async function waitFor(check, accept = Boolean, timeout = 6000) {
 before(async () => {
   if (skip) return;
   server = http.createServer((request, response) => {
-    const body = PAGES[new URL(request.url, 'http://x').pathname];
-    response.writeHead(body ? 200 : 404, { 'content-type': 'text/html' });
+    const url = new URL(request.url, 'http://x');
+    const body = PAGES[url.pathname];
+    response.writeHead(body ? 200 : 404, {
+      'content-type': 'text/html',
+      // Many sites forbid the camera in every frame.
+      ...(url.searchParams.has('nocamera') ? { 'permissions-policy': 'camera=()' } : {}),
+    });
     response.end(body ?? 'not found');
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -138,8 +143,7 @@ before(async () => {
       '--no-proxy-server',
       '--remote-debugging-port=0',
       '--enable-unsafe-extension-debugging',
-      // A made-up camera, so the camera bubble can be checked without a real one or a prompt.
-      '--use-fake-ui-for-media-stream',
+      // A made-up camera, so the camera bubble can be checked without a real one.
       '--use-fake-device-for-media-stream',
       `--user-data-dir=${profile}`,
       '--no-first-run',
@@ -702,20 +706,40 @@ test(
 
     // The studio: nothing on the page until something is switched on.
     assert.equal(await kitOnPage(), false);
-    assert.deepEqual(await act('kit:set', { part: 'camera', value: { on: true } }), {
-      ok: true,
-      tidied: 0,
-    });
-    assert.ok(await waitFor(kitOnPage), 'the camera bubble is drawn on the page');
-    const camera = await cdp.attach(
-      (await cdp.target((info) => info.url.startsWith(ext('camera.html')))).targetId,
+    const cameraOn = () => act('kit:set', { part: 'camera', value: { on: true } });
+    const cameraState = async () => {
+      const { kit } = await act('kit:read');
+      return `${kit.camera.on ? 'on' : 'off'}:${kit.cameraFault}`;
+    };
+    const pictureWidth = async () => {
+      const { targetInfos } = await cdp.send('Target.getTargets');
+      const frame = targetInfos.find((info) => info.url.startsWith(ext('camera.html')));
+      if (!frame) return 0;
+      const session = await cdp.attach(frame.targetId);
+      return cdp.evaluate(session, `document.getElementById('camera').videoWidth`);
+    };
+
+    // Chrome has not allowed the camera yet: no dead bubble is left in the picture.
+    await cameraOn();
+    assert.equal(
+      await waitFor(cameraState, (state) => state === 'off:blocked'),
+      'off:blocked',
     );
+    assert.equal(await waitFor(kitOnPage, (present) => present === false), false);
+    assert.match(
+      await cdp.evaluate(dock, `document.querySelector('.dock-notice')?.textContent ?? ''`),
+      /blocked the camera/,
+    );
+
+    // The camera is allowed for the extension only. The dock opens it, never the website.
+    await cdp.send('Browser.grantPermissions', {
+      origin: `chrome-extension://${extensionId}`,
+      permissions: ['videoCapture'],
+    });
+    assert.deepEqual(await cameraOn(), { ok: true, tidied: 0 });
+    assert.ok(await waitFor(kitOnPage), 'the camera bubble is drawn on the page');
     assert.ok(
-      await waitFor(
-        () => cdp.evaluate(camera, `document.getElementById('camera').videoWidth`),
-        (width) => width > 0,
-        10_000,
-      ),
+      await waitFor(pictureWidth, (width) => width > 0, 12_000),
       'the bubble shows the camera',
     );
     assert.equal((await act('kit:card', { which: 'chapter' })).ok, true);
@@ -745,10 +769,18 @@ test(
     assert.deepEqual(live.sort(), [false, true], 'only the recorded page gets the camera');
     await cdp.send('Target.closeTarget', { targetId: otherId });
 
-    // It follows the page to its next address.
-    await cdp.evaluate(page, `location.href = ${JSON.stringify(`${origin}/plain?take=3`)}`);
+    // It follows the page to its next address, even one that forbids the camera in frames.
+    await cdp.evaluate(
+      page,
+      `location.href = ${JSON.stringify(`${origin}/plain?take=3&nocamera=1`)}`,
+    );
     await sleep(600);
     assert.ok(await waitFor(kitOnPage, Boolean, 8000), 'the bubble follows the page');
+    assert.equal(await cdp.evaluate(page, `document.featurePolicy.allowsFeature('camera')`), false);
+    assert.ok(
+      await waitFor(pictureWidth, (width) => width > 0, 12_000),
+      'the picture comes from the dock, so the site cannot forbid it',
+    );
 
     // Closing the dock hands the page back.
     await cdp.evaluate(

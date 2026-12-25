@@ -4,6 +4,7 @@ import type { DockEdge, RecordingSize, MenuId } from './catalog';
 import type { LayoutInfo, RetakeMarker, Send } from './dockPrimitives';
 import type { DockActionResult } from './useCaptureLink';
 import type { Desk } from './useDesk';
+import type { CameraState } from './useDockCamera';
 import type { CaptionsState } from './useDockCaptions';
 import type { useDockMicrophone } from './useDockMicrophone';
 
@@ -46,6 +47,7 @@ export interface DockTrayProps {
   mic: MicController;
   desk: Desk;
   captions: CaptionsState;
+  camera: CameraState;
   flash: (message: string, hint?: boolean) => void;
   /** Clears the page and everything the studio put on it. */
   resetAll: () => Promise<void>;

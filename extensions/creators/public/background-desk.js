@@ -14,20 +14,21 @@ export function createDesk({ targetTab, dockOpen, snapshots, docks, broadcast })
       void kit?.onSessionChange().catch(() => {});
     },
   });
+  const tellDock = (message) => {
+    for (const port of docks) {
+      try {
+        port.postMessage(message);
+      } catch {
+        // That dock is closing.
+      }
+    }
+  };
   kit = createKitHandlers({
     targetTab,
     dockOpen,
     session,
     colorOf: (tabId) => snapshots.get(tabId)?.color,
-    notify(error) {
-      for (const port of docks) {
-        try {
-          port.postMessage({ type: 'error', error });
-        } catch {
-          // That dock is closing.
-        }
-      }
-    },
+    tellDock,
     broadcast,
   });
 

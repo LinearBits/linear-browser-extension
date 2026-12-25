@@ -24,6 +24,7 @@ import {
 import { usePrompterView } from '../prompterView';
 import { useCaptureLink } from './useCaptureLink';
 import { useDesk } from './useDesk';
+import { useDockCamera } from './useDockCamera';
 import { useDockCaptions } from './useDockCaptions';
 import { useDockActionsAndShortcuts } from './useDockActionsAndShortcuts';
 import { useDockMicrophone } from './useDockMicrophone';
@@ -98,6 +99,12 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
     watching: menu === 'session' || menu === 'studio' || menu === 'palette',
   });
   const captions = useDockCaptions({ on: linked && kit?.captions.on === true, action });
+  // No page, no bubble: the camera is released rather than left on with nothing to show.
+  const camera = useDockCamera({
+    on: linked && kit?.camera.on === true,
+    action,
+    listen: link.listen,
+  });
   /** Clear everything: the page's own effects, and whatever the studio put on it. */
   const resetAll = useCallback(async () => {
     send({ type: 'reset-all' });
@@ -349,6 +356,7 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
           mic={mic}
           desk={desk}
           captions={captions}
+          camera={camera}
           flash={flash}
           resetAll={resetAll}
           send={send}

@@ -35,9 +35,10 @@ globalThis.chrome = {
   runtime: { id: 'creators-test', getURL: (path) => `${EXTENSION}/${path}` },
   storage: { local: area(() => local), session: area(() => session) },
   tabs: {
-    async sendMessage(tabId, message) {
-      sent.push({ tabId, message });
+    async sendMessage(tabId, message, options) {
+      sent.push(options ? { tabId, message, options } : { tabId, message });
       if (message.type === 'capture-metrics') return { innerWidth: 1280, innerHeight: 720 };
+      if (message.type === 'creators-camera') return { ok: true, sdp: `answer to ${message.sdp}` };
       if (!kitPages.has(tabId)) throw new Error('Receiving end does not exist.');
       return message.op === 'apply' ? { ok: true, kit: true, tidied: 2 } : { ok: true, kit: true };
     },
@@ -103,7 +104,7 @@ function setup() {
     dockOpen: async () => dockIsOpen,
     session: desk,
     colorOf: () => '#ff8dc6',
-    notify: (text) => notices.push(text),
+    tellDock: (message) => notices.push(message),
     broadcast: () => (broadcasts += 1),
     now: () => clock,
   });
@@ -118,6 +119,8 @@ const fromPage = (tabId) => ({
 const fromCamera = (tabId) => ({
   id: 'creators-test',
   tab: tabs.get(tabId),
+  frameId: 7,
+  documentId: `doc-${tabId}`,
   url: `${EXTENSION}/camera.html#mirror`,
 });
 
@@ -348,14 +351,24 @@ test('the kit follows the recorded page, and a page that reloads gets it again',
   assert.equal(sent.length, before, 'nothing reaches the page once the dock is closed');
 });
 
-test('the camera only starts for the dock’s own page, with the camera switched on', async () => {
+test('the dock’s camera picture only goes to the bubble on the recorded page', async () => {
   const { kit } = setup();
-  const hello = { event: 'camera-hello' };
+  const hello = { event: 'camera-hello', peer: 'frame-one-1234' };
+  const offer = (peer = hello.peer) =>
+    kit.kitAction({ action: 'kit:camera-offer', peer, sdp: 'v=0 offer' });
   assert.deepEqual(await kit.onEvent(hello, fromCamera(1)), { ok: false }, 'camera is off');
+  assert.deepEqual(await offer(), { ok: false }, 'no frame asked');
   await kit.kitAction({ action: 'kit:set', part: 'camera', value: { on: true } });
   assert.deepEqual(await kit.onEvent(hello, fromCamera(1)), { ok: true });
+  assert.deepEqual(notices.at(-1), { type: 'camera', op: 'want', peer: hello.peer });
+  const asked = notices.length;
   assert.deepEqual(await kit.onEvent(hello, fromCamera(2)), { ok: false }, 'another tab');
   assert.deepEqual(await kit.onEvent(hello, fromPage(1)), { ok: false }, 'not the camera frame');
+  assert.deepEqual(
+    await kit.onEvent({ event: 'camera-hello', peer: '<bad>' }, fromCamera(1)),
+    { ok: false },
+    'a made-up id',
+  );
   assert.deepEqual(
     await kit.onEvent(hello, { ...fromCamera(1), id: 'someone-else' }),
     { ok: false },
@@ -364,15 +377,42 @@ test('the camera only starts for the dock’s own page, with the camera switched
   dockIsOpen = false;
   assert.deepEqual(await kit.onEvent(hello, fromCamera(1)), { ok: false }, 'dock closed');
   dockIsOpen = true;
+  assert.equal(notices.length, asked, 'the dock is asked only for the recorded page');
 
-  await kit.onEvent({ event: 'camera-state', ok: false, blocked: true }, fromCamera(1));
-  assert.equal((await kit.view()).cameraFault, 'blocked');
-  assert.match(notices[0], /blocked the camera/);
+  // The offer goes to that one frame, and its answer comes back to the dock.
+  assert.deepEqual(await offer(), { ok: true, sdp: 'answer to v=0 offer' });
+  assert.deepEqual(sent.at(-1), {
+    tabId: 1,
+    message: { type: 'creators-camera', op: 'offer', peer: hello.peer, sdp: 'v=0 offer' },
+    options: { documentId: 'doc-1' },
+  });
+  assert.deepEqual(await offer('frame-two-5678'), { ok: false }, 'a frame that never asked');
+  assert.deepEqual(
+    await kit.kitAction({ action: 'kit:camera-offer', peer: hello.peer, sdp: 'x'.repeat(20_001) }),
+    { ok: false },
+  );
+  target = 2;
+  assert.deepEqual(await offer(), { ok: false }, 'the recorded tab changed');
+  target = 1;
+
   await kit.onEvent({ event: 'camera-moved', at: { x: 0.25, y: 0.5 } }, fromPage(1));
   await kit.sync();
   assert.deepEqual(sent.at(-1).message.state.camera.at, { x: 0.25, y: 0.5 });
   await kit.kitAction({ action: 'kit:set', part: 'camera', value: { corner: 'tl' } });
   assert.equal(sent.at(-1).message.state.camera.at, null, 'picking a corner puts the bubble back');
+
+  // The dock could not open the camera: the bubble leaves the page and the dock says why.
+  assert.deepEqual(await kit.kitAction({ action: 'kit:camera-fault', fault: 'blocked' }), {
+    ok: true,
+  });
+  const after = await kit.view();
+  assert.equal(after.camera.on, false);
+  assert.equal(after.cameraFault, 'blocked');
+  assert.match(notices.at(-1).error, /blocked the camera/);
+  assert.equal(sent.at(-1).message.state.camera.on, false);
+  assert.deepEqual(await offer(), { ok: false });
+  await kit.kitAction({ action: 'kit:set', part: 'camera', value: { on: true } });
+  assert.equal((await kit.view()).cameraFault, '', 'showing it again clears the fault');
 });
 
 test('steps come only from the recorded page, and only while steps are on', async () => {

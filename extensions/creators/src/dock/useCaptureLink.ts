@@ -61,6 +61,9 @@ export function useCaptureLink(onError: (message: string) => void) {
   const facts = useRef<Record<string, unknown>>({});
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  // Anything else the service worker says over the port, such as a camera frame asking for
+  // the picture.
+  const listeners = useRef(new Set<(message: unknown) => void>());
 
   useEffect(() => {
     let disposed = false;
@@ -104,7 +107,7 @@ export function useCaptureLink(onError: (message: string) => void) {
         } else if ((message as { type?: unknown })?.type === 'error') {
           const error = (message as { error?: unknown }).error;
           if (typeof error === 'string') onErrorRef.current(error);
-        }
+        } else for (const listener of listeners.current) listener(message);
       });
       next.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
@@ -182,5 +185,10 @@ export function useCaptureLink(onError: (message: string) => void) {
     [],
   );
 
-  return { ...state, send, action, tell };
+  const listen = useCallback((listener: (message: unknown) => void) => {
+    listeners.current.add(listener);
+    return () => void listeners.current.delete(listener);
+  }, []);
+
+  return { ...state, send, action, tell, listen };
 }

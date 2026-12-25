@@ -102,7 +102,7 @@ export function DockStudioTray(props: DockTrayProps) {
   );
 }
 
-function CameraTab({ desk, captions, linked }: DockTrayProps) {
+function CameraTab({ desk, captions, camera: feed, linked }: DockTrayProps) {
   const kit = desk.kit;
   if (!kit) return null;
   const camera = kit.camera;
@@ -118,7 +118,7 @@ function CameraTab({ desk, captions, linked }: DockTrayProps) {
           title="Your camera in a bubble on the page, so it is part of the recording. Drag it anywhere"
           onClick={() => void desk.setKit('camera', { on: !camera.on })}
         >
-          {camera.on ? 'Camera on' : 'Show camera'}
+          {!camera.on ? 'Show camera' : feed === 'starting' ? 'Starting…' : 'Camera on'}
         </Cell>
         <Cell
           shortcut="m"
@@ -185,9 +185,11 @@ function CameraTab({ desk, captions, linked }: DockTrayProps) {
           ? 'Chrome blocked the camera. Allow the camera for LinearBits Creators in Chrome’s site settings, then show it again.'
           : kit.cameraFault === 'missing'
             ? 'No camera was found on this computer.'
-            : kit.captions.on
-              ? CAPTION_NOTES[captions]
-              : 'The bubble is drawn on the page, so a tab or window recording picks it up. Nothing is recorded or sent by this extension.'}
+            : camera.on && feed === 'starting'
+              ? 'If Chrome asks for the camera in this window, allow it. The website never gets the camera.'
+              : kit.captions.on
+                ? CAPTION_NOTES[captions]
+                : 'The bubble is drawn on the page, so a tab or window recording picks it up. Nothing is recorded or sent by this extension.'}
       </p>
     </>
   );
