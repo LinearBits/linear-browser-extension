@@ -520,6 +520,23 @@ button.dock-target:hover {
   grid-template-columns: repeat(var(--narrow, 3), minmax(0, 1fr));
 }
 
+/* A side dock has fewer columns than a field may ask to span: asking for more would add
+   columns and squeeze every button in the row, so a field takes the whole row there. */
+.is-vertical .dock-grid > .dock-field {
+  grid-column: 1 / -1 !important;
+}
+
+.is-vertical .dock-row-text {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding: 2px 0;
+}
+
+.is-vertical .dock-row-text i {
+  max-width: none;
+}
+
 .dock-form {
   min-width: 0;
   margin: 0;

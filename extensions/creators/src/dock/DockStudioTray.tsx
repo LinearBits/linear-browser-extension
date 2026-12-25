@@ -23,7 +23,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { Cell, Field, Section } from './dockPrimitives';
-import { TextArea, TrayList, TrayTabs, cycle } from './deskPrimitives';
+import { TextArea, TrayList, TrayTabs, cycle, useArmed } from './deskPrimitives';
 import {
   clockLabel,
   type CameraCorner,
@@ -459,11 +459,18 @@ function PointerTab({ desk, send, flash, linked }: DockTrayProps) {
 function GuideTab({ desk, action, linked }: DockTrayProps) {
   const kit = desk.kit;
   const prefs = desk.prefs;
+  const [sureText, clearText] = useArmed(() => desk.savePrefs({ typewriter: { text: '' } }));
+  const [sureSteps, clearSteps] = useArmed(() => void action('session:clear-steps'));
   if (!kit || !prefs) return null;
   const steps = desk.detail?.session.steps ?? [];
   return (
     <>
-      <Section title="Typewriter: types this into the field you clicked last" cols={3} wide>
+      <Section
+        title="Typewriter: types this into the field you clicked last"
+        cols={3}
+        narrow={2}
+        wide
+      >
         <Cell
           shortcut="g"
           icon={Play}
@@ -490,9 +497,10 @@ function GuideTab({ desk, action, linked }: DockTrayProps) {
           shortcut="x"
           icon={Eraser}
           disabled={!prefs.typewriter.text}
-          onClick={() => desk.savePrefs({ typewriter: { text: '' } })}
+          active={sureText}
+          onClick={clearText}
         >
-          Clear text
+          {sureText ? 'Clear it?' : 'Clear text'}
         </Cell>
       </Section>
       <TextArea
@@ -504,7 +512,7 @@ function GuideTab({ desk, action, linked }: DockTrayProps) {
         mono
         onChange={(text) => desk.savePrefs({ typewriter: { text } })}
       />
-      <Section title={`Step guide · ${steps.length}`} cols={3} wide>
+      <Section title={`Step guide · ${steps.length}`} cols={3} narrow={2} wide>
         <Cell
           shortcut="r"
           icon={Footprints}
@@ -527,9 +535,10 @@ function GuideTab({ desk, action, linked }: DockTrayProps) {
           shortcut="d"
           icon={Eraser}
           disabled={!steps.length}
-          onClick={() => void action('session:clear-steps')}
+          active={sureSteps}
+          onClick={clearSteps}
         >
-          Clear steps
+          {sureSteps ? 'Clear them all?' : 'Clear steps'}
         </Cell>
       </Section>
       <TrayList

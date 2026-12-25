@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Dock } from './Dock';
 import { checkLines } from './DockCheckTab';
 import { searchCommands, type PaletteCommand } from './DockPalette';
+import { useDraft } from './deskPrimitives';
 import { deskFixture } from './deskFixture';
 import { clockLabel } from './deskTypes';
 import type { DockTrayProps } from './dockTrayTypes';
@@ -15,8 +16,15 @@ let posted: unknown[];
 let actions: Array<Record<string, unknown>>;
 let copied: string[];
 let state: Record<string, unknown>;
+/** What the service worker answers when the dock reads the session, and when it marks a chapter. */
+let detail: unknown;
+let clockRunning: boolean;
+let pageCheck: Record<string, unknown>;
 
 beforeEach(() => {
+  detail = deskFixture.detail;
+  clockRunning = true;
+  pageCheck = { ok: true, linked: true, zoom: 1, viewport: { width: 1280, height: 720 } };
   posted = [];
   actions = [];
   copied = [];
@@ -61,11 +69,17 @@ beforeEach(() => {
       }),
       sendMessage: vi.fn(async (message: Record<string, unknown>) => {
         actions.push(message);
-        if (message.action === 'session:read') return deskFixture.detail;
+        if (message.action === 'session:read') return detail;
+        if (message.action === 'kit:check') return pageCheck;
         if (message.action === 'kit:read') return { ok: true, prefs: deskFixture.prefs };
         if (message.action === 'session:toggle') return { ok: true, running: true };
         if (message.action === 'session:mark')
-          return { ok: true, at: 95_000, label: message.label || 'Chapter 2' };
+          return {
+            ok: true,
+            at: 95_000,
+            label: message.label || 'Chapter 2',
+            running: clockRunning,
+          };
         if (message.action === 'run:go') return { ok: true, index: 1, title: 'Pricing', cue: '' };
         return { ok: true };
       }),
@@ -198,8 +212,16 @@ test('the Pages tab lists pages shown and steps through the run sheet', async ()
   expect(tray().querySelector('.dock-row.is-current')?.textContent).toContain('Home');
   await press('>', { shiftKey: true });
   expect(sentActions('run:go')).toEqual([expect.objectContaining({ to: 'next' })]);
+  // A run sheet is there already, with cues: replacing it asks once more.
+  await press('f');
+  expect(sentActions('run:from-session')).toHaveLength(0);
+  expect(cell('Replace yours?')).toBeTruthy();
   await press('f');
   expect(sentActions('run:from-session')).toHaveLength(1);
+  await press('x');
+  expect(sentActions('run:clear')).toHaveLength(0);
+  await press('x');
+  expect(sentActions('run:clear')).toHaveLength(1);
   await press('Backspace');
   expect(sentActions('session:remove-visit')).toEqual([
     expect.objectContaining({ at: 42_000, url: 'https://example.com/pricing' }),
@@ -277,6 +299,7 @@ test('the pre-flight check names what would spoil a take', () => {
     kit: deskFixture.kit,
     elapsed: 95_000,
     setKit: vi.fn(),
+    finish: vi.fn(),
   };
   const props = {
     linked: true,
@@ -304,6 +327,10 @@ test('the pre-flight check names what would spoil a take', () => {
   expect(byId.battery?.text).toContain('12%');
   byId.zoom?.fix?.run();
   expect(desk.setKit).toHaveBeenCalledWith('zoom', 1);
+  // The clock's fix keeps the take: it goes to History, nothing is thrown away.
+  byId.clock?.fix?.run();
+  expect(desk.finish).toHaveBeenCalledTimes(1);
+  expect(props.action).not.toHaveBeenCalled();
 
   const ready = checkLines({
     page: { linked: true, zoom: 1, viewport: { width: 1920, height: 1080 }, fullscreen: true },
@@ -367,4 +394,97 @@ test('the clock label matches the one the service worker writes', () => {
   expect(clockLabel(0)).toBe('0:00');
   expect(clockLabel(75_000)).toBe('1:15');
   expect(clockLabel(3_723_000)).toBe('1:02:03');
+});
+
+test('each pre-flight fix keeps its own key when another line clears', async () => {
+  pageCheck = { ...pageCheck, zoom: 1.25 };
+  state.session = { ...deskFixture.session, running: false };
+  await openDock();
+  await press('E', { shiftKey: true });
+  await settle();
+  await press('5');
+  await settle();
+  const keyOf = (label: string) => cell(label)?.dataset.key;
+  expect(keyOf('Set 100%')).toBe('a');
+  expect(keyOf('Open')).toBe('h');
+  expect(keyOf('Save & start new')).toBe('k');
+
+  // The zoom line clears; the other keys must not slide up into its place.
+  pageCheck = { ...pageCheck, zoom: 1 };
+  await press('r');
+  await settle();
+  expect(cell('Set 100%')).toBeUndefined();
+  expect(keyOf('Open')).toBe('h');
+  expect(keyOf('Save & start new')).toBe('k');
+  await press('k');
+  expect(sentActions('session:finish')).toHaveLength(1);
+  expect(sentActions('session:reset')).toHaveLength(0);
+});
+
+test('search copies the take as it is now, closes on a tool, and closes from its own field', async () => {
+  await openDock();
+  await press('/');
+  await settle();
+  // Chapters were marked after the dock last read the session.
+  detail = {
+    ...deskFixture.detail,
+    exports: { ...deskFixture.detail.exports, notes: 'Notes with the new chapters' },
+  };
+  const input = screen.getByRole('combobox');
+  fireEvent.change(input, { target: { value: 'copy description' } });
+  await act(async () => {
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(copied).toEqual(['Notes with the new chapters']);
+
+  await press('/');
+  const again = screen.getByRole('combobox');
+  fireEvent.change(again, { target: { value: 'pen' } });
+  await act(async () => {
+    fireEvent.keyDown(again, { key: 'Enter' });
+    await Promise.resolve();
+  });
+  expect(document.querySelector('.dock-tray-body')).toBeNull();
+
+  await press('k', { metaKey: true });
+  const field = screen.getByRole('combobox');
+  await act(async () => {
+    fireEvent.keyDown(field, { key: 'k', metaKey: true });
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole('combobox')).toBeNull();
+});
+
+test('a chapter marked with the clock stopped says so', async () => {
+  clockRunning = false;
+  await openDock();
+  await press('w');
+  await settle();
+  expect(document.body.textContent).toContain('the take clock is stopped');
+});
+
+test('a field that saves as you type keeps the text under the cursor and saves what is left', () => {
+  vi.useFakeTimers();
+  try {
+    const save = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      ({ stored }: { stored: string }) => useDraft(stored, save, 400),
+      { initialProps: { stored: '' } },
+    );
+    act(() => result.current[1]('Two Sum '));
+    act(() => void vi.advanceTimersByTime(400));
+    expect(save).toHaveBeenLastCalledWith('Two Sum ');
+    // What was saved comes back trimmed. The space just typed must stay for the next word.
+    rerender({ stored: 'Two Sum' });
+    expect(result.current[0]).toBe('Two Sum ');
+    rerender({ stored: 'Renamed in History' });
+    expect(result.current[0]).toBe('Renamed in History');
+
+    act(() => result.current[1]('Typed just before the menu closed'));
+    unmount();
+    expect(save).toHaveBeenLastCalledWith('Typed just before the menu closed');
+  } finally {
+    vi.useRealTimers();
+  }
 });

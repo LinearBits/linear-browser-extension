@@ -6,7 +6,17 @@ import { keyProps } from './shortcuts';
 import type { DockTrayProps } from './dockTrayTypes';
 
 /** Fixes take the home row, top to bottom. */
-const FIX_KEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'] as const;
+// Each line keeps its own key, so a key never changes meaning when another line clears.
+const FIX_KEY: Record<string, string> = {
+  zoom: 'a',
+  size: 's',
+  clean: 'd',
+  marks: 'f',
+  mic: 'g',
+  prompter: 'h',
+  sound: 'j',
+  clock: 'k',
+};
 
 type Level = 'ok' | 'warn' | 'info';
 
@@ -51,12 +61,11 @@ export function checkLines({
     | 'prompterShown'
     | 'desk'
     | 'send'
-    | 'action'
     | 'arrange'
     | 'openPrompter'
   >;
 }): CheckLine[] {
-  const { linked, cleanWindow, snapshot, mic, prompterShown, desk, send, action, arrange } = props;
+  const { linked, cleanWindow, snapshot, mic, prompterShown, desk, send, arrange } = props;
   if (!linked || !page?.linked)
     return [{ id: 'page', level: 'warn', text: 'No page to record. Open a web page first.' }];
   const lines: CheckLine[] = [{ id: 'page', level: 'ok', text: 'A page is linked.' }];
@@ -142,7 +151,8 @@ export function checkLines({
       id: 'clock',
       level: 'warn',
       text: `The take clock is paused at ${clockLabel(desk.elapsed)}, not 0:00.`,
-      fix: { label: 'Start over', run: () => void action('session:reset') },
+      // Nothing is thrown away from here: the session goes to History and a new one starts.
+      fix: { label: 'Save & start new', run: () => void desk.finish() },
     });
   else if (!desk.session?.running)
     lines.push({ id: 'clock', level: 'ok', text: 'The take clock is at 0:00.' });
@@ -177,9 +187,6 @@ export function DockCheckTab(props: DockTrayProps) {
 
   const lines = checked ? checkLines({ page, battery, props }) : [];
   const problems = lines.filter((line) => line.level === 'warn').length;
-  const fixKey = new Map(
-    lines.filter((line) => line.fix).map((line, index) => [line.id, FIX_KEYS[index]]),
-  );
   return (
     <>
       <Section title="Before you record" cols={2} wide>
@@ -209,7 +216,7 @@ export function DockCheckTab(props: DockTrayProps) {
                     line.fix?.run();
                     window.setTimeout(() => void run(), 500);
                   }}
-                  {...(fixKey.get(line.id) ? keyProps(fixKey.get(line.id)!) : {})}
+                  {...(FIX_KEY[line.id] ? keyProps(FIX_KEY[line.id]!) : {})}
                 >
                   {line.fix.label}
                 </button>

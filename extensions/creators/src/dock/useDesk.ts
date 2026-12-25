@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  KitPart,
-  KitPrefs,
-  KitView,
-  PageCheck,
-  SessionDetail,
-  SessionView,
+import {
+  clockLabel,
+  type KitPart,
+  type KitPrefs,
+  type KitView,
+  type PageCheck,
+  type SessionDetail,
+  type SessionView,
 } from './deskTypes';
 import type { DockActionResult } from './useCaptureLink';
 
@@ -89,7 +90,13 @@ export function useDesk({
   const markChapter = useCallback(
     async (label = '') => {
       const result = await action('session:mark', { kind: 'chapter', label });
-      if (result.ok) flash(`Chapter “${String(result.label)}” marked.`, true);
+      if (!result.ok) return;
+      // A mark made with the clock stopped lands on the time the clock stopped at.
+      if (result.running) flash(`Chapter “${String(result.label)}” marked.`, true);
+      else
+        flash(
+          `Chapter marked at ${clockLabel(Number(result.at) || 0)}, but the take clock is stopped. Press . to start it.`,
+        );
     },
     [action, flash],
   );

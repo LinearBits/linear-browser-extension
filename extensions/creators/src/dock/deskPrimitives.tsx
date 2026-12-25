@@ -33,22 +33,36 @@ export function TrayTabs<T extends string>({
   );
 }
 
+const spaced = (text: string) => text.replace(/\s+/g, ' ').trim();
+
 /**
- * Text that is saved as it is typed. It follows the stored value until the creator types, and
- * then keeps what they typed until it has been saved and the field has lost focus.
+ * Text that is saved as it is typed. It follows the stored value until the creator types. What
+ * was saved comes back tidied (spaces trimmed), and that echo must not replace the text under
+ * the cursor: only a value that really differs is taken. Text still waiting when the field goes
+ * away is saved then.
  */
 export function useDraft(stored: string, save: (value: string) => void, delay = 400) {
   const [value, setValue] = useState(stored);
   const dirty = useRef(false);
+  const latest = useRef(stored);
   const timer = useRef(0);
   const saveRef = useRef(save);
   saveRef.current = save;
   useEffect(() => {
-    if (!dirty.current) setValue(stored);
+    if (dirty.current || spaced(latest.current) === spaced(stored)) return;
+    latest.current = stored;
+    setValue(stored);
   }, [stored]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      if (dirty.current) saveRef.current(latest.current);
+    },
+    [],
+  );
   const change = (next: string) => {
     dirty.current = true;
+    latest.current = next;
     setValue(next);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {

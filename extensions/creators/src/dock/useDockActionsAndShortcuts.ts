@@ -329,17 +329,18 @@ export function useDockActionsAndShortcuts({
 
   const onShortcut = (event: KeyboardEvent) => {
     const target = event.target instanceof HTMLElement ? event.target : null;
+    // Search opens and closes from anywhere, its own field included.
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      toggleMenu('palette');
+      return;
+    }
     if (target && ownsKey(target, event)) {
       if (event.key === 'Escape') target.blur();
       return;
     }
     const focusedControl = keyboardDriven.current && target?.closest('button, a, [role="button"]');
     if (focusedControl && (event.key === ' ' || event.key === 'Enter')) return;
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      toggleMenu('palette');
-      return;
-    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       send({ type: event.shiftKey ? 'redo' : 'undo' });

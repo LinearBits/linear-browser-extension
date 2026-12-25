@@ -104,14 +104,23 @@ test('the dock opens the camera and offers the picture to each frame that asks',
   // The frame keeps asking until the picture arrives: one link is enough.
   await want('frame-a');
   expect(FakeConnection.made).toHaveLength(1);
+  // Still asking four seconds on means that link is stuck: it is replaced, not waited for.
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 4100);
+  await want('frame-a');
+  expect(FakeConnection.made).toHaveLength(2);
+  expect(first.closed).toBe(true);
+  await want('frame-a');
+  expect(FakeConnection.made).toHaveLength(2);
+  clock.mockRestore();
 
   // The page moved on: its new frame gets a link of its own, and a lost one is made again.
   await want('frame-b');
-  expect(FakeConnection.made).toHaveLength(2);
-  act(() => first.become('failed'));
-  expect(first.closed).toBe(true);
-  await want('frame-a');
   expect(FakeConnection.made).toHaveLength(3);
+  const second = FakeConnection.made[1]!;
+  act(() => second.become('failed'));
+  expect(second.closed).toBe(true);
+  await want('frame-a');
+  expect(FakeConnection.made).toHaveLength(4);
 
   rerender({ on: false });
   expect(result.current).toBe('off');

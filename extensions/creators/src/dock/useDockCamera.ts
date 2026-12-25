@@ -7,6 +7,9 @@ type Action = (name: string, extra?: Record<string, unknown>) => Promise<DockAct
 type Listen = (listener: (message: unknown) => void) => () => void;
 
 const CLOSED = new Set(['failed', 'closed', 'disconnected']);
+// A frame asks again every two seconds until it has the picture. A link it still asks about
+// after this long is stuck, and waiting for it to time out would leave the bubble dark.
+const STALE_MS = 4000;
 
 /** Every candidate travels inside the one offer, so nothing has to follow it. */
 function gathered(connection: RTCPeerConnection): Promise<void> {
@@ -61,20 +64,28 @@ export function useDockCamera({
     }
     let disposed = false;
     let stream: MediaStream | null = null;
-    const links = new Map<string, RTCPeerConnection>();
+    const links = new Map<string, { connection: RTCPeerConnection; since: number }>();
     const close = (peer: string) => {
-      links.get(peer)?.close();
+      links.get(peer)?.connection.close();
       links.delete(peer);
     };
+    const holds = (peer: string, connection: RTCPeerConnection) =>
+      links.get(peer)?.connection === connection;
 
     const offer = async (peer: string) => {
       const current = links.get(peer);
-      if (!stream || (current && !CLOSED.has(current.connectionState))) return;
+      if (!stream) return;
+      if (
+        current &&
+        !CLOSED.has(current.connection.connectionState) &&
+        Date.now() - current.since < STALE_MS
+      )
+        return;
       close(peer);
       const connection = new RTCPeerConnection();
-      links.set(peer, connection);
+      links.set(peer, { connection, since: Date.now() });
       connection.addEventListener('connectionstatechange', () => {
-        if (CLOSED.has(connection.connectionState) && links.get(peer) === connection) close(peer);
+        if (CLOSED.has(connection.connectionState) && holds(peer, connection)) close(peer);
       });
       try {
         for (const track of stream.getTracks()) sharpen(connection.addTrack(track, stream));
@@ -84,11 +95,11 @@ export function useDockCamera({
           peer,
           sdp: connection.localDescription?.sdp,
         });
-        if (links.get(peer) !== connection) return;
+        if (!holds(peer, connection)) return;
         if (reply.ok !== true || typeof reply.sdp !== 'string') throw new Error('No answer.');
         await connection.setRemoteDescription({ type: 'answer', sdp: reply.sdp });
       } catch {
-        if (links.get(peer) === connection) close(peer);
+        if (holds(peer, connection)) close(peer);
       }
     };
 

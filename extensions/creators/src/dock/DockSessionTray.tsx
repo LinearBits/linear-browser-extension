@@ -92,9 +92,9 @@ function TakeTab({ desk, action, linked }: DockTrayProps) {
   return (
     <>
       <div className={`dock-clock-face is-wide ${session?.running ? 'is-running' : ''}`}>
-        <output aria-label="Take clock" className={over ? 'is-over' : ''}>
+        <span role="timer" aria-label="Take clock" className={over ? 'is-over' : ''}>
           {clockLabel(desk.elapsed)}
-        </output>
+        </span>
         <span>
           {session?.running ? 'Running' : desk.elapsed > 0 ? 'Paused' : 'Not started'}
           {planned > 0 ? ` · aim ${plannedLabel(planned)}` : ''}

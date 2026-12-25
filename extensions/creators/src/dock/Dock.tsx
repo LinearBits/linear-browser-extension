@@ -218,10 +218,10 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
   }, []);
 
   const toggleMenu = useCallback((id: MenuId) => {
-    menuOpener.current =
-      keyboardDriven.current && document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // A menu that closes itself, or opens another one, keeps the button the first was opened from.
+    if (!active || !trayRef.current?.contains(active))
+      menuOpener.current = keyboardDriven.current ? active : null;
     setMenu((current) => (current === id ? null : id));
   }, []);
 

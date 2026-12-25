@@ -25,10 +25,9 @@ export function paletteCommands(props: DockTrayProps): PaletteCommand[] {
   const kit = desk.kit;
   const session = desk.session;
   const page = !linked;
-  const exportsOf = desk.detail?.exports;
+  // Read at the moment of copying: what the dock last showed may be older than the take.
   const copy = async (part: 'notes' | 'chapters' | 'links' | 'steps', what: string) => {
-    const result = exportsOf ? null : await action('session:read');
-    const source = (exportsOf ?? result?.exports) as
+    const source = (await action('session:read')).exports as
       | { notes: string; links: string; steps: string; chapters: { text: string } }
       | undefined;
     if (!source) return;
@@ -300,6 +299,8 @@ export function paletteCommands(props: DockTrayProps): PaletteCommand[] {
     keys: tool.key.toLowerCase(),
     words: tool.hint,
     disabled: page,
+    // Picking a tool closes the menu itself.
+    opens: true,
     run: () => pickAndClose(tool.id),
   }));
   const menus: PaletteCommand[] = (Object.keys(MENU_TITLES) as MenuId[])
@@ -421,8 +422,10 @@ export function DockPalette(props: DockTrayProps) {
     input.current?.focus({ preventScroll: true });
   }, []);
 
-  const run = (command: PaletteCommand | undefined) => {
-    if (!command) return;
+  const run = (picked: PaletteCommand | undefined) => {
+    // The list on screen is kept between renders, so the command is taken from this one.
+    const command = commands.find((item) => item.id === picked?.id);
+    if (!command || command.disabled) return;
     command.run();
     if (!command.opens) props.toggleMenu('palette');
   };

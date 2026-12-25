@@ -21,9 +21,12 @@ import type { DockTrayProps } from './dockTrayTypes';
 /** Pages shown during this take, and the run sheet: the pages to show, in order. */
 export function DockPagesTab({ desk, action, linked }: DockTrayProps) {
   const detail = desk.detail;
+  const [sureSheet, replaceSheet] = useArmed(() => void action('run:from-session'));
+  const [sureClear, clearSheet] = useArmed(() => void action('run:clear'));
   if (!detail) return null;
   const visits = detail.session.visits;
   const run = detail.run;
+  const makeSheet = () => void action('run:from-session');
   return (
     <>
       <Section title="Pages shown" cols={3} narrow={1} wide>
@@ -48,10 +51,11 @@ export function DockPagesTab({ desk, action, linked }: DockTrayProps) {
           shortcut="f"
           icon={ListPlus}
           disabled={!visits.length}
-          title="Turn the pages you showed into a run sheet for the next take"
-          onClick={() => void action('run:from-session')}
+          active={sureSheet}
+          title="Turn the pages you showed into a run sheet for the next take. It replaces the run sheet you have, cues included"
+          onClick={run.items.length ? replaceSheet : makeSheet}
         >
-          Make run sheet
+          {sureSheet ? 'Replace yours?' : 'Make run sheet'}
         </Cell>
       </Section>
       <TrayList
@@ -113,9 +117,11 @@ export function DockPagesTab({ desk, action, linked }: DockTrayProps) {
           shortcut="x"
           icon={Trash2}
           disabled={!run.items.length}
-          onClick={() => void action('run:clear')}
+          active={sureClear}
+          title="Empty the run sheet, cues included. This cannot be undone"
+          onClick={clearSheet}
         >
-          Clear
+          {sureClear ? 'Clear it all?' : 'Clear'}
         </Cell>
       </Section>
       <TrayList
