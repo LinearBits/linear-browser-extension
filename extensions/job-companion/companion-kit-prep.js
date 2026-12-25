@@ -3,7 +3,6 @@
 // Merged into companion-kit.js; no DOM, no chrome.* calls, no module syntax.
 (() => {
   const MAX_STORIES = 40;
-  const DAY_MS = 86_400_000;
 
   const clean = (value, max = 200) =>
     String(value ?? '')
@@ -100,20 +99,35 @@
 
   // ---------------------------------------------------------------- Stories
 
+  /** Gives each item without an id one that no other item has; a repeated id keeps the first. */
+  function withIds(list, prefix) {
+    const taken = new Set(list.map((item) => item.id).filter(Boolean));
+    const seen = new Set();
+    return list.filter((item, index) => {
+      if (!item.id) {
+        let number = index + 1;
+        while (taken.has(`${prefix}-${number}`)) number += 1;
+        item.id = `${prefix}-${number}`;
+        taken.add(item.id);
+      }
+      return !seen.has(item.id) && seen.add(item.id);
+    });
+  }
+
   /** Stories told as situation, task, action and result. Newest first. */
   function normalizeStories(raw) {
-    const seen = new Set();
-    return (Array.isArray(raw) ? raw : [])
+    const stories = (Array.isArray(raw) ? raw : [])
       .filter(isRecord)
-      .map((story, index) => ({
-        id: clean(story.id, 40) || `story-${index + 1}`,
+      .map((story) => ({
+        id: clean(story.id, 40),
         title: clean(story.title, 100),
         situation: clean(story.situation, 600),
         task: clean(story.task, 600),
         action: clean(story.action, 900),
         result: clean(story.result, 600),
-      }))
-      .filter((story) => story.title && !seen.has(story.id) && seen.add(story.id))
+      }));
+    return withIds(stories, 'story')
+      .filter((story) => story.title)
       .slice(0, MAX_STORIES);
   }
 
@@ -232,7 +246,8 @@
     const url = clean(job?.canonicalUrl || job?.url, 2048);
     const dates = [];
     const closes = dayTime(job?.validThrough || job?.insights?.validThrough);
-    if (Number.isFinite(closes) && closes > now.getTime() - DAY_MS) {
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (Number.isFinite(closes) && closes >= today) {
       dates.push({
         id: 'deadline',
         label: 'Application closes',

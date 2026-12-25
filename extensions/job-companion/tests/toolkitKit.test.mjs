@@ -120,7 +120,11 @@ test('opening a posting again within 30 minutes is the same visit; later it coun
 test('a repeat visit moves the posting to the top and keeps facts the page no longer shows', () => {
   const now = at(2031, 6, 10, 9);
   let { history } = kit.recordVisit([], nurse, now);
-  ({ history } = kit.recordVisit(history, { url: 'https://beta.org/jobs/2', title: 'Chef' }, now + DAY));
+  ({ history } = kit.recordVisit(
+    history,
+    { url: 'https://beta.org/jobs/2', title: 'Chef' },
+    now + DAY,
+  ));
   assert.deepEqual(
     history.map(({ url }) => url),
     ['https://beta.org/jobs/2', 'https://acme.com/careers/123'],
@@ -284,7 +288,9 @@ test('postingRecord calls it posted again when the posting date is after the fir
   assert.deepEqual([redated.reposted, redated.label], [true, 'Posted again']);
   const older = kit.postingRecord(history, { ...ward, datePosted: '2031-05-20' }, now);
   assert.deepEqual([older.reposted, older.level, older.seenDays], [false, 'aging', 29]);
-  const remembered = kit.normalizeHistory([seen(ward.url, at(2031, 6, 1), { posted: '2031-06-20' })]);
+  const remembered = kit.normalizeHistory([
+    seen(ward.url, at(2031, 6, 1), { posted: '2031-06-20' }),
+  ]);
   assert.equal(kit.postingRecord(remembered, ward, now).reposted, true);
 });
 
@@ -315,35 +321,27 @@ test('postingRecord counts days from the posting date and the posting age (read 
   });
 });
 
-test(
-  'postingRecord reads a posting dated today as posted today west of UTC',
-  { todo: 'companion-kit-history.js:218 parses the posting day as UTC midnight, a day early' },
-  () => {
-    inZone('America/Chicago', () => {
-      const now = at(2031, 6, 30, 9);
-      const record = kit.postingRecord([], { ...ward, datePosted: '2031-06-30' }, now);
-      assert.deepEqual(
-        [record.postedDays, record.label, record.lines],
-        [0, 'New today', ['Posted today']],
-      );
-    });
-  },
-);
-
-test(
-  'postingRecord says "seen before" only for a link opened before this one',
-  { todo: 'companion-kit-history.js:212 takes any other link for the role, also a later one' },
-  () => {
+test('postingRecord reads a posting dated today as posted today west of UTC', () => {
+  inZone('America/Chicago', () => {
     const now = at(2031, 6, 30, 9);
-    const history = kit.normalizeHistory([
-      seen(ward.url, at(2031, 6, 1)),
-      seen(board.url, at(2031, 6, 29)),
-    ]);
-    const record = kit.postingRecord(history, ward, now);
-    assert.equal(record.earlier, null);
-    assert.deepEqual(record.lines, ['You first opened it 4 weeks ago']);
-  },
-);
+    const record = kit.postingRecord([], { ...ward, datePosted: '2031-06-30' }, now);
+    assert.deepEqual(
+      [record.postedDays, record.label, record.lines],
+      [0, 'New today', ['Posted today']],
+    );
+  });
+});
+
+test('postingRecord says "seen before" only for a link opened before this one', () => {
+  const now = at(2031, 6, 30, 9);
+  const history = kit.normalizeHistory([
+    seen(ward.url, at(2031, 6, 1)),
+    seen(board.url, at(2031, 6, 29)),
+  ]);
+  const record = kit.postingRecord(history, ward, now);
+  assert.equal(record.earlier, null);
+  assert.deepEqual(record.lines, ['You first opened it 4 weeks ago']);
+});
 
 test('agoText and visitNote word the time since a visit', () => {
   const now = at(2031, 6, 30);
@@ -436,22 +434,18 @@ test('searchHistory needs every word typed, in any of title, company, place or s
   assert.deepEqual(kit.searchHistory(null, { query: 'nurse' }, now), []);
 });
 
-test(
-  'searchHistory finds a posting by its place when the title and company are long',
-  { todo: 'companion-kit-history.js:153 searches only the first 200 characters of a visit' },
-  () => {
-    const history = kit.normalizeHistory([
-      {
-        url: 'https://acme.com/jobs/1',
-        title: 'Senior Staff Software Engineer, '.repeat(5),
-        company: 'Acme International Holdings Corporation Limited',
-        location: 'Edinburgh',
-        firstAt: at(2031, 6, 1),
-      },
-    ]);
-    assert.equal(kit.searchHistory(history, { query: 'edinburgh' }, at(2031, 6, 2)).length, 1);
-  },
-);
+test('searchHistory finds a posting by its place when the title and company are long', () => {
+  const history = kit.normalizeHistory([
+    {
+      url: 'https://acme.com/jobs/1',
+      title: 'Senior Staff Software Engineer, '.repeat(5),
+      company: 'Acme International Holdings Corporation Limited',
+      location: 'Edinburgh',
+      firstAt: at(2031, 6, 1),
+    },
+  ]);
+  assert.equal(kit.searchHistory(history, { query: 'edinburgh' }, at(2031, 6, 2)).length, 1);
+});
 
 test('historyCsv writes one quoted row per visit with CRLF line ends', () => {
   const visit = {
@@ -475,29 +469,28 @@ test('historyCsv writes one quoted row per visit with CRLF line ends', () => {
   );
   assert.equal(kit.historyCsv([]), 'title,company,location,site,pay,opened,first,last,url');
   assert.equal(kit.historyCsv(null).split('\r\n').length, 1);
-  assert.equal(kit.historyCsv([visit, { ...visit, title: 'Line\r\nbreak' }]).split('\r\n"').length, 3);
+  assert.equal(
+    kit.historyCsv([visit, { ...visit, title: 'Line\r\nbreak' }]).split('\r\n"').length,
+    3,
+  );
 });
 
-test(
-  'historyCsv keeps a spreadsheet from running a title as a formula',
-  { todo: 'companion-kit-history.js:248 has no formula guard; activityCsv in companion-kit.js does' },
-  () => {
-    const visit = {
-      title: '=HYPERLINK("https://example.com","Staff Nurse")',
-      company: '+Acme',
-      location: '',
-      host: 'acme.com',
-      pay: '',
-      count: 1,
-      firstAt: Date.UTC(2031, 5, 1, 9),
-      lastAt: Date.UTC(2031, 5, 1, 9),
-      url: 'https://acme.com/1',
-    };
-    const row = kit.historyCsv([visit]).split('\r\n')[1];
-    assert.doesNotMatch(row, /^"?[=+\-@]/);
-    assert.doesNotMatch(row, /,"?[=+\-@]/);
-  },
-);
+test('historyCsv keeps a spreadsheet from running a title as a formula', () => {
+  const visit = {
+    title: '=HYPERLINK("https://example.com","Staff Nurse")',
+    company: '+Acme',
+    location: '',
+    host: 'acme.com',
+    pay: '',
+    count: 1,
+    firstAt: Date.UTC(2031, 5, 1, 9),
+    lastAt: Date.UTC(2031, 5, 1, 9),
+    url: 'https://acme.com/1',
+  };
+  const row = kit.historyCsv([visit]).split('\r\n')[1];
+  assert.doesNotMatch(row, /^"?[=+\-@]/);
+  assert.doesNotMatch(row, /,"?[=+\-@]/);
+});
 
 test('addLater keeps each job once, newest first, and reports how many were added', () => {
   const now = at(2031, 6, 10);
@@ -521,7 +514,13 @@ test('addLater keeps each job once, newest first, and reports how many were adde
       host: 'acme.com',
       addedAt: now,
     },
-    { url: 'https://beta.org/jobs/2', title: 'beta.org', company: '', host: 'beta.org', addedAt: now },
+    {
+      url: 'https://beta.org/jobs/2',
+      title: 'beta.org',
+      company: '',
+      host: 'beta.org',
+      addedAt: now,
+    },
   ]);
   const one = { canonicalUrl: 'https://gamma.io/jobs/3', title: 'Chef' };
   const second = kit.addLater(first.later, one, now + DAY);
@@ -603,9 +602,15 @@ test('makeCopy keeps the posting text line by line with a mark of its content', 
     },
   );
   assert.match(copy.mark, /^[0-9a-z]+$/);
-  assert.equal(kit.makeCopy({ ...posting, description: `${posting.description}\n` }, 1).mark, copy.mark);
+  assert.equal(
+    kit.makeCopy({ ...posting, description: `${posting.description}\n` }, 1).mark,
+    copy.mark,
+  );
   assert.notEqual(kit.makeCopy({ ...posting, description: 'Other text' }, 1).mark, copy.mark);
-  assert.equal(kit.makeCopy({ ...posting, description: 'x'.repeat(13_000) }, 1).text.length, 12_000);
+  assert.equal(
+    kit.makeCopy({ ...posting, description: 'x'.repeat(13_000) }, 1).text.length,
+    12_000,
+  );
   assert.equal(kit.makeCopy({ ...posting, description: ' \n ' }, savedAt), null);
   assert.equal(kit.makeCopy({ ...posting, title: '' }, savedAt), null);
   assert.equal(kit.makeCopy({ ...posting, url: '' }, savedAt), null);
@@ -617,17 +622,28 @@ test('putCopy replaces the copy of the same posting and keeps the 25 newest', ()
   const fresh = kit.makeCopy({ ...posting, description: 'New text for the role' }, savedAt + DAY);
   const copies = kit.putCopy([old], fresh);
   assert.deepEqual(copies, [fresh]);
-  assert.equal(kit.findCopy(copies, { url: 'https://www.acme.com/jobs/1?utm_source=x' }), copies[0]);
+  assert.equal(
+    kit.findCopy(copies, { url: 'https://www.acme.com/jobs/1?utm_source=x' }),
+    copies[0],
+  );
   assert.equal(kit.findCopy(copies, { url: 'https://acme.com/jobs/2' }), null);
   assert.equal(kit.findCopy(null, ward), null);
   const many = Array.from({ length: 25 }, (_, index) =>
     kit.makeCopy({ ...posting, url: `https://acme.com/jobs/${index}` }, savedAt + index * MINUTE),
   );
-  const capped = kit.putCopy(many, kit.makeCopy({ ...posting, url: 'https://beta.org/1' }, savedAt + DAY));
+  const capped = kit.putCopy(
+    many,
+    kit.makeCopy({ ...posting, url: 'https://beta.org/1' }, savedAt + DAY),
+  );
   assert.equal(capped.length, 25);
   assert.equal(capped[0].url, 'https://beta.org/1');
   assert.equal(capped.at(-1).url, 'https://acme.com/jobs/1');
-  const stored = [old, { url: 'https://acme.com/jobs/7', title: 'No text' }, { text: 'No link' }, null];
+  const stored = [
+    old,
+    { url: 'https://acme.com/jobs/7', title: 'No text' },
+    { text: 'No link' },
+    null,
+  ];
   assert.deepEqual(kit.putCopy(stored, null), [old]);
 });
 
@@ -689,7 +705,14 @@ test('copyMarkdown writes the copy as a short document', () => {
 
 test('normalizeSteps tidies the member’s steps and falls back to the usual six', () => {
   assert.deepEqual(
-    kit.normalizeSteps([' Read  it ', 'read it', 'Tailor my résumé', 'Tailor my resume', '', '!!!']),
+    kit.normalizeSteps([
+      ' Read  it ',
+      'read it',
+      'Tailor my résumé',
+      'Tailor my resume',
+      '',
+      '!!!',
+    ]),
     ['Read it', 'Tailor my résumé'],
   );
   const defaults = kit.normalizeSteps([]);
@@ -816,9 +839,14 @@ test('postingBrief knows the usual headings and takes at most five short lines e
       );
     }
   }
-  const bullets = Array.from({ length: 7 }, (_, index) => `Run clinic number ${index + 1} each week`);
+  const bullets = Array.from(
+    { length: 7 },
+    (_, index) => `Run clinic number ${index + 1} each week`,
+  );
   const long = `Lead ${'the ward and its people '.repeat(10)}`.trim();
-  const brief = kit.postingBrief({ description: ['Responsibilities', long, ...bullets].join('\n') });
+  const brief = kit.postingBrief({
+    description: ['Responsibilities', long, ...bullets].join('\n'),
+  });
   assert.equal(brief.duties.length, 5);
   assert.equal(brief.duties[0].length, 148);
   assert.equal(brief.duties[0], `${long.slice(0, 147).trimEnd()}…`);
@@ -863,10 +891,15 @@ test('postingBrief reads the years of experience asked for', () => {
     max: 4,
     text: '2 to 4 yrs',
   });
-  assert.deepEqual(years('3–5 years of experience in nursing'), { min: 3, max: 5, text: '3–5 years' });
+  assert.deepEqual(years('3–5 years of experience in nursing'), {
+    min: 3,
+    max: 5,
+    text: '3–5 years',
+  });
   assert.equal(
-    years('2 years of experience in support\n7 years experience with Java\n1 year working in a team')
-      .min,
+    years(
+      '2 years of experience in support\n7 years experience with Java\n1 year working in a team',
+    ).min,
     7,
   );
   assert.equal(years('You must be at least 18 years old and have some bar experience.'), null);
@@ -875,17 +908,13 @@ test('postingBrief reads the years of experience asked for', () => {
   assert.equal(years(''), null);
 });
 
-test(
-  'postingBrief does not read an employer’s own years in business as years asked for',
-  { todo: 'companion-kit-brief.js:61 scans every line, not only what the posting asks for' },
-  () => {
-    const description = [
-      'With over 25 years of experience serving customers, Acme is a leader in logistics.',
-      'You need 2 years of experience in a warehouse.',
-    ].join('\n');
-    assert.equal(kit.postingBrief({ description }).years.min, 2);
-  },
-);
+test('postingBrief does not read an employer’s own years in business as years asked for', () => {
+  const description = [
+    'With over 25 years of experience serving customers, Acme is a leader in logistics.',
+    'You need 2 years of experience in a warehouse.',
+  ].join('\n');
+  assert.equal(kit.postingBrief({ description }).years.min, 2);
+});
 
 test('postingBrief names the highest schooling the posting mentions', () => {
   const education = (description) => kit.postingBrief({ description }).education;
@@ -899,17 +928,14 @@ test('postingBrief names the highest schooling the posting mentions', () => {
   assert.equal(education('No formal schooling is needed.'), '');
 });
 
-test(
-  'postingBrief does not take a Scrum Master for a master’s degree',
-  { todo: 'companion-kit-brief.js:80 matches the bare word "master"' },
-  () => {
-    const description = 'Work closely with our Scrum Master to plan each sprint.';
-    assert.equal(kit.postingBrief({ description }).education, '');
-  },
-);
+test('postingBrief does not take a Scrum Master for a master’s degree', () => {
+  const description = 'Work closely with our Scrum Master to plan each sprint.';
+  assert.equal(kit.postingBrief({ description }).education, '');
+});
 
 test('postingBrief counts words and reading time, and says when there is no text', () => {
-  const long = kit.postingBrief({ description: 'word '.repeat(440) });
+  const lines = Array.from({ length: 44 }, () => 'ten words fill each of the lines in this text');
+  const long = kit.postingBrief({ description: lines.join('\n') });
   assert.deepEqual([long.words, long.minutes, long.empty], [440, 2, false]);
   assert.equal(kit.postingBrief({ description: 'Short' }).minutes, 1);
   const empty = {
@@ -1061,7 +1087,10 @@ test('postingFlags finds the member’s own words as whole words, in the title t
   });
   assert.deepEqual(kit.postingFlags(job, { words: ['JAVA', 'shift nurses'] }).yours, []);
   assert.deepEqual(kit.postingFlags(job).yours, []);
-  assert.deepEqual(kit.postingFlags({ title: 'Clearance Nurse' }, { words: ['clearance'] }).yours, []);
+  assert.deepEqual(
+    kit.postingFlags({ title: 'Clearance Nurse' }, { words: ['clearance'] }).yours,
+    [],
+  );
 });
 
 test('normalizeWords and wordsFound keep the member’s words tidy', () => {
@@ -1102,49 +1131,50 @@ test('postingFlags is not fooled by words that only look like a rule', () => {
   );
 });
 
-test(
-  'postingFlags does not read a good sign out of a sentence that says no',
-  { todo: 'companion-kit-brief.js:162-163 match "sponsorship available" and "relocation assistance" after a no' },
-  () => {
-    const sentences = [
-      'No visa sponsorship available for this role.',
-      'Sponsorship available: no.',
-      'Relocation assistance is not provided for this position.',
-      'We do not offer relocation assistance.',
-    ];
-    assert.deepEqual(
-      sentences.filter((description) => flagged({ description }).some((id) => id.startsWith('good:'))),
-      [],
-    );
-  },
-);
+test('postingFlags does not read a good sign out of a sentence that says no', () => {
+  const sentences = [
+    'No visa sponsorship available for this role.',
+    'Sponsorship available: no.',
+    'Relocation assistance is not provided for this position.',
+    'We do not offer relocation assistance.',
+  ];
+  assert.deepEqual(
+    sentences.filter((description) =>
+      flagged({ description }).some((id) => id.startsWith('good:')),
+    ),
+    [],
+  );
+});
 
-test(
-  'postingFlags does not flag a rule word that is part of another phrase',
-  { todo: 'companion-kit-brief.js:141,146,157,158 match inside suspension, family-owned, pay equity' },
-  () => {
-    const sentences = [
-      'Design and test suspension components for our vehicles.',
-      'We are a family-owned bakery with 40 staff.',
-      'We are committed to pay equity for all staff.',
-      'We are a private equity backed software company.',
-      'Enjoy flexibility in your schedule and work from home two days a week.',
-    ];
-    assert.deepEqual(
-      sentences.filter((description) => flagged({ description }).length > 0),
-      [],
-    );
-  },
-);
+test('postingFlags does not flag a rule word that is part of another phrase', () => {
+  const sentences = [
+    'Design and test suspension components for our vehicles.',
+    'We are a family-owned bakery with 40 staff.',
+    'We are committed to pay equity for all staff.',
+    'We are a private equity backed software company.',
+    'Enjoy flexibility in your schedule and work from home two days a week.',
+  ];
+  assert.deepEqual(
+    sentences.filter((description) => flagged({ description }).length > 0),
+    [],
+  );
+});
 
-test(
-  'postingFlags quotes the words it flagged even in a long sentence',
-  { todo: 'companion-kit-brief.js:177 cuts the sentence at 170 characters from its start' },
-  () => {
-    const description = `${'We want someone who can do many things at once and '.repeat(4)}thrive in a fast-paced team.`;
-    assert.match(kit.postingFlags({ description }).check[0].quote, /fast-paced/);
-  },
-);
+test('postingFlags quotes the words it flagged even in a long sentence', () => {
+  const description = `${'We want someone who can do many things at once and '.repeat(4)}thrive in a fast-paced team.`;
+  assert.match(kit.postingFlags({ description }).check[0].quote, /fast-paced/);
+});
+
+test('postingFlags and postingBrief read a paragraph to its end, however long', () => {
+  const intro = 'Acme Health runs clinics across the north of England and is growing. '.repeat(6);
+  const description = `${intro}You need an active security clearance and will work nights and weekends.`;
+  const flags = kit.postingFlags({ description }, { words: ['clearance'] });
+  assert.deepEqual(
+    [flags.yours.map(({ id }) => id), flags.check.map(({ id }) => id)],
+    [['word:clearance'], ['hours']],
+  );
+  assert.equal(kit.postingBrief({ description }).words, description.split(' ').length);
+});
 
 test('postingFlags and flagsSummary cope with nothing to read', () => {
   const empty = { check: [], good: [], note: [], yours: [] };
@@ -1254,7 +1284,8 @@ test('workDomain gives the employer’s own domain and nothing for boards, ATS o
     'jane.doe@acme.com': 'acme.com',
     'https://acme.io': 'acme.io',
   };
-  for (const [raw, domain] of Object.entries(employers)) assert.equal(kit.workDomain(raw), domain, raw);
+  for (const [raw, domain] of Object.entries(employers))
+    assert.equal(kit.workDomain(raw), domain, raw);
   const others = [
     'https://boards.greenhouse.io/acme/jobs/1',
     'https://jobs.lever.co/acme/1',
@@ -1288,49 +1319,44 @@ test('workDomain gives the employer’s own domain and nothing for boards, ATS o
   for (const raw of others) assert.equal(kit.workDomain(raw), '', String(raw));
 });
 
-test(
-  'workDomain gives nothing for the job sites Companion itself lists',
-  { todo: 'companion-kit-people.js:17 names 27 hosts; most of the 97 job sites are not among them' },
-  () => {
-    const taken = kit.JOB_SITES.filter(({ url }) => kit.workDomain(url)).map(({ id }) => id);
-    assert.deepEqual(taken, []);
-  },
-);
+test('workDomain gives nothing for the job sites Companion itself lists', () => {
+  const taken = kit.JOB_SITES.filter(({ url }) => kit.workDomain(url)).map(({ id }) => id);
+  assert.deepEqual(taken, []);
+});
 
-test(
-  'workDomain gives nothing for the other ATS and mail hosts',
-  { todo: 'companion-kit-people.js:17 misses ATS hosts extract-url.js knows, and common mail hosts' },
-  () => {
-    const hosts = [
-      'https://acme.applytojob.com/apply/1',
-      'https://ats.rippling.com/acme/jobs/1',
-      'https://acme.pinpointhq.com/jobs/1',
-      'https://acme.eightfold.ai/careers/1',
-      'https://acme.fa.oraclecloud.com/hcmUI/job/1',
-      'https://acme.wd1.myworkdaysite.com/recruiting/1',
-      'https://app.joinhandshake.com/jobs/1',
-      'https://www.glassdoor.co.uk/job-listing/1',
-      'jane@hotmail.com',
-      'jane@icloud.com',
-    ];
-    assert.deepEqual(
-      hosts.filter((raw) => kit.workDomain(raw)),
-      [],
-    );
-  },
-);
+test('workDomain gives nothing for the other ATS and mail hosts', () => {
+  const hosts = [
+    'https://acme.applytojob.com/apply/1',
+    'https://ats.rippling.com/acme/jobs/1',
+    'https://acme.pinpointhq.com/jobs/1',
+    'https://acme.eightfold.ai/careers/1',
+    'https://acme.fa.oraclecloud.com/hcmUI/job/1',
+    'https://acme.wd1.myworkdaysite.com/recruiting/1',
+    'https://app.joinhandshake.com/jobs/1',
+    'https://www.glassdoor.co.uk/job-listing/1',
+    'jane@hotmail.com',
+    'jane@icloud.com',
+  ];
+  assert.deepEqual(
+    hosts.filter((raw) => kit.workDomain(raw)),
+    [],
+  );
+});
 
 test('emailGuesses lists the usual address shapes for a name at the employer', () => {
-  assert.deepEqual(kit.emailGuesses('José Álvarez-García, PhD', 'https://careers.acme.com/jobs/1'), [
-    { address: 'jose.alvarezgarcia@acme.com', shape: 'first.last' },
-    { address: 'jalvarezgarcia@acme.com', shape: 'flast' },
-    { address: 'jose@acme.com', shape: 'first' },
-    { address: 'josealvarezgarcia@acme.com', shape: 'firstlast' },
-    { address: 'josea@acme.com', shape: 'firstl' },
-    { address: 'jose_alvarezgarcia@acme.com', shape: 'first_last' },
-    { address: 'alvarezgarcia.jose@acme.com', shape: 'last.first' },
-    { address: 'alvarezgarcia@acme.com', shape: 'last' },
-  ]);
+  assert.deepEqual(
+    kit.emailGuesses('José Álvarez-García, PhD', 'https://careers.acme.com/jobs/1'),
+    [
+      { address: 'jose.alvarezgarcia@acme.com', shape: 'first.last' },
+      { address: 'jalvarezgarcia@acme.com', shape: 'flast' },
+      { address: 'jose@acme.com', shape: 'first' },
+      { address: 'josealvarezgarcia@acme.com', shape: 'firstlast' },
+      { address: 'josea@acme.com', shape: 'firstl' },
+      { address: 'jose_alvarezgarcia@acme.com', shape: 'first_last' },
+      { address: 'alvarezgarcia.jose@acme.com', shape: 'last.first' },
+      { address: 'alvarezgarcia@acme.com', shape: 'last' },
+    ],
+  );
   assert.deepEqual(
     kit.emailGuesses('Jane (JD) Mary Doe', 'acme.com').map(({ address }) => address),
     [
@@ -1426,22 +1452,27 @@ test('interviewQuestions fits a junior or a plain posting, and one that states i
     'Tell me about a time you worked with someone difficult. What happened?',
   ]);
   assert.equal(plain[2].questions.includes('What is the pay range for this role?'), true);
-  const bySeniority = kit.interviewQuestions({ title: 'Nurse', insights: { seniority: 'Director' } });
+  const bySeniority = kit.interviewQuestions({
+    title: 'Nurse',
+    insights: { seniority: 'Director' },
+  });
   assert.equal(bySeniority[1].questions.length, 5);
   const reposted = kit.interviewQuestions({ title: 'Nurse' }, { record: { reposted: true } });
   assert.match(reposted[2].questions.at(-2), /open a while/);
-  const pressure = kit.interviewQuestions({ title: 'Nurse' }, { flags: { check: [{ id: 'pressure' }] } });
-  assert.equal(pressure[1].questions.at(-1), 'How do you handle pressure and deadlines that compete?');
+  const pressure = kit.interviewQuestions(
+    { title: 'Nurse' },
+    { flags: { check: [{ id: 'pressure' }] } },
+  );
+  assert.equal(
+    pressure[1].questions.at(-1),
+    'How do you handle pressure and deadlines that compete?',
+  );
 });
 
-test(
-  'interviewQuestions treats an internship as a junior role',
-  { todo: 'companion-kit-prep.js:23 matches "intern" but not "internship"' },
-  () => {
-    const how = kit.interviewQuestions({ title: 'Marketing Internship' })[1].questions;
-    assert.equal(how.includes('Tell me about something you had to learn quickly.'), true);
-  },
-);
+test('interviewQuestions treats an internship as a junior role', () => {
+  const how = kit.interviewQuestions({ title: 'Marketing Internship' })[1].questions;
+  assert.equal(how.includes('Tell me about something you had to learn quickly.'), true);
+});
 
 test('questionsSheet writes the questions as plain text to copy', () => {
   const job = { title: 'Staff Nurse', company: 'Acme Health' };
@@ -1468,7 +1499,14 @@ test('questionsSheet writes the questions as plain text to copy', () => {
 
 test('normalizeStories keeps titled stories once each, and storyText lays one out', () => {
   const stories = kit.normalizeStories([
-    { title: ' Saved   the launch ', situation: 's', task: 't', action: 'a', result: 'r', extra: 1 },
+    {
+      title: ' Saved   the launch ',
+      situation: 's',
+      task: 't',
+      action: 'a',
+      result: 'r',
+      extra: 1,
+    },
     null,
     'story',
     { id: 'untitled', title: '' },
@@ -1476,16 +1514,32 @@ test('normalizeStories keeps titled stories once each, and storyText lays one ou
     { id: 'kept', title: 'Same id again' },
   ]);
   assert.deepEqual(stories, [
-    { id: 'story-1', title: 'Saved the launch', situation: 's', task: 't', action: 'a', result: 'r' },
+    {
+      id: 'story-1',
+      title: 'Saved the launch',
+      situation: 's',
+      task: 't',
+      action: 'a',
+      result: 'r',
+    },
     { id: 'kept', title: 'Kept', situation: '', task: '', action: '', result: '' },
   ]);
-  const many = Array.from({ length: 45 }, (_, index) => ({ id: `s${index}`, title: `Story ${index}` }));
+  const many = Array.from({ length: 45 }, (_, index) => ({
+    id: `s${index}`,
+    title: `Story ${index}`,
+  }));
   assert.equal(kit.normalizeStories(many).length, 40);
   const long = kit.normalizeStories([{ title: 'T'.repeat(150), action: 'a'.repeat(1000) }])[0];
   assert.deepEqual([long.title.length, long.action.length], [100, 900]);
   assert.deepEqual(kit.normalizeStories({ title: 'Not a list' }), []);
   assert.equal(
-    kit.storyText({ title: 'Launch', situation: 'Late', task: '', action: 'Cut scope', result: 'Shipped' }),
+    kit.storyText({
+      title: 'Launch',
+      situation: 'Late',
+      task: '',
+      action: 'Cut scope',
+      result: 'Shipped',
+    }),
     'Launch\nSituation: Late\nAction: Cut scope\nResult: Shipped',
   );
   assert.equal(kit.storyText({ title: 'Only a title' }), 'Only a title');
@@ -1504,7 +1558,9 @@ const interview = () =>
 function readCalendar(file) {
   assert.ok(file.endsWith('\r\n'));
   assert.doesNotMatch(file.replaceAll('\r\n', ''), /[\r\n]/);
-  for (const line of file.slice(0, -2).split('\r\n')) assert.ok(line.length <= 75, line);
+  for (const line of file.slice(0, -2).split('\r\n')) {
+    assert.ok(Buffer.byteLength(line) <= 75, line);
+  }
   const lines = file.replaceAll('\r\n ', '').slice(0, -2).split('\r\n');
   const open = [];
   for (const line of lines) {
@@ -1537,14 +1593,21 @@ test('calendarEvent makes a timed event or a whole day', () => {
   const day = kit.calendarEvent({ title: 'Apply', start: new Date(2031, 5, 20, 15), allDay: true });
   assert.equal(day.allDay, true);
   assert.equal(day.end.getTime(), at(2031, 6, 21, 0));
-  assert.equal(kit.calendarEvent({ title: 'Call', start: hour.start, url: 'javascript:alert(1)' }).url, '');
+  assert.equal(
+    kit.calendarEvent({ title: 'Call', start: hour.start, url: 'javascript:alert(1)' }).url,
+    '',
+  );
   assert.equal(kit.calendarEvent({ title: '  ', start: hour.start }), null);
   assert.equal(kit.calendarEvent({ title: 'Call', start: 'next week' }), null);
 });
 
 test('calendarFile writes a calendar file other apps can open', () => {
   const stamp = new Date(Date.UTC(2031, 5, 1, 8, 5));
-  const day = kit.calendarEvent({ title: 'Apply: Nurse at Acme', start: new Date(2031, 5, 20), allDay: true });
+  const day = kit.calendarEvent({
+    title: 'Apply: Nurse at Acme',
+    start: new Date(2031, 5, 20),
+    allDay: true,
+  });
   const file = kit.calendarFile([interview(), null, day], stamp);
   assert.deepEqual(readCalendar(file), [
     'BEGIN:VCALENDAR',
@@ -1568,7 +1631,7 @@ test('calendarFile writes a calendar file other apps can open', () => {
     'END:VEVENT',
     'END:VCALENDAR',
   ]);
-  assert.ok(file.includes('\r\n m/jobs/1?a=1\\,2\r\n'), 'a long line continues after a space');
+  assert.match(file, /\r\nDESCRIPTION:[^\r\n]{1,63}\r\n [^\r\n]+\r\nURL:/);
   assert.deepEqual(readCalendar(kit.calendarFile(day, stamp)).slice(3, 5), [
     'BEGIN:VEVENT',
     'UID:20310620-0-ApplyNurseatAcme@job-companion',
@@ -1579,7 +1642,10 @@ test('calendarFile writes a calendar file other apps can open', () => {
 });
 
 test('calendarFile folds long lines and escapes what a calendar reads as a separator', () => {
-  const details = Array.from({ length: 30 }, (_, index) => `Point ${index + 1}: bring this, and that`);
+  const details = Array.from(
+    { length: 30 },
+    (_, index) => `Point ${index + 1}: bring this, and that`,
+  );
   const event = kit.calendarEvent({
     title: 'Panel; C:\\temp, room 2',
     start: new Date(Date.UTC(2031, 5, 14, 15, 30)),
@@ -1600,19 +1666,15 @@ test('calendarFile folds long lines and escapes what a calendar reads as a separ
   assert.equal(lines.includes('URL:'), false);
 });
 
-test(
-  'calendarFile keeps every line within 75 bytes for a title that is not Latin',
-  { todo: 'companion-kit-prep.js:147 folds by 70 characters, not by bytes as RFC 5545 asks' },
-  () => {
-    const event = kit.calendarEvent({
-      title: '面接'.repeat(30),
-      start: new Date(Date.UTC(2031, 5, 14, 15, 30)),
-    });
-    const file = kit.calendarFile(event, new Date(Date.UTC(2031, 5, 1, 8, 5)));
-    const longest = Math.max(...file.split('\r\n').map((line) => Buffer.byteLength(line)));
-    assert.ok(longest <= 75, `longest line is ${longest} bytes`);
-  },
-);
+test('calendarFile keeps every line within 75 bytes for a title that is not Latin', () => {
+  const event = kit.calendarEvent({
+    title: '面接'.repeat(30),
+    start: new Date(Date.UTC(2031, 5, 14, 15, 30)),
+  });
+  const file = kit.calendarFile(event, new Date(Date.UTC(2031, 5, 1, 8, 5)));
+  const longest = Math.max(...file.split('\r\n').map((line) => Buffer.byteLength(line)));
+  assert.ok(longest <= 75, `longest line is ${longest} bytes`);
+});
 
 test('calendarLink opens the same event in Google Calendar', () => {
   const link = new URL(kit.calendarLink(interview()));
@@ -1663,14 +1725,21 @@ test('jobDates offers the closing day and the follow-up day as whole-day events'
       'DTEND;VALUE=DATE:20310613',
     ],
   );
-  assert.equal(new URL(kit.calendarLink(dates[0].event)).searchParams.get('dates'), '20310620/20310621');
+  assert.equal(
+    new URL(kit.calendarLink(dates[0].event)).searchParams.get('dates'),
+    '20310620/20310621',
+  );
   const ids = (...args) => kit.jobDates(...args).map(({ id }) => id);
   assert.deepEqual(ids(job, {}, now), ['deadline']);
   assert.deepEqual(ids(job, undefined, now), ['deadline']);
   assert.deepEqual(ids({ ...job, validThrough: '2031-06-01' }, {}, now), []);
   assert.deepEqual(ids({ ...job, validThrough: 'soon' }, { followUpAt: 'later' }, now), []);
   assert.deepEqual(ids({ title: 'Nurse' }, { followUpAt: '2031-06-12' }, now), ['follow-up']);
-  const fromInsights = kit.jobDates({ title: 'Nurse', insights: { validThrough: '2031-06-20' } }, {}, now);
+  const fromInsights = kit.jobDates(
+    { title: 'Nurse', insights: { validThrough: '2031-06-20' } },
+    {},
+    now,
+  );
   assert.deepEqual(
     fromInsights.map(({ id, event }) => [id, event.title, event.url]),
     [['deadline', 'Apply: Nurse', '']],
@@ -1727,17 +1796,22 @@ test('searchStats counts applications a week, how far jobs got and how long repl
       perWeek: stats.perWeek,
       empty: stats.empty,
     },
-    { most: 2, applied: 4, replyRate: 50, replyDays: 5, bestDay: 'Tuesday', perWeek: 1.3, empty: false },
+    {
+      most: 2,
+      applied: 4,
+      replyRate: 50,
+      replyDays: 5,
+      bestDay: 'Tuesday',
+      perWeek: 1.3,
+      empty: false,
+    },
   );
 });
 
 test('searchStats holds back rates it cannot yet know, and reads an empty log', () => {
   const now = at(2031, 6, 11, 15);
   const few = kit.searchStats(activity.slice(0, 5), now);
-  assert.deepEqual(
-    [few.applied, few.replyRate, few.replyDays, few.bestDay],
-    [2, null, 5, ''],
-  );
+  assert.deepEqual([few.applied, few.replyRate, few.replyDays, few.bestDay], [2, null, 5, '']);
   const early = [
     { key: 'a', status: 'applied', at: iso(2031, 6, 5) },
     { key: 'a', status: 'applied', at: iso(2031, 6, 3) },
@@ -1858,7 +1932,10 @@ test('sprintProgress shows the time left and the applications sent since the sta
   const now = at(2031, 6, 10, 9);
   const sprint = kit.startSprint({ minutes: 30, target: 2 }, now);
   const sent = (...minutes) =>
-    minutes.map((minute) => ({ status: 'applied', at: new Date(now + minute * MINUTE).toISOString() }));
+    minutes.map((minute) => ({
+      status: 'applied',
+      at: new Date(now + minute * MINUTE).toISOString(),
+    }));
   const log = [...sent(-1, 1), { status: 'saved', at: new Date(now + MINUTE).toISOString() }];
   const running = kit.sprintProgress(sprint, log, now + 10 * MINUTE + 500);
   assert.deepEqual(
@@ -1975,9 +2052,16 @@ test('normalizeSnippets keeps named snippets with text, once each', () => {
       { id: 'pay', name: 'Pay', text: 'Range?' },
     ],
   );
-  const many = Array.from({ length: 35 }, (_, index) => ({ id: `s${index}`, name: 'N', text: 'T' }));
+  const many = Array.from({ length: 35 }, (_, index) => ({
+    id: `s${index}`,
+    name: 'N',
+    text: 'T',
+  }));
   assert.equal(kit.normalizeSnippets(many).length, 30);
-  assert.equal(kit.normalizeSnippets([{ name: 'Long', text: 'x'.repeat(2500) }])[0].text.length, 2000);
+  assert.equal(
+    kit.normalizeSnippets([{ name: 'Long', text: 'x'.repeat(2500) }])[0].text.length,
+    2000,
+  );
   assert.deepEqual(kit.normalizeSnippets(null), []);
   const defaults = kit.normalizeSnippets(kit.DEFAULT_SNIPPETS);
   assert.deepEqual(defaults, [...kit.DEFAULT_SNIPPETS]);
@@ -2006,27 +2090,38 @@ test('snippetValues takes its words from the job on the page and the member’s 
     site: 'linkedin',
     today: now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }),
   });
-  assert.equal(kit.snippetValues(job, { name: 'J. Doe', fullName: 'Jane Doe' }, now).name, 'J. Doe');
+  assert.equal(
+    kit.snippetValues(job, { name: 'J. Doe', fullName: 'Jane Doe' }, now).name,
+    'J. Doe',
+  );
   const bare = kit.snippetValues(null, null, now);
   assert.deepEqual(
     { ...bare, today: '' },
-    { company: '', role: '', recruiter: '', name: '', firstName: '', skills: '', site: '', today: '' },
+    {
+      company: '',
+      role: '',
+      recruiter: '',
+      name: '',
+      firstName: '',
+      skills: '',
+      site: '',
+      today: '',
+    },
   );
 });
 
-test(
-  'snippetValues does not greet the page’s stand-in contact name',
-  { todo: 'companion-kit-tools.js:255 takes "Hiring" from the "Hiring Team" extract-contacts.js:56 fills in' },
-  () => {
-    const job = { contacts: [{ name: 'Hiring Team', role: 'Recruiting / Hiring Team' }] };
-    assert.equal(kit.snippetValues(job, null, new Date(2031, 5, 12, 12)).recruiter, '');
-  },
-);
+test('snippetValues does not greet the page’s stand-in contact name', () => {
+  const job = { contacts: [{ name: 'Hiring Team', role: 'Recruiting / Hiring Team' }] };
+  assert.equal(kit.snippetValues(job, null, new Date(2031, 5, 12, 12)).recruiter, '');
+});
 
 test('fillSnippet fills the words it has and names the ones it is missing', () => {
   const values = { recruiter: '', name: 'Jane', role: 'Staff Nurse', company: '' };
   assert.deepEqual(
-    kit.fillSnippet('Hi {recruiter}, I am {name}. {unknown} {role} at {company}. {recruiter}', values),
+    kit.fillSnippet(
+      'Hi {recruiter}, I am {name}. {unknown} {role} at {company}. {recruiter}',
+      values,
+    ),
     {
       text: 'Hi {recruiter}, I am Jane. {unknown} Staff Nurse at {company}. {recruiter}',
       missing: ['recruiter', 'company'],
@@ -2061,7 +2156,10 @@ test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () =>
   assert.deepEqual(kit.normalizeToolPrefs(), usual);
   assert.deepEqual(kit.normalizeToolPrefs('prefs'), usual);
   assert.deepEqual(kit.normalizeToolPrefs({ board: 'on', quietDays: 6, hoursPerWeek: 81 }), usual);
-  assert.deepEqual(kit.normalizeToolPrefs({ board: { on: 1, mode: 'blur' }, quietDays: 121 }), usual);
+  assert.deepEqual(
+    kit.normalizeToolPrefs({ board: { on: 1, mode: 'blur' }, quietDays: 121 }),
+    usual,
+  );
   assert.deepEqual(
     kit.normalizeToolPrefs({
       history: false,
@@ -2089,7 +2187,8 @@ test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () =>
 
 test('boardVerdict gives the strongest reason to mark a listed job, or none', () => {
   const prefs = kit.normalizeToolPrefs({ words: ['senior'], board: { on: true, opened: true } });
-  const verdict = (title, facts, use = prefs) => kit.boardVerdict({ title }, { prefs: use, ...facts });
+  const verdict = (title, facts, use = prefs) =>
+    kit.boardVerdict({ title }, { prefs: use, ...facts });
   assert.deepEqual(verdict('Nurse', { status: 'applied' }), { mode: 'dim', why: 'Applied' });
   assert.deepEqual(verdict('Nurse', { status: 'interviewing' }), { mode: 'dim', why: 'Applied' });
   assert.deepEqual(verdict('Nurse', { status: 'saved', skipped: true }), {
@@ -2117,10 +2216,13 @@ test('boardVerdict gives the strongest reason to mark a listed job, or none', ()
     board: { on: true, mode: 'hide', applied: false, skipped: false, words: false },
   });
   assert.equal(verdict('Senior Nurse', { status: 'applied', skipped: true }, narrow), null);
-  assert.deepEqual(verdict('Senior Nurse', all, { ...narrow, board: { ...narrow.board, opened: true } }), {
-    mode: 'hide',
-    why: 'Opened before',
-  });
+  assert.deepEqual(
+    verdict('Senior Nurse', all, { ...narrow, board: { ...narrow.board, opened: true } }),
+    {
+      mode: 'hide',
+      why: 'Opened before',
+    },
+  );
 });
 
 test('makeBackup and readBackup carry the kept data out and back in', () => {
@@ -2174,10 +2276,13 @@ test('readBackup turns away files that are not a Companion backup', () => {
     ok: false,
     error: 'This backup was made by a newer Companion. Update the extension first.',
   });
-  assert.deepEqual(kit.readBackup(`{"app":"job-companion","pad":"${'x'.repeat(4_000_000)}"}`, { keys }), {
-    ok: false,
-    error: 'That file is too large to be a Companion backup.',
-  });
+  assert.deepEqual(
+    kit.readBackup(`{"app":"job-companion","pad":"${'x'.repeat(4_000_000)}"}`, { keys }),
+    {
+      ok: false,
+      error: 'That file is too large to be a Companion backup.',
+    },
+  );
   const odd = file({
     app: 'job-companion',
     format: 1,
@@ -2185,5 +2290,11 @@ test('readBackup turns away files that are not a Companion backup', () => {
     savedAt: 'yesterday',
     data: { history: [], linearJobSettings: { connectionToken: 'x' }, __proto__: { a: 1 } },
   });
-  assert.deepEqual(odd, { ok: true, data: { history: [] }, savedAt: '', version: 'v'.repeat(20), parts: 1 });
+  assert.deepEqual(odd, {
+    ok: true,
+    data: { history: [] },
+    savedAt: '',
+    version: 'v'.repeat(20),
+    parts: 1,
+  });
 });

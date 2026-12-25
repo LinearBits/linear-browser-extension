@@ -23,8 +23,16 @@
       ' ',
     ),
   );
-  const bare = (host) =>
-    host.replace(/^(?:www|careers?|jobs?|boards?|apply|hire|hiring|work|join|app)\./, '');
+  // "www.careers.acme.com" is acme.com; "jobs.com" stays as it is.
+  function bare(host) {
+    let name = host;
+    for (let turn = 0; turn < 3; turn += 1) {
+      const next = name.replace(/^(?:www|careers?|jobs?|boards?|apply|hire|hiring|work|join|app)\./, '');
+      if (next === name || !next.includes('.')) break;
+      name = next;
+    }
+    return name;
+  }
   /** The name a site is registered under: "glassdoor" for glassdoor.co.uk. */
   function siteName(host) {
     const labels = host.split('.');
@@ -204,7 +212,10 @@
           [last, 'last'],
         ]
       : [[first, 'first']];
-    return shapes.map(([local, shape]) => ({ address: `${local}@${host}`, shape }));
+    const seen = new Set();
+    return shapes
+      .map(([local, shape]) => ({ address: `${local}@${host}`, shape }))
+      .filter(({ address }) => !seen.has(address) && seen.add(address));
   }
 
   globalThis.__linearJobKitParts = {

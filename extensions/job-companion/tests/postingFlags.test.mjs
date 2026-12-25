@@ -68,3 +68,48 @@ test('years asked for come from what the posting wants, not from the employer’
   assert.equal(kit.postingBrief({ description: 'A master’s degree in nursing is preferred.' }).education, 'Master’s degree');
   assert.equal(kit.postingBrief({ description: 'You will support our Scrum Masters.' }).education, '');
 });
+
+test('small edges: ids, guesses, deadlines, domains, pay and hours', () => {
+  assert.deepEqual(
+    kit.normalizeStories([{ id: 'story-2', title: 'A' }, { title: 'B' }]).map(({ id, title }) => [id, title]),
+    [
+      ['story-2', 'A'],
+      ['story-3', 'B'],
+    ],
+  );
+  assert.deepEqual(
+    kit
+      .normalizeSnippets([
+        { id: 'snippet-2', name: 'A', text: 'a' },
+        { name: 'B', text: 'b' },
+        { id: 'snippet-2', name: 'C', text: 'c' },
+      ])
+      .map(({ id, name }) => [id, name]),
+    [
+      ['snippet-2', 'A'],
+      ['snippet-3', 'B'],
+    ],
+  );
+  const guesses = kit.emailGuesses('Li Li', 'acme.com').map(({ address }) => address);
+  assert.equal(new Set(guesses).size, guesses.length);
+  assert.deepEqual(guesses.slice(0, 3), ['li.li@acme.com', 'lli@acme.com', 'li@acme.com']);
+  const closes = (now) => kit.jobDates({ title: 'Nurse', validThrough: '2031-06-10' }, {}, now).map(({ id }) => id);
+  assert.deepEqual(closes(new Date(2031, 5, 10, 23)), ['deadline']);
+  assert.deepEqual(closes(new Date(2031, 5, 11, 9)), []);
+  assert.equal(kit.workDomain('https://www.careers.acme.com/job/1'), 'acme.com');
+  assert.equal(kit.workDomain('https://jobs.example/1'), 'jobs.example');
+  assert.deepEqual(kit.payFromJob({ insights: { salary: { min: 0, max: 60000, unit: 'year', currency: 'usd' } } }), {
+    amount: 60000,
+    max: null,
+    unit: 'year',
+    currency: 'USD',
+  });
+  assert.equal(kit.normalizeToolPrefs({ hoursPerWeek: 37.5 }).hoursPerWeek, 37.5);
+  assert.equal(kit.normalizeToolPrefs({ hoursPerWeek: 'x' }).hoursPerWeek, 40);
+  assert.equal(kit.normalizeToolPrefs({ hoursPerWeek: 200 }).hoursPerWeek, 40);
+  assert.equal(
+    kit.postingBrief({ description: 'Bachelor’s degree required; a PhD is a plus.' }).education,
+    'Bachelor’s degree',
+  );
+  assert.equal(kit.postingBrief({ description: 'A PhD in chemistry is required.' }).education, 'Doctorate');
+});

@@ -79,20 +79,22 @@
     return found.sort((a, b) => b.min - a.min)[0] || null;
   }
 
+  // "Bachelor's required, a PhD is a plus" asks for a bachelor's: the lowest level named.
   function educationAsked(text) {
-    const level = /\b(?:ph\.?d|doctorate)\b/i.test(text)
-      ? 'Doctorate'
-      : /\bmaster(?:'|’)s\b|\bmasters? (?:degree|level|qualification)\b|\bmasters in\b|\bmaster of (?:science|arts|business|engineering|public)\b|\bm\.?sc\b|\bmba\b/i.test(
-            text,
-          )
-        ? 'Master’s degree'
-        : /\bbachelor(?:'|’)?s?\b|\bb\.?sc?\b|\bundergraduate degree\b|\bcollege degree\b|\buniversity degree\b/i.test(
+    const level =
+      /\bbachelor(?:'|’)?s?\b|\bb\.?sc?\b|\bundergraduate degree\b|\bcollege degree\b|\buniversity degree\b/i.test(
+        text,
+      )
+        ? 'Bachelor’s degree'
+        : /\bmaster(?:'|’)s\b|\bmasters? (?:degree|level|qualification)\b|\bmasters in\b|\bmaster of (?:science|arts|business|engineering|public)\b|\bm\.?sc\b|\bmba\b/i.test(
               text,
             )
-          ? 'Bachelor’s degree'
-          : /\bdegree\b/i.test(text)
-            ? 'A degree'
-            : '';
+          ? 'Master’s degree'
+          : /\b(?:ph\.?d|doctorate)\b/i.test(text)
+            ? 'Doctorate'
+            : /\bdegree\b/i.test(text)
+              ? 'A degree'
+              : '';
     if (!level) return '';
     return /or equivalent|equivalent (?:practical |work )?experience/i.test(text)
       ? `${level}, or the same experience`

@@ -217,8 +217,10 @@
   function payFromJob(job) {
     const salary = job?.insights?.salary;
     const unit = clean(salary?.unit, 12).toLowerCase() || 'year';
-    const amount = Number(salary?.min ?? salary?.value ?? salary?.max);
-    if (!Number.isFinite(amount) || amount <= 0 || !PAY_UNITS.includes(unit)) return null;
+    const amount = [salary?.min, salary?.value, salary?.max]
+      .map(Number)
+      .find((number) => Number.isFinite(number) && number > 0);
+    if (!amount || !PAY_UNITS.includes(unit)) return null;
     return {
       amount,
       max: Number(salary?.max) > amount ? Number(salary.max) : null,
@@ -229,16 +231,29 @@
 
   // ---------------------------------------------------------------- Snippets
 
-  function normalizeSnippets(raw) {
+  /** Gives each item without an id one that no other item has; a repeated id keeps the first. */
+  function withIds(list, prefix) {
+    const taken = new Set(list.map((item) => item.id).filter(Boolean));
     const seen = new Set();
-    return (Array.isArray(raw) ? raw : [])
-      .filter(isRecord)
-      .map((snippet, index) => ({
-        id: clean(snippet.id, 40) || `snippet-${index + 1}`,
-        name: clean(snippet.name, 60),
-        text: String(snippet.text ?? '').slice(0, 2000).trim(),
-      }))
-      .filter((snippet) => snippet.name && snippet.text && !seen.has(snippet.id) && seen.add(snippet.id))
+    return list.filter((item, index) => {
+      if (!item.id) {
+        let number = index + 1;
+        while (taken.has(`${prefix}-${number}`)) number += 1;
+        item.id = `${prefix}-${number}`;
+        taken.add(item.id);
+      }
+      return !seen.has(item.id) && seen.add(item.id);
+    });
+  }
+
+  function normalizeSnippets(raw) {
+    const snippets = (Array.isArray(raw) ? raw : []).filter(isRecord).map((snippet) => ({
+      id: clean(snippet.id, 40),
+      name: clean(snippet.name, 60),
+      text: String(snippet.text ?? '').slice(0, 2000).trim(),
+    }));
+    return withIds(snippets, 'snippet')
+      .filter((snippet) => snippet.name && snippet.text)
       .slice(0, MAX_SNIPPETS);
   }
 
@@ -290,7 +305,7 @@
       steps: parts.normalizeSteps ? parts.normalizeSteps(value.steps) : [],
       school: clean(value.school, 80),
       quietDays: whole(value.quietDays, 7, 120, 21),
-      hoursPerWeek: whole(value.hoursPerWeek, 1, 80, 40),
+      hoursPerWeek: whole(Number(value.hoursPerWeek) * 2, 2, 160, 80) / 2,
       board: {
         on: board.on === true,
         mode: BOARD_MODES.includes(board.mode) ? board.mode : 'dim',
