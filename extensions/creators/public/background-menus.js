@@ -17,6 +17,7 @@ export function createActionHandlers({
   liveWindow,
   displayFor,
   openDock,
+  desk,
 }) {
   async function dockAction(message) {
     switch (message.action) {
@@ -61,7 +62,9 @@ export function createActionHandlers({
         await chrome.runtime.openOptionsPage();
         return { ok: true };
       default:
-        return { ok: false, error: 'Unknown dock action.' };
+        return desk?.handles(message.action)
+          ? desk.action(message)
+          : { ok: false, error: 'Unknown dock action.' };
     }
   }
 

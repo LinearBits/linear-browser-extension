@@ -18,6 +18,7 @@ import {
 import { createLayoutAndPrompterHandlers } from './background-layout.js';
 import { createStudioHandlers } from './background-studio.js';
 import { createActionHandlers, registerContextAndInstallListeners } from './background-menus.js';
+import { createDesk } from './background-desk.js';
 
 // LinearBits Creators keeps every control off the recorded page. The dock and the prompter
 // are separate Chrome windows, so an OBS Window Capture of the page records only the page
@@ -103,6 +104,7 @@ async function dockState() {
     prompterOpen: Boolean(prompter),
     cleanWindow: Boolean(tab && clean?.tabId === tab.id),
     studio: Boolean(studioUrl(savedStudio)),
+    ...(await desk.state()),
   };
 }
 
@@ -182,6 +184,7 @@ async function setTarget(tab) {
     await chrome.storage.session.set({ captureTargetTabId: tab.id });
   if (await liveWindow('captureDockWindowId')) await attach(tab.id);
   broadcast();
+  desk.onTarget(tab);
   return true;
 }
 
@@ -256,6 +259,14 @@ const layoutHandlers = createLayoutAndPrompterHandlers({
 const studioHandlers = createStudioHandlers({
   showPrompter: layoutHandlers.showPrompter,
   lastNormalWindowId: layoutHandlers.lastNormalWindowId,
+});
+
+const desk = createDesk({
+  targetTab,
+  dockOpen: () => liveWindow('captureDockWindowId'),
+  snapshots,
+  docks,
+  broadcast,
 });
 
 // ── Commands to the page ──────────────────────────────────────────────────────────────
@@ -350,6 +361,7 @@ const { dockAction, menuAction } = createActionHandlers({
   liveWindow,
   displayFor,
   openDock,
+  desk,
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -396,6 +408,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           .then(() => ({ ok: true })),
         sendResponse,
       );
+    case 'creators-kit-event':
+      return respond(desk.onEvent(message, sender), sendResponse);
     case 'capture-menu-action':
       return respond(menuAction(message, sender), sendResponse, {
         ok: false,
@@ -493,10 +507,12 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.url || change.status === 'loading') snapshots.delete(tabId);
+  if (change.status === 'loading') desk.onLoading(tabId);
   if (!change.url && !change.title && change.status !== 'complete') return;
   void chrome.storage.session.get('captureTargetTabId').then(async ({ captureTargetTabId }) => {
     if (captureTargetTabId === tabId) {
       broadcast();
+      if (recordingUrl(tab.url)) desk.onTarget(tab);
       return;
     }
     if (!tab.active || !recordingUrl(tab.url)) return;
@@ -508,6 +524,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   snapshots.delete(tabId);
   tabQueues.delete(tabId);
+  desk.onRemoved(tabId);
   void serial(async () => {
     const [{ captureTargetTabId, captureCleanWindow }, list] = await Promise.all([
       chrome.storage.session.get(['captureTargetTabId', 'captureCleanWindow']),
@@ -555,7 +572,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
     return { dockClosed, prompterClosed };
   }).then(async ({ dockClosed, prompterClosed }) => {
     // Closing the dock hands the page back: marks clear and the site panel returns.
-    if (dockClosed) await detachAll();
+    if (dockClosed) await desk.onDockClosed().then(detachAll, detachAll);
     if (prompterClosed) broadcast();
   });
 });
