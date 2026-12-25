@@ -18,7 +18,7 @@ Field-by-field values for the [Developer Dashboard](https://chrome.google.com/we
 
 Only one version can be in review. If an older draft is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the `0.11.0` ZIP and submit. The published version stays live until a review passes. `0.11.0` needs no server change of its own; the `linear-job` server release for `0.10.0` (`#50` and `#51`) must still be deployed **before** publishing so shared skipped companies and the Settings Plan row activate (on older servers, skipped companies stay in the browser and the Plan row stays hidden). Update the public privacy page (`BrowserExtensionPrivacyPage.tsx` in `linear-job`) with the **History, reminders and tools** section of `privacy-policy.md` before publishing.
 
-Not yet exercised in a real Chrome profile for `0.11.0`: the reminder and sprint notifications, the **Insert snippet** right-click menu, and parking tabs. They are covered by unit tests with a fake `chrome` API; load the unpacked build and try each once before upload.
+`npm run test:chrome` loads the built extension in real Chrome and passes for `0.11.0`, including the dock at 320 to 480 px, History logging the job, a reminder setting and clearing its alarm, and the Tools tab saving a checklist step. Not yet exercised in a real Chrome profile: the reminder and sprint notices as Chrome shows them, the **Insert snippet** right-click menu, and parking tabs. They are covered by unit tests with a fake `chrome` API; load the unpacked build and try each once before upload.
 
 ## Current package
 

@@ -1134,15 +1134,69 @@ async function runE2E(testDir) {
           return rect.width > 0 && rect.height > 0 && rect.left >= parent.left && rect.right <= parent.right;
         }).length;
       })()`);
-      assert.equal(visibleIcons, 6, `Brand and five workspace icons fit at ${width}px`);
+      assert.equal(visibleIcons, 7, `Brand and six workspace icons fit at ${width}px`);
       await waitFor(() => cdp.evalInSession(popupSession, `(() => {
-        const header = document.getElementById('appbar');
-        const tabs = document.querySelector('.tabs');
-        return parseFloat(getComputedStyle(tabs).top) >= header.offsetHeight;
-      })()`), { label: `sticky tabs clear the header at ${width}px` });
+        const header = document.getElementById('appbar').getBoundingClientRect();
+        const dock = document.querySelector('.tabs').getBoundingClientRect();
+        return dock.top >= header.bottom && Math.abs(dock.bottom - innerHeight) <= 1;
+      })()`), { label: `the dock sits at the bottom, clear of the header, at ${width}px` });
     }
     await cdp.send('Emulation.setDeviceMetricsOverride',
       { width: 680, height: 860, deviceScaleFactor: 2, mobile: false }, popupSession);
+
+    console.log('5c. History, a reminder and the Tools tab, through the real service worker...');
+    const desk = await cdp.evalInSession(popupSession, `(async () => {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const until = async (test) => {
+        for (let turn = 0; turn < 60; turn += 1) {
+          if (await test()) return true;
+          await wait(100);
+        }
+        return false;
+      };
+      const stored = async (key) => (await chrome.storage.local.get(key))[key];
+      const tabBefore = document.querySelector('.tab[aria-selected="true"]').id;
+      const logged = await until(async () => (await stored('linearJobJournalV1'))?.length > 0);
+      const [entry] = (await stored('linearJobJournalV1')) || [];
+
+      document.getElementById('homeRemind').click();
+      document.querySelector('#homeRemindMenu button:nth-of-type(2)').click();
+      const reminded = await until(async () => Boolean(await chrome.alarms.get('linear-job-nudge')));
+      const reminders = ((await stored('linearJobNudgesV1')) || []).length;
+
+      document.getElementById('tab-tools').click();
+      await until(() => document.querySelectorAll('#toolHome .tool-tile:not(:disabled)').length === 11);
+      const tiles = document.querySelectorAll('#toolHome .tool-tile:not(:disabled)').length;
+      document.querySelector('[data-tool="checklist"]').click();
+      await until(() => document.querySelectorAll('#toolSheetBody input[type="checkbox"]').length > 0);
+      const steps = document.querySelectorAll('#toolSheetBody input[type="checkbox"]').length;
+      document.querySelector('#toolSheetBody input[type="checkbox"]').click();
+      const ticked = await until(async () =>
+        Object.keys((await stored('linearJobChecklistsV1'))?.jobs || {}).length === 1);
+      document.getElementById('toolBack').click();
+
+      document.getElementById('tab-track').click();
+      document.getElementById('trackViewHistory').click();
+      await until(() => document.querySelectorAll('#journalList .journal-row').length > 0);
+      const rows = document.querySelectorAll('#journalList .journal-row').length;
+      document.getElementById('trackViewWeek').click();
+
+      await chrome.runtime.sendMessage({ action: 'journal:removeNudge', url: entry?.key });
+      const cleared = await until(async () => !(await chrome.alarms.get('linear-job-nudge')));
+      document.getElementById(tabBefore).click();
+      return { logged, title: entry?.title, visits: entry?.visits, reminded, reminders, tiles, steps, ticked, rows, cleared };
+    })()`);
+    assert.equal(desk.logged, true, 'the job on the page is added to History');
+    assert.match(desk.title, /\S/);
+    assert.equal(desk.visits, 1);
+    assert.equal(desk.reminded, true, 'a reminder sets its alarm in Chrome');
+    assert.equal(desk.reminders, 1);
+    assert.equal(desk.tiles, 11, 'every tool is offered while a job is open');
+    assert.equal(desk.steps, 6);
+    assert.equal(desk.ticked, true, 'a ticked step is saved for this job');
+    assert.equal(desk.rows, 1, 'Track → History lists the job');
+    assert.equal(desk.cleared, true, 'removing the reminder clears its alarm');
+    console.log('   -> History logged the job, a reminder set and cleared its alarm, and the Tools tab opened a tool!');
 
     await cdp.evalInSession(popupSession, `renderInsights({ ...state.job, description: 'Please pay an upfront training fee before applying.' })`);
     const highConcern = await cdp.evalInSession(popupSession, `document.getElementById('postingHealthBadge').textContent`);
