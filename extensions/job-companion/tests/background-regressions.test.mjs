@@ -499,7 +499,7 @@ test('F085: account switch during in-flight feature writes prevents Account A da
   const remRes = await send({
     action: 'setFollowUpReminder',
     job: { canonicalUrl: 'https://jobs.example.com/job/a', fingerprint: 'fp-a', title: 'Account A Role', company: 'Co A' },
-    targetDate: '2026-12-25',
+    targetDate: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
   });
   assert.equal(remRes.ok, false);
   assert.match(remRes.error, /connection changed/i);
