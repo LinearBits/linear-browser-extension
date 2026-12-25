@@ -5,6 +5,8 @@ A Chrome extension for people who record their screen to teach. A small floating
 - [What it does](#what-it-does)
 - [Install, update and remove](#install-update-and-remove)
 - [First recording](#first-recording)
+- [Time a take and publish it](#time-a-take-and-publish-it)
+- [Studio: what viewers see on the page](#studio-what-viewers-see-on-the-page)
 - [Speak from points](#speak-from-points)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Supported sites](#supported-sites)
@@ -25,6 +27,9 @@ A Chrome extension for people who record their screen to teach. A small floating
 - **Read a script.** The teleprompter plays pasted or written text at a set pace, stays above other windows by default, and exports SRT or VTT captions.
 - **Put the dock where you want it.** It floats along the bottom by default. Move it to the top, left or right in **Layout**, or drag it anywhere. Each menu is one compact grid, and every cell shows its shortcut.
 - **Arrange the screen.** **Layout → Arrange windows** gives the page an exact 16:9 size, places the prompter under the camera and keeps the dock clear of the page. It then shows the crop to enter in OBS.
+- **Time the take.** A take clock on the dock notes each page you show and each chapter you mark. When you finish, it writes the YouTube chapters, the links and a description. See [Time a take and publish it](#time-a-take-and-publish-it).
+- **Put yourself and your words on the page.** The **Studio** menu draws a camera bubble, live captions, title and end cards, Subscribe and Like pop-ups, reactions and a progress bar on the recorded page. It also enlarges the pointer, hides cookie banners and chat bubbles, zooms on each click and types text for you. See [Studio](#studio-what-viewers-see-on-the-page).
+- **Find any command.** Press <kbd>/</kbd> in the dock and type a few letters, such as `cam` or `chapter`.
 - **Mark takes.** Flag good takes and retakes while you record, then copy the markers as chapters or CSV.
 - **Point from the page.** Right-click an element and use the **LinearBits Creators** menu to spotlight, zoom, frame, blur or hide it. The same menu shows the dock and clears annotations.
 
@@ -48,6 +53,48 @@ The extension requires Chrome 116 or later.
 4. Apply the crop the dock shows.
 5. Open the prompter and paste a script or an outline. Choose **Speak from points** (**Turn into points** for a script) or **Read every word**, then press <kbd>Space</kbd>.
 6. Pick a tool and draw. Press <kbd>Esc</kbd> to use the page normally again.
+
+## Time a take and publish it
+
+The **take clock** is the tall button at the start of the dock. Press it, or press <kbd>.</kbd>, when your recorder starts. Press it again to pause.
+
+While the clock runs, the dock notes:
+
+- **Each page you show**, with the time on the clock. Tracking parameters such as `utm_source` are removed from the address. Pages in private windows are never noted.
+- **Each chapter you mark.** Press <kbd>W</kbd>. To name it first, open **Session** (<kbd>Shift</kbd>+<kbd>E</kbd>) and type the name.
+- **Good takes and retakes** you flag with <kbd>Shift</kbd>+<kbd>R</kbd> and <kbd>R</kbd>.
+- **Steps**, when the step guide is on. See [Studio](#studio-what-viewers-see-on-the-page).
+
+The **Session** menu has five tabs:
+
+| Tab | Use it to |
+| --- | --- |
+| Take | Start, pause, finish or throw away the take. Name chapters. Set a planned length and show a progress bar on the page |
+| Pages | See the pages shown so far, and keep a **run sheet**: the pages you plan to show, in order, each with a cue. <kbd>></kbd> opens the next one in the recorded tab and <kbd><</kbd> the one before |
+| Publish | Copy the description, the chapters, the links or the steps. The tab warns you when YouTube would not show the chapters: it needs three or more, the first at 0:00, each at least 10 seconds long |
+| History | Open, copy or delete a finished session. The last 30 are kept |
+| Check | A pre-flight check before you record: page linked, page text size, window size, sound, microphone, prompter, marks left on the page, battery. Most lines have a one-press fix |
+
+**Finish & save** stops the clock and keeps the session. A session with no page, chapter or step, or under five seconds long, is not kept.
+
+## Studio: what viewers see on the page
+
+Open **Studio** with <kbd>Shift</kbd>+<kbd>D</kbd>. Everything here is drawn on the recorded page, so a window capture records it. Nothing is added to a page until you switch something on, and closing the dock removes all of it.
+
+| Tab | What it does |
+| --- | --- |
+| On camera | A **camera bubble** in a circle, rounded square or wide frame, in three sizes. Drag it anywhere on the page. **Live captions** show what you say at the bottom of the page |
+| Cards & pop-ups | A title card, a chapter card and an end card. **Subscribe**, **Like**, **Link below** and your own text as a pop-up. Six reactions and confetti |
+| Pointer & page | A larger pointer that can hide when it is still. **Zoom on click**. **Tidy page** hides cookie banners, chat bubbles and newsletter pop-ups. Page text size from 100% to 200%. Mute the page's sound. Pick an ink color from anywhere on screen |
+| Type & steps | The **typewriter** types saved text into the field you clicked, at a steady pace. The **step guide** writes one line for each click and each field you fill in, such as `Click “Create project”` |
+
+Things to know:
+
+- Chrome asks for the camera in the dock window the first time you switch the bubble on, in the extension's name. The website you record never gets the camera, and the bubble also works on sites that forbid cameras. The picture is shown in the bubble only. It is not recorded or stored, and it is not sent to any server.
+- Live captions use Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it.
+- The typewriter does not type into password fields, and the step guide never notes what you type.
+- Zoom on click skips dialogs and anything pinned to the window, such as a sticky header.
+- Page text size and mute go back to normal when you close the dock or record another tab.
 
 ## Speak from points
 
@@ -103,6 +150,10 @@ In the dock, keys work without <kbd>Ctrl</kbd> or <kbd>⌘</kbd>. Press <kbd>?</
 | <kbd>0</kbd> | Reset zoom |
 | <kbd>Shift</kbd>+<kbd>N</kbd> | Save a PNG snapshot |
 | <kbd>R</kbd>, <kbd>Shift</kbd>+<kbd>R</kbd> | Flag a retake, flag a good take |
+| <kbd>.</kbd> | Start or pause the take clock |
+| <kbd>W</kbd> | Mark a chapter |
+| <kbd>></kbd>, <kbd><</kbd> | Open the next or the previous page on the run sheet |
+| <kbd>/</kbd>, or <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) | Search every command |
 | <kbd>Space</kbd> | Play or pause the script, go to the next point, or open the prompter |
 | <kbd>J</kbd> | Open or close the prompter |
 | <kbd>Shift</kbd>+<kbd>V</kbd>, <kbd>Shift</kbd>+<kbd>U</kbd> | Start or stop the microphone meter, mute it |
@@ -123,8 +174,9 @@ Every menu opens with <kbd>Shift</kbd> and a letter:
 | <kbd>Shift</kbd>+<kbd>X</kbd> | Privacy | <kbd>Shift</kbd>+<kbd>K</kbd> | Take markers |
 | <kbd>Shift</kbd>+<kbd>I</kbd> | Ink | <kbd>Shift</kbd>+<kbd>O</kbd> | More |
 | <kbd>Shift</kbd>+<kbd>G</kbd> | Stage | <kbd>?</kbd> | Keyboard shortcuts |
+| <kbd>Shift</kbd>+<kbd>E</kbd> | Session | <kbd>Shift</kbd>+<kbd>D</kbd> | Studio |
 
-While a menu is open, the key drawn on a cell runs that cell. Those keys win over the ones above until you close the menu.
+While a menu is open, the key drawn on a cell runs that cell. Those keys win over the ones above until you close the menu. In **Session** and **Studio**, <kbd>1</kbd> to <kbd>5</kbd> switch tabs.
 
 While the dock is attached and a drawing tool is active, the page itself also takes tool letters, <kbd>1</kbd> to <kbd>8</kbd> and undo or redo. With the pointer selected, the page keeps its own keys.
 
@@ -139,26 +191,31 @@ Script exchange is narrower than drawing. Only a creator studio on a trusted ori
 | Permission | Why |
 | --- | --- |
 | `storage` | Keeps scripts, notes and settings in this Chrome profile |
-| `scripting` | Adds the page bridge to tabs that were open at install or update, and the drawing layer to pages that do not have their own |
+| `scripting` | Adds the page bridge to tabs that were open at install or update, the drawing layer to pages that do not have their own, and the Studio layer when you switch something on |
 | `system.display` | Reads the screen's work area so **Arrange windows** can place the page, dock and prompter |
 | `contextMenus` | Adds the **LinearBits Creators** right-click menu |
 | `https://*/*`, `http://*/*` | Lets the bridge relay dock commands to whichever page you are recording |
 
-Chrome asks separately for the microphone or for a tab, window or screen when you start the level meter, voice follow or the prompter's own recorder.
+Chrome asks separately for the microphone or for a tab, window or screen when you start the level meter, voice follow, live captions or the prompter's own recorder. It asks for the camera, in the dock window, when you switch on the camera bubble.
+
+The take clock reads the address and title of the recorded tab through the host permissions above. The extension does not ask for the `tabs` or `history` permission and does not read Chrome's browsing history.
 
 ## Data
 
 | What | Where it goes |
 | --- | --- |
 | Scripts, talking points, bookmarks, retake notes and settings | `chrome.storage.local` in this profile |
-| Current dock, prompter and tab state | `chrome.storage.session`, cleared when Chrome closes |
+| Current dock, prompter and tab state, and the take in progress | `chrome.storage.session`, cleared when Chrome closes |
+| Finished sessions (pages shown, chapters, take flags, steps), the run sheet, Studio text and saved typewriter text | `chrome.storage.local` in this profile. 30 sessions at most. Delete them in **Session → History** or in settings |
+| Pages shown during a take | Noted only while the take clock runs, only for the recorded tab, and never in a private window |
+| Camera bubble | Opened by the dock and shown on the recorded page through a connection inside this browser. No picture is recorded or stored, and none goes to a server or to the website |
 | Page content | Read in the page to place marks and blur regions. It is not stored or sent |
 | Microphone level meter | Measured in the dock. No audio is recorded or sent |
 | Recordings made with the prompter's recorder | Downloaded to your computer when you stop. They are not uploaded |
 | Scripts linked to a creator studio | Sent from the studio when you choose to. Later note changes go back to the matching studio tab on a trusted origin |
 | Scripts not linked to a studio | Stay in this profile. If you set a studio address, that studio's page can read up to 100 of them so that you can import them |
 
-The extension's code makes no requests to a server. Two features rely on a browser service: **Follow voice** in a script and **By voice** in points use Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it. Leave them off to keep audio on the device.
+The extension's code makes no requests to a server. Three features rely on a browser service: **Follow voice** in a script, **By voice** in points and **Live captions** in Studio use Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it. Leave them off to keep audio on the device.
 
 ## Settings
 
@@ -171,6 +228,8 @@ Open the settings page from **Details → Extension options** in `chrome://exten
 | Keep the prompter on top | On | Pins the prompter above every app. Chrome allows one such window at a time |
 | Keep the dock clear of the page | On | Shrinks a page window that would sit under the dock, on whichever edge the dock is |
 | Studio address | Empty | Address of an optional LinearBits creator studio that can send scripts to the prompter |
+
+**Session history** on the same page shows how many finished sessions are kept, saves them all as one JSON file, and deletes them all after a second press.
 
 ## Development
 
@@ -238,6 +297,12 @@ flowchart LR
 
 **One window can stay on top.** Chrome allows one Document Picture-in-Picture window at a time, so it goes to the prompter. With `capturePrompterOnTop` on, the dock ([`PinnedPrompter.tsx`](src/dock/PinnedPrompter.tsx)) opens and owns that window. Only a click or key press in the dock can open it. A global shortcut or a request from the site instead sets `capturePinAsk` in session storage and brings the dock forward, which asks for <kbd>Space</kbd>.
 
+**The Studio layer is separate from the drawing engine.** [`stage-kit.js`](public/stage-kit.js) is injected only when something in Studio is switched on. It draws in a closed shadow root on the page and takes its whole state from the service worker, so a page that reloads or moves to a new address gets the same state again. It leaves the page when the dock closes or another tab is recorded.
+
+**The dock holds the camera.** A frame inside a web page would have to ask for the camera in that website's name, and many sites forbid cameras in frames. So the dock opens the camera ([`useDockCamera.ts`](src/dock/useDockCamera.ts)) and sends the picture to the bubble's frame ([`camera.html`](public/camera.html)) over a local `RTCPeerConnection`. The frame asks the service worker for the picture, and the service worker passes the dock's offer only to a frame on the recorded tab, with the camera switched on and the dock open. The frame is a separate origin, so the page cannot read the picture.
+
+**A take is a small log.** [`session-kit.js`](public/session-kit.js) holds the rules with no Chrome calls: what counts as a page, how chapters are folded so YouTube accepts them, and how the description is written. [`background-session.js`](public/background-session.js) keeps the take in session storage and finished sessions in local storage.
+
 **Right-click actions send a shape, not content.** The menu sends the element's rectangle as a `focus-rect` or `zap-point` command. The bridge looks through the capture layer and widens inline targets to their block.
 
 **Updates reach open tabs.** On install or update, the service worker injects the current bridge into tabs that are already open, because Chrome only injects content scripts on load. An unpacked install keeps running the build it loaded. `options.html` compares the running `version_name` with the one on disk and offers a reload, which is automatic with `?update=1`.
@@ -249,11 +314,14 @@ flowchart LR
 | Path | Role |
 | --- | --- |
 | [`public/background.js`](public/background.js) | Service worker entry: dock state, message routing and commands |
-| `public/background-*.js` | Layout, right-click menu, page snapshots and studio exchange |
+| `public/background-*.js` | Layout, right-click menu, page snapshots and studio exchange. [`background-session.js`](public/background-session.js) keeps the take, [`background-kit.js`](public/background-kit.js) the Studio layer, and [`background-desk.js`](public/background-desk.js) joins the two to the dock |
+| [`public/session-kit.js`](public/session-kit.js) | Take clock, pages, chapters, run sheet and the text they produce |
+| [`public/stage-kit.js`](public/stage-kit.js), [`public/stage-kit-page.js`](public/stage-kit-page.js) | The Studio layer on the page, and its pointer, tidy, zoom, typewriter and step helpers |
 | [`public/capture-hosts.js`](public/capture-hosts.js), [`public/capture-origins.js`](public/capture-origins.js) | Which pages can be recorded, and which origins can exchange scripts |
 | [`public/content.js`](public/content.js) | Page bridge |
 | [`src/tools.tsx`](src/tools.tsx) | Injected drawing engine |
 | [`src/dock/Dock.tsx`](src/dock/Dock.tsx) | Dock session and capture connection. [`DockTrays.tsx`](src/dock/DockTrays.tsx) renders the tool menus with grid cells from [`dockPrimitives.tsx`](src/dock/dockPrimitives.tsx) |
+| [`src/dock/DockSessionTray.tsx`](src/dock/DockSessionTray.tsx), [`DockStudioTray.tsx`](src/dock/DockStudioTray.tsx), [`DockPalette.tsx`](src/dock/DockPalette.tsx) | The Session and Studio menus, and the command search. [`useDesk.ts`](src/dock/useDesk.ts) holds their state |
 | [`src/dock/shortcuts.ts`](src/dock/shortcuts.ts) | Menu and dock shortcuts. A menu cell declares its own key, which both labels it and runs it |
 | [`src/dock/useDockWindow.ts`](src/dock/useDockWindow.ts) | Sizes the dock window and keeps the bar in place on each edge |
 | [`src/PrompterSurface.tsx`](src/PrompterSurface.tsx) | The prompter in either window: view and script picker, and the recorder both views share |
@@ -271,6 +339,10 @@ Repository-wide boundaries are in [Architecture](../../docs/ARCHITECTURE.md).
 | The dock and prompter appear in the recording | The recorder captures the whole display | Capture the page window instead |
 | Drawing does nothing on a page | The page is excluded, or it was open before the extension loaded | Check [Supported sites](#supported-sites), then refresh the page |
 | A shortcut does nothing | Another app or extension uses it, or Chrome is not focused | Change it, or set its scope to **Global**, at `chrome://extensions/shortcuts` |
+| The camera bubble does not appear, and the dock says Chrome blocked the camera | The camera is not allowed for the extension | Allow the camera when Chrome asks in the dock window. If you blocked it before, allow it for the extension in Chrome's camera settings, then show the camera again |
+| The camera bubble says **Starting the camera…** and stays dark | Another app holds the camera, or the computer has no network connection at all | Close the other app. The bubble was not tested with every network adapter switched off |
+| A click does not zoom | The click was in a dialog or on something pinned to the window | Use the Zoom tool for those |
+| The take clock shows no pages | The clock was paused, or the page is in a private window | Start the clock first. Private windows are never noted |
 | The prompter is not above other apps | **Keep the prompter on top** is off, or another Picture-in-Picture window took its place | Turn the setting on and open the prompter again from the dock |
 | `Unable to locate @linearbits/recording-tools …` during a build | The shared source is missing | Run `npm run prepare:sources` at the repository root |
 | `CAPTURE_TRUSTED_ORIGINS accepts exact HTTPS or loopback HTTP origins.` | An entry has a path, credentials or plain HTTP | List bare origins only |
