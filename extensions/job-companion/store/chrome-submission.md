@@ -1,32 +1,34 @@
 # Chrome Web Store submission sheet
 
-Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.10.0**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
+Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.11.0**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
 
-## Preflight result (0.10.0)
+## Preflight result (0.11.0)
 
-`0.10.0` retains the existing permissions and opens on **Home**: the detected job with its next step, one search across **97 job sites** (plus custom URLs, drag-to-reorder grid/list), saved searches, daily rounds with an optional reminder, **must-haves check** with copyable questions, side-by-side comparison (up to four jobs), **skipped companies** shared with Linear Jobs, batch-saving open job tabs, and a server-gated **Plan** row in Settings. See `release-notes-0.10.0.md`.
+`0.11.0` retains the existing permissions and moves the tabs to a **bottom dock** with a new **Tools** tab. It adds a local **History** of the job pages Companion reads (seen before, pay or text changed, already applied at the employer), **keep for later** and **reminders**, **Insights** in Track, **eleven tools** (checklist, posting decoder, people, practice questions, snippets with a right-click insert, pay calculator, time zones, focus sprint, parked tabs, scratchpad, exports) and **Discreet mode**. All of it stays in extension storage; nothing new is sent to a server. See `release-notes-0.11.0.md`.
 
 | Verified | Result |
 |----------|--------|
-| Local verification | `npm run release:check` passed: 157 JS / 2 JSON checks, 529 Node tests + 128 Vitest tests (657 total), reproducible package build, and all 7 marketplace media checks (`0.10.0` screenshots refreshed in `#31`) |
-| Version consistency | `0.10.0` in `package.json`, `manifest.json`, and `WHATS_NEW.version` |
-| Upload artifact | `artifacts/linear-job-chrome-v0.10.0.zip` (71 files) |
-| Archive contents | manifest, popup HTML/CSS/JS (including `popup-home.{css,js}`, `popup-sites.js`, `popup-sortable.js`, `popup-decide.js`, `popup-portal.{css,js}`, and `popup-apply-studio.{css,js}`), `companion-kit*.js` (including `needs`, `plan`, `search`, and `sites`), `theme-init.js`, `background.bundle.js`, bridge, overlay, watcher, 5 icons, and 7 license/notice files only — no tests, `dist/`, or source maps |
+| Local verification | `npm run release:check` passed: 171 JS / 2 JSON checks, 562 Node tests + 128 Vitest tests (690 total), reproducible package build, and all 7 marketplace media checks (the five screenshots were re-captured for `0.11.0` from the capture page in headless Chrome) |
+| Version consistency | `0.11.0` in `package.json`, `manifest.json`, and `WHATS_NEW.version` |
+| Upload artifact | `artifacts/linear-job-chrome-v0.11.0.zip` (84 files) |
+| Archive contents | manifest, popup HTML/CSS/JS (including `popup-home.{css,js}`, `popup-sites.js`, `popup-sortable.js`, `popup-decide.js`, `popup-portal.{css,js}`, and `popup-apply-studio.{css,js}`), `popup-shell.css`, `popup-desk.css`, `popup-journal*.js`, `popup-toolbox.js`, `popup-tools-*.js`, `companion-kit*.js` (including `needs`, `plan`, `search`, `sites`, `journal`, `tools`, `decoder`, and `calc`), `theme-init.js`, `background.bundle.js`, bridge, overlay, watcher, 5 icons, and 7 license/notice files only — no tests, `dist/`, or source maps |
 | Remote code | none; network API requests use the configured Linear Jobs origin, no `eval` or `new Function` |
 | Hardcoded secrets | none found in the packaged bundle |
 | Reviewer credentials | **Required before submit** — maintainer must provide a dedicated test account and pre-generated token in the Developer Dashboard reviewer notes |
 
-Only one version can be in review. If an older draft is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the `0.10.0` ZIP and submit. The published version stays live until a review passes. Deploy the matching `linear-job` server release (`#50` and `#51`) **before** publishing so shared skipped companies and the Settings Plan row activate (on older servers, skipped companies stay in the browser and the Plan row stays hidden).
+Only one version can be in review. If an older draft is still "Pending review", cancel it in the dashboard (Package → Cancel review), then upload the `0.11.0` ZIP and submit. The published version stays live until a review passes. `0.11.0` needs no server change of its own; the `linear-job` server release for `0.10.0` (`#50` and `#51`) must still be deployed **before** publishing so shared skipped companies and the Settings Plan row activate (on older servers, skipped companies stay in the browser and the Plan row stays hidden). Update the public privacy page (`BrowserExtensionPrivacyPage.tsx` in `linear-job`) with the **History, reminders and tools** section of `privacy-policy.md` before publishing.
+
+Not yet exercised in a real Chrome profile for `0.11.0`: the reminder and sprint notifications, the **Insert snippet** right-click menu, and parking tabs. They are covered by unit tests with a fake `chrome` API; load the unpacked build and try each once before upload.
 
 ## Current package
 
-Version `0.10.0` retains the extension ID and permissions, keeps `compact.css`, and adds Home (97 job sites, grid/list drag reorder, one search, saved searches), daily rounds and optional daily reminder, must-haves check, four-job comparison, skipped companies synced with Linear Jobs, batch save of open job tabs, and the server-driven Plan row in Settings.
+Version `0.11.0` retains the extension ID and permissions, keeps `compact.css`, and adds the bottom dock and Tools tab, the local History with keep for later and reminders, Insights, the eleven tools, Discreet mode and exports, on top of everything in `0.10.0`.
 
 ## Package tab
 
-Upload `artifacts/linear-job-chrome-v0.10.0.zip`.
+Upload `artifacts/linear-job-chrome-v0.11.0.zip`.
 
-SHA-256: `ae580669ca4aee90436aade1a0a1facb2ba21a9b0f0c9dc05564716f5d64e609`
+SHA-256: `0651c50c1bf2ed96a2e3b0518109adcfa70fb8632488a0ac5997ce492fb9be01`
 
 ## Store listing tab
 
@@ -82,7 +84,9 @@ Data usage — collected:
 - Website content (job-post text and structured job metadata on the page the user acts on; on a LinkedIn hiring post, the post's author name, headline, and profile link; when the user chooses to save open job pages together, titles and site names of non-private open tabs that look like job pages, checking only their addresses against the pipeline and reading only the tabs the user ticks)
 - User activity (submit and confirmation signals on origins the user explicitly approves; companies the user explicitly skips sync to excluded companies in their Linear Job account)
 
-Data usage — not collected: health, financial and payment information, location, and web history. The extension never builds a list of visited pages; it handles only the page the user acts on. Chosen job sites, their order, saved searches, daily rounds, reminder preference, and compared jobs stay in the browser; searches opened on a job site are placed in that site's address and are not sent to Linear Job.
+Data usage — not collected: health, financial and payment information, and location. Chosen job sites, their order, saved searches, daily rounds, reminder preference, and compared jobs stay in the browser; searches opened on a job site are placed in that site's address and are not sent to Linear Job.
+
+**Web history — decide before submitting `0.11.0`.** Up to `0.10.0` this sheet said the extension never builds a list of visited pages. That is no longer true: History keeps a list of the job postings the extension read (address, title, company, place, pay, match and visit times), for up to a year. The list is made only from pages read as job postings, never from Incognito tabs, is kept only in extension storage on the user's device, is never transmitted, and can be cleared or turned off in Track → History. Whether a list that never leaves the device must be declared as "Web history" on the dashboard is the maintainer's call; if in doubt, tick it and paste this paragraph as the explanation. `privacy-policy.md` describes History either way.
 
 Certifications, all three of which apply:
 

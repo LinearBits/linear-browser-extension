@@ -75,7 +75,7 @@ The release is older than the source in this repository:
 | Extension | Release ZIP | Version in the ZIP | Version from source | Only in the source build |
 | --- | --- | --- | --- | --- |
 | Creators | `linearbits-capture-tools-1.0.5.zip` | 1.0.5 | 1.0.6 | Speaking from points in the prompter, a dock on any screen edge, reworked settings page and window styling |
-| Job Companion | `linear-job-chrome-v0.8.4.zip` | 0.8.4 | 0.10.0 | A Home view with 97 job sites you can reorder, one search for all of them, must-haves, comparing and skipping, Ask me and Automatic modes, matching a job across websites, résumé upload, **Fill login** and the **In progress** stage |
+| Job Companion | `linear-job-chrome-v0.8.4.zip` | 0.8.4 | 0.11.0 | A bottom dock with a Tools tab, a history of the jobs you open with reminders and insights, a Home view with 97 job sites you can reorder, one search for all of them, must-haves, comparing and skipping, Ask me and Automatic modes, matching a job across websites, résumé upload, **Fill login** and the **In progress** stage |
 | Spatial Memory Rooms | `linearbits-leetcode-1.0.1.zip` | 1.0.1 | 1.0.2 | Toolbar popup, pattern picker and a control that moves the button to the other side |
 
 The package guides describe the source version. To get it, follow [Build from source](#standalone-build).
@@ -99,7 +99,7 @@ The screenshots show the packaged extensions in a fresh Chrome profile. Job Comp
 | Works on | Any `http` or `https` page | Any job page you open it on. It recognizes 22 hiring systems and 7 job boards by name | LeetCode problem pages |
 | Site access at install | All `http` and `https` sites, for the page bridge | LinearBits only. Other sites are optional and requested when a feature needs them | LeetCode |
 | Other permissions | `storage`, `scripting`, `system.display`, `contextMenus` | `activeTab`, `alarms`, `contextMenus`, `favicon`, `notifications`, `omnibox`, `scripting`, `sidePanel`, `storage`, `tabs` | None |
-| Keeps in the browser | Scripts, notes and settings | Settings, encrypted token, offline queue, notes and recent jobs | Nothing |
+| Keeps in the browser | Scripts, notes and settings | Settings, encrypted token, offline queue, notes, recent jobs, a history of the job pages it read, reminders and what you keep in Tools | Nothing |
 | Sends to a server | Nothing on its own. If you connect a creator studio, that studio's page can read your scripts and receives your note changes. **Follow voice** uses Chrome's speech recognition, which may send audio to a speech service | To the Linear Jobs server you paired with: postings you look up, score or save, your notes, tags and answers, résumés you upload, and AI Apply progress. [Reliability counts](extensions/job-companion/README.md#data) only if you turn them on | Nothing |
 | Details | [Permissions](extensions/creators/README.md#permissions), [data](extensions/creators/README.md#data) | [Permissions](extensions/job-companion/README.md#permissions), [data](extensions/job-companion/README.md#data) | [Permissions and data](extensions/leetcode/README.md#permissions-and-data) |
 

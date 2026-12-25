@@ -30,6 +30,9 @@ An optional **AI Apply** runner can submit applications you queued in Linear Job
 | Apply | Pick a résumé version, preview each field, autofill, undo, and attach your résumé or cover letter |
 | Finish | List what autofill left empty, draft answers to required questions and copy verification codes from your apply inbox |
 | Track | Mark a job in progress or applied, add notes and tags, and act on follow-ups |
+| Remember | Keep a [history](#history-reminders-and-insights) of the jobs you open. See when you saw one before, when its pay or text changed, and when you already applied at that employer. Keep a job for later or set a reminder |
+| Understand | See your search in numbers: from seen to offer, twelve weeks of activity, the skills that keep coming up, and the pay you have seen |
+| Tools | Use [eleven tools](#tools) beside any page: a checklist for each job, a posting decoder, people to reach, practice questions, snippets, a pay calculator, time zones, a focus sprint, parked tabs, a scratchpad and exports |
 | Automate | Let [AI Apply](#ai-apply-runner-opt-in) complete queued applications in a background tab |
 
 Longer work, such as managing the pipeline, contacts, interviews, cover letters and saved answers, happens in the Linear Jobs web app. Companion links to it.
@@ -40,7 +43,7 @@ Longer work, such as managing the pipeline, contacts, interviews, cover letters 
 
 **From a release.** Download `linear-job-chrome-v<version>.zip` from the [latest release](https://github.com/LinearBits/linear-browser-extension/releases/latest) and extract it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
 
-**From source.** The source is version `0.10.0`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
+**From source.** The source is version `0.11.0`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
 
 **Pair.** Saving, matching and autofill need a Linear Jobs account.
 
@@ -71,11 +74,11 @@ An applicant tracking system (ATS) is the software an employer uses to run its a
 | `activeTab` | Reads the current tab after you open Companion there |
 | `scripting` | Runs the extraction, autofill, **Fill login** and submit-detection code on pages you allowed |
 | `storage` | Keeps settings, the encrypted connection token, the offline queue and local history |
-| `alarms` | Retries queued updates, runs follow-up and job site reminders, renews the connection and, while AI Apply is on, checks the queue every minute |
+| `alarms` | Retries queued updates, runs follow-up, job and job site reminders, ends a focus sprint, renews the connection and, while AI Apply is on, checks the queue every minute |
 | `sidePanel` | Docks the same interface beside the page |
-| `tabs` | Follows the current tab in the side panel and opens job and Linear Jobs pages |
-| `contextMenus` | Adds save, autofill, highlight, clip contact and side panel to the right-click menu |
-| `notifications` | Shows reminders and tells you when an AI Apply run needs you |
+| `tabs` | Follows the current tab in the side panel, opens job and Linear Jobs pages, and parks and reopens the tabs of a window when you ask |
+| `contextMenus` | Adds save, autofill, highlight, clip contact and side panel to the right-click menu, and **Insert snippet** in a text field |
+| `notifications` | Shows reminders, tells you when a focus sprint ends and when an AI Apply run needs you |
 | `favicon` | Shows the employer's icon from Chrome's own cache |
 | `omnibox` | Adds the `lj` keyword, which searches your pipeline from the address bar |
 
@@ -101,7 +104,9 @@ You can remove optional access at any time in `chrome://extensions`. Ask me and 
 
 The popup also reads public feature flags from the same server, without your token.
 
-Nothing goes to any other server, with two exceptions that you control: autofill and AI Apply put your details into the employer's form, and opening a job site puts your search in that site's address.
+Nothing goes to any other server, with three exceptions that you control: autofill and AI Apply put your details into the employer's form, opening a job site puts your search in that site's address, and a research link, such as those in **Tools → People**, opens LinkedIn, Glassdoor or Google News with the employer's name in its address.
+
+History, reminders, Insights and everything in Tools stay in this browser. None of it is sent to Linear Jobs.
 
 **Kept in the browser:**
 
@@ -116,6 +121,10 @@ Nothing goes to any other server, with two exceptions that you control: autofill
 | Job status cache (500 jobs, 14 days), notes, tags, reminders, recent jobs | Extension storage | Erased or expired |
 | Job sites, their order and today's ticks, the reminder, searches, jobs to compare, and skipped companies that Linear Jobs has not received | Extension storage | Erased |
 | Activity log for the weekly goal (180 days) | Extension storage | Erased or expired |
+| History of the job pages Companion read (800 jobs, one year; a job kept for later stays) | Extension storage | You forget a job, clear History, or erase |
+| Reminders on jobs (50) | Extension storage | Clicked, removed or erased. One that rang is dropped after two weeks |
+| Snippets (50), parked tab sets (20 sets of 40 tabs), checklists (200 jobs) and the scratchpad | Extension storage | You delete them, or erased |
+| Focus sprint log (120 sprints), Discreet mode, your time zone and working hours, and whether History is on | Extension storage, for this browser whichever account is connected | Erased |
 | Jobs added or undone by Automatic (600) | Extension storage | Erased |
 | Data for up to five accounts you switched away from | Extension storage | Erased |
 
@@ -136,12 +145,15 @@ companion offers to connect or find jobs. On a posting, the main action changes 
 to pipeline** to **Mark applied**, then **View application** when the application ID is known.
 The stage menu updates the tracked role. Use **More job actions** (•••) to highlight skills, edit details, copy a clean link, or copy a summary.
 
-In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>H</kbd> opens Home, <kbd>1</kbd> to <kbd>4</kbd> open the other tabs, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
+The tabs sit in a dock at the bottom: **Home**, **Role**, **Apply**, **Track**, **Tools** and **Settings**. The bar at the top holds the connection, the command palette, rescan, the side panel, the theme, the shortcut list and the link to Linear Jobs.
 
-- **Home** shows the job on this page with its next step, one search and your job sites. See [Home and job sites](#home-and-job-sites).
+In the popup or side panel, <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on macOS) or <kbd>/</kbd> opens the command palette, <kbd>H</kbd> opens Home, <kbd>1</kbd> to <kbd>4</kbd> open Role, Apply, Track and Settings, <kbd>T</kbd> opens Tools, <kbd>B</kbd> keeps the job for later, and <kbd>?</kbd> lists the other single-key shortcuts. The popup is 400 px wide. The panel shows two columns from 560 px.
+
+- **Home** shows the job on this page with its next step, what Companion remembers about it, one search and your job sites. See [Home and job sites](#home-and-job-sites) and [History, reminders and insights](#history-reminders-and-insights).
 - **Role** shows the company, job title, pay, posting date and the employer's website, then the **Match** card: the résumé match percentage, the skills you have, and the skills missing from your résumé. **Save to pipeline** keeps all of it with the role; **AI Apply** and **Apply manually** sit below it. Expand **Job details**, **Credibility**, or **Visa & eligibility** for evidence (an eligibility conflict promotes **Visa & eligibility** above job details). Links jump to **Salaries**, **Companies**, **Network**, and **Interviews** in Linear Jobs.
 - **Apply** starts with **Assisted Apply** (an inline **Résumé version** switcher showing all base résumés and tailored variants with role filtering, best-fit recommendation, live attached-version badge, **Set default / PDF / DOCX / Tailor in app** actions, **Open Apply page** when a posting links out, **Smart Fill & Attach**, and **Applied +3d / +7d / custom follow-up** logging back to Linear Jobs), **Linear Jobs login & portal** (copy your apply email, username, and shared or saved site password; explicit **Fill login** on HTTPS pages with hostname confirmation; **Save for this site** back to Linear Jobs), **Finish this form**, **ATS fit**, **AI Apply**, and **Apply codes & address** (copy your apply address and verification OTP codes, with deep-links to read and reply to recruiter threads in Linear Jobs → Inbox). Deep-links open the Writing Kit (**Cover letters**, **Answers**, **Templates**) in Linear Jobs.
-- **Track** shows the weekly goal ring, streak, **Follow-ups due** (Done, +3d), quick notes/tags with conflict resolution, and up to five recent roles, with deep-links to **Pipeline**, **Follow-ups**, and **Work Search Log** in Linear Jobs.
+- **Track** has three views. **This week** shows the weekly goal ring, streak, **Follow-ups due** (Done, +3d), quick notes/tags with conflict resolution, and up to five recent roles, with deep-links to **Pipeline**, **Follow-ups**, and **Work Search Log** in Linear Jobs. **History** and **Insights** are described [below](#history-reminders-and-insights).
+- **Tools** opens one tool at a time inside the tab. See [Tools](#tools).
 - **Settings** holds the connection, the job site reminder, skipped companies, your plan, reliability counts, local data, appearance, **Always open in Side Panel** and on-page helpers, autofill rules and the offline queue.
 
 Changing browser tabs clears actions and any open autofill preview while the next page loads.
@@ -168,6 +180,42 @@ Home starts with the eight boards that Linear Jobs links to. **Add or edit** lis
 The catalog is in [`companion-kit-sites.js`](companion-kit-sites.js). A site whose search address could not be confirmed opens on its jobs page instead. Site icons come from Chrome's own cache, so Companion ships no logos and contacts no icon service.
 
 Pro features and how to add one are described in [PRO.md](PRO.md).
+
+### History, reminders and insights
+
+Companion keeps a history of the job pages it reads: when you open it on a posting, and when Ask me or Automatic checks one. Nothing else you browse is kept, tabs in private windows are left out, and the history stays in this browser.
+
+| Feature | How it works |
+| --- | --- |
+| Seen before | Home says how many times you opened this job and since when. Looking again within 30 minutes counts as the same visit |
+| What changed | Companion notes the title, the pay and a fingerprint of the text. When one differs on a later visit, Home and History say so for two weeks, with the old and the new pay |
+| Same employer | Home tells you when you already applied to, or looked at, another job at this employer |
+| Keep for later | The bookmark on Home, or <kbd>B</kbd>, keeps the job. A kept job is not removed after a year |
+| Reminder | The bell sets a reminder for tonight, tomorrow, three days or a week. Chrome shows a notice then, and a click on it opens the job |
+| History | **Track → History** lists the jobs by day. Search by title, employer or place, and filter by **For later**, **Not saved**, **Applied** or **Reminders**. **Forget** removes one job, and **Clear** removes all of them |
+| Turn it off | **Keep history** in the same view turns the history off. Nothing new is kept until you turn it on again |
+| Insights | **Track → Insights** counts the jobs you saw, saved and applied to, shows twelve weeks of activity by day, the skills your résumé lacked most often, the pay you saw, and the sites your jobs came from |
+| Export | History downloads as a spreadsheet (CSV) or a full backup (JSON). The file is written by the browser, and nothing is uploaded |
+
+### Tools
+
+**Tools** has four tools for the job on the page and seven that work anywhere. Each opens inside the tab; <kbd>Esc</kbd> or the arrow goes back. All of it is worked out and kept in this browser, without AI.
+
+| Tool | What it does |
+| --- | --- |
+| Checklist | Steps for this job, ticked as you go. **Use these steps for every job** makes your list the starting point |
+| Posting decoder | Reading time, the years and degree asked for, the benefits named, and what stock phrases such as "fast-paced" or "competitive salary" usually mean, each with the sentence it came from |
+| People | Contacts named in the posting, LinkedIn searches for recruiters, the hiring manager and the team, likely address patterns at the employer's own domain, and links to research the employer. The patterns are guesses and are not checked |
+| Practice questions | Interview questions built from the title, the employer and the skills in the posting, with questions to ask them |
+| Snippets | Answers you reuse. `{company}`, `{role}`, `{location}`, `{my name}`, `{email}`, `{first name}` (the contact named in the posting), `{date}` and `{link}` are filled in from the job and your profile. **Insert** types into the field you last clicked, and so does **Insert snippet** on the right-click menu. Nothing is submitted |
+| Pay calculator | Turns an amount per hour, day, week, month or year into the others, for your hours and weeks |
+| Time zones | The hours your working day shares with the job's place |
+| Focus sprint | A timer of 15 to 60 minutes with an optional goal. It counts the applications you sent meanwhile and shows the minutes left on the Tools tab |
+| Parked tabs | Saves the web pages of this window as a named set, can close them, and reopens the set as a tab group. Private windows are left out |
+| Scratchpad | Notes saved as you type |
+| Export | History as a spreadsheet, a full backup, and your snippets |
+
+**Discreet mode**, at the bottom of Tools, blurs job titles and employers until you point at them.
 
 ### Ask me, or automatic
 
@@ -379,16 +427,17 @@ The package has no runtime dependencies. Source modules sit in this directory an
 | `background-outbox.js`, `background-outbox-ops.js`, `background-sync.js`, `background-sync-model.js`, `background-upsert.js` | Offline queue, retries, merges, conflicts and application writes |
 | `background-capture.js`, `background-checked-tabs.js`, `background-lookup.js`, `background-overlay-state.js` | Ask me and Automatic modes, what Linear Jobs knows about a page, and the on-page companion's state. `capture-mode.html` asks for site access |
 | `background-catalog.js`, `background-features*.js`, `background-daily-plan.js`, `background-portal.js`, `background-fill-report.js` | Catalog and fit lookups, résumés, notes, follow-ups, goals, portal logins and the Finish this form actions |
+| `background-desk.js`, `background-journal.js`, `background-tools.js` | History, reminders and the Tools tab: storage, alarms, notices and the snippet menu. `background-desk.js` is their one entry point |
 | `background-surfaces.js`, `background-live-sync.js`, `background-import.js`, `background-tracking.js` | Bridge, overlay, menus and address-bar search, live updates, bulk import, submit detection and autofill |
 | `background-telemetry.js` | Optional reliability counts |
 | `extract.js`, `extract-*.js` | Reads postings, feeds, hiring posts, pay, policy wording and contacts |
 | `fill.js`, `fill-*.js`, `field-engine.js`, `field-widgets.js` | Autofill, preview, undo and form detection. The field engine is shared with AI Apply |
 | `ai-apply.js`, `ai-apply-*.js` | AI Apply runner, its server transport and the routine it injects into the application tab. The self-hosted worker loads these files too |
 | `portal-fill.js` | **Fill login**, run only on your click. It never submits |
-| `companion-kit*.js`, `policy-engine.js`, `policy-rules.js` | Pure helpers for scoring, credibility and policy rules. `policy-rules.js` is generated from `linear-job` |
+| `companion-kit*.js`, `policy-engine.js`, `policy-rules.js` | Pure helpers for scoring, credibility, history, the tools and policy rules. `policy-rules.js` is generated from `linear-job` |
 | `linearbits-bridge.js`, `workspace-origins.js` | Bridge to the Jobs web app and the origins it trusts |
 | `watcher.js`, `job-overlay*.js` | Submit detection and the on-page companion, on sites you allowed |
-| `popup.html`, `popup*.js`, `popup*.css`, `compact.css`, `theme-init.js` | Popup and side panel. `popup.js` composes one controller for each area |
+| `popup.html`, `popup*.js`, `popup*.css`, `compact.css`, `theme-init.js` | Popup and side panel. `popup.js` composes one controller for each area. `popup-shell.css` holds the dock and the app bar; `popup-toolbox.js` opens the tools in `popup-tools-*.js` |
 | [`page-deps.js`](page-deps.js), `ats-registry.js`, `dom-primitives.js` | Helpers for code that runs inside a page |
 | [`scripts/`](scripts/), [`tests/`](tests/), [`store/`](store/) | Checks, builds and packaging; Node, Vitest, Chrome and canary tests; store submission material |
 
@@ -408,6 +457,8 @@ The package has no runtime dependencies. Source modules sit in this directory an
 - AI Apply never automates job boards, never clicks job-board or SSO apply buttons, and after Submit never closes the tab or reports anything but a confirmed submission or `uncertain-submit`.
 - Inbox verification links open only over HTTPS and only when the server marked the sender verified (`senderVerified === true`); any other sender's code is shown with a warning and no link.
 - A disconnected install keeps no cached bootstrap: it is deleted on startup when there is no connection token.
+- History, reminders, snippets, parked tabs, checklists and the scratchpad are never sent to any server. History holds only pages Companion read as job postings, never tabs in private windows, and stops when it is turned off. They follow the connected account like other local data and are removed by "Disconnect and erase local data".
+- A snippet is typed only into the field the user last clicked, after a click on **Insert** or on the right-click menu. It never submits a form and is never typed into a password field.
 
 ## Troubleshooting
 

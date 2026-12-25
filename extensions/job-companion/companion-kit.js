@@ -20,13 +20,13 @@
   const ACCENT_IDS = new Set(ACCENTS.map((accent) => accent.id));
 
   const WHATS_NEW = Object.freeze({
-    version: '0.10.0',
+    version: '0.11.0',
     items: Object.freeze([
-      'Companion now opens on Home: the job on this page, one search and your job sites',
-      'Choose from 97 job sites or add your own. Drag them into any order, as a grid or a list',
-      'Search every site at once, save searches, and open the ones you have not checked today',
-      'Your must-haves are checked on each job, and you can compare up to four jobs',
-      'Skip a company, or save all the job pages you have open together',
+      'A new look: the tabs sit in a dock at the bottom, with a new Tools tab',
+      'History keeps the jobs you open and says when you saw one before or its pay changed',
+      'Keep a job for later or set a reminder on it, from Home',
+      'Insights show your search in numbers: funnel, activity, pay and the skills to add',
+      'Tools: checklist, posting decoder, people, snippets, pay, time zones, sprint and more',
     ]),
   });
 

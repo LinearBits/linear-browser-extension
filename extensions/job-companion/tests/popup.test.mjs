@@ -828,7 +828,7 @@ test('popup shows what is new once after an upgrade and never on a fresh install
   const source = await readFile(popupScriptUrl, 'utf8');
   const { context, nodes, storageValues, chrome } = popupRuntime(source);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  chrome.runtime.getManifest = () => ({ version: '0.10.0' });
+  chrome.runtime.getManifest = () => ({ version: '0.11.0' });
   const card = nodes.get('whatsNewCard') || vm.runInContext(`elements.whatsNewCard`, context);
   card.hidden = true;
 
@@ -836,7 +836,7 @@ test('popup shows what is new once after an upgrade and never on a fresh install
   delete storageValues.linearJobSeenVersion;
   await vm.runInContext(`maybeShowWhatsNew()`, context);
   assert.equal(card.hidden, true, 'fresh install skips the card');
-  assert.equal(storageValues.linearJobSeenVersion, '0.10.0');
+  assert.equal(storageValues.linearJobSeenVersion, '0.11.0');
 
   // The worker recorded the version an update came from.
   storageValues.linearJobSeenVersion = '0.8.0';
@@ -846,7 +846,7 @@ test('popup shows what is new once after an upgrade and never on a fresh install
   nodes.get('dismissWhatsNew').click();
   assert.equal(card.hidden, true);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(storageValues.linearJobSeenVersion, '0.10.0');
+  assert.equal(storageValues.linearJobSeenVersion, '0.11.0');
 
   card.hidden = true;
   await vm.runInContext(`maybeShowWhatsNew()`, context);

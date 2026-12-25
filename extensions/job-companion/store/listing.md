@@ -16,6 +16,10 @@ Job Companion brings your job capture, résumé switching, ATS fit scoring, port
 - Work through your sites each day: open the next one or all of them, and choose a daily reminder.
 - Check every job against your must-haves, copy questions for what the posting leaves out, compare up to four jobs, and skip companies.
 - Save all the job pages you have open together.
+- Never lose a job again: a private history of the jobs you open tells you when you saw one before, when its pay or text changed, and when you already applied at that employer.
+- Keep a job for later or set a reminder on it, and see your search in numbers: from seen to offer, twelve weeks of activity, the skills to add and the pay you have seen.
+- Use eleven tools beside any page: a checklist for each job, a posting decoder, people to reach, practice questions, snippets with a right-click insert, a pay calculator, time zones, a focus sprint, parked tabs, a scratchpad and exports.
+- Turn on Discreet mode to blur job titles and employers until you point at them.
 - See fit at a glance: a match ring, pay range, workplace type, seniority, and days left to apply, plus the next best action for the role.
 - Pair in 1 click from Linear Job on linearbits.com or connect with a revocable token, in both popup and Chrome Side Panel modes.
 - Detect the role, company, location, source, pay, deadline, seniority, and skill signals across 26+ ATS platforms and job boards.
@@ -51,7 +55,7 @@ job tracker, application tracker, job search, job insights, salary, deadline, au
 
 ## Screenshot plan
 
-1. Home: the detected job with its match and must-haves, one search, and the job sites.
+1. Home: the detected job with its match, must-haves and what Companion remembers about it, one search, and the job sites.
 2. Track tab: applied role with the weekly goal, day streak, follow-ups due, and notes.
 3. Autofill preview: every field and value listed for review before anything is filled; the user submits.
 4. Apply tab: AI Apply runner, Apply Studio résumé picker, portal login, ATS fit, and Apply codes.
