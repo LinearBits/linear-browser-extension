@@ -18,7 +18,15 @@ export const CHAPTER_MIN_GAP_MS = 10_000;
 export const CHAPTER_MIN_COUNT = 3;
 
 const TRACKING =
-  /^(utm_[a-z]+|fbclid|gclid|dclid|msclkid|mc_eid|mc_cid|igshid|ref_src|_hsenc|_hsmi)$/i;
+  /^(utm_\w+|fbclid|gclid|gclsrc|dclid|gbraid|wbraid|gad_source|gad_campaignid|msclkid|yclid|twclid|ttclid|li_fat_id|mc_eid|mc_cid|mkt_tok|igshid|ref_src|srsltid|_hsenc|_hsmi|_gl|_ga)$/i;
+// Query keys that carry a sign-in or a signature. A link under a video must never hold one.
+const SECRET =
+  /^(access_token|id_token|refresh_token|auth_token|token|authorization|code|key|api_?key|sig|signature|secret|client_secret|password|passwd|pwd|otp|x-amz-.+|x-goog-.+)$/i;
+const MAX_URL = 600;
+// A page passed in under two seconds was a redirect. An address that only changes its query
+// within ten seconds is one page being typed into or filtered, not a new page each time.
+const PASSING_MS = 2000;
+const SAME_PAGE_MS = 10_000;
 const MARK_KINDS = ['chapter', 'good', 'retake'];
 
 export const cleanText = (value, max) =>
@@ -51,9 +59,27 @@ export function pageOf(raw) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
   url.hash = '';
   for (const key of [...url.searchParams.keys()])
-    if (TRACKING.test(key)) url.searchParams.delete(key);
-  const href = url.href.slice(0, 600);
-  return { url: href, host: url.host, path: `${url.pathname}${url.search}`.slice(0, 160) };
+    if (TRACKING.test(key) || SECRET.test(key)) url.searchParams.delete(key);
+  // A cut address is a different address, so one that is too long loses its query instead.
+  const short = url.href.length <= MAX_URL ? url : new URL(`${url.origin}${url.pathname}`);
+  if (short.href.length > MAX_URL) return null;
+  return {
+    url: short.href,
+    host: short.host,
+    path: `${short.pathname}${short.search}`.slice(0, 160),
+  };
+}
+
+const placeOf = (href) => href.split('?')[0];
+
+/** One busy site must not push every other page out of the log. */
+function trimVisits(visits) {
+  if (visits.length <= LIMITS.visits) return visits;
+  const counts = new Map();
+  for (const visit of visits) counts.set(visit.host, (counts.get(visit.host) ?? 0) + 1);
+  const busiest = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  const drop = visits.findIndex((visit) => visit.host === busiest);
+  return visits.filter((_, index) => index !== drop);
 }
 
 export function newSession(now, prefs = {}) {
@@ -99,8 +125,18 @@ export function addVisit(session, tab, now) {
     if (last.title === title) return session;
     return { ...session, visits: [...session.visits.slice(0, -1), { ...last, title }] };
   }
-  const visit = { at: elapsedOf(session, now), url: page.url, host: page.host, title };
-  return { ...session, visits: [...session.visits, visit].slice(-LIMITS.visits) };
+  const at = elapsedOf(session, now);
+  const age = last ? at - (last.seen ?? last.at) : Infinity;
+  const samePlace = Boolean(last) && placeOf(last.url) === placeOf(page.url);
+  if (age < PASSING_MS || (samePlace && age < SAME_PAGE_MS)) {
+    // The newest line moves on to this address and keeps the moment it was first shown.
+    const before = session.visits.slice(0, -1);
+    if (before.at(-1)?.url === page.url) return { ...session, visits: before };
+    const moved = { at: last.at, seen: at, url: page.url, host: page.host, title };
+    return { ...session, visits: [...before, moved] };
+  }
+  const visit = { at, url: page.url, host: page.host, title };
+  return { ...session, visits: trimVisits([...session.visits, visit]) };
 }
 
 export function addMark(session, { kind, label }, now) {
@@ -137,6 +173,9 @@ export function buildChapters(session, { usePages = false, opening = 'Intro' } =
       ? session.visits.map((visit) => ({ at: visit.at, title: visit.title, source: 'page' }))
       : []),
   ].sort((a, b) => a.at - b.at || (a.source === 'mark' ? -1 : 1));
+  // The first chapter moves to 0:00 before anything is folded, so the next one is measured from
+  // where the list really starts.
+  if (raw[0] && raw[0].at < CHAPTER_MIN_GAP_MS) raw[0] = { ...raw[0], at: 0 };
 
   const items = [];
   let folded = 0;
@@ -151,10 +190,7 @@ export function buildChapters(session, { usePages = false, opening = 'Intro' } =
     }
     items.push(item);
   }
-  const first = items[0];
-  if (!first) items.push({ at: 0, title: opening, source: 'start' });
-  else if (first.at < CHAPTER_MIN_GAP_MS) items[0] = { ...first, at: 0 };
-  else items.unshift({ at: 0, title: opening, source: 'start' });
+  if (items[0]?.at !== 0) items.unshift({ at: 0, title: opening, source: 'start' });
 
   const problems = [];
   if (items.length < CHAPTER_MIN_COUNT)

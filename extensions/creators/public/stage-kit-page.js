@@ -78,8 +78,9 @@
 
   // ── Tidy ────────────────────────────────────────────────────────────────────────────
   const CLUTTER =
-    /cookie|consent|gdpr|onetrust|cmp-|cmp_|truste|privacy-banner|intercom|crisp|drift|zendesk|zopim|tawk|hubspot-messages|livechat|chat-widget|chat-bubble|launcher|newsletter-pop|subscribe-pop|promo-bar|announcement-bar/i;
+    /cookie|consent|gdpr|onetrust|didomi|usercentrics|osano|qc-cmp|cmpbox|truste|privacy-banner|intercom|crisp|drift|zendesk|zopim|tawk|hubspot-messages|livechat|chat-widget|chat-bubble|chat-launcher|newsletter-pop|subscribe-pop|promo-bar|announcement-bar/i;
   const ACCEPT = /^(accept|agree|allow|got it|ok|okay|i understand|reject|decline)\b/i;
+  const CONSENT_WORDS = /cookie|consent|privacy|gdpr|personal data|tracking/i;
 
   function createTidy() {
     const hidden = new Map();
@@ -98,26 +99,37 @@
       const box = element.getBoundingClientRect();
       if (box.width < 24 || box.height < 24) return false;
       if (CLUTTER.test(signature(element))) return true;
-      // An unnamed bar pinned to the bottom with an Accept button is a consent banner.
+      // An unnamed bar pinned to the bottom that talks about cookies and has an Accept button is
+      // a consent banner. Without those words it may be the page's own bar, such as a signing step.
       const low = box.bottom >= window.innerHeight - 8 && box.height <= window.innerHeight * 0.45;
       if (!low || box.width < window.innerWidth * 0.5) return false;
+      if (!CONSENT_WORDS.test((element.textContent ?? '').slice(0, 4000))) return false;
       return [...element.querySelectorAll('button, [role="button"], a')].some((control) =>
         ACCEPT.test((control.textContent ?? '').trim()),
       );
     }
+    function hide(node) {
+      if (!isClutter(node)) return;
+      hidden.set(node, {
+        value: node.style.getPropertyValue('display'),
+        priority: node.style.getPropertyPriority('display'),
+      });
+      node.style.setProperty('display', 'none', 'important');
+    }
     function scan() {
       scanTimer = 0;
       if (!document.body) return;
+      // Banners and chat bubbles are added last, near the top of the tree. They are read first,
+      // so a very long page cannot use up the budget before reaching them.
+      for (const child of [...document.body.children].slice(-40)) {
+        hide(child);
+        for (const inner of [...child.children].slice(0, 20)) hide(inner);
+      }
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
       let checked = 0;
       for (let node = walker.nextNode(); node && checked < 6000; node = walker.nextNode()) {
         checked += 1;
-        if (!isClutter(node)) continue;
-        hidden.set(node, {
-          value: node.style.getPropertyValue('display'),
-          priority: node.style.getPropertyPriority('display'),
-        });
-        node.style.setProperty('display', 'none', 'important');
+        hide(node);
       }
     }
     const schedule = () => {
@@ -155,7 +167,10 @@
   }
 
   // ── Click zoom ──────────────────────────────────────────────────────────────────────
-  /** Clicks in a dialog or a pinned bar are left alone: zooming would tear them off the screen. */
+  /**
+   * Clicks in a dialog or a pinned bar are left alone: zooming would tear them off the screen.
+   * Bars pinned elsewhere on the page scroll with it while it is zoomed, as the engine's zoom does.
+   */
   function pinned(target) {
     let element = target;
     for (let depth = 0; element && element !== document.body && depth < 40; depth += 1) {
@@ -172,19 +187,27 @@
     let scale = 1.35;
     let timer = 0;
     let saved = null;
+    // The body's own styles, held while the zoom eases back out.
+    let settling = null;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-    function release() {
+    function settle() {
+      if (!settling) return;
+      window.clearTimeout(settling.timer);
+      const { restore } = settling;
+      settling = null;
+      restore.body.style.transformOrigin = restore.origin;
+      restore.body.style.transition = restore.transition;
+    }
+    function release(atOnce = false) {
       window.clearTimeout(timer);
       timer = 0;
-      if (!saved) return;
-      const restore = saved;
-      saved = null;
-      restore.body.style.transform = restore.transform;
-      window.setTimeout(() => {
-        if (saved) return;
-        restore.body.style.transformOrigin = restore.origin;
-        restore.body.style.transition = restore.transition;
-      }, 460);
+      if (saved) {
+        const restore = saved;
+        saved = null;
+        restore.body.style.transform = restore.transform;
+        settling = { restore, timer: window.setTimeout(settle, 460) };
+      }
+      if (atOnce) settle();
     }
     // The page body is zoomed, not the whole document, so the camera bubble and captions stay
     // where they are. A click (not a press) starts it, so dragging to select text does not.
@@ -201,7 +224,12 @@
       if (body.style.transform || document.documentElement.style.transform) return;
       if (pinned(event.target)) return;
       const box = body.getBoundingClientRect();
-      saved = {
+      // A click while the last zoom eases out starts from the styles saved then, not from ours.
+      if (settling && settling.restore.body !== body) settle();
+      const kept = settling?.restore;
+      window.clearTimeout(settling?.timer);
+      settling = null;
+      saved = kept ?? {
         body,
         transform: body.style.transform,
         origin: body.style.transformOrigin,
@@ -224,13 +252,23 @@
     function remove() {
       on = false;
       window.removeEventListener('click', onClick, true);
-      release();
+      release(true);
     }
     return { apply, remove };
   }
 
   // ── Steps ───────────────────────────────────────────────────────────────────────────
   const short = (text) => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+  /** A label's own words, never the text inside the field or list it wraps. */
+  function labelText(label) {
+    if (!label) return '';
+    const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    let text = '';
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      if (!node.parentElement?.closest('textarea, select, input')) text += ` ${node.textContent}`;
+    return text;
+  }
 
   /** What a person would call this control. Never its value: what was typed stays private. */
   function nameOf(element) {
@@ -243,15 +281,11 @@
       : '';
     const forLabel =
       element.id && element.matches('input, textarea, select')
-        ? document.querySelector(`label[for="${CSS.escape(element.id)}"]`)?.textContent
+        ? labelText(document.querySelector(`label[for="${CSS.escape(element.id)}"]`))
         : '';
-    const wrapping = element.matches('input, textarea, select')
-      ? [...(element.closest('label')?.childNodes ?? [])]
-          .filter((node) => node.nodeType === Node.TEXT_NODE)
-          .map((node) => node.textContent)
-          .join(' ')
-      : '';
-    const own = element.matches('input, textarea, select') ? '' : element.textContent;
+    const field = element.matches('input, textarea, select');
+    const wrapping = field ? labelText(element.closest('label')) : '';
+    const own = field ? '' : element.matches('label') ? labelText(element) : element.textContent;
     return short(
       element.getAttribute('aria-label') ||
         byId ||
@@ -266,10 +300,12 @@
   }
 
   function describeClick(target) {
-    const control = target.closest(
+    const hit = target.closest(
       'a[href], button, summary, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], input, textarea, label',
     );
-    if (!control) return null;
+    if (!hit) return null;
+    // A press on a label is a press on its field: both give the same line, written once.
+    const control = (hit.matches('label') && hit.control) || hit;
     const name = nameOf(control);
     const quoted = name ? ` “${name}”` : '';
     const role = control.getAttribute('role');

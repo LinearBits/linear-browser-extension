@@ -9,6 +9,7 @@ export function createDesk({ targetTab, dockOpen, snapshots, docks, broadcast })
   let kit = null;
   const session = createSessionHandlers({
     targetTab,
+    dockOpen,
     broadcast: () => {
       broadcast();
       void kit?.onSessionChange().catch(() => {});
@@ -48,6 +49,6 @@ export function createDesk({ targetTab, dockOpen, snapshots, docks, broadcast })
     },
     onLoading: kit.reloaded,
     onRemoved: kit.forget,
-    onDockClosed: kit.release,
+    onDockClosed: () => Promise.all([kit.release(), session.onDockClosed()]),
   };
 }

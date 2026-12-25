@@ -86,9 +86,94 @@ test('a visit is timed from the clock, and the page already in front is not list
 test('the visit list keeps the newest pages when it is full', () => {
   let session = running();
   for (let index = 0; index < LIMITS.visits + 5; index += 1)
-    session = addVisit(session, tab(`https://example.com/${index}`), T0 + index);
+    session = addVisit(session, tab(`https://example.com/${index}`), T0 + index * 15_000);
   assert.equal(session.visits.length, LIMITS.visits);
   assert.equal(session.visits.at(-1).url, `https://example.com/${LIMITS.visits + 4}`);
+});
+
+test('one busy site cannot push the other pages out of a full list', () => {
+  let session = running();
+  session = addVisit(session, tab('https://docs.example.org/start'), T0);
+  for (let index = 0; index < LIMITS.visits + 20; index += 1)
+    session = addVisit(
+      session,
+      tab(`https://maps.example.com/@${index}`),
+      T0 + (index + 1) * 15_000,
+    );
+  assert.equal(session.visits.length, LIMITS.visits);
+  assert.equal(session.visits[0].host, 'docs.example.org');
+  assert.equal(session.visits.at(-1).url, `https://maps.example.com/@${LIMITS.visits + 19}`);
+});
+
+test('an address never keeps a sign-in, a signature or a newer tracking id', () => {
+  assert.equal(pageOf('https://example.com/cb?code=abc&id=7').url, 'https://example.com/cb?id=7');
+  assert.equal(
+    pageOf('https://example.com/file?token=SECRET&X-Amz-Signature=abc&page=2').url,
+    'https://example.com/file?page=2',
+  );
+  assert.equal(
+    pageOf('https://example.com/a?utm_source_platform=x&gad_source=1&srsltid=z&_gl=1&q=cats').url,
+    'https://example.com/a?q=cats',
+  );
+  assert.equal(
+    pageOf(`https://example.com/search?q=${'a'.repeat(700)}`).url,
+    'https://example.com/search',
+    'a cut address would be a different address, so the query goes and the page stays',
+  );
+  assert.equal(pageOf(`https://example.com/${'a'.repeat(700)}`), null);
+});
+
+test('typing into a page, or passing through one, leaves a single line', () => {
+  let session = running();
+  session = addVisit(session, tab('https://example.com/login', 'Sign in'), T0 + 1000);
+  session = addVisit(session, tab('https://example.com/home', 'Home'), T0 + 1800);
+  assert.deepEqual(
+    session.visits.map((visit) => [visit.at, visit.url, visit.title]),
+    [[1000, 'https://example.com/home', 'Home']],
+    'a page left within two seconds was a redirect',
+  );
+
+  // Search as you type: the address follows every pause, the log keeps where it ended.
+  for (const [index, query] of ['p', 'pr', 'price'].entries())
+    session = addVisit(
+      session,
+      tab(`https://example.com/search?q=${query}`, 'Search'),
+      T0 + 20_000 + index * 6000,
+    );
+  assert.deepEqual(
+    session.visits.map((visit) => [visit.at, visit.url]),
+    [
+      [1000, 'https://example.com/home'],
+      [20_000, 'https://example.com/search?q=price'],
+    ],
+  );
+
+  // The same path with another query a while later is another page, such as the next video.
+  session = addVisit(session, tab('https://example.com/search?q=other', 'Search'), T0 + 90_000);
+  assert.equal(session.visits.length, 3);
+
+  // There and straight back is not a visit at all.
+  session = addVisit(session, tab('https://example.com/away', 'Away'), T0 + 120_000);
+  session = addVisit(session, tab('https://example.com/search?q=other', 'Search'), T0 + 120_900);
+  assert.equal(session.visits.length, 3);
+  assert.equal(
+    'seen' in normalizeSession(session).visits.at(-1),
+    false,
+    'the note of when a line last moved is not kept',
+  );
+});
+
+test('the first chapter moves to 0:00 before close ones are folded', () => {
+  let session = running();
+  for (const [at, label] of [
+    [5000, 'Setup'],
+    [12_000, 'The idea'],
+    [40_000, 'Wrap'],
+  ])
+    session = addMark(session, { kind: 'chapter', label }, T0 + at);
+  const { items, problems } = buildChapters(session);
+  assert.equal(chaptersText(items), '0:00 Setup\n0:12 The idea\n0:40 Wrap');
+  assert.deepEqual(problems, []);
 });
 
 test('marks are named, numbered and kept apart by kind', () => {

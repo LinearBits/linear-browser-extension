@@ -46,7 +46,12 @@ function normalizePrefs(value) {
   };
 }
 
-export function createSessionHandlers({ targetTab, broadcast, now = () => Date.now() }) {
+export function createSessionHandlers({
+  targetTab,
+  dockOpen = async () => true,
+  broadcast,
+  now = () => Date.now(),
+}) {
   let cached = null;
   let rev = 0;
   let queue = Promise.resolve();
@@ -62,7 +67,8 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
     normalizeHistory((await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY]);
   // The dock's state is sent on every stroke, so the run sheet is read from storage once.
   let runCache = null;
-  let runIndex;
+  // The run-sheet row last opened, by id: rows move and go, so a position would point elsewhere.
+  let runAt;
   let runSeq = 0;
   const readRun = async () =>
     (runCache ??= normalizeRunSheet((await chrome.storage.local.get(RUN_KEY))[RUN_KEY]));
@@ -70,7 +76,9 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
   async function live() {
     if (cached) return cached;
     const saved = normalizeSession((await chrome.storage.session.get(LIVE_KEY))[LIVE_KEY]);
-    cached = saved ?? newSession(now(), await readPrefs());
+    const fresh = saved ?? newSession(now(), await readPrefs());
+    // Another read may have finished first and been changed since: that one stays.
+    cached ??= fresh;
     return cached;
   }
 
@@ -94,9 +102,9 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
     const tab = await targetTab();
     const here = tab ? runIndexOf(items, tab.url) : -1;
     if (here >= 0) return here;
-    if (runIndex === undefined)
-      runIndex = (await chrome.storage.session.get(RUN_INDEX_KEY))[RUN_INDEX_KEY] ?? null;
-    return Number.isInteger(runIndex) && runIndex >= 0 && runIndex < items.length ? runIndex : -1;
+    if (runAt === undefined)
+      runAt = (await chrome.storage.session.get(RUN_INDEX_KEY))[RUN_INDEX_KEY] ?? null;
+    return typeof runAt === 'string' ? items.findIndex((item) => item.id === runAt) : -1;
   }
 
   /** The small part of the session the dock shows all the time. */
@@ -159,15 +167,23 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
     return tab && !tab.incognito ? addVisit(session, tab, now()) : session;
   }
 
-  /** A page came to the front, or the page in front changed address or title. */
-  function noteTarget(tab) {
-    if (!tab || tab.incognito || !pageOf(tab.url)) return Promise.resolve();
-    return change((session) =>
+  /**
+   * A page came to the front, or the page in front changed address or title. Pages are noted
+   * only while the dock is open: with it closed there is nothing on screen to say a clock runs.
+   */
+  async function noteTarget(tab) {
+    if (!tab || tab.incognito || !pageOf(tab.url)) return;
+    const current = await live();
+    if (!current.running || !current.logPages || !(await dockOpen())) return;
+    await change((session) =>
       session.running && session.logPages ? addVisit(session, tab, now()) : session,
     );
   }
 
   const noteStep = (text) => change((session) => addStep(session, text, now()));
+
+  /** The dock closed: the take clock stops with it, so nothing more is timed or noted. */
+  const onDockClosed = () => change((session) => pauseClock(session, now()));
 
   async function finish() {
     let saved = false;
@@ -221,6 +237,7 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
         const tab = await targetTab();
         const page = pageOf(tab?.url);
         if (!page) return { ok: false, error: 'Open a web page to add it.' };
+        if (tab.incognito) return { ok: false, error: 'Pages in private windows are never kept.' };
         if (runIndexOf(items, page.url) >= 0)
           return { ok: false, error: 'That page is already in the run sheet.' };
         if (items.length >= LIMITS.runSheet)
@@ -243,7 +260,7 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
         return { ok: true };
       case 'run:clear':
         await saveRun([]);
-        runIndex = null;
+        runAt = null;
         await chrome.storage.session.remove(RUN_INDEX_KEY);
         return { ok: true };
       case 'run:cue':
@@ -271,8 +288,8 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
           return { ok: false, error: 'That was the last page of the run sheet.' };
         const tab = await targetTab();
         if (!tab) return { ok: false, error: 'Open a web page first.' };
-        runIndex = to;
-        await chrome.storage.session.set({ [RUN_INDEX_KEY]: to });
+        runAt = items[to].id;
+        await chrome.storage.session.set({ [RUN_INDEX_KEY]: runAt });
         await chrome.tabs.update(tab.id, { url: items[to].url });
         rev += 1;
         broadcast();
@@ -340,7 +357,9 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
           addMark(session, { kind: message.kind, label: message.label }, now()),
         );
         const mark = next.marks.at(-1);
-        return mark ? { ok: true, at: mark.at, label: mark.label } : { ok: false };
+        return mark
+          ? { ok: true, at: mark.at, label: mark.label, running: next.running }
+          : { ok: false };
       }
       case 'session:edit-mark':
         await change((session) => {
@@ -378,5 +397,5 @@ export function createSessionHandlers({ targetTab, broadcast, now = () => Date.n
     }
   }
 
-  return { sessionAction, noteTarget, noteStep, view, live };
+  return { sessionAction, noteTarget, noteStep, onDockClosed, view, live };
 }

@@ -1,4 +1,5 @@
 import { LIMITS, cleanMultiline, cleanText } from './session-kit.js';
+import { createKitTabs } from './background-kit-tabs.js';
 import { pageUrl } from './background-snapshot.js';
 
 // The kit is what the dock puts inside the picture: a camera bubble, captions, cards and the
@@ -108,9 +109,7 @@ export function createKitHandlers({
   let cameraFault = '';
   // Camera frames on the recorded page that asked for the picture, by the id each one made up.
   const cameraFrames = new Map();
-  // Tabs this worker has put the kit in, and tabs whose zoom or sound it changed.
-  const kitted = new Set();
-  const touched = new Set();
+  const tabs = createKitTabs();
   let queue = Promise.resolve();
   const serial = (task) => {
     const run = queue.then(task, task);
@@ -127,7 +126,8 @@ export function createKitHandlers({
       chrome.storage.session.get(KIT_KEY),
       readPrefs(),
     ]);
-    cached = normalizeKit(
+    // Another read may have finished first and been changed since: that one stays.
+    cached ??= normalizeKit(
       saved ?? { camera: prefs.camera, pointer: { size: 1 }, clickZoom: prefs.clickZoom },
     );
     return cached;
@@ -139,7 +139,7 @@ export function createKitHandlers({
     return cached;
   }
 
-  async function forPage(kit, tabId) {
+  async function forPage(kit, tab) {
     const live = await session.live();
     const at = now();
     return {
@@ -148,7 +148,8 @@ export function createKitHandlers({
       pointer: kit.pointer,
       tidy: kit.tidy,
       clickZoom: kit.clickZoom,
-      steps: kit.steps,
+      // Nothing done in a private window is ever noted.
+      steps: tab.incognito ? { ...kit.steps, on: false } : kit.steps,
       progress: {
         on: kit.progress.on,
         planned: live.planned,
@@ -157,7 +158,7 @@ export function createKitHandlers({
         asOf: at,
         ticks: live.marks.filter((mark) => mark.kind === 'chapter').map((mark) => mark.at),
       },
-      accent: colorOf(tabId) ?? '#3ecf8e',
+      accent: colorOf(tab.id) ?? '#3ecf8e',
     };
   }
 
@@ -167,7 +168,7 @@ export function createKitHandlers({
     try {
       const reply = await chrome.tabs.sendMessage(tabId, payload);
       if (reply && typeof reply === 'object') {
-        kitted.add(tabId);
+        await tabs.add('kitted', tabId);
         return reply;
       }
     } catch {
@@ -175,7 +176,7 @@ export function createKitHandlers({
     }
     try {
       await chrome.scripting.executeScript({ target: { tabId }, files: KIT_SCRIPTS });
-      kitted.add(tabId);
+      await tabs.add('kitted', tabId);
       return (await chrome.tabs.sendMessage(tabId, payload)) ?? { ok: false };
     } catch {
       return { ok: false, error: 'Reload the web page, then try again.' };
@@ -183,18 +184,15 @@ export function createKitHandlers({
   }
 
   /** Makes the page in front match what is switched on. */
-  async function sync() {
+  async function sync(tabOptions) {
     const [kit, tab] = await Promise.all([read(), targetTab()]);
     if (!tab) return { ok: false, error: 'Open a web page first.' };
-    if (!kitActive(kit) && !kitted.has(tab.id)) return { ok: true };
-    const pageJob = toPage(tab.id, { op: 'apply', state: await forPage(kit, tab.id) });
-    if (kit.zoom !== 1 || kit.muted || touched.has(tab.id)) {
-      touched.add(tab.id);
-      await chrome.tabs.setZoomSettings?.(tab.id, { scope: 'per-tab' }).catch(() => {});
-      await chrome.tabs.setZoom?.(tab.id, kit.zoom).catch(() => {});
-      await chrome.tabs.update(tab.id, { muted: kit.muted }).catch(() => {});
-    }
-    return pageJob;
+    const tabJob = tabs.apply(tab, kit, tabOptions);
+    if (!kitActive(kit) && !(await tabs.has('kitted', tab.id)))
+      return tabJob.then(() => ({ ok: true }));
+    const reply = await toPage(tab.id, { op: 'apply', state: await forPage(kit, tab) });
+    await tabJob;
+    return reply;
   }
 
   const view = async () => {
@@ -255,7 +253,7 @@ export function createKitHandlers({
           await savePrefs((prefs) => ({ ...prefs, pointer: kit.pointer }));
         else if (part === 'clickZoom')
           await savePrefs((prefs) => ({ ...prefs, clickZoom: kit.clickZoom }));
-        const result = await sync();
+        const result = await sync({ setZoom: part === 'zoom' });
         broadcast();
         return result?.ok === false ? result : { ok: true, tidied: result?.tidied ?? 0 };
       }
@@ -348,18 +346,6 @@ export function createKitHandlers({
     }
   }
 
-  async function restoreTab(tabId) {
-    await chrome.tabs.setZoom?.(tabId, 0).catch(() => {});
-    await chrome.tabs.setZoomSettings?.(tabId, { scope: 'per-origin' }).catch(() => {});
-    await chrome.tabs.update(tabId, { muted: false }).catch(() => {});
-  }
-
-  async function restoreTabs() {
-    const tabs = [...touched];
-    touched.clear();
-    await Promise.all(tabs.map(restoreTab));
-  }
-
   /** Everything off, on every page the kit reached. Looks (shape, size) are kept. */
   async function reset() {
     const prefs = await readPrefs();
@@ -368,13 +354,7 @@ export function createKitHandlers({
     );
     typing = false;
     cameraFault = '';
-    await Promise.all(
-      [...kitted].map((tabId) =>
-        chrome.tabs.sendMessage(tabId, { type: 'creators-kit', op: 'reset' }).catch(() => {}),
-      ),
-    );
-    kitted.clear();
-    await restoreTabs();
+    await tabs.leave();
     broadcast();
     return { ok: true };
   }
@@ -440,6 +420,15 @@ export function createKitHandlers({
           !(await dockOpen())
         )
           return { ok: false };
+        // Any frame on the page can load the camera page, so the kit confirms this one is its own.
+        const vouch = await chrome.tabs
+          .sendMessage(
+            tabId,
+            { type: 'creators-kit', op: 'camera-ticket', ticket: message.ticket },
+            { frameId: 0 },
+          )
+          .catch(() => null);
+        if (vouch?.ok !== true) return { ok: false };
         cameraFrames.delete(peer);
         cameraFrames.set(peer, {
           tabId,
@@ -458,7 +447,12 @@ export function createKitHandlers({
         return { ok: true };
       }
       case 'step':
-        if (!kit.steps.on || tab?.id !== tabId || typeof message.text !== 'string')
+        if (
+          !kit.steps.on ||
+          tab?.id !== tabId ||
+          sender.tab.incognito ||
+          typeof message.text !== 'string'
+        )
           return { ok: false };
         await session.noteStep(message.text);
         return { ok: true };
@@ -471,26 +465,15 @@ export function createKitHandlers({
     }
   }
 
-  /** Another tab is being recorded now: the one before gets its page, zoom and sound back. */
-  async function leaveOthers(tabId) {
-    const left = [...kitted].filter((id) => id !== tabId);
-    const changed = [...touched].filter((id) => id !== tabId);
-    for (const id of left) kitted.delete(id);
-    for (const id of changed) touched.delete(id);
-    await Promise.all([
-      ...left.map((id) =>
-        chrome.tabs.sendMessage(id, { type: 'creators-kit', op: 'reset' }).catch(() => {}),
-      ),
-      ...changed.map(restoreTab),
-    ]);
-  }
-
-  /** The page in front changed or finished loading: give it what is switched on. */
+  /**
+   * The page in front changed or finished loading: give it what is switched on. A tab recorded
+   * before gets its page, text size and sound back.
+   */
   async function onTargetReady() {
     if (!(await dockOpen())) return;
     const tab = await targetTab();
-    if (tab) await leaveOthers(tab.id);
-    if (kitActive(await read())) await sync();
+    if (tab) await tabs.leave(tab.id);
+    if (tab && (kitActive(await read()) || (await tabs.has('zoomed', tab.id)))) await sync();
   }
 
   /** The take clock or a chapter changed: the progress bar on the page follows. */
@@ -505,13 +488,7 @@ export function createKitHandlers({
     cameraFault = '';
     cameraFrames.clear();
     await chrome.storage.session.remove(KIT_KEY);
-    await Promise.all(
-      [...kitted].map((tabId) =>
-        chrome.tabs.sendMessage(tabId, { type: 'creators-kit', op: 'reset' }).catch(() => {}),
-      ),
-    );
-    kitted.clear();
-    await restoreTabs();
+    await tabs.leave();
   }
 
   /** What the page itself says about being ready to record. */
@@ -537,12 +514,9 @@ export function createKitHandlers({
     };
   }
 
-  const forget = (tabId) => {
-    kitted.delete(tabId);
-    touched.delete(tabId);
-  };
+  const forget = (tabId) => void tabs.drop(tabId).catch(() => {});
   /** A page that loads again has lost the kit; its tab keeps the zoom and sound it was given. */
-  const reloaded = (tabId) => kitted.delete(tabId);
+  const reloaded = (tabId) => void tabs.drop(tabId, ['kitted']).catch(() => {});
 
   return {
     kitAction,

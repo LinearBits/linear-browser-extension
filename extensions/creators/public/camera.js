@@ -79,6 +79,8 @@ async function hello() {
       type: 'creators-kit-event',
       event: 'camera-hello',
       peer,
+      // The page kit named this frame when it made it; the service worker asks the kit back.
+      ticket: window.name,
     });
     if (!live()) say(reply?.ok === true ? 'Starting the camera…' : '');
   } catch {

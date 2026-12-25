@@ -98,6 +98,10 @@
   };
   const CONFETTI = ['#3ecf8e', '#62e9ff', '#ffe66d', '#ff8dc6', '#c084fc', '#fb923c'];
   const CAMERA_SIZES = { s: 132, m: 196, l: 280 };
+  // randomUUID needs a secure page, and plain http pages are recorded too.
+  const cameraTicket = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   let host = null;
@@ -172,6 +176,8 @@
     if (fresh) {
       const frame = document.createElement('iframe');
       frame.title = 'Camera';
+      // Only this frame can read its own name: the website cannot, so it cannot copy the frame.
+      frame.name = cameraTicket;
       frame.src = source;
       bubble.append(frame);
       bubble.addEventListener('pointerdown', (event) => {
@@ -240,13 +246,22 @@
 
   // ── Cards, pop-ups and reactions ────────────────────────────────────────────────────
   let cardTimer = 0;
+  // A card fills the picture, so ink drawn on the page waits underneath until it goes.
+  function coverInk(covered) {
+    for (const ink of document.querySelectorAll(
+      '#linearbits-cross-site-tools, .recording-tools-root',
+    ))
+      ink.style.visibility = covered ? 'hidden' : '';
+  }
   function hideCard() {
     window.clearTimeout(cardTimer);
     const card = layer?.querySelector(':scope > .card');
     if (!card) return;
     card.classList.remove('is-on');
     later(() => {
-      if (!card.classList.contains('is-on')) card.remove();
+      if (card.classList.contains('is-on')) return;
+      card.remove();
+      if (!layer?.querySelector(':scope > .card')) coverInk(false);
     }, 360);
   }
   function showCard({ kicker = '', title = '', subtitle = '', seconds = 4, tone = 'dark' }) {
@@ -267,6 +282,7 @@
       inner.append(element);
     }
     card.append(inner);
+    coverInk(true);
     // Read a layout value so the first frame is painted before the fade starts.
     void card.offsetWidth;
     card.classList.add('is-on');
@@ -412,6 +428,7 @@
     window.clearTimeout(cardTimer);
     window.clearInterval(progressTimer);
     for (const helper of [pointer, tidy, clickZoom, steps, typewriter]) helper.remove();
+    coverInk(false);
     host?.remove();
     host = null;
     root = null;
@@ -421,6 +438,8 @@
 
   function run(message) {
     switch (message.op) {
+      case 'camera-ticket':
+        return { ok: message.ticket === cameraTicket };
       case 'ping':
         return { ok: true, kit: true };
       case 'apply':

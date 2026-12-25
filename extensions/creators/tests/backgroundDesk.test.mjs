@@ -4,6 +4,8 @@ import test from 'node:test';
 // A small in-memory Chrome: storage, tabs and messaging, enough to drive the session and the
 // page kit the way the dock and the recorded page do.
 const EXTENSION = 'chrome-extension://creators-test';
+/** The name the page kit gives the camera frame it makes. */
+const TICKET = 'ticket-from-the-kit';
 let local;
 let session;
 let tabs;
@@ -39,6 +41,7 @@ globalThis.chrome = {
       sent.push(options ? { tabId, message, options } : { tabId, message });
       if (message.type === 'capture-metrics') return { innerWidth: 1280, innerHeight: 720 };
       if (message.type === 'creators-camera') return { ok: true, sdp: `answer to ${message.sdp}` };
+      if (message.op === 'camera-ticket') return { ok: message.ticket === TICKET };
       if (!kitPages.has(tabId)) throw new Error('Receiving end does not exist.');
       return message.op === 'apply' ? { ok: true, kit: true, tidied: 2 } : { ok: true, kit: true };
     },
@@ -94,8 +97,14 @@ function setup() {
   dockIsOpen = true;
   broadcasts = 0;
   notices = [];
+  return handlers();
+}
+
+/** New handlers over the storage that is there: what a restarted service worker has. */
+function handlers() {
   const desk = createSessionHandlers({
     targetTab: async () => tabs.get(target) ?? null,
+    dockOpen: async () => dockIsOpen,
     broadcast: () => (broadcasts += 1),
     now: () => clock,
   });
@@ -181,7 +190,7 @@ test('chapter marks are timed, renamed and removed', async () => {
   await act('session:start');
   clock += 12_000;
   const first = await act('session:mark', { kind: 'chapter', label: '' });
-  assert.deepEqual(first, { ok: true, at: 12_000, label: 'Chapter 1' });
+  assert.deepEqual(first, { ok: true, at: 12_000, label: 'Chapter 1', running: true });
   clock += 40_000;
   await act('session:mark', { kind: 'chapter', label: 'The trick' });
   let read = await act('session:read');
@@ -353,7 +362,7 @@ test('the kit follows the recorded page, and a page that reloads gets it again',
 
 test('the dock’s camera picture only goes to the bubble on the recorded page', async () => {
   const { kit } = setup();
-  const hello = { event: 'camera-hello', peer: 'frame-one-1234' };
+  const hello = { event: 'camera-hello', peer: 'frame-one-1234', ticket: TICKET };
   const offer = (peer = hello.peer) =>
     kit.kitAction({ action: 'kit:camera-offer', peer, sdp: 'v=0 offer' });
   assert.deepEqual(await kit.onEvent(hello, fromCamera(1)), { ok: false }, 'camera is off');
@@ -365,9 +374,14 @@ test('the dock’s camera picture only goes to the bubble on the recorded page',
   assert.deepEqual(await kit.onEvent(hello, fromCamera(2)), { ok: false }, 'another tab');
   assert.deepEqual(await kit.onEvent(hello, fromPage(1)), { ok: false }, 'not the camera frame');
   assert.deepEqual(
-    await kit.onEvent({ event: 'camera-hello', peer: '<bad>' }, fromCamera(1)),
+    await kit.onEvent({ ...hello, peer: '<bad>' }, fromCamera(1)),
     { ok: false },
     'a made-up id',
+  );
+  assert.deepEqual(
+    await kit.onEvent({ ...hello, peer: 'frame-sneaked-99', ticket: 'a-guess' }, fromCamera(1)),
+    { ok: false },
+    'a camera frame the website put there itself',
   );
   assert.deepEqual(
     await kit.onEvent(hello, { ...fromCamera(1), id: 'someone-else' }),
@@ -525,4 +539,144 @@ test('the progress bar follows the take clock and its chapters', async () => {
   const before = sent.length;
   await kit.onSessionChange();
   assert.equal(sent.length, before + 1, 'a clock change re-applies the bar');
+});
+
+test('nothing is noted once the dock is closed, and closing it stops the clock', async () => {
+  const { desk, act } = setup();
+  await act('session:start');
+  clock += 30_000;
+  dockIsOpen = false;
+  tabs.get(1).url = 'https://example.com/after-the-take';
+  await desk.noteTarget(tabs.get(1));
+  assert.deepEqual(
+    (await desk.live()).visits.map((visit) => visit.url),
+    ['https://example.com/'],
+    'only the page noted while the dock was open',
+  );
+  await desk.onDockClosed();
+  clock += 60_000;
+  const view = await desk.view();
+  assert.equal(view.running, false);
+  assert.equal(view.elapsed, 30_000);
+});
+
+test('a private window gives no steps and no run-sheet page', async () => {
+  const { desk, kit, act } = setup();
+  await kit.kitAction({ action: 'kit:set', part: 'steps', value: { on: true } });
+  target = 2;
+  await kit.sync();
+  assert.equal(sent.at(-1).message.state.steps.on, false, 'the page is told not to note steps');
+  assert.deepEqual(
+    await kit.onEvent({ event: 'step', text: 'Open “Savings account”' }, fromPage(2)),
+    { ok: false },
+  );
+  assert.equal((await desk.live()).steps.length, 0);
+  assert.match((await act('run:add-current')).error, /private/);
+  assert.equal((await act('session:read')).run.items.length, 0);
+});
+
+test('text size and sound change one at a time, and only what the kit changed is put back', async () => {
+  const { kit } = setup();
+  await kit.kitAction({ action: 'kit:set', part: 'muted', value: true });
+  assert.deepEqual(zooms, [], 'muting leaves the text size alone');
+  await kit.kitAction({ action: 'kit:set', part: 'muted', value: false });
+  assert.deepEqual(tabUpdates.at(-1), { tabId: 1, muted: false });
+  const updates = tabUpdates.length;
+  await kit.kitAction({ action: 'kit:set', part: 'zoom', value: 1.25 });
+  assert.deepEqual(zooms.at(-1), { tabId: 1, zoom: 1.25 });
+  assert.equal(tabUpdates.length, updates, 'a text size leaves the sound alone');
+  await kit.release();
+  assert.deepEqual(zooms.at(-1), { tabId: 1, zoom: 0 });
+  assert.equal(tabUpdates.length, updates);
+
+  // A tab the creator muted themselves is theirs to un-mute.
+  tabs.get(1).mutedInfo = { muted: true };
+  const { kit: again } = handlers();
+  await again.kitAction({ action: 'kit:set', part: 'muted', value: true });
+  await again.release();
+  assert.equal(tabUpdates.length, updates);
+});
+
+test('Set 100% reaches a page the creator zoomed themselves, and closing the dock gives it back', async () => {
+  const { kit } = setup();
+  assert.deepEqual(await kit.kitAction({ action: 'kit:set', part: 'zoom', value: 1 }), {
+    ok: true,
+    tidied: 0,
+  });
+  assert.deepEqual(zooms.at(-1), { tabId: 1, zoom: 1 });
+  await kit.release();
+  assert.deepEqual(zooms.at(-1), { tabId: 1, zoom: 0 });
+});
+
+test('a restarted service worker still takes the kit off the page and gives the tab back', async () => {
+  const first = setup();
+  await first.kit.kitAction({ action: 'kit:set', part: 'camera', value: { on: true } });
+  // Chrome restarted the worker: what it held in memory is gone, session storage is not.
+  let { kit } = handlers();
+  await kit.kitAction({ action: 'kit:set', part: 'camera', value: { on: false } });
+  assert.equal(sent.at(-1).message.op, 'apply');
+  assert.equal(sent.at(-1).message.state.camera.on, false, 'the bubble leaves the page');
+
+  await kit.kitAction({ action: 'kit:set', part: 'zoom', value: 1.5 });
+  await kit.kitAction({ action: 'kit:set', part: 'muted', value: true });
+  ({ kit } = handlers());
+  await kit.kitAction({ action: 'kit:set', part: 'muted', value: false });
+  assert.deepEqual(tabUpdates.at(-1), { tabId: 1, muted: false }, 'un-muting reaches the tab');
+  await kit.kitAction({ action: 'kit:set', part: 'muted', value: true });
+  ({ kit } = handlers());
+  await kit.release();
+  assert.deepEqual(zooms.at(-1), { tabId: 1, zoom: 0 });
+  assert.deepEqual(tabUpdates.at(-1), { tabId: 1, muted: false });
+  assert.ok(sent.some(({ tabId, message }) => tabId === 1 && message.op === 'reset'));
+});
+
+test('the run sheet keeps its place when a row above it goes', async () => {
+  const { desk, act } = setup();
+  for (const [path, title] of [
+    ['', 'Home'],
+    ['b', 'B'],
+    ['c', 'C'],
+  ]) {
+    Object.assign(tabs.get(1), { url: `https://example.com/${path}`, title });
+    await act('run:add-current');
+  }
+  await act('run:go', { to: 1 });
+  // B sent the browser on to an address that is not in the sheet.
+  tabs.get(1).url = 'https://example.com/elsewhere';
+  const [home] = (await act('session:read')).run.items;
+  await act('run:remove', { id: home.id });
+  assert.equal((await desk.view()).run.title, 'B');
+  assert.deepEqual(await act('run:go', { to: 'next' }), {
+    ok: true,
+    index: 1,
+    title: 'C',
+    cue: '',
+  });
+});
+
+test('a slow first read cannot put back an older session over a newer one', async () => {
+  const { act } = setup();
+  const realGet = chrome.storage.session.get;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let reads = 0;
+  // The first read of the session has its answer, then is held back until a change is written.
+  chrome.storage.session.get = async (keys) => {
+    const value = await realGet(keys);
+    if (keys === 'creatorsSession' && (reads += 1) === 1) await held;
+    return value;
+  };
+  try {
+    const slow = act('session:read');
+    await act('session:mark', { kind: 'chapter', label: 'One' });
+    release();
+    await slow;
+    await act('session:mark', { kind: 'chapter', label: 'Two' });
+    assert.deepEqual(
+      (await act('session:read')).session.marks.map((mark) => mark.label),
+      ['One', 'Two'],
+    );
+  } finally {
+    chrome.storage.session.get = realGet;
+  }
 });

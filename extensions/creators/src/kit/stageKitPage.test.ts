@@ -10,6 +10,7 @@ interface KitPage {
     remove(): void;
   };
   createTidy(): { apply(state?: { on?: boolean }): void; remove(): void; count(): number };
+  createClickZoom(): { apply(state?: { on?: boolean; scale?: number }): void; remove(): void };
   createTypewriter(done: (finished: boolean) => void): {
     start(job: { text: string; speed?: string }): { ok: boolean; error?: string; length?: number };
     stop(): void;
@@ -146,4 +147,86 @@ test('our own layer is never described, tidied or typed into', () => {
   expect(page.isOurs(host)).toBe(true);
   expect(page.isOurs(host.querySelector('button'))).toBe(true);
   expect(page.isOurs(document.body)).toBe(false);
+});
+
+test('a press on a label is a press on its field, and never shows what the field holds', () => {
+  const notes = add(
+    '<label>Notes <textarea>Call the clinic about the result</textarea></label>',
+  ) as HTMLLabelElement;
+  expect(page.describeClick(notes)).toBe('Click the “Notes” field');
+  const plan = add(
+    '<label><span>Plan</span> <select><option>Free</option><option>Team</option></select></label>',
+  );
+  expect(page.describeClick(plan)).toBe('Open the “Plan” list');
+  // The label and the box it ticks give the same line, so the step is written once.
+  const remember = add('<label><input type="checkbox"> Remember me</label>');
+  expect(page.describeClick(remember)).toBe('Tick “Remember me”');
+  expect(page.describeClick(remember.querySelector('input')!)).toBe('Tick “Remember me”');
+  add('<input id="mail" value="someone@example.com">');
+  expect(page.describeClick(add('<label for="mail">Email <input value="x"></label>'))).toBe(
+    'Click the “Email” field',
+  );
+});
+
+test('tidy leaves a page’s own bars alone and still finds a banner at the end of a long page', () => {
+  const fixed = (html: string) => {
+    const element = add(html);
+    element.style.position = 'fixed';
+    element.getBoundingClientRect = () =>
+      ({ width: 1200, height: 80, bottom: window.innerHeight, top: 0 }) as DOMRect;
+    return element;
+  };
+  const header = fixed('<header class="cmp-experiencefragment--header">Docs</header>');
+  const launcher = fixed('<nav class="app-launcher">Apps</nav>');
+  const signing = fixed('<div><button>Decline</button><button>Accept and sign</button></div>');
+  const filler = document.createElement('div');
+  filler.innerHTML = '<p>line</p>'.repeat(6500);
+  document.body.append(filler);
+  const late = fixed('<div class="cookie-banner"><button>Accept</button></div>');
+  const unnamed = fixed('<div>We use cookies to improve this site. <button>Got it</button></div>');
+
+  const tidy = page.createTidy();
+  tidy.apply({ on: true });
+  expect(header.style.display).toBe('');
+  expect(launcher.style.display).toBe('');
+  expect(signing.style.display).toBe('');
+  expect(late.style.display).toBe('none');
+  expect(unnamed.style.display).toBe('none');
+  tidy.remove();
+  expect(late.style.display).toBe('');
+});
+
+test('click zoom gives the page back its own styles, even when clicked again on the way out', () => {
+  vi.useFakeTimers();
+  try {
+    document.body.style.transition = 'opacity 1s';
+    const target = add('<p>Read this line</p>');
+    const zoom = page.createClickZoom();
+    zoom.apply({ on: true });
+    const click = () => {
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        button: 0,
+        clientX: 100,
+        clientY: 80,
+      });
+      Object.defineProperty(event, 'isTrusted', { value: true });
+      target.dispatchEvent(event);
+    };
+    click();
+    expect(document.body.style.transform).toBe('scale(1.35)');
+    vi.advanceTimersByTime(2200);
+    expect(document.body.style.transform).toBe('');
+    // Clicked again while the zoom eases out: our own transition must not be saved as the page's.
+    vi.advanceTimersByTime(200);
+    click();
+    expect(document.body.style.transform).toBe('scale(1.35)');
+    zoom.remove();
+    expect(document.body.style.transform).toBe('');
+    expect(document.body.style.transformOrigin).toBe('');
+    expect(document.body.style.transition).toBe('opacity 1s');
+  } finally {
+    vi.useRealTimers();
+    document.body.removeAttribute('style');
+  }
 });
