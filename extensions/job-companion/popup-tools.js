@@ -40,7 +40,8 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     reading = (async () => {
       do {
         again = false;
-        tools = await send('tools:getState', { job: state.job || null });
+        const next = await send('tools:getState', { job: state.job || null });
+        tools = next?.prefs ? next : null;
       } while (again);
       render();
     })().finally(() => {

@@ -101,6 +101,7 @@ const scripts = [
   'fill-assist.js',
   'fill-sections.js',
   'job-overlay-ui.js',
+  'job-overlay-filter.js',
   'job-overlay-tools.js',
   'job-overlay-render.js',
   'job-overlay.js',

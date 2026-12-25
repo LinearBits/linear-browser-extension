@@ -210,6 +210,7 @@
     refreshOverlayState,
   }) {
     let highlightStyleEl = null;
+    const boardFilter = globalThis.__linearJobOverlayFilter?.createBoardFilter?.();
 
     function ensureHighlightStyles() {
       if (highlightStyleEl && highlightStyleEl.isConnected) return;
@@ -383,6 +384,7 @@
         urls: Array.from(urlMap.keys()),
       });
       if (!res?.ok || !res.statuses || typeof res.statuses !== 'object') return;
+      boardFilter?.apply(urlMap, res.marks);
 
       ensureHighlightStyles();
       const labels = {
@@ -570,6 +572,7 @@
         badge.remove();
       }
       highlightStyleEl?.remove();
+      boardFilter?.teardown();
     }
 
     return { applyHighlights, clearHighlights, scanFeedDuplicates, watchForms, teardown };

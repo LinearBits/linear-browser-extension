@@ -212,7 +212,7 @@ export function createTrackingAndAutofill(deps) {
     const registration = {
       id,
       matches: normalized,
-      js: ['watcher.js', 'job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay-render.js', 'job-overlay.js'],
+      js: ['watcher.js', 'job-overlay-ui.js', 'job-overlay-filter.js', 'job-overlay-tools.js', 'job-overlay-render.js', 'job-overlay.js'],
       runAt: 'document_idle',
       allFrames: true,
     };
@@ -249,7 +249,7 @@ export function createTrackingAndAutofill(deps) {
       await extensionApi.scripting
         .executeScript({
           target: { tabId: tab.id, allFrames: true },
-          files: ['watcher.js', 'job-overlay-ui.js', 'job-overlay-tools.js', 'job-overlay-render.js', 'job-overlay.js'],
+          files: ['watcher.js', 'job-overlay-ui.js', 'job-overlay-filter.js', 'job-overlay-tools.js', 'job-overlay-render.js', 'job-overlay.js'],
         })
         .catch(() => {});
     }

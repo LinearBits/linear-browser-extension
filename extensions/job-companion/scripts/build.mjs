@@ -203,6 +203,7 @@ for (const [target, manifestFile] of Object.entries(targets)) {
       cp(path.join(root, '../..', name), path.join(targetDir, name)),
     ),
     cp(path.join(root, 'job-overlay-ui.js'), path.join(targetDir, 'job-overlay-ui.js')),
+    cp(path.join(root, 'job-overlay-filter.js'), path.join(targetDir, 'job-overlay-filter.js')),
     cp(path.join(root, 'job-overlay-tools.js'), path.join(targetDir, 'job-overlay-tools.js')),
     cp(path.join(root, 'job-overlay-render.js'), path.join(targetDir, 'job-overlay-render.js')),
     cp(path.join(root, 'job-overlay.js'), path.join(targetDir, 'job-overlay.js')),
