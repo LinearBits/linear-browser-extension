@@ -206,6 +206,7 @@
           </button>
           <div class="home-job-actions">
             <button id="homeJobAction" type="button" class="btn btn-primary" hidden>Save</button>
+            <button id="homeRemind" type="button" class="icon-btn" title="Remind me" aria-label="Remind me" hidden><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg></button>
             <button id="homeJobLater" type="button" class="btn" aria-pressed="false" hidden><svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg><span id="homeJobLaterText">Later</span></button>
           </div>
         </section>
@@ -962,6 +963,10 @@
             </div>
           </details>
 
+          <div class="btn-row span-full">
+            <button id="trackHistory" class="btn btn-sm" type="button">History</button>
+            <button id="trackInsights" class="btn btn-sm" type="button">Insights</button>
+          </div>
           <details id="recentPanel" class="sec span-full" data-sec="recent" name="track-sections">
             <summary>
               <svg class="i sec-icon"><use href="#i-history"/></svg>
@@ -1341,6 +1346,7 @@
     <script src="companion-kit-brief.js"></script>
     <script src="companion-kit-people.js"></script>
     <script src="companion-kit-prep.js"></script>
+    <script src="companion-kit-zones.js"></script>
     <script src="companion-kit-tools.js"></script>
     <script src="companion-kit.js"></script>
     <script src="popup-elements.js"></script>

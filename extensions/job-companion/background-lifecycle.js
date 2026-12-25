@@ -2,7 +2,7 @@
 import { canonicalizeJobUrl } from './extract.js';
 import { isRecord } from './background-helpers.js';
 import { SITES_ALARM } from './background-sites.js';
-import { SPRINT_ALARM } from './background-toolkit.js';
+import { NUDGE_ALARM, NUDGE_NOTICE, SPRINT_ALARM } from './background-toolkit.js';
 
 const MAINTENANCE_ALARM = 'linear-job-maintenance';
 const MAINTENANCE_MINUTES = 60;
@@ -64,6 +64,7 @@ export function registerBackgroundLifecycle(deps) {
 
   async function restoreReminderAlarms(now = Date.now()) {
     if (!extensionApi.alarms?.create) return;
+    await toolkit?.ringNudges?.();
     const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
     const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
     for (const [key, item] of Object.entries(reminders)) {
@@ -174,6 +175,8 @@ export function registerBackgroundLifecycle(deps) {
       telemetry.flush().catch(() => {});
     } else if (alarm.name === SITES_ALARM) {
       sites.remind().catch(() => {});
+    } else if (alarm.name === NUDGE_ALARM) {
+      toolkit.ringNudges().catch(() => {});
     } else if (alarm.name === SPRINT_ALARM) {
       toolkit.finishSprint().catch(() => {});
     } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
@@ -240,6 +243,10 @@ export function registerBackgroundLifecycle(deps) {
     }
     if (id === SITES_ALARM) {
       sites.handleNotificationClicked().catch(() => {});
+      return;
+    }
+    if (String(id).startsWith(NUDGE_NOTICE)) {
+      toolkit.openNudge(id).catch(() => {});
       return;
     }
     if (id === SPRINT_ALARM) {

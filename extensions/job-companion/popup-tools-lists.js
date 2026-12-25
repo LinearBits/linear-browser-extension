@@ -37,6 +37,8 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
 
   async function history(body) {
     let visits = [];
+    const filter = h('select', { 'aria-label': 'Filter your history', onchange: () => draw() },
+      ['All', 'For later', 'Not saved', 'Applied'].map((text) => h('option', { text, value: text })));
     const list = h('ul', { class: 't-list', 'aria-label': 'Jobs you opened' });
     const total = h('span', { class: 't-note t-grow' });
     const search = h('input', {
@@ -63,7 +65,12 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
     }
 
     function draw() {
-      const found = kit.searchHistory(visits, { query: search.value });
+      const found = kit.searchHistory(visits, { query: search.value }).filter((visit) => {
+        if (filter.value === 'For later') return kit.isLater(api.tools()?.later, visit);
+        if (filter.value === 'Not saved') return !visit.status || visit.status === 'untracked';
+        if (filter.value === 'Applied') return ['applied','interviewing','offer','accepted','rejected','no_response'].includes(visit.status);
+        return true;
+      });
       total.textContent = visits.length
         ? `${plural(visits.length, 'job')} kept. Only in this browser.`
         : '';
@@ -118,6 +125,7 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
               : setStatus('There is no history to export yet.', 'warn'),
         }),
       ),
+      filter,
       list,
       toggle(
         'Keep a history',
@@ -139,6 +147,7 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
       ),
     );
     draw();
+    body.append(toggle('Discreet mode', api.tools()?.prefs.discreet, (discreet) => setPrefs({ discreet }), 'Blur job titles and employers until you point at them.'));
     ({ history: visits } = await send('tools:getHistory'));
     draw();
   }
@@ -342,5 +351,29 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
     );
   }
 
-  return { history, later, quiet, backup, setPrefs };
+  function reminders(body) {
+    const job = api.job();
+    async function update(item, preset) {
+      const result = await run(() => send('tools:setNudge', { job: item, preset }));
+      if (!result) return;
+      api.patch({ nudges: result.nudges });
+      draw();
+    }
+    function draw() {
+      const items = api.tools()?.nudges || [];
+      put(body,
+        job && h('strong', { class: 't-job-name', text: job.title }),
+        job && h('div', { class: 'btn-row' }, kit.NUDGE_PRESETS.map(({ id, label }) =>
+          button(label, { onclick: () => update(job, id) }))),
+        items.length ? h('ul', { class: 't-list' }, items.map((item) => row({
+          title: item.title, href: item.url,
+          meta: item.fired ? 'Sent' : kit.nudgeLabel(item.at),
+          actions: [iconButton('x', 'Remove reminder', { onclick: () => update(item) })],
+        }))) : empty('calendar', 'No reminders', 'Open a job and choose when to come back.'),
+      );
+    }
+    draw();
+  }
+
+  return { history, later, quiet, backup, setPrefs, reminders };
 };

@@ -1,6 +1,6 @@
 # Release notes — v0.11.0
 
-A new look and twenty new tools. All of them are free. All but Quiet applications work without a Linear Jobs connection, and what they keep stays in this browser.
+A new look and twenty-four new tools. All of them are free. All but Quiet applications work without a Linear Jobs connection, and what they keep stays in this browser.
 
 ## New look
 
@@ -34,5 +34,12 @@ A new look and twenty new tools. All of them are free. All but Quiet application
 18. **Snippets.** Text you reuse, with the company, role and your name filled in. Right-click a text box to insert one.
 19. **Tidy job boards.** Dim or hide listed jobs you applied to, opened, or that come from a company you skip or hold a deal-breaker word. A bar on the page shows them again.
 20. **Backup.** One file with everything Companion keeps in this browser, and a way to restore it.
+
+21. **Reminders.** Come back to a job tonight, tomorrow, in three days or next week.
+22. **Time zones.** See when your workday overlaps with the hiring team’s.
+23. **Scratchpad.** Keep notes and copy them when you need them.
+24. **History insights.** See changes to a posting, where you looked, which skills you missed and the pay you saw. Track has shortcuts to History and Insights.
+
+Discreet mode blurs job titles and employers until you point at them.
 
 No new permissions. Quiet applications reads and updates your applications in Linear Jobs. Everything else is worked out in the browser.

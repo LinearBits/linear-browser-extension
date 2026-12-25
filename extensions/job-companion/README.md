@@ -25,7 +25,7 @@ An optional **AI Apply** runner can submit applications you queued in Linear Job
 | --- | --- |
 | Find | Open [97 job sites](#home-and-job-sites), or your own, with one search. Drag them into any order, as a grid or a list |
 | Understand | Read each posting [in brief](#tools-and-the-newer-role-sections), with what to check, how long it has been open and a copy you can keep |
-| Organize | Use the [Tools tab](#tools-and-the-newer-role-sections): history, a later list, your numbers, snippets, a pay converter, a focus sprint and backup |
+| Organize | Use the [Tools tab](#tools-and-the-newer-role-sections): history, a later list, your numbers, snippets, a pay converter, a focus sprint, reminders, time zones, a scratchpad, history insights and backup |
 | Capture | Read a job posting or a LinkedIn hiring post, edit the details and save it to your pipeline. Choose [Ask me or Automatic](#ask-me-or-automatic) to have Companion check the jobs you open |
 | Recognize | See when a job is already in your pipeline, even when you saved it from another website |
 | Review | Check the résumé match, your must-haves, posting credibility, visa and work eligibility wording, pay and closing date. Compare up to four jobs, and skip companies |

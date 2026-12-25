@@ -293,6 +293,82 @@
     return { text: filled, missing: [...missing] };
   }
 
+  // --------------------------------------------------------------- Reminders
+  const NUDGE_PRESETS = Object.freeze([
+    { id: 'tonight', label: 'Tonight' },
+    { id: 'tomorrow', label: 'Tomorrow' },
+    { id: 'three', label: 'In 3 days' },
+    { id: 'week', label: 'Next week' },
+  ]);
+
+  /** When a preset rings: 19:00 tonight, or 09:00 on a later day. */
+  function nudgeTime(preset, now = new Date()) {
+    const at = new Date(now);
+    at.setSeconds(0, 0);
+    if (preset === 'tonight') {
+      at.setHours(19, 0);
+      // Later than seven in the evening, tonight means in two hours.
+      if (at.getTime() - now.getTime() < 30 * 60_000) return now.getTime() + 2 * 3600_000;
+      return at.getTime();
+    }
+    const days = { tomorrow: 1, three: 3, week: 7 }[preset];
+    if (!days) return 0;
+    at.setDate(at.getDate() + days);
+    at.setHours(9, 0);
+    return at.getTime();
+  }
+
+  function normalizeNudge(raw) {
+    const url = globalThis.__linearJobKitParts.jobUrl(raw);
+    const at = Number(raw?.at);
+    if (!url || !Number.isFinite(at) || at <= 0) return null;
+    const id = typeof raw.id === 'string' && /^[a-z0-9-]{1,42}$/.test(raw.id) ? raw.id : 'nudge-' + crypto.randomUUID();
+    return {
+      id, url, at,
+      title: clean(raw.title, 160) || 'Job',
+      company: clean(raw.company, 120),
+      fired: raw.fired === true,
+    };
+  }
+
+  /** Soonest first. One that rang more than two weeks ago is dropped. */
+  function normalizeNudges(raw, now = Date.now()) {
+    const seen = new Set();
+    return (Array.isArray(raw) ? raw : [])
+      .map(normalizeNudge)
+      .filter((nudge) => {
+        if (!nudge || seen.has(nudge.url)) return false;
+        seen.add(nudge.url);
+        return !(nudge.fired && now - nudge.at > 14 * DAY_MS);
+      })
+      .sort((a, b) => a.at - b.at)
+      .slice(0, 50);
+  }
+
+  /** One reminder for each page: setting it again moves it. */
+  function setNudge(raw, nudge, now = Date.now()) {
+    const next = normalizeNudge(nudge);
+    if (!next) return normalizeNudges(raw, now);
+    return normalizeNudges([next, ...(Array.isArray(raw) ? raw : []).filter((item) => item?.url !== next.url)], now);
+  }
+
+  const nextNudgeAt = (raw, now = Date.now()) =>
+    normalizeNudges(raw, now).find((nudge) => !nudge.fired && nudge.at > now)?.at || 0;
+
+  function nudgeLabel(at, now = Date.now()) {
+    const date = new Date(at);
+    const clock = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const start = (value) => new Date(value).setHours(0, 0, 0, 0);
+    const days = Math.round((start(at) - start(now)) / DAY_MS);
+    if (at <= now) return days === 0 ? `Due today, ${clock}` : 'Overdue';
+    if (days === 0) return `Today, ${clock}`;
+    if (days === 1) return `Tomorrow, ${clock}`;
+    return `${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${clock}`;
+  }
+
+  // ---------------------------------------------------------- Parked tabs
+  const normalizeScratch = (raw) => typeof raw === 'string' ? raw.slice(0, 6000) : '';
+
   // ---------------------------------------------------------------- Preferences
 
   function normalizeToolPrefs(raw) {
@@ -301,6 +377,10 @@
     const parts = globalThis.__linearJobKitParts || {};
     return {
       history: value.history !== false,
+      discreet: value.discreet === true,
+      zone: clean(value.zone, 60),
+      dayStart: whole(value.dayStart, 0, 23, 9),
+      dayEnd: whole(value.dayEnd, 1, 24, 17),
       words: parts.normalizeWords ? parts.normalizeWords(value.words) : [],
       steps: parts.normalizeSteps ? parts.normalizeSteps(value.steps) : [],
       school: clean(value.school, 80),
@@ -371,7 +451,7 @@
     const data = Object.fromEntries(
       Object.entries(parsed.data).filter(
         ([key, value]) =>
-          known.has(key) && value !== null && (typeof value === 'object' || Number.isFinite(value)),
+          known.has(key) && value !== null && (typeof value === 'object' || Number.isFinite(value) || (key === 'linearJobScratchV1' && typeof value === 'string')),
       ),
     );
     return {
@@ -386,6 +466,13 @@
   globalThis.__linearJobKitParts = {
     ...globalThis.__linearJobKitParts,
     DEFAULT_SNIPPETS,
+    NUDGE_PRESETS,
+    nextNudgeAt,
+    normalizeNudges,
+    normalizeScratch,
+    nudgeLabel,
+    nudgeTime,
+    setNudge,
     PAY_UNITS,
     boardVerdict,
     fillSnippet,

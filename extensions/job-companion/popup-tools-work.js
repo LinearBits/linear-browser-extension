@@ -479,5 +479,68 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
     );
   }
 
-  return { stats, sprint, pay, snippets, stories, board };
+  function zones(body) {
+    const prefs = api.tools().prefs;
+    const mine = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const guess = kit.guessZone(api.job()?.location);
+    const initial = guess || prefs.zone || 'Europe/London';
+    const choices = [...new Set([initial, mine, ...kit.ZONE_NAMES])].sort();
+    const theirs = h('select', {}, choices.map((name) => h('option', { value: name, text: name.replaceAll('_', ' ') })));
+    theirs.value = initial;
+    const hour = (value) => h('input', { type: 'number', min: 0, max: 24, step: 1, value });
+    const myStart = hour(prefs.dayStart);
+    const myEnd = hour(prefs.dayEnd);
+    const theirStart = hour(9);
+    const theirEnd = hour(17);
+    const result = h('p', { class: 't-note', 'aria-live': 'polite' });
+    const draw = () => {
+      const overlap = kit.zoneOverlap({ mine, theirs: theirs.value, myStart: +myStart.value, myEnd: +myEnd.value, theirStart: +theirStart.value, theirEnd: +theirEnd.value });
+      result.textContent = overlap && +myStart.value < +myEnd.value && +theirStart.value < +theirEnd.value
+        ? overlap.difference + ' · ' + overlap.theirDay + ' your time · ' + overlap.shared + ' hours in common'
+        : 'Choose valid working hours and a time zone.';
+    };
+    for (const control of [theirs, myStart, myEnd, theirStart, theirEnd]) control.addEventListener('input', draw);
+    for (const control of [theirs, myStart, myEnd]) control.addEventListener('change', () =>
+      setPrefs({ zone: theirs.value, dayStart: +myStart.value, dayEnd: +myEnd.value }));
+    put(body, field('Their time zone', theirs), field('Their day starts', theirStart), field('Their day ends', theirEnd),
+      field('Your day starts', myStart), field('Your day ends', myEnd), result);
+    draw();
+  }
+
+  function scratch(body) {
+    const pad = h('textarea', { rows: 10, maxLength: 6000, value: api.tools().scratch || '' });
+    let timer;
+    const save = () => {
+      clearTimeout(timer);
+      return run(() => send('tools:saveScratch', { text: pad.value }));
+    };
+    pad.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(save, 250);
+    });
+    pad.addEventListener('blur', save);
+    put(body, field('Notes', pad, 'Saved in this browser'), button('Copy notes', { onclick: () => writeClipboard(pad.value) }));
+  }
+
+  async function insights(body) {
+    const response = await run(() => send('tools:getHistory'));
+    if (!response) return;
+    const info = kit.historyInsights(response.history);
+    const entries = (items) => items.map(([name, value]) => row({ title: name, meta: String(value) }));
+    put(body,
+      h('div', {class: 't-stats'}, info.funnel.map(([label, value]) => stat(value, label))),
+      h('strong', {text: 'Jobs opened in the last 12 weeks'}),
+      h('div', {class: 't-stats'}, info.weeks.map((value, index) => stat(value, index === 11 ? 'This week' : (11-index) + ' weeks ago'))),
+      info.sites.length && h('strong', { text: 'Sites' }),
+      h('ul', { class: 't-list' }, entries(info.sites)),
+      info.gaps.length && h('strong', { text: 'Skills missed most often' }),
+      h('ul', { class: 't-list' }, entries(info.gaps)),
+      info.pay.length && h('strong', { text: 'Annual pay' }),
+      h('ul', { class: 't-list' }, info.pay.map(([currency, low, high]) => row({
+        title: currency, meta: kit.money(low, currency) + ' to ' + kit.money(high, currency),
+      }))),
+    );
+  }
+
+  return { stats, sprint, pay, snippets, stories, board, zones, scratch, insights };
 };

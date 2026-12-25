@@ -12,6 +12,10 @@ export const STORIES_KEY = 'linearJobStoriesV1';
 export const SNIPPETS_KEY = 'linearJobSnippetsV1';
 export const TOOL_PREFS_KEY = 'linearJobToolPrefsV1';
 export const SPRINT_KEY = 'linearJobSprintV1';
+export const NUDGES_KEY = 'linearJobNudgesV1';
+export const SCRATCH_KEY = 'linearJobScratchV1';
+export const NUDGE_ALARM = 'linear-job-nudge';
+export const NUDGE_NOTICE = 'linear-job-nudge:';
 export const SPRINT_ALARM = 'linear-job-sprint';
 export const SNIPPET_MENU = 'linear-job-snippet';
 export const TOOLKIT_KEYS = [
@@ -22,6 +26,8 @@ export const TOOLKIT_KEYS = [
   STORIES_KEY,
   TOOL_PREFS_KEY,
   SPRINT_KEY,
+  SCRATCH_KEY,
+  NUDGES_KEY,
 ];
 const MAX_MENU_SNIPPETS = 12;
 const MAX_PARKED_AT_ONCE = 40;
@@ -95,8 +101,8 @@ export function createToolkit(deps) {
   };
 
   /** Everything the popup shows at once, with what is known about the job on the page. */
-  async function getState({ job } = {}) {
-    const [prefs, history, later, copies, checklists, stories, snippets, sprint, activity] =
+  async function getState({ job, status, missing } = {}) {
+    const [prefs, history, later, copies, checklists, stories, snippets, sprint, activity, scratch, nudges] =
       await Promise.all([
         readPrefs(),
         read(HISTORY_KEY),
@@ -107,12 +113,33 @@ export function createToolkit(deps) {
         readSnippets(),
         read(SPRINT_KEY),
         read(activityKey),
+        read(SCRATCH_KEY),
+        read(NUDGES_KEY),
       ]);
     const visits = kit.normalizeHistory(history);
     const kept = kit.normalizeCopies(copies);
+    const visit = kit.findVisit(visits, job);
+    if (visit && prefs.history && (status || Array.isArray(missing))) {
+      const tab = await extensionApi.tabs?.query?.({ active: true, currentWindow: true });
+      if (!tab?.[0]?.incognito) {
+        const [next] = kit.normalizeHistory([
+          { ...visit, status: status || visit.status, missing: missing || visit.missing },
+        ]);
+        if (next && (next.status !== visit.status || next.missing.join() !== visit.missing.join())) {
+          await change(HISTORY_KEY, (raw) =>
+            kit.normalizeHistory(raw).map((item) =>
+              item.url === visit.url ? { ...item, status: next.status, missing: next.missing } : item,
+            ),
+          );
+          Object.assign(visit, next);
+        }
+      }
+    }
     const about = isRecord(job) ? job : null;
     return {
       prefs,
+      scratch: kit.normalizeScratch(scratch),
+      nudges: kit.normalizeNudges(nudges),
       later: kit.normalizeLater(later),
       stories: kit.normalizeStories(stories),
       snippets,
@@ -139,6 +166,52 @@ export function createToolkit(deps) {
       return result.history;
     });
     return visit;
+  }
+
+  async function scheduleNudges() {
+    const when = kit.nextNudgeAt(await read(NUDGES_KEY));
+    if (when) await extensionApi.alarms?.create?.(NUDGE_ALARM, { when });
+    else await extensionApi.alarms?.clear?.(NUDGE_ALARM);
+  }
+
+  async function setNudge({ job, preset }) {
+    const url = kit.jobUrl(job);
+    if (!url) throw new Error('Select a job first.');
+    const tab = await extensionApi.tabs?.query?.({ active: true, currentWindow: true });
+    if (preset && tab?.[0]?.incognito) throw new Error('Reminders are unavailable in Incognito.');
+    const at = preset ? kit.nudgeTime(preset) : 0;
+    if (preset && !at) throw new Error('Choose a reminder time.');
+    const nudges = await change(NUDGES_KEY, (stored) =>
+      at ? kit.setNudge(stored, { url, title: job.title, company: job.company, at }) :
+        kit.normalizeNudges(stored).filter((item) => item.url !== url));
+    await scheduleNudges();
+    return { nudges };
+  }
+
+  async function ringNudges() {
+    if (!(await read(NUDGES_KEY))) return;
+    await change(NUDGES_KEY, async (stored) => {
+      const now = Date.now();
+      const nudges = kit.normalizeNudges(stored, now);
+      for (const nudge of nudges) {
+        if (nudge.fired || nudge.at > now) continue;
+        await extensionApi.notifications?.create?.(NUDGE_NOTICE + nudge.id, {
+          type: 'basic', iconUrl: extensionApi.runtime.getURL('icons/icon128.png'),
+          title: 'Back to this job', message: nudge.title,
+        });
+        nudge.fired = true;
+      }
+      return nudges;
+    });
+    await scheduleNudges();
+  }
+
+  async function openNudge(id) {
+    const nudge = kit.normalizeNudges(await read(NUDGES_KEY)).find((item) => NUDGE_NOTICE + item.id === id);
+    if (!nudge) return;
+    await extensionApi.tabs.create({ url: nudge.url });
+    await extensionApi.notifications?.clear?.(id);
+    await setNudge({ job: nudge });
   }
 
   const getHistory = async () => ({ history: kit.normalizeHistory(await read(HISTORY_KEY)) });
@@ -382,6 +455,8 @@ export function createToolkit(deps) {
 
   const cleaners = {
     [HISTORY_KEY]: kit.normalizeHistory,
+    [NUDGES_KEY]: kit.normalizeNudges,
+    [SCRATCH_KEY]: kit.normalizeScratch,
     [LATER_KEY]: kit.normalizeLater,
     [COPIES_KEY]: kit.normalizeCopies,
     [CHECKLISTS_KEY]: kit.normalizeChecklists,
@@ -410,12 +485,15 @@ export function createToolkit(deps) {
     if (!Object.keys(next).length) throw new Error('That backup has nothing Companion can restore.');
     await extensionApi.storage.local.set(next);
     setupMenus();
+    await scheduleNudges();
     await afterRestore().catch(() => {});
     return { parts: Object.keys(next).length, savedAt: backup.savedAt };
   }
 
   const actions = {
     'tools:getState': getState,
+    'tools:setNudge': setNudge,
+    'tools:saveScratch': async ({ text }) => ({ scratch: await change(SCRATCH_KEY, () => kit.normalizeScratch(text)) }),
     'tools:getHistory': getHistory,
     'tools:clearHistory': clearHistory,
     'tools:setPrefs': setPrefs,
@@ -444,5 +522,7 @@ export function createToolkit(deps) {
     setupMenus,
     handleMenuClicked,
     finishSprint,
+    ringNudges,
+    openNudge,
   };
 }

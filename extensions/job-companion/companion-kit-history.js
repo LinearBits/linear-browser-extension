@@ -110,6 +110,12 @@
       location: clean(raw.location, 120),
       host: clean(raw.host, 80) || hostOf(url),
       pay: clean(raw.pay, 80),
+      mark: clean(raw.mark, 16),
+      changes: Array.isArray(raw.changes) ? raw.changes.filter((v) => ['Pay', 'Posting', 'Title'].includes(v)) : [],
+      status: clean(raw.status, 32),
+      missing: Array.isArray(raw.missing) ? raw.missing.map((v) => clean(v, 40)).filter(Boolean).slice(0, 24) : [],
+      yearlyPay: Number.isFinite(raw.yearlyPay) ? raw.yearlyPay : 0,
+      currency: clean(raw.currency, 3),
       posted: /^\d{4}-\d{2}-\d{2}$/.test(raw.posted || '') ? raw.posted : '',
       role: clean(raw.role, 330),
       firstAt,
@@ -134,13 +140,28 @@
     const url = jobUrl(job);
     if (!url || !clean(job?.title)) return { history, visit: null, isNew: false };
     const known = history.find((visit) => visit.url === url);
+    const mark = job.description ? textMark(copyText(job)) : known?.mark || '';
+    const pay = payText(job) || known?.pay || '';
+    const changes = [];
+    const salary = globalThis.__linearJobKitParts.payFromJob?.(job);
+    if (known?.pay && pay !== known.pay) changes.push('Pay');
+    if (known?.mark && mark !== known.mark) changes.push('Posting');
+    if (known?.title && clean(job.title, 160) !== known.title) changes.push('Title');
     const visit = {
       url,
       title: clean(job.title, 160),
       company: clean(job.company, 120) || known?.company || '',
       location: clean(job.location, 120) || known?.location || '',
       host: hostOf(url),
-      pay: payText(job) || known?.pay || '',
+      pay,
+      mark,
+      changes: changes.length ? changes : known?.changes || [],
+      status: known?.status || '',
+      missing: known?.missing || [],
+      yearlyPay: salary
+        ? globalThis.__linearJobKitParts.payTable(salary.amount, salary.unit).year
+        : known?.yearlyPay || 0,
+      currency: salary?.currency || known?.currency || '',
       posted: postedDay({ ...job, seenAt: now }) || known?.posted || '',
       role: roleKey(job) || known?.role || '',
       firstAt: known?.firstAt || now,
@@ -247,6 +268,15 @@
       (posted > 0 && visit && daysBetween(visit.firstAt, posted) >= 7);
     const openDays = Math.max(seenDays, postedDays ?? 0);
     const lines = [];
+    if (visit?.changes?.length) lines.push(visit.changes.join(' and ') + ' changed');
+    if (visit?.company) {
+      const other = list.filter((entry) =>
+        entry.url !== visit.url && entry.role !== visit.role && plainKey(entry.company) === plainKey(visit.company),
+      );
+      const applied = other.filter(({status}) => ['applied', 'interviewing', 'offer', 'accepted', 'rejected', 'no_response'].includes(status));
+      if (applied.length) lines.push('You already applied here');
+      else if (other.length) lines.push('Other roles seen here: ' + other.length);
+    }
     if (postedDays !== null) lines.push(`Posted ${agoText(posted, now)}`);
     if (visit && seenDays > 0) lines.push(`You first opened it ${agoText(firstAt, now)}`);
     if (visit && visit.count > 1) lines.push(`Opened ${visit.count} times`);
@@ -274,6 +304,34 @@
     if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
+
+  function historyInsights(history, now = Date.now()) {
+    const visits = normalizeHistory(history);
+    const weeks = Array(12).fill(0);
+    const sites = new Map();
+    const gaps = new Map();
+    const pay = new Map();
+    for (const visit of visits) {
+      const week = 11 - Math.floor((now - visit.lastAt) / (7 * DAY_MS));
+      if (week >= 0 && week < weeks.length) weeks[week]++;
+      if (visit.host) sites.set(visit.host, (sites.get(visit.host) || 0) + 1);
+      for (const skill of new Set(visit.missing)) gaps.set(skill, (gaps.get(skill) || 0) + 1);
+      if (visit.yearlyPay > 0 && visit.currency) {
+        const values = pay.get(visit.currency) || [];
+        values.push(visit.yearlyPay);
+        pay.set(visit.currency, values);
+      }
+    }
+    const top = (counts) => [...counts].sort((a,b) => b[1] - a[1]).slice(0, 6);
+    const funnel = [
+      ['Seen', visits.length],
+      ['Saved', visits.filter((v) => v.status && v.status !== 'untracked').length],
+      ['Applied', visits.filter((v) => ['applied','interviewing','offer','accepted','rejected','no_response'].includes(v.status)).length],
+      ['Interview', visits.filter((v) => ['interviewing','offer','accepted'].includes(v.status)).length],
+      ['Offer', visits.filter((v) => ['offer','accepted'].includes(v.status)).length],
+    ];
+    return { weeks, funnel, sites: top(sites), gaps: top(gaps), pay: [...pay].map(([currency, values]) => [currency, Math.min(...values), Math.max(...values)]) };
+  }
 
   function historyCsv(history) {
     const rows = [['title', 'company', 'location', 'site', 'pay', 'opened', 'first', 'last', 'url']];
@@ -496,6 +554,7 @@
     findCopy,
     findVisit,
     historyCsv,
+    historyInsights,
     historyDays,
     isLater,
     jobUrl,
