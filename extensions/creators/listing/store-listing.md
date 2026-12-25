@@ -98,8 +98,9 @@ Recording tip: use your recorder's window capture on the website page window. A 
 ```
 
 **Screenshots** (1280×800, in this order): `listing/dock.png`, `listing/menus.png`,
-`listing/prompter.png`. `dock.png` and `menus.png` show the 1.0.6 dock. Retake them before
-uploading 1.1.0.
+`listing/session.png`, `listing/studio.png`, `listing/prompter.png`. The dock and menu
+pictures are captures of the 1.1.0 build in Chrome. The figure in the camera bubble is a drawn
+placeholder fed to Chrome as a test camera, not a person.
 
 **Store icon** (128×128): `public/icons/icon128.png`, rendered from `icon.svg` by
 `scripts/prepare-assets.mjs` during `npm run build -w @linearbits/extension-creators` (the "Highlighter" mark since 1.0.1).
@@ -123,7 +124,7 @@ Replace any promo tile that still shows the old icon.
 | `scripting` | Injects the extension's page bridge into website tabs that were already open when the extension was installed or updated, its drawing layer on website pages that do not provide their own, and its camera, caption and card layer when the creator switches one on. On the selected HTTP or HTTPS page. |
 | `contextMenus` | Adds the "LinearBits Creators" right-click menu on website pages (Spotlight, Zoom, Frame, Blur or Hide this, Show the dock, Clear annotations, Clear everything). Available on HTTP and HTTPS pages. |
 | `system.display` | Reads the screen's work area so Arrange can place the dock, the teleprompter and the page window side by side without overlapping, and keep them on screen. |
-| Host permissions `https://*/*`, `http://*/*` | The content script relays dock drawing commands and renders annotations on the selected website. Broad host access keeps the bridge available as the user changes tabs. While the creator runs the take clock, the address and title of the recorded tab are noted in this Chrome profile so the extension can write the video's link list. This is never done in a private window, and nothing is transmitted. |
+| Host permissions `https://*/*`, `http://*/*` | The content script relays dock drawing commands and renders annotations on the selected website. Broad host access keeps the bridge available as the user changes tabs. While the creator runs the take clock, with the dock open, the address and title of the recorded tab are noted in this Chrome profile so the extension can write the video's link list. Sign-in values and tracking parameters are removed from the address. This is never done in a private window, and nothing is transmitted. |
 | Web-accessible `camera.html`, `camera.js` | The camera bubble is an extension frame placed on the recorded page. The frame never opens the camera. The extension's own dock window opens it and sends the picture to the frame, and only to a frame on the page being recorded while the creator has the camera switched on. |
 
 **Remote code:** No, I am not using remote code. Every script is in the package.
@@ -135,8 +136,9 @@ page and never stored. The website cannot read it and is never given the camera.
 
 Version 1.1.0 keeps the addresses and titles of pages shown while the take clock runs. That is
 "Web history" in the store's list, even though it stays on the device. Decide with the store's
-wording whether to tick **Web history**, and add one sentence about it to the privacy policy
-before uploading.
+wording whether to tick **Web history**. The privacy page (`web/public/capture-extension.html`
+in linear-bits) needs its 1.1.0 paragraphs about the take clock, the step guide and the camera
+published before the upload.
 
 Certify all three: not sold or transferred to third parties outside the approved use cases, not
 used or transferred for purposes unrelated to the single purpose, and not used or transferred to

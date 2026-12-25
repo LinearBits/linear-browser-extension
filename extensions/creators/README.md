@@ -17,7 +17,7 @@ A Chrome extension for people who record their screen to teach. A small floating
 - [Architecture](#architecture)
 - [Troubleshooting](#troubleshooting)
 
-![Creators settings with the OBS checklist, recording layout, shortcuts and script studio address](../../docs/creators-settings.png)
+![Creators settings with the OBS checklist, recording layout, shortcuts, session history and script studio address](../../docs/creators-settings.png)
 
 ## What it does
 
@@ -56,11 +56,14 @@ The extension requires Chrome 116 or later.
 
 ## Time a take and publish it
 
-The **take clock** is the tall button at the start of the dock. Press it, or press <kbd>.</kbd>, when your recorder starts. Press it again to pause.
+The **take clock** is the tall button at the start of the dock. Press it, or press <kbd>.</kbd>, when your recorder starts. Press it again to pause. The clock also stops when you close the dock, so nothing is timed or noted while the dock is closed.
 
 While the clock runs, the dock notes:
 
-- **Each page you show**, with the time on the clock. Tracking parameters such as `utm_source` are removed from the address. Pages in private windows are never noted.
+- **Each page you show**, with the time on the clock. Pages in private windows are never noted. The address is cleaned before it is kept:
+  - Tracking parameters such as `utm_source` and sign-in values such as `token` or `code` are removed.
+  - A page you pass through in under two seconds counts as a redirect and is not listed.
+  - A page that rewrites its own address while you type or filter, such as a search box, stays one line with the address it ended on.
 - **Each chapter you mark.** Press <kbd>W</kbd>. To name it first, open **Session** (<kbd>Shift</kbd>+<kbd>E</kbd>) and type the name.
 - **Good takes and retakes** you flag with <kbd>Shift</kbd>+<kbd>R</kbd> and <kbd>R</kbd>.
 - **Steps**, when the step guide is on. See [Studio](#studio-what-viewers-see-on-the-page).
@@ -73,7 +76,7 @@ The **Session** menu has five tabs:
 | Pages | See the pages shown so far, and keep a **run sheet**: the pages you plan to show, in order, each with a cue. <kbd>></kbd> opens the next one in the recorded tab and <kbd><</kbd> the one before |
 | Publish | Copy the description, the chapters, the links or the steps. The tab warns you when YouTube would not show the chapters: it needs three or more, the first at 0:00, each at least 10 seconds long |
 | History | Open, copy or delete a finished session. The last 30 are kept |
-| Check | A pre-flight check before you record: page linked, page text size, window size, sound, microphone, prompter, marks left on the page, battery. Most lines have a one-press fix |
+| Check | A pre-flight check before you record: page linked, page text size, window size, sound, microphone, prompter, marks left on the page, battery. Most lines have a one-press fix, and each fix keeps its own key. The fix for a paused clock saves the session to History and starts a new one |
 
 **Finish & save** stops the clock and keeps the session. A session with no page, chapter or step, or under five seconds long, is not kept.
 
@@ -93,8 +96,9 @@ Things to know:
 - Chrome asks for the camera in the dock window the first time you switch the bubble on, in the extension's name. The website you record never gets the camera, and the bubble also works on sites that forbid cameras. The picture is shown in the bubble only. It is not recorded or stored, and it is not sent to any server.
 - Live captions use Chrome's speech recognition, and Chrome may send microphone audio to a speech service to transcribe it.
 - The typewriter does not type into password fields, and the step guide never notes what you type.
-- Zoom on click skips dialogs and anything pinned to the window, such as a sticky header.
-- Page text size and mute go back to normal when you close the dock or record another tab.
+- Zoom on click skips clicks inside dialogs and inside anything pinned to the window, such as a sticky header. While the page is zoomed, bars pinned elsewhere scroll with the page.
+- Page text size and mute are separate, and each goes back to normal when you close the dock or record another tab. A tab you muted yourself stays muted.
+- Anything that cannot be undone asks once more: **Start over**, **Clear** on the run sheet, **Clear steps**, **Clear text**, and **Make run sheet** when a run sheet exists.
 
 ## Speak from points
 
@@ -297,9 +301,9 @@ flowchart LR
 
 **One window can stay on top.** Chrome allows one Document Picture-in-Picture window at a time, so it goes to the prompter. With `capturePrompterOnTop` on, the dock ([`PinnedPrompter.tsx`](src/dock/PinnedPrompter.tsx)) opens and owns that window. Only a click or key press in the dock can open it. A global shortcut or a request from the site instead sets `capturePinAsk` in session storage and brings the dock forward, which asks for <kbd>Space</kbd>.
 
-**The Studio layer is separate from the drawing engine.** [`stage-kit.js`](public/stage-kit.js) is injected only when something in Studio is switched on. It draws in a closed shadow root on the page and takes its whole state from the service worker, so a page that reloads or moves to a new address gets the same state again. It leaves the page when the dock closes or another tab is recorded.
+**The Studio layer is separate from the drawing engine.** [`stage-kit.js`](public/stage-kit.js) is injected only when something in Studio is switched on. It draws in a closed shadow root on the page and takes its whole state from the service worker, so a page that reloads or moves to a new address gets the same state again. It leaves the page when the dock closes or another tab is recorded. [`background-kit-tabs.js`](public/background-kit-tabs.js) keeps the list of tabs it reached, zoomed or muted in session storage, so a service worker that Chrome restarted can still put each one back.
 
-**The dock holds the camera.** A frame inside a web page would have to ask for the camera in that website's name, and many sites forbid cameras in frames. So the dock opens the camera ([`useDockCamera.ts`](src/dock/useDockCamera.ts)) and sends the picture to the bubble's frame ([`camera.html`](public/camera.html)) over a local `RTCPeerConnection`. The frame asks the service worker for the picture, and the service worker passes the dock's offer only to a frame on the recorded tab, with the camera switched on and the dock open. The frame is a separate origin, so the page cannot read the picture.
+**The dock holds the camera.** A frame inside a web page would have to ask for the camera in that website's name, and many sites forbid cameras in frames. So the dock opens the camera ([`useDockCamera.ts`](src/dock/useDockCamera.ts)) and sends the picture to the bubble's frame ([`camera.html`](public/camera.html)) over a local `RTCPeerConnection`. The frame asks the service worker for the picture, and the service worker passes the dock's offer only to a frame on the recorded tab, with the camera switched on and the dock open. The frame is a separate origin, so the page cannot read the picture. A website could put a copy of that frame on its own page, so the page kit names the frame it makes and the service worker asks the kit to confirm the name before any picture is offered.
 
 **A take is a small log.** [`session-kit.js`](public/session-kit.js) holds the rules with no Chrome calls: what counts as a page, how chapters are folded so YouTube accepts them, and how the description is written. [`background-session.js`](public/background-session.js) keeps the take in session storage and finished sessions in local storage.
 
