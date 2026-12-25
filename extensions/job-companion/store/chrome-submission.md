@@ -2,6 +2,8 @@
 
 Field-by-field values for the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) for **Job Companion 0.10.0**. The listing and disclosure wording follows `listing.md`, `permissions.md`, and `privacy-policy.md`.
 
+> **0.11.0 is not packaged or submitted yet.** The source is `0.11.0` (new look, the Tools tab and the newer Role sections; see `release-notes-0.11.0.md`). Before submitting it: recapture the screenshots, because the popup looks different; run `npm run release:check`; and replace the `0.10.0` values below. It keeps the extension ID and adds no permissions.
+
 ## Preflight result (0.10.0)
 
 `0.10.0` retains the existing permissions and opens on **Home**: the detected job with its next step, one search across **97 job sites** (plus custom URLs, drag-to-reorder grid/list), saved searches, daily rounds with an optional reminder, **must-haves check** with copyable questions, side-by-side comparison (up to four jobs), **skipped companies** shared with Linear Jobs, batch-saving open job tabs, and a server-gated **Plan** row in Settings. See `release-notes-0.10.0.md`.

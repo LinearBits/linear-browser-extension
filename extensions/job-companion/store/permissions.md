@@ -2,7 +2,7 @@
 
 ## `activeTab`
 
-Reads the tab the user is actively viewing after they open the extension. It powers one-time job extraction, status display, Save, Mark applied, and Autofill without permanent access to every site.
+Reads the tab the user is actively viewing after they open the extension. It powers one-time job extraction, status display, Save, Mark applied, and Autofill without permanent access to every site. Choosing a snippet from the right-click menu types it into that text box on the same one-time basis.
 
 ## `scripting`
 
@@ -10,11 +10,11 @@ Injects the pure extraction/autofill functions after an explicit action, injects
 
 ## `storage`
 
-Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords and uploaded résumé bytes are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors.
+Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords and uploaded résumé bytes are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors. It also stores the Tools tab data described in the privacy policy (job postings opened, jobs kept for later, saved copies of postings, checklists, stories, snippets, a sprint timer and their settings), which never leaves the browser.
 
 ## `alarms`
 
-Retries failed idempotent outbox writes every five minutes while the browser is available, with bounded exponential backoff and jitter. Also powers scheduled candidate follow-up reminders and, only while the user has AI Apply turned on, a one-minute check of the user's AI Apply queue. Install, startup, and browser-online events also attempt a safe flush. It does not collect browsing history or wake a remote service for unrelated work. It also runs the optional once-a-day reminder for job sites the user has not opened, which is off by default.
+Retries failed idempotent outbox writes every five minutes while the browser is available, with bounded exponential backoff and jitter. Also powers scheduled candidate follow-up reminders and, only while the user has AI Apply turned on, a one-minute check of the user's AI Apply queue. Install, startup, and browser-online events also attempt a safe flush. It does not collect browsing history or wake a remote service for unrelated work. It also runs the optional once-a-day reminder for job sites the user has not opened, which is off by default. One more alarm ends a focus sprint the user started.
 
 ## `sidePanel`
 
@@ -22,11 +22,11 @@ Allows the extension companion to dock into Chrome's native Side Panel so candid
 
 ## `contextMenus`
 
-Provides right-click shortcut options on job pages for instant saving, triggering autofill, or opening the job companion in the docked side panel.
+Provides right-click shortcut options on job pages for instant saving, triggering autofill, or opening the job companion in the docked side panel. In a text box it also lists the user's own snippets under **Insert a snippet**.
 
 ## `notifications`
 
-Delivers local system notifications when a candidate's scheduled follow-up reminder expires, and when an AI Apply run needs the user ("AI Apply needs you to finish <title> at <company>") because of a CAPTCHA, a required consent box, an email verification, or a question it cannot answer. Clicking the notification focuses that tab. It also shows the optional daily job site reminder; clicking that one opens the next job site.
+Delivers local system notifications when a candidate's scheduled follow-up reminder expires, and when an AI Apply run needs the user ("AI Apply needs you to finish <title> at <company>") because of a CAPTCHA, a required consent box, an email verification, or a question it cannot answer. Clicking the notification focuses that tab. It also shows the optional daily job site reminder; clicking that one opens the next job site. It also says when a focus sprint the user started has ended.
 
 ## `tabs`
 
