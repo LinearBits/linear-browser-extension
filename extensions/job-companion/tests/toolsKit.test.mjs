@@ -206,6 +206,10 @@ test('the decoder reads stock phrases, what is asked and what is offered', () =>
   assert.ok(ids.indexOf('remote') > ids.indexOf('duties'));
   assert.ok(ids.includes('growth'));
   assert.match(found.find(({ id }) => id === 'pace').quote, /fast-paced team/);
+  const long = kit.decodePosting({
+    description: `${'The team ships a great many things every week and '.repeat(3)}we offer a competitive salary ${'together with a long list of other things '.repeat(3)}`,
+  });
+  assert.match(long[0].quote, /^…\S.* competitive salary .*\S…$/);
   assert.ok(found.every(({ kind }) => ['watch', 'note', 'good'].includes(kind)));
 
   const brief = kit.postingBrief(posting);

@@ -147,17 +147,40 @@
   }
 }
 
+/* The job's name on Apply sat against the card above it. */
+.mission-strip + .apply-start {
+  margin-top: 14px;
+}
+.apply-start h2 {
+  font-size: 18px;
+}
+
 /* Discreet mode: what names a job or a company is blurred until pointed at. */
 :root[data-discreet='true']
-  :is(.private, #homeJobTitle, #homeJobMeta, #role, #company, .recent-job, .due-row strong) {
+  :is(
+    .private,
+    .memory,
+    #homeJobTitle,
+    #homeJobMeta,
+    #role,
+    #company,
+    .recent-job,
+    .due-row strong
+  ) {
   filter: blur(5px);
   transition: filter 0.12s ease;
 }
 :root[data-discreet='true']
-  :is(.private, #homeJobTitle, #homeJobMeta, #role, #company, .recent-job, .due-row strong):is(
-    :hover,
-    :focus-visible
-  ),
+  :is(
+    .private,
+    .memory,
+    #homeJobTitle,
+    #homeJobMeta,
+    #role,
+    #company,
+    .recent-job,
+    .due-row strong
+  ):is(:hover, :focus-visible),
 :root[data-discreet='true'] :is(button, a, summary, li):is(:hover, :focus-visible) .private {
   filter: none;
 }

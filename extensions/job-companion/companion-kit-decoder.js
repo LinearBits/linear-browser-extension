@@ -238,16 +238,24 @@
 
   /** The words around a match, cut at sentence ends, for the member to check in the posting. */
   function quoteAround(text, index, length) {
-    const before = text.slice(Math.max(0, index - 70), index);
-    const after = text.slice(index + length, index + length + 70);
+    const from = Math.max(0, index - 60);
+    const to = index + length + 60;
+    const before = text.slice(from, index);
+    const after = text.slice(index + length, to);
     const start = Math.max(
       before.lastIndexOf('. '),
       before.lastIndexOf('! '),
       before.lastIndexOf('? '),
     );
     const end = after.search(/[.!?](?:\s|$)/);
-    const quote = `${start >= 0 ? before.slice(start + 2) : before}${text.slice(index, index + length)}${end >= 0 ? after.slice(0, end) : after}`;
-    return words(quote, 150);
+    // A cut inside a sentence keeps whole words and shows that more was said.
+    let lead = before;
+    if (start >= 0) lead = before.slice(start + 2);
+    else if (from > 0) lead = `…${before.replace(/^\S*\s/, '')}`;
+    let tail = after;
+    if (end >= 0) tail = after.slice(0, end);
+    else if (to < text.length) tail = `${after.replace(/\s\S*$/, '')}…`;
+    return words(`${lead}${text.slice(index, index + length)}${tail}`, 220);
   }
 
   /** The stock phrases found in a posting, with what each usually means. */
