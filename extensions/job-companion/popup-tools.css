@@ -648,7 +648,8 @@ button.t-row-copy:hover strong {
   .t-pay {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .tile-copy span {
+  .tile-copy span,
+  .stat-more {
     display: none;
   }
   .tool-tile {

@@ -172,8 +172,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
 
   function renderTiles() {
     $('toolGrid').replaceChildren(
-      ...TILES.map((tile) =>
-        h(
+      ...TILES.map((tile) => {
+        const [lead, ...more] = String((tools && tile.stat?.(tools)) || '').split(' ');
+        return h(
           'button',
           {
             type: 'button',
@@ -182,14 +183,18 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
             onclick: () => openSheet(tile.id),
           },
           h('span', { class: 'tile-icon' }, icon(tile.icon)),
-          h('span', {
-            class: 'tile-stat',
-            dataset: { on: String(Boolean(tools && tile.on?.(tools))), ...(tile.clock ? { clock: '' } : {}) },
-            text: (tools && tile.stat?.(tools)) || '',
-          }),
+          h(
+            'span',
+            {
+              class: 'tile-stat',
+              dataset: { on: String(Boolean(tools && tile.on?.(tools))), ...(tile.clock ? { clock: '' } : {}) },
+            },
+            lead || null,
+            more.length ? h('span', { class: 'stat-more', text: ` ${more.join(' ')}` }) : null,
+          ),
           h('span', { class: 'tile-copy' }, h('strong', { text: tile.title }), h('span', { text: tile.about })),
-        ),
-      ),
+        );
+      }),
     );
   }
 
