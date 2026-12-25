@@ -3,6 +3,7 @@ import type {
   RecordingToolsCommand,
   RecordingToolsSnapshot,
 } from '@linearbits/recording-tools';
+import type { KitView, SessionView } from './deskTypes';
 
 export interface DockTarget {
   tabId: number;
@@ -20,6 +21,10 @@ export interface CaptureLinkState {
   cleanWindow: boolean;
   /** A script studio is configured in Settings. */
   studio: boolean;
+  /** The take clock and what was noted during this take. */
+  session: SessionView | null;
+  /** What the studio has switched on for the recorded page. */
+  kit: KitView | null;
 }
 
 export interface DockActionResult {
@@ -35,6 +40,8 @@ const INITIAL: CaptureLinkState = {
   prompterOpen: false,
   cleanWindow: false,
   studio: false,
+  session: null,
+  kit: null,
 };
 
 function isStateMessage(value: unknown): value is CaptureLinkState & { type: 'state' } {
@@ -91,6 +98,8 @@ export function useCaptureLink(onError: (message: string) => void) {
             prompterOpen: message.prompterOpen === true,
             cleanWindow: message.cleanWindow === true,
             studio: message.studio === true,
+            session: message.session ?? null,
+            kit: message.kit ?? null,
           });
         } else if ((message as { type?: unknown })?.type === 'error') {
           const error = (message as { error?: unknown }).error;

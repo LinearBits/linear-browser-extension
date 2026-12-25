@@ -254,6 +254,7 @@
         <a href="#recording-setup">OBS setup</a>
         <a href="#recording-layout">Recording layout</a>
         <a href="#keyboard-shortcuts">Keyboard shortcuts</a>
+        <a href="#session-history">Session history</a>
         <a href="#studio-form">Script studio</a>
       </nav>
       <main class="settings-content">
@@ -333,6 +334,21 @@
             spotlight, Z zoom, E erase…), and <b>Esc</b> returns to Interact. In the dock the same
             letters work without modifiers, <b>⇧</b> + an arrow key moves the dock to that edge, and
             <b>?</b> lists every shortcut.
+          </p>
+        </section>
+
+        <section id="session-history" class="card" aria-labelledby="history-title" tabindex="-1">
+          <h2 id="history-title">Session history</h2>
+          <p>
+            While the take clock runs, the dock notes each page you show, your chapter marks and
+            the steps you asked it to note, so it can write your chapters, links and description.
+            Finished sessions are kept in this Chrome profile only, 30 at most. Nothing is sent
+            anywhere, and private windows are never noted.
+          </p>
+          <p id="history-summary" class="status" role="status"></p>
+          <p>
+            <button id="history-export" type="button">Save all as a file</button>
+            <button id="history-clear" type="button">Delete all sessions</button>
           </p>
         </section>
 

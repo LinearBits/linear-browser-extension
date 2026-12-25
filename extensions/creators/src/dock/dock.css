@@ -18,6 +18,8 @@
   --dock-accent-ink: var(--lb-accent-contrast);
   --dock-warn: var(--lb-warn);
   --dock-danger: var(--lb-bad);
+  --dock-rec: light-dark(#d92d20, #f97066);
+  --dock-warn-soft: color-mix(in srgb, var(--dock-warn) 14%, transparent);
   --dock-radius: 6px;
   --dock-control-size: 26px;
   --dock-cell-height: 26px;
@@ -44,7 +46,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -59,6 +62,7 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 .dock-swatch:focus-within {
   outline: 2px solid var(--dock-accent);
   outline-offset: 1px;
@@ -137,41 +141,128 @@ input:focus-visible,
   padding-left: 4px;
 }
 
-/* Bar: two lanes, so a flat dock is as short as Chrome allows a window to be, and an upright one
-   stays narrow. */
+/* Bar: pods of related controls, each two lanes deep, so a flat dock is as short as Chrome
+   allows a window to be, and an upright one stays narrow. */
 .dock-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.is-vertical .dock-bar {
+  flex-direction: column;
+  overflow: visible;
+}
+
+.dock-pod {
   display: grid;
+  flex: none;
   grid-template-rows: repeat(2, auto);
   grid-auto-flow: column;
   justify-content: start;
   justify-items: start;
   align-items: center;
   gap: 2px 1px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--dock-raised);
 }
 
-.is-vertical .dock-bar {
+.is-vertical .dock-pod {
   grid-template-rows: none;
   grid-template-columns: repeat(2, auto);
   grid-auto-flow: row;
-  overflow: visible;
+  justify-content: center;
 }
 
-.dock-sep {
+/* The take clock stands as tall as both lanes: it is the one thing read at a glance. */
+.dock-clock {
+  display: grid;
   grid-row: 1 / -1;
-  width: 1px;
+  align-content: center;
+  justify-items: start;
+  gap: 4px;
+  min-width: 68px;
   height: 100%;
-  margin: 0 3px;
-  background: var(--dock-line);
+  padding: 0 9px 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--dock-surface);
+  box-shadow: inset 0 0 0 1px var(--dock-line);
+  text-align: left;
+  transition: background-color 120ms ease;
 }
 
-.is-vertical .dock-sep {
+.dock-clock:hover:not(:disabled) {
+  background: var(--dock-hover);
+}
+
+.dock-clock:disabled {
+  opacity: 0.5;
+}
+
+.dock-clock-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.dock-clock-time::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dock-line-strong);
+}
+
+.dock-clock.is-running {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dock-rec) 55%, transparent);
+}
+
+.dock-clock.is-running .dock-clock-time::before {
+  background: var(--dock-rec);
+  animation: dock-rec 1.6s ease-in-out infinite;
+}
+
+.dock-clock.is-over .dock-clock-time {
+  color: var(--dock-danger);
+}
+
+.dock-clock-sub {
+  color: var(--dock-muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@keyframes dock-rec {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.is-vertical .dock-clock {
   grid-row: auto;
   grid-column: 1 / -1;
+  justify-items: center;
   width: 100%;
-  height: 1px;
-  margin: 2px 0;
+  min-width: 0;
+  height: 40px;
+  padding: 0 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-clock.is-running .dock-clock-time::before {
+    animation: none;
+  }
 }
 
 .dock-btn,
@@ -203,11 +294,34 @@ button.dock-target:hover {
 
 .dock-btn.is-active {
   background: var(--dock-accent-soft);
-  box-shadow: inset 0 -2px var(--dock-accent);
 }
 
 .dock-btn.is-active svg {
   color: var(--dock-accent);
+}
+
+/* The tool in hand, or something switched on, is filled; an open menu is only tinted. */
+.dock-btn[aria-pressed='true']:not(.dock-mic) {
+  background: var(--dock-accent);
+}
+
+.dock-btn[aria-pressed='true']:not(.dock-mic) svg {
+  color: var(--dock-accent-ink);
+}
+
+.dock-btn[aria-pressed='true']:not(.dock-mic):hover:not(:disabled) {
+  background: light-dark(#066746, #6ee7b7);
+}
+
+.dock-live {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dock-rec);
+  box-shadow: 0 0 0 1.5px var(--dock-raised);
 }
 
 .dock-btn:disabled,
@@ -332,13 +446,14 @@ button.dock-target:hover {
 .dock-tray {
   min-width: 0;
   border: 1px solid var(--dock-line);
-  border-radius: 8px;
-  animation: dock-in 120ms ease-out;
+  border-radius: 10px;
+  animation: dock-in 140ms ease-out;
 }
 
 @keyframes dock-in {
   from {
     opacity: 0;
+    transform: translateY(3px);
   }
 }
 
@@ -355,14 +470,16 @@ button.dock-target:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 24px;
-  padding: 0 2px 0 8px;
-  border-radius: 8px 8px 0 0;
+  height: 26px;
+  padding: 0 3px 0 9px;
+  border-radius: 10px 10px 0 0;
   background: var(--dock-surface);
 }
 
 .dock-tray-head strong {
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
 }
 
 .dock-tray-body {
@@ -703,6 +820,444 @@ ol.dock-note {
     monospace;
   text-align: center;
   white-space: nowrap;
+}
+
+/* Tabs inside a menu: a segmented row of cells, so each has its number key. */
+.dock-tabs {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--dock-raised);
+}
+
+/* A side dock's menu is narrow: its tabs keep one row and show their icon and key only. */
+.is-vertical .dock-tabs .dock-cell-text {
+  display: none;
+}
+
+.is-vertical .dock-tabs .dock-cell {
+  justify-content: center;
+}
+
+.is-vertical .dock-tabs .dock-cell::after {
+  margin-left: 0;
+}
+
+.dock-tabs .dock-cell {
+  border-color: transparent;
+  background: transparent;
+  color: var(--dock-muted);
+}
+
+.dock-tabs .dock-cell:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--dock-text);
+}
+
+.dock-tabs .dock-cell.is-active {
+  border-color: var(--dock-line);
+  background: var(--dock-surface);
+  color: var(--dock-text);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.dock-tabs .dock-cell.is-active svg {
+  color: var(--dock-accent);
+}
+
+/* Lists: pages shown, chapters, the run sheet, saved sessions, steps. */
+.dock-list {
+  max-height: 124px;
+  overflow-y: auto;
+  border: 1px solid var(--dock-line);
+  border-radius: 6px;
+  scrollbar-width: thin;
+}
+
+.dock-list > .dock-note {
+  padding: 6px 8px;
+}
+
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 1px 3px 1px 7px;
+}
+
+.dock-row + .dock-row {
+  border-top: 1px solid var(--dock-line);
+}
+
+.dock-row:hover,
+.dock-row:focus-within {
+  background: var(--dock-hover);
+}
+
+.dock-row.is-current {
+  background: var(--dock-accent-soft);
+}
+
+.dock-row-time {
+  flex: none;
+  min-width: 30px;
+  color: var(--dock-muted);
+  font:
+    600 10.5px/1 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.is-current .dock-row-time {
+  color: var(--dock-accent);
+}
+
+.dock-row-text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  user-select: text;
+}
+
+.dock-row-text b,
+.dock-row-go b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-row-text i {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--dock-muted);
+  font-size: 10.5px;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-row-go {
+  display: flex;
+  flex: 0 1 42%;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.dock-row-go .dock-row-time {
+  min-width: 14px;
+}
+
+.dock-row-input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  caret-color: var(--dock-accent);
+  user-select: text;
+}
+
+.dock-row-input::placeholder,
+.dock-area textarea::placeholder,
+.dock-palette-field input::placeholder {
+  color: var(--dock-muted);
+}
+
+.dock-row-input:hover,
+.dock-row-input:focus {
+  border-color: var(--dock-line-strong);
+  background: var(--dock-bg);
+}
+
+.dock-mini:disabled {
+  opacity: 0.3;
+}
+
+.dock-area {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.dock-area::after {
+  content: attr(data-keycap) / '';
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  color: var(--dock-muted);
+  font:
+    600 9.5px/1 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  pointer-events: none;
+}
+
+.dock-area textarea {
+  display: block;
+  width: 100%;
+  padding: 5px 20px 5px 7px;
+  border: 1px solid light-dark(#898989, #777777);
+  border-radius: 5px;
+  background: var(--dock-bg);
+  caret-color: var(--dock-accent);
+  line-height: 1.4;
+  resize: none;
+  scrollbar-width: thin;
+  user-select: text;
+}
+
+.dock-area.is-mono textarea {
+  font:
+    500 11px/1.45 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+}
+
+.dock-preview {
+  max-height: 92px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--dock-raised);
+  font:
+    500 10.5px/1.5 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  scrollbar-width: thin;
+  user-select: text;
+}
+
+.dock-clock-face {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 1px 0;
+}
+
+.dock-clock-face output {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.dock-clock-face.is-running output::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dock-rec);
+  animation: dock-rec 1.6s ease-in-out infinite;
+}
+
+.dock-clock-face output.is-over {
+  color: var(--dock-danger);
+}
+
+.dock-clock-face span {
+  color: var(--dock-muted);
+}
+
+.dock-link {
+  flex: none;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--dock-accent);
+  font-weight: 650;
+}
+
+.dock-link:hover {
+  background: var(--dock-accent-soft);
+}
+
+.dock-link[data-keycap]::after {
+  content: attr(data-keycap) / '';
+  margin-left: 6px;
+  color: var(--dock-muted);
+  font:
+    600 9.5px/1 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+}
+
+.dock-note.is-warn {
+  color: var(--dock-warn);
+}
+
+.dock-readout.is-warn {
+  background: var(--dock-warn-soft);
+  color: var(--dock-warn);
+}
+
+.dock-grid > .dock-readout {
+  display: flex;
+  align-items: center;
+  min-height: var(--dock-cell-height);
+  padding: 0 8px;
+  font-weight: 650;
+}
+
+.dock-checks {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dock-checks li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  padding: 2px 3px 2px 7px;
+  border-radius: 5px;
+}
+
+.dock-checks li > span {
+  flex: 1;
+  min-width: 0;
+  user-select: text;
+}
+
+.dock-checks svg {
+  flex: none;
+  color: var(--dock-muted);
+}
+
+.dock-checks [data-level='ok'] svg {
+  color: var(--lb-good);
+}
+
+.dock-checks [data-level='warn'] {
+  background: var(--dock-warn-soft);
+}
+
+.dock-checks [data-level='warn'] svg {
+  color: var(--dock-warn);
+}
+
+/* Search: every command by name. */
+.dock-palette {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dock-palette-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--dock-line-strong);
+  border-radius: 7px;
+  background: var(--dock-bg);
+}
+
+.dock-palette-field:focus-within {
+  border-color: var(--dock-accent);
+  box-shadow: 0 0 0 2px var(--dock-accent-soft);
+}
+
+.dock-palette-field svg {
+  flex: none;
+  color: var(--dock-muted);
+}
+
+.dock-palette-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  caret-color: var(--dock-accent);
+  user-select: text;
+}
+
+.dock-palette-field input:focus-visible {
+  outline: none;
+}
+
+.dock-palette-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dock-palette-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 25px;
+  padding: 0 6px 0 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dock-palette-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-palette-list li > i {
+  flex: none;
+  color: var(--dock-muted);
+  font-size: 10px;
+  font-style: normal;
+}
+
+.dock-palette-list .is-picked {
+  background: var(--dock-accent-soft);
+}
+
+.dock-palette-list .is-picked > span {
+  color: var(--dock-accent);
+  font-weight: 650;
+}
+
+.dock-palette-list .is-empty {
+  color: var(--dock-muted);
+  cursor: default;
 }
 
 @media (pointer: coarse) {

@@ -21,6 +21,7 @@ import {
 import { DOCK_KEYS, MENU_KEYS, PAGE_MENUS, eventKey } from './shortcuts';
 import type { MicController } from './dockTrayTypes';
 import type { DockActionResult } from './useCaptureLink';
+import type { Desk } from './useDesk';
 import type { Rect } from './useDockWindow';
 
 interface UseDockActionsAndShortcutsArgs {
@@ -53,6 +54,8 @@ interface UseDockActionsAndShortcutsArgs {
   collapsedSize: () => { width: number; height: number };
   placeAt: (dock: Rect, workArea?: Rect) => void;
   flash: (message: string, hint?: boolean) => void;
+  desk: Desk;
+  resetAll: () => Promise<void>;
 }
 
 const RANGE_KEYS = /^(Arrow|Home$|End$|Page)/;
@@ -97,6 +100,8 @@ export function useDockActionsAndShortcuts({
   collapsedSize,
   placeAt,
   flash,
+  desk,
+  resetAll,
 }: UseDockActionsAndShortcutsArgs) {
   const prompterKey = useCallback(
     (key: string) => {
@@ -205,12 +210,14 @@ export function useDockActionsAndShortcuts({
         saveRetakes(updated);
         return updated;
       });
+      // The same moment on the take clock, so it lines up with the chapters and pages.
+      void action('session:mark', { kind: type, label: item.label });
       flash(
         type === 'retake' ? `🚩 Marked retake at ${time}` : `⭐ Marked good take at ${time}`,
         true,
       );
     },
-    [flash, setRetakes],
+    [action, flash, setRetakes],
   );
 
   const copyChapters = useCallback(async () => {
@@ -288,7 +295,11 @@ export function useDockActionsAndShortcuts({
       y: () => send({ type: 'redo' }),
       0: () => send({ type: 'reset-zoom' }),
       [DOCK_KEYS.clear]: () => send({ type: 'clear' }),
-      [DOCK_KEYS.reset]: () => send({ type: 'reset-all' }),
+      [DOCK_KEYS.reset]: () => void resetAll(),
+      [DOCK_KEYS.clock]: () => void desk.toggleClock(),
+      [DOCK_KEYS.chapter]: () => void desk.markChapter(),
+      [DOCK_KEYS.runNext]: () => void desk.runGo('next'),
+      [DOCK_KEYS.runPrev]: () => void desk.runGo('prev'),
       [DOCK_KEYS.snapshot]: () => send({ type: 'request-snapshot' }),
       [DOCK_KEYS.retake]: () => mark('retake'),
       [DOCK_KEYS.good]: () => mark('good'),
@@ -324,6 +335,11 @@ export function useDockActionsAndShortcuts({
     }
     const focusedControl = keyboardDriven.current && target?.closest('button, a, [role="button"]');
     if (focusedControl && (event.key === ' ' || event.key === 'Enter')) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      toggleMenu('palette');
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       send({ type: event.shiftKey ? 'redo' : 'undo' });
@@ -353,7 +369,8 @@ export function useDockActionsAndShortcuts({
         control.focus();
         if (control.type === 'color') control.click();
         else if (control.type === 'text') control.select();
-      } else control.click();
+      } else if (control instanceof HTMLTextAreaElement) control.focus();
+      else control.click();
       return;
     }
     if (runShortcut(key)) event.preventDefault();

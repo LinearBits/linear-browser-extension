@@ -110,7 +110,36 @@ export const TOOLS: Record<RecordingTool, ToolEntry> = Object.fromEntries(
 export type GroupId = 'mark' | 'shape' | 'focus' | 'privacy';
 
 export type MenuId =
-  GroupId | 'color' | 'stage' | 'scenes' | 'prompter' | 'layout' | 'more' | 'retakes' | 'keys';
+  | GroupId
+  | 'color'
+  | 'stage'
+  | 'scenes'
+  | 'session'
+  | 'studio'
+  | 'prompter'
+  | 'layout'
+  | 'more'
+  | 'retakes'
+  | 'keys'
+  | 'palette';
+
+export const MENU_TITLES: Record<MenuId, string> = {
+  mark: 'Mark',
+  shape: 'Shapes',
+  focus: 'Focus',
+  privacy: 'Privacy',
+  color: 'Ink',
+  stage: 'Stage',
+  scenes: 'Timer & scenes',
+  session: 'Session',
+  studio: 'Studio',
+  prompter: 'Prompter',
+  layout: 'Layout',
+  more: 'More',
+  retakes: 'Take markers',
+  keys: 'Keyboard shortcuts',
+  palette: 'Search',
+};
 
 export const GROUPS: ReadonlyArray<{ id: GroupId; label: string; tools: RecordingTool[] }> = [
   { id: 'mark', label: 'Mark', tools: ['highlight', 'pen', 'vanish', 'laser'] },

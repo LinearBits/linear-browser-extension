@@ -3,6 +3,8 @@ import type { PrompterView } from '../prompterView';
 import type { DockEdge, RecordingSize, MenuId } from './catalog';
 import type { LayoutInfo, RetakeMarker, Send } from './dockPrimitives';
 import type { DockActionResult } from './useCaptureLink';
+import type { Desk } from './useDesk';
+import type { CaptionsState } from './useDockCaptions';
 import type { useDockMicrophone } from './useDockMicrophone';
 
 export type MicController = ReturnType<typeof useDockMicrophone>;
@@ -42,6 +44,11 @@ export interface DockTrayProps {
   removedRetakes: RetakeMarker[] | null;
   setRemovedRetakes: (items: RetakeMarker[] | null) => void;
   mic: MicController;
+  desk: Desk;
+  captions: CaptionsState;
+  flash: (message: string, hint?: boolean) => void;
+  /** Clears the page and everything the studio put on it. */
+  resetAll: () => Promise<void>;
   send: Send;
   action: (name: string, extra?: Record<string, unknown>) => Promise<DockActionResult>;
   pickAndClose: (tool: RecordingTool) => void;

@@ -138,6 +138,9 @@ before(async () => {
       '--no-proxy-server',
       '--remote-debugging-port=0',
       '--enable-unsafe-extension-debugging',
+      // A made-up camera, so the camera bubble can be checked without a real one or a prompt.
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--no-default-browser-check',
@@ -630,3 +633,134 @@ test('marker removal is reversible and clipboard failures are visible', { skip }
   }
   await cdp.send('Target.closeTarget', { targetId });
 });
+
+test(
+  'a take is timed and logged, and the studio stays on the page until the dock closes',
+  { skip },
+  async () => {
+    const { targetId: pageId } = await cdp.send('Target.createTarget', {
+      url: `${origin}/plain?take=1`,
+      newWindow: true,
+    });
+    const page = await cdp.attach(pageId);
+    await sleep(700);
+    const { targetId: optionsId } = await cdp.send('Target.createTarget', {
+      url: ext('options.html'),
+    });
+    const options = await cdp.attach(optionsId);
+    await sleep(400);
+    await cdp.send('Target.activateTarget', { targetId: pageId });
+    await cdp.evaluate(
+      options,
+      `chrome.runtime.sendMessage({ type: 'capture-menu-action', action: 'show-tools' })`,
+    );
+    const dock = await cdp.attach(
+      (await cdp.target((info) => info.url.startsWith(ext('dock.html')))).targetId,
+    );
+    const act = (action, extra = {}) =>
+      cdp.evaluate(
+        dock,
+        `chrome.runtime.sendMessage({ type: 'capture-dock-action', action: ${JSON.stringify(action)}, ...${JSON.stringify(extra)} })`,
+      );
+    const kitOnPage = () =>
+      cdp.evaluate(page, `Boolean(document.getElementById('linearbits-creators-kit'))`);
+    await waitFor(
+      () => cdp.evaluate(dock, `document.title`),
+      (title) => /annotations\.creators\.test/.test(title),
+    );
+    await act('session:reset');
+
+    // The take clock, from the bar.
+    await cdp.evaluate(dock, `document.querySelector('.dock-clock').click()`);
+    assert.equal(
+      await waitFor(
+        () => cdp.evaluate(dock, `document.querySelector('.dock-clock').getAttribute('aria-pressed')`),
+        (pressed) => pressed === 'true',
+      ),
+      'true',
+      'the clock runs',
+    );
+    await cdp.evaluate(page, `location.href = ${JSON.stringify(`${origin}/plain?take=2&utm_source=test`)}`);
+    const logged = await waitFor(
+      () => act('session:read'),
+      (read) => read.session.visits.length === 2,
+    );
+    assert.deepEqual(
+      logged.session.visits.map((visit) => visit.url),
+      [`${origin}/plain?take=1`, `${origin}/plain?take=2`],
+      'each page shown is noted once, without tracking parameters',
+    );
+    await act('session:mark', { kind: 'chapter', label: 'The trick' });
+    assert.match(
+      await waitFor(
+        () => cdp.evaluate(dock, `document.querySelector('.dock-clock').textContent`),
+        (text) => text.includes('1 ch · 2 pg'),
+      ),
+      /1 ch · 2 pg/,
+    );
+    assert.match((await act('session:read')).exports.links, /take=2/);
+
+    // The studio: nothing on the page until something is switched on.
+    assert.equal(await kitOnPage(), false);
+    assert.deepEqual(await act('kit:set', { part: 'camera', value: { on: true } }), {
+      ok: true,
+      tidied: 0,
+    });
+    assert.ok(await waitFor(kitOnPage), 'the camera bubble is drawn on the page');
+    const camera = await cdp.attach(
+      (await cdp.target((info) => info.url.startsWith(ext('camera.html')))).targetId,
+    );
+    assert.ok(
+      await waitFor(
+        () => cdp.evaluate(camera, `document.getElementById('camera').videoWidth`),
+        (width) => width > 0,
+        10_000,
+      ),
+      'the bubble shows the camera',
+    );
+    assert.equal((await act('kit:card', { which: 'chapter' })).ok, true);
+    assert.equal((await act('kit:pop', { kind: 'subscribe' })).ok, true);
+
+    // The same frame on a page the dock is not recording stays dark.
+    const { targetId: otherId } = await cdp.send('Target.createTarget', {
+      url: `${origin}/plain?other=1`,
+      background: true,
+    });
+    const other = await cdp.attach(otherId);
+    await sleep(500);
+    await cdp.evaluate(
+      other,
+      `(() => { const frame = document.createElement('iframe'); frame.allow = 'camera'; frame.id = 'sneak';
+        frame.src = ${JSON.stringify(ext('camera.html'))}; document.body.append(frame); })()`,
+    );
+    await sleep(1200);
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    const frames = targetInfos.filter((info) => info.url.startsWith(ext('camera.html')));
+    assert.equal(frames.length, 2, 'both camera frames loaded');
+    const live = [];
+    for (const frame of frames) {
+      const session = await cdp.attach(frame.targetId);
+      live.push(await cdp.evaluate(session, `Boolean(document.getElementById('camera').srcObject)`));
+    }
+    assert.deepEqual(live.sort(), [false, true], 'only the recorded page gets the camera');
+    await cdp.send('Target.closeTarget', { targetId: otherId });
+
+    // It follows the page to its next address.
+    await cdp.evaluate(page, `location.href = ${JSON.stringify(`${origin}/plain?take=3`)}`);
+    await sleep(600);
+    assert.ok(await waitFor(kitOnPage, Boolean, 8000), 'the bubble follows the page');
+
+    // Closing the dock hands the page back.
+    await cdp.evaluate(
+      options,
+      `chrome.storage.session.get('captureDockWindowId').then(({ captureDockWindowId }) => chrome.windows.remove(captureDockWindowId))`,
+    );
+    assert.equal(
+      await waitFor(kitOnPage, (present) => present === false),
+      false,
+      'closing the dock takes everything off the page',
+    );
+    await cdp.send('Target.closeTarget', { targetId: optionsId });
+    await cdp.send('Target.closeTarget', { targetId: pageId });
+  },
+);
