@@ -31,6 +31,7 @@ export function registerBackgroundLifecycle(deps) {
     pairing,
     capture,
     sites,
+    desk,
     withPendingSubmissionLock,
   } = deps;
 
@@ -129,6 +130,7 @@ export function registerBackgroundLifecycle(deps) {
     aiApplyRunner.resume({ updated: details?.reason === 'update' }).catch(() => {});
     restoreReminderAlarms().catch(() => {});
     sites.remind().catch(() => {});
+    desk?.resume();
     telemetry.resume().catch(() => {});
   });
 
@@ -139,6 +141,7 @@ export function registerBackgroundLifecycle(deps) {
     aiApplyRunner.resume().catch(() => {});
     restoreReminderAlarms().catch(() => {});
     sites.remind().catch(() => {});
+    desk?.resume();
     telemetry.resume().catch(() => {});
   });
 
@@ -172,6 +175,8 @@ export function registerBackgroundLifecycle(deps) {
       telemetry.flush().catch(() => {});
     } else if (alarm.name === SITES_ALARM) {
       sites.remind().catch(() => {});
+    } else if (desk?.handleAlarm(alarm.name)) {
+      // A reminder to come back to a job, or the end of a focus sprint.
     } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
       const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
       extensionApi.storage.local
@@ -238,6 +243,7 @@ export function registerBackgroundLifecycle(deps) {
       sites.handleNotificationClicked().catch(() => {});
       return;
     }
+    if (desk?.handleNotificationClicked(id)) return;
     aiApplyRunner.handleNotificationClicked(id).catch(() => {});
   });
 }

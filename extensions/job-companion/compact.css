@@ -5,7 +5,7 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
 .btn-xs { min-height: 26px; }
 .pill { min-height: 21px; padding-block: 3px; }
 .sec-body, .field, .setting-row > div, .list-row > div { min-width: 0; }
-.sec > summary, .tab, .panel :is(button, input, select, textarea) { scroll-margin-top: calc(var(--appbar-h) + var(--nav-row) + 8px); }
+.sec > summary, .panel :is(button, input, select, textarea) { scroll-margin-block: calc(var(--appbar-h) + 8px) calc(var(--dock-h) + 8px); }
 .sec > summary:focus-visible, .tab:focus-visible { outline-offset: -3px; }
 .sec[open] > summary .sec-icon { color: var(--accent); }
 .sec > summary .pill { max-width: 57%; text-align: end; justify-content: flex-end; }
@@ -54,18 +54,14 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
 }
 @media (max-width: 379px) {
   :root { --pad: 13px; }
-  .tabs { padding-inline: 6px; }
-  .tab { font-size: 12px; gap: 4px; }
-  .tab .i { width: 14px; height: 14px; }
+  .tabs { padding-inline: 2px; }
   .appbar .kbd-hint { display: none; }
-  .tab-badge { position: absolute; top: 2px; right: 1px; font-size: 9px; line-height: 13px; height: 13px; min-width: 13px; padding: 0 3px; }
   .footer-actions .text-link { margin-left: 4px; }
   .sec > summary { padding-inline: 10px; gap: 6px; }
   .apply-start .btn-row { gap: 3px; }
   .apply-start .btn { padding-inline: 7px; font-size: 12px; }
 }
 @media (max-width: 305px) {
-  .tab { flex-direction: column; gap: 1px; }
   .toolstrip, .field-grid { grid-template-columns: minmax(0, 1fr); }
   .today .streak { grid-column: 1 / -1; }
   .action-grid, .runner-head { flex-wrap: wrap; }

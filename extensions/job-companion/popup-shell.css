@@ -1,0 +1,163 @@
+/* The shell: a slim app bar on top and the six places in a dock at the bottom,
+   where a thumb or a short mouse move reaches them in the popup and the panel. */
+:root {
+  --dock-h: 57px;
+}
+
+.appbar {
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+
+.account-actions {
+  flex-shrink: 0;
+  gap: 4px;
+}
+.conn {
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.conn[data-connected='true'] {
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+.conn[data-connected='true'] .conn-dot {
+  box-shadow: 0 0 0 3px var(--good-soft);
+}
+
+/* The popup keeps one height, so the dock does not move from tab to tab. */
+:root[data-surface='popup'] main#popupMain {
+  min-height: 580px;
+}
+
+/* ------------------------------------------------------------------ Dock */
+.tabs {
+  order: 99;
+  top: auto;
+  bottom: 0;
+  z-index: 25;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
+  margin-top: auto;
+  padding: 5px 6px;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+
+.tab {
+  flex-direction: column;
+  gap: 3px;
+  height: 46px;
+  border-radius: 10px;
+  font-size: 10.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  isolation: isolate;
+}
+.tab .i {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+/* The selected place: a soft pill behind its icon. */
+.tab::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  z-index: -1;
+  width: 46px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.55);
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tab:hover::before {
+  background: var(--surface-3);
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+.tab[aria-selected='true'] {
+  box-shadow: none;
+  font-weight: 650;
+}
+.tab[aria-selected='true']::before {
+  background: var(--accent-soft);
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tab-badge {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 9px);
+  min-width: 15px;
+  height: 15px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* What sat under the top tab row now sits under the app bar alone. */
+.sec {
+  scroll-margin-block: calc(var(--appbar-h) + 10px) calc(var(--dock-h) + 10px);
+}
+.panel {
+  padding-top: 16px;
+}
+.toast {
+  bottom: calc(var(--dock-h) + 10px);
+}
+
+@media (max-width: 460px) {
+  .appbar .kbd-hint {
+    display: none;
+  }
+  .conn[data-connected='true'] #connectionBadgeText {
+    display: none;
+  }
+  .conn[data-connected='true'] {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 340px) {
+  .tab {
+    font-size: 9.5px;
+  }
+  .brand-title {
+    display: none;
+  }
+}
+
+/* Discreet mode: what names a job or a company is blurred until pointed at. */
+:root[data-discreet='true']
+  :is(.private, #homeJobTitle, #homeJobMeta, #role, #company, .recent-job, .due-row strong) {
+  filter: blur(5px);
+  transition: filter 0.12s ease;
+}
+:root[data-discreet='true']
+  :is(.private, #homeJobTitle, #homeJobMeta, #role, #company, .recent-job, .due-row strong):is(
+    :hover,
+    :focus-visible
+  ),
+:root[data-discreet='true'] :is(button, a, summary, li):is(:hover, :focus-visible) .private {
+  filter: none;
+}

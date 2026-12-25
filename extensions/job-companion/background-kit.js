@@ -7,6 +7,10 @@ import './companion-kit-sites.js';
 import './companion-kit-search.js';
 import './companion-kit-needs.js';
 import './companion-kit-plan.js';
+import './companion-kit-journal.js';
+import './companion-kit-tools.js';
+import './companion-kit-decoder.js';
+import './companion-kit-calc.js';
 import './companion-kit.js';
 
 export const companionKit = globalThis.LinearJobKit;

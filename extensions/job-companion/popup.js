@@ -453,6 +453,10 @@ Object.assign(controllers, {
   loadJobNotesTags, loadActiveReminder, hideCatalog,
   recordRecentJob, celebrate,
 });
+Object.assign(controllers, globalThis.LinearJobPopupDesk?.({
+  extensionApi, kit, elements, state, send: (...args) => send(...args), setStatus, activateTab,
+  fitScore, statusLabel, writeClipboard, learnSkillUrl, learnUrlAvailable, controllers,
+}) || {});
 
 bindChromeEvents();
 bindInsightsEvents();

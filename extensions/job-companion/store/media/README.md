@@ -1,6 +1,6 @@
 # Store media capture contract
 
-This directory contains no generic placeholder artwork. The checked-in media is rendered from the packaged popup with the deterministic Northstar Labs and Taylor Morgan fixtures in `capture.html` and `capture-mock.js`; promotional tiles come from `promo.html` and the checked-in SVG export masters. Capture sources are excluded from marketplace archives.
+This directory contains no generic placeholder artwork. The checked-in media is rendered from the packaged popup with the deterministic Northstar Labs and Taylor Morgan fixtures in `capture.html`, `capture-mock.js` and `capture-mock-desk.js`; promotional tiles come from `promo.html` and the checked-in SVG export masters. Capture sources are excluded from marketplace archives.
 
 Re-capture the set after any visible popup change. Before marketplace upload, compare it with the signed build against a deployed fictional test account and replace any image whose copy or state differs, then run `npm run media:check`.
 

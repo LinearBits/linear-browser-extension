@@ -39,6 +39,7 @@ import { createTrackingAndAutofill } from './background-tracking.js';
 import { createUpsertAndSubmissionHandlers } from './background-upsert.js';
 import { createPortalController } from './background-portal.js';
 import { createSites } from './background-sites.js';
+import { createDesk } from './background-desk.js';
 
 export function createCompanionServices(deps) {
   const {
@@ -293,9 +294,19 @@ export function createCompanionServices(deps) {
     importJobs: tabImport.importJobs,
   });
 
+  const desk = createDesk({
+    extensionApi,
+    companionKit,
+    withStorageKeyLock,
+    getActiveTab,
+    ACTIVITY_KEY,
+    readBootstrapCache: () => getFeatures().readBootstrapCache(),
+  });
+
   const capture = createCapture({
     extensionApi,
     skipsCompany: sites.skipsCompany,
+    noteVisit: desk.noteVisit,
     getSettings,
     saveSettings,
     isTrustedWorkspaceSenderUrl,
@@ -361,6 +372,8 @@ export function createCompanionServices(deps) {
     exportApplicationData: (...args) => getFeatures().exportApplicationData(...args),
     getActiveTab,
     savePendingHandoff: (...args) => getFeatures().savePendingHandoff(...args),
+    buildSnippetMenus: () => desk.buildMenus(),
+    handleSnippetMenu: (...args) => desk.handleMenuClick(...args),
     pairing,
     connection: connectionLifecycle,
     liveSync,
@@ -397,6 +410,7 @@ export function createCompanionServices(deps) {
     tabImport,
     capture,
     sites,
+    desk,
     portal,
     handleBridgeMessage: surfaces.handleBridgeMessage,
     handleOverlayMessage: surfaces.handleOverlayMessage,

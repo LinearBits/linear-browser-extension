@@ -386,6 +386,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       c.loadCustomRules?.().catch(() => {});
       c.loadOutboxDetails?.().catch(() => {});
     }
+    c.deskTab?.(next);
   }
 
   function openSettingsSection(id, { focus = false } = {}) {

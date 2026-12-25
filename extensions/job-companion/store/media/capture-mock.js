@@ -213,7 +213,9 @@
     home = { ...home, ...next };
     return { ok: true, ...next };
   };
+  const deskMessage = globalThis.createCaptureDesk({ job, day });
   const sendMessage = async (message) => {
+    if (/^(?:journal|tools):/.test(message?.action || '')) return deskMessage(message);
     switch (message?.action) {
       case 'sites:getHome':
         return { ok: true, ...home };

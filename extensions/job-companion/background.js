@@ -509,7 +509,7 @@ const {
   pairing,
   tabImport,
   capture,
-  sites,
+  sites, desk,
   portal,
   handleBridgeMessage,
   handleOverlayMessage,
@@ -548,7 +548,7 @@ const handleMessage = createMessageRouter({
   upsertFromPopup, refreshJobOverlay, getActiveTab, cachedStatus, catalogMatch,
   fetchExtensionJobFit, getDiagnostics, flushOutbox, retryDeadLetters, handleWatcher,
   getSettings, localDataSummary, eraseLocalData, pairing, tabImport, telemetry,
-  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal, capture, sites,
+  dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal, capture, sites, desk,
 });
 
 extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -587,6 +587,6 @@ registerBackgroundLifecycle({
   liveSync,
   pairing,
   capture,
-  sites,
+  sites, desk,
   withPendingSubmissionLock,
 });

@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="popup-portal.css" />
     <link rel="stylesheet" href="popup-apply-studio.css" />
     <link rel="stylesheet" href="popup-home.css" />
+    <link rel="stylesheet" href="popup-shell.css" />
+    <link rel="stylesheet" href="popup-desk.css" />
     <style>
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
@@ -63,6 +65,24 @@
       <symbol id="i-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></symbol>
       <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></symbol>
       <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-8"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+      <symbol id="i-calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2.5"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/></symbol>
+      <symbol id="i-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20M14.12 14.12a3 3 0 1 1-4.24-4.24"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-text" viewBox="0 0 24 24"><path d="M17 6H3M21 12H3M15 18H3"/></symbol>
+      <symbol id="i-decode" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h8M7 12h10M7 16h6"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="m22 7-10 6L2 7"/></symbol>
       <symbol id="i-brand" viewBox="16 16 96 96">
         <rect x="16" y="16" width="96" height="96" rx="24" fill="#0b2522"/>
         <path d="M52 44v-6a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v6" fill="none" stroke="#e5fff9" stroke-width="6"/>
@@ -79,6 +99,14 @@
         <div class="brand">
           <span class="brand-mark" aria-hidden="true"><svg><use href="#i-brand"/></svg></span>
           <h1 class="brand-title">Job Companion</h1>
+          <div class="account-actions">
+            <button type="button" id="connectionBadge" class="conn" data-connected="false" title="Connection settings">
+              <span class="conn-dot" aria-hidden="true"></span>
+              <span id="connectionBadgeText">Unpaired</span>
+            </button>
+            <button id="outbox" type="button" class="chip chip-warn" hidden title="Updates waiting to sync"></button>
+            <button id="aiApplyChip" type="button" class="chip chip-ai" hidden title="AI Apply runner">AI</button>
+          </div>
         </div>
         <div class="appbar-actions" role="group" aria-label="Companion controls">
           <button
@@ -96,6 +124,24 @@
           </button>
           <button id="dockSidePanel" type="button" class="icon-btn" title="Open in side panel" aria-label="Open side panel">
             <svg class="i"><use href="#i-panel"/></svg>
+          </button>
+          <button id="themeToggle" type="button" class="icon-btn" title="Theme: system, dark, light" aria-label="Switch theme">
+            <svg class="i"><use href="#i-moon"/></svg>
+          </button>
+          <button
+            id="helpToggle"
+            type="button"
+            class="icon-btn"
+            aria-keyshortcuts="?"
+            aria-expanded="false"
+            aria-controls="shortcutHelp"
+            aria-label="Show keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+          >
+            <svg class="i"><use href="#i-keyboard"/></svg>
+          </button>
+          <button id="workspaceLink" type="button" class="icon-btn" title="Open Linear Jobs" aria-label="Open Linear Jobs">
+            <svg class="i" aria-hidden="true"><use href="#i-external"/></svg>
           </button>
         </div>
       </header>
@@ -132,6 +178,8 @@
           <div><dt><kbd id="paletteShortcutHelpKey">Ctrl+K</kbd> <kbd>/</kbd></dt><dd>Command palette</dd></div>
           <div><dt><kbd>H</kbd></dt><dd>Home</dd></div>
           <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Role, Apply, Track, Settings</dd></div>
+          <div><dt><kbd>T</kbd></dt><dd>Tools</dd></div>
+          <div><dt><kbd>B</kbd></dt><dd>Keep for later</dd></div>
           <div><dt><kbd>Alt</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Move a job site</dd></div>
           <div><dt><kbd>S</kbd></dt><dd>Save</dd></div>
           <div><dt><kbd>A</kbd></dt><dd>Mark applied</dd></div>
@@ -166,8 +214,11 @@
         <button id="tab-track" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-track" tabindex="-1">
           <svg class="i"><use href="#i-kanban"/></svg><span>Track</span><span id="trackTabBadge" class="tab-badge" hidden></span>
         </button>
-        <button id="tab-settings" type="button" class="tab tab-icon" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1" title="Settings">
-          <svg class="i"><use href="#i-gear"/></svg><span class="sr-only">Settings</span>
+        <button id="tab-tools" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-tools" tabindex="-1">
+          <svg class="i"><use href="#i-tools"/></svg><span>Tools</span><span id="toolsTabBadge" class="tab-badge" hidden></span>
+        </button>
+        <button id="tab-settings" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1" title="Settings">
+          <svg class="i"><use href="#i-gear"/></svg><span>Settings</span>
         </button>
       </nav>
 
@@ -180,6 +231,19 @@
             <span id="homeJobFacts" class="home-job-facts"></span>
           </button>
           <button id="homeJobAction" type="button" class="btn btn-primary" hidden>Save</button>
+          <div id="homeJobMore" class="home-job-more" hidden>
+            <span id="homeMemory" class="home-memory" role="status"></span>
+            <button id="homeLater" type="button" class="icon-btn" aria-pressed="false" aria-keyshortcuts="B" title="Keep for later (B)" aria-label="Keep for later">
+              <svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg>
+            </button>
+            <button id="homeRemind" type="button" class="icon-btn" aria-expanded="false" aria-controls="homeRemindMenu" title="Remind me" aria-label="Remind me about this job">
+              <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
+            </button>
+            <button id="homeJobTools" type="button" class="icon-btn" title="Tools for this job" aria-label="Tools for this job">
+              <svg class="i" aria-hidden="true"><use href="#i-tools"/></svg>
+            </button>
+          </div>
+          <div id="homeRemindMenu" class="home-remind" role="group" aria-label="Remind me" hidden></div>
         </section>
 
         <form id="siteSearch" class="site-search" role="search" aria-label="Search the job sites">
@@ -250,6 +314,18 @@
           <button id="homeOpenJobs" type="button" class="home-link" hidden><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><span id="homeOpenJobsText"></span><span class="muted">Save together</span></button>
           <button id="homeCompare" type="button" class="home-link" hidden><svg class="i" aria-hidden="true"><use href="#i-columns"/></svg><span id="homeCompareText"></span></button>
         </div>
+
+        <section id="homeResume" class="home-resume" aria-labelledby="homeResumeTitle" hidden>
+          <div class="sites-head">
+            <h2 id="homeResumeTitle">Pick up where you left off</h2>
+            <button id="homeHistory" type="button" class="btn btn-xs btn-ghost">History</button>
+          </div>
+          <ul id="homeResumeList" class="resume-list"></ul>
+          <div class="home-links">
+            <button id="homeLaterLink" type="button" class="home-link" hidden><svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg><span id="homeLaterText"></span></button>
+            <button id="homeNudgeLink" type="button" class="home-link" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="homeNudgeText"></span></button>
+          </div>
+        </section>
       </section>
 
       <!-- ============================== ROLE ============================== -->
@@ -799,8 +875,25 @@
       </section>
 
       <!-- ============================== TRACK ============================= -->
-      <section id="panel-track" class="panel" role="tabpanel" aria-labelledby="tab-track" hidden="until-found">
-        <div class="panel-grid">
+      <section id="panel-track" class="panel" role="tabpanel" aria-labelledby="tab-track" data-view="week" hidden="until-found">
+        <div class="seg track-views" role="group" aria-label="Track">
+          <button id="trackViewWeek" type="button" class="seg-btn" aria-pressed="true">This week</button>
+          <button id="trackViewHistory" type="button" class="seg-btn" aria-pressed="false">History</button>
+          <button id="trackViewInsights" type="button" class="seg-btn" aria-pressed="false">Insights</button>
+        </div>
+        <section id="trackHistory" class="journal" aria-label="History" hidden>
+          <label class="site-field"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search the jobs you have seen</span><input id="journalSearch" type="search" autocomplete="off" maxlength="80" placeholder="Search the jobs you have seen" /></label>
+          <div id="journalFilters" class="quick-searches" role="group" aria-label="Show"></div>
+          <p id="journalNote" class="note" role="status"></p>
+          <div id="journalList" class="journal-list"></div>
+          <div class="journal-foot">
+            <div class="site-remote"><span id="journalKeepLabel">Keep history</span><button id="journalKeep" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="journalKeepLabel">On</button></div>
+            <button id="journalExport" type="button" class="btn btn-xs">Export</button>
+            <button id="journalClear" type="button" class="btn btn-xs btn-ghost btn-danger">Clear</button>
+          </div>
+        </section>
+        <section id="trackInsights" class="insights" aria-label="Insights" hidden></section>
+        <div id="trackWeek" class="panel-grid">
           <section id="todayCard" class="today span-full" aria-label="This week">
             <div class="today-ring" aria-hidden="true">
               <svg viewBox="0 0 36 36">
@@ -903,6 +996,19 @@
             </div>
           </details>
         </div>
+      </section>
+
+      <!-- ============================== TOOLS ============================= -->
+      <section id="panel-tools" class="panel tools" role="tabpanel" aria-labelledby="tab-tools" hidden="until-found">
+        <div id="toolHome" class="tool-home"></div>
+        <section id="toolSheet" class="tool-sheet" aria-labelledby="toolSheetTitle" hidden>
+          <header class="tool-sheet-head">
+            <button id="toolBack" type="button" class="icon-btn" aria-label="Back to all tools" title="Back to all tools"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+            <h2 id="toolSheetTitle"></h2>
+            <span id="toolSheetMeta" class="muted"></span>
+          </header>
+          <div id="toolSheetBody" class="tool-sheet-body"></div>
+        </section>
       </section>
 
       <!-- ============================ SETTINGS ============================ -->
@@ -1128,35 +1234,6 @@
         </div>
       </section>
 
-      <footer class="workspace-footer">
-        <div class="account-actions">
-          <button type="button" id="connectionBadge" class="conn" data-connected="false" title="Connection settings">
-            <span class="conn-dot" aria-hidden="true"></span>
-            <span id="connectionBadgeText">Unpaired</span>
-          </button>
-          <button id="outbox" type="button" class="chip chip-warn" hidden title="Updates waiting to sync"></button>
-          <button id="aiApplyChip" type="button" class="chip chip-ai" hidden title="AI Apply runner">AI</button>
-        </div>
-        <div class="footer-actions">
-          <button id="themeToggle" type="button" class="icon-btn" title="Theme: system, dark, light" aria-label="Switch theme">
-            <svg class="i"><use href="#i-moon"/></svg>
-          </button>
-          <button
-            id="helpToggle"
-            type="button"
-            class="icon-btn"
-            aria-keyshortcuts="?"
-            aria-expanded="false"
-            aria-controls="shortcutHelp"
-            aria-label="Show keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
-          >
-            <svg class="i"><use href="#i-keyboard"/></svg>
-          </button>
-          <button id="workspaceLink" type="button" class="text-link">Linear Jobs <svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button>
-        </div>
-      </footer>
-
       <div id="toast" class="toast" data-show="false">
         <p id="status" role="status" aria-live="polite">Ready.</p>
         <button id="toastAction" type="button" class="toast-action" hidden>Undo</button>
@@ -1232,6 +1309,10 @@
     <script src="companion-kit-search.js"></script>
     <script src="companion-kit-needs.js"></script>
     <script src="companion-kit-plan.js"></script>
+    <script src="companion-kit-journal.js"></script>
+    <script src="companion-kit-tools.js"></script>
+    <script src="companion-kit-decoder.js"></script>
+    <script src="companion-kit-calc.js"></script>
     <script src="companion-kit.js"></script>
     <script src="popup-elements.js"></script>
     <script src="popup-format.js"></script>
@@ -1258,6 +1339,12 @@
     <script src="popup-sites.js"></script>
     <script src="popup-decide.js"></script>
     <script src="popup-home.js"></script>
+    <script src="popup-journal.js"></script>
+    <script src="popup-journal-insights.js"></script>
+    <script src="popup-toolbox.js"></script>
+    <script src="popup-tools-job.js"></script>
+    <script src="popup-tools-desk.js"></script>
+    <script src="popup-tools-session.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

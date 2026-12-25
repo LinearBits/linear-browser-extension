@@ -73,6 +73,7 @@ export function createCapture(deps) {
     applicationPayload,
     withStorageKeyLock,
     skipsCompany = async () => false,
+    noteVisit,
     readOverlayPrefs,
     trackingEnabled,
     peekHandoff,
@@ -243,6 +244,7 @@ export function createCapture(deps) {
       return 'reviewed';
     }
     const status = await lookupStatus(job);
+    void noteVisit?.(job, status.offline || status.skipped ? {} : { status: status.status });
     // Without the server's answer it could be a duplicate, so nothing is added.
     if (status.offline || status.skipped) return 'unchecked';
     if (!(await staysOn(tabId, pageUrl))) return 'left';

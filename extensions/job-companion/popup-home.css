@@ -1,7 +1,4 @@
 /* The Home tab: the job on this page, one search, and the job sites. */
-.tabs {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) var(--nav-row);
-}
 .home {
   display: grid;
   gap: 14px;

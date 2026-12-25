@@ -31,6 +31,8 @@ export function createSurfaceHandlers(deps) {
     exportApplicationData,
     getActiveTab,
     savePendingHandoff,
+    buildSnippetMenus,
+    handleSnippetMenu,
   } = deps;
 
   const handleBridgeMessage = createBridgeHandler(deps);
@@ -190,6 +192,7 @@ export function createSurfaceHandlers(deps) {
           title: 'Open Linear Jobs Side Panel',
           contexts: ['action', 'page'],
         });
+        buildSnippetMenus?.();
       });
     } catch {
       // Ignore context menu initialization error
@@ -216,6 +219,7 @@ export function createSurfaceHandlers(deps) {
       extensionApi.contextMenus.onClicked.addListener(async (info, tab) => {
         if (!tab?.id) return;
         try {
+          if (await handleSnippetMenu?.(info, tab)) return;
           if (info.menuItemId === 'linear-job-sidepanel') {
             if (extensionApi.sidePanel?.open && tab.windowId) {
               await extensionApi.sidePanel.open({ windowId: tab.windowId });

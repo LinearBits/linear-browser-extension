@@ -13,6 +13,15 @@ import {
   SITE_SEARCH_KEY,
   SKIPPED_KEY,
 } from './background-sites.js';
+import { JOURNAL_KEY, JOURNAL_PAUSED_KEY, NUDGES_KEY } from './background-journal.js';
+import {
+  CHECKLISTS_KEY,
+  SCRATCH_KEY,
+  SESSIONS_KEY,
+  SNIPPETS_KEY,
+  SPRINT_KEY,
+  TOOL_PREFS_KEY,
+} from './background-tools.js';
 
 export const SETTINGS_KEY = 'linearJobSettings';
 export const OUTBOX_KEY = 'linearJobOutbox';
@@ -43,7 +52,7 @@ export const ACCOUNT_SCOPED_KEYS = [
   'linearJobCustomRules',
   'linearJobReminders',
   'linearJobRecentJobsV1',
-  'linearJobSnippetsV1',
+  SNIPPETS_KEY,
   ACTIVITY_KEY,
   AI_APPLY_STATE_KEY,
   DAILY_PLAN_KEY,
@@ -51,11 +60,34 @@ export const ACCOUNT_SCOPED_KEYS = [
   SITE_SEARCH_KEY,
   SKIPPED_KEY,
   COMPARE_KEY,
+  JOURNAL_KEY,
+  NUDGES_KEY,
+  SESSIONS_KEY,
+  CHECKLISTS_KEY,
+  SCRATCH_KEY,
 ];
 // Can be filled in before the first connection, and then belongs to that account.
-export const ADOPTED_KEYS = [SITE_SEARCH_KEY, SKIPPED_KEY, COMPARE_KEY];
+export const ADOPTED_KEYS = [
+  SITE_SEARCH_KEY,
+  SKIPPED_KEY,
+  COMPARE_KEY,
+  SNIPPETS_KEY,
+  JOURNAL_KEY,
+  NUDGES_KEY,
+  SESSIONS_KEY,
+  CHECKLISTS_KEY,
+  SCRATCH_KEY,
+];
 // This browser's own layout, whichever account is connected.
-export const DEVICE_SITE_KEYS = [SITES_KEY, SITE_ROUNDS_KEY, SITE_REMINDER_KEY, SITE_REMINDED_KEY];
+export const DEVICE_SITE_KEYS = [
+  SITES_KEY,
+  SITE_ROUNDS_KEY,
+  SITE_REMINDER_KEY,
+  SITE_REMINDED_KEY,
+  JOURNAL_PAUSED_KEY,
+  SPRINT_KEY,
+  TOOL_PREFS_KEY,
+];
 export const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
   (key) => key !== STATUS_KEY && key !== BOOTSTRAP_CACHE_KEY && key !== DAILY_PLAN_KEY,
 );

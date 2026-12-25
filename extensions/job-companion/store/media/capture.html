@@ -196,7 +196,7 @@
           frame.dataset.version = JSON.parse(manifest).version;
           frame.srcdoc = popup.replace(
             '<script src="popup.js"><\/script>',
-            '<script src="/store/media/capture-mock.js"><\/script><script src="popup.js"><\/script>',
+            '<script src="/store/media/capture-mock-desk.js"><\/script><script src="/store/media/capture-mock.js"><\/script><script src="popup.js"><\/script>',
           );
         })
         .catch((error) => {

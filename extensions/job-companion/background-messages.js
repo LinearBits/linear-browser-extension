@@ -38,6 +38,7 @@ export function createMessageRouter(deps) {
     portal,
     capture,
     sites,
+    desk,
   } = deps;
 
   return async function handleMessage(message, sender) {
@@ -51,6 +52,9 @@ export function createMessageRouter(deps) {
     }
     if (PRIVILEGED_ACTIONS.has(message?.action) && message.action.startsWith('sites:')) {
       return sites.handle(message);
+    }
+    if (PRIVILEGED_ACTIONS.has(message?.action) && desk?.handles(message.action)) {
+      return desk.handle(message);
     }
     switch (message?.action) {
       case 'inspect':
