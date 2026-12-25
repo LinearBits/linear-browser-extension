@@ -77,6 +77,7 @@ const scripts = [
   'companion-kit-brief.js',
   'companion-kit-people.js',
   'companion-kit-prep.js',
+  'companion-kit-zones.js',
   'companion-kit-tools.js',
   'companion-kit.js',
   'extract-url.js',

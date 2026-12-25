@@ -11,6 +11,7 @@ import './companion-kit-history.js';
 import './companion-kit-brief.js';
 import './companion-kit-people.js';
 import './companion-kit-prep.js';
+import './companion-kit-zones.js';
 import './companion-kit-tools.js';
 import './companion-kit.js';
 
