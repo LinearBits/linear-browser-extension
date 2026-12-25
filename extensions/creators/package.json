@@ -1,6 +1,6 @@
 {
   "name": "@linearbits/extension-creators",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "author": "Ahmed Abdelmaaboud",
   "license": "AGPL-3.0-or-later",
   "description": "LinearBits Creators Chrome MV3 extension with off-camera drawing controls and floating teleprompter.",

@@ -1,4 +1,7 @@
-import type { MenuId } from './catalog';
+import { MENU_TITLES, type MenuId } from './catalog';
+import { DockPalette } from './DockPalette';
+import { DockSessionTray } from './DockSessionTray';
+import { DockStudioTray } from './DockStudioTray';
 import { InkSections } from './dockPrimitives';
 import {
   DockKeysTray,
@@ -12,23 +15,8 @@ import type { DockTrayProps } from './dockTrayTypes';
 
 export type { DockTrayProps } from './dockTrayTypes';
 
-const MENU_TITLE: Record<MenuId, string> = {
-  mark: 'Mark',
-  shape: 'Shapes',
-  focus: 'Focus',
-  privacy: 'Privacy',
-  color: 'Ink',
-  stage: 'Stage',
-  prompter: 'Prompter',
-  layout: 'Layout',
-  more: 'More',
-  retakes: 'Take markers',
-  scenes: 'Timer & scenes',
-  keys: 'Keyboard shortcuts',
-};
-
 export function getMenuTitle(menu: MenuId): string {
-  return MENU_TITLE[menu];
+  return MENU_TITLES[menu];
 }
 
 export function DockTrayContent(props: DockTrayProps) {
@@ -44,6 +32,12 @@ export function DockTrayContent(props: DockTrayProps) {
       return <DockStageTray {...props} />;
     case 'scenes':
       return <DockScenesTray {...props} />;
+    case 'session':
+      return <DockSessionTray {...props} />;
+    case 'studio':
+      return <DockStudioTray {...props} />;
+    case 'palette':
+      return <DockPalette {...props} />;
     case 'prompter':
       return <DockPrompterTray {...props} />;
     case 'layout':

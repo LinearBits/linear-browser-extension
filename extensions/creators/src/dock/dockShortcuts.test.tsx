@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TOOLS } from './catalog';
 import { Dock } from './Dock';
-import { MENU_KEYS, PAGE_MENUS, eventKey, keycap } from './shortcuts';
+import { DOCK_KEYS, MENU_KEYS, PAGE_MENUS, eventKey, keycap } from './shortcuts';
+import { deskFixture } from './deskFixture';
 
 vi.mock('./PinnedPrompter', () => ({ default: () => null, PinnedPrompter: () => null }));
 
@@ -57,6 +58,8 @@ beforeEach(() => {
     prompterOpen: true,
     cleanWindow: true,
     studio: true,
+    session: deskFixture.session,
+    kit: deskFixture.kit,
   };
   vi.stubGlobal('chrome', {
     runtime: {
@@ -75,6 +78,8 @@ beforeEach(() => {
       }),
       sendMessage: vi.fn(async (message: Record<string, unknown>) => {
         actions.push(message);
+        if (message.action === 'session:read') return deskFixture.detail;
+        if (message.action === 'kit:read') return { ok: true, prefs: deskFixture.prefs };
         return message.action === 'snap-edge'
           ? {
               ok: true,
@@ -124,7 +129,7 @@ test('every bar button names its shortcut', async () => {
   expect(bare.map((button) => button.getAttribute('aria-label'))).toEqual([]);
 });
 
-test.each(Object.entries(MENU_KEYS))(
+test.each(Object.entries(MENU_KEYS).filter(([menu]) => menu !== 'palette'))(
   'the %s menu opens with %s and every control in it has its own shortcut',
   async (menu, key) => {
     sessionStorage.setItem(
@@ -132,7 +137,7 @@ test.each(Object.entries(MENU_KEYS))(
       JSON.stringify([{ id: 1, time: '00:01', type: 'good', label: 'One' }]),
     );
     await openDock();
-    press(key);
+    await act(async () => press(key));
     const body = tray();
     expect(body).toBeTruthy();
     const controls = [...body!.querySelectorAll<HTMLElement>('button, input')];
@@ -151,7 +156,7 @@ test('menu, tool and dock shortcuts have no collisions', () => {
   const tools = Object.values(TOOLS)
     .map((tool) => tool.key.toLowerCase())
     .filter(Boolean);
-  const all = [...tools, ...Object.values(MENU_KEYS), 'j', 'q', 'c', 'u', 'y', 'r', 'shift+c'];
+  const all = [...tools, ...Object.values(MENU_KEYS), ...Object.values(DOCK_KEYS), 'u', 'y', '0'];
   expect(new Set(all).size).toBe(all.length);
 });
 

@@ -74,7 +74,7 @@ The release is older than the source in this repository:
 
 | Extension | Release ZIP | Version in the ZIP | Version from source | Only in the source build |
 | --- | --- | --- | --- | --- |
-| Creators | `linearbits-capture-tools-1.0.5.zip` | 1.0.5 | 1.0.6 | Speaking from points in the prompter, a dock on any screen edge, reworked settings page and window styling |
+| Creators | `linearbits-capture-tools-1.0.5.zip` | 1.0.5 | 1.1.0 | Speaking from points in the prompter, a dock on any screen edge, reworked settings page and window styling. A take clock that writes chapters, links and a description, a Studio menu with a camera bubble, live captions, cards and pop-ups, and a command search |
 | Job Companion | `linear-job-chrome-v0.8.4.zip` | 0.8.4 | 0.11.0 | A new look with a bottom bar, a Tools tab (history, later list, numbers, snippets, pay converter, sprint, backup), each posting in brief with what to check, tidier job boards, and all of 0.10.0: a Home view with 97 job sites you can reorder, one search for all of them, must-haves, comparing and skipping, Ask me and Automatic modes, matching a job across websites, résumé upload, **Fill login** and the **In progress** stage |
 | Spatial Memory Rooms | `linearbits-leetcode-1.0.1.zip` | 1.0.1 | 1.0.2 | Toolbar popup, pattern picker and a control that moves the button to the other side |
 
