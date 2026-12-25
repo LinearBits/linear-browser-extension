@@ -293,6 +293,254 @@
     return { text: filled, missing: [...missing] };
   }
 
+  // -------------------------------------------------------------- Time zones
+  // Enough places to guess a posting's zone from its location; the member can change it.
+  const ZONE_HINTS = [
+    [
+      /\b(?:san francisco|bay area|los angeles|seattle|portland|san diego|san jose|california|washington state|pacific time|\bpst\b|\bpdt\b)\b/i,
+      'America/Los_Angeles',
+    ],
+    [
+      /\b(?:denver|salt lake|boulder|phoenix|colorado|utah|arizona|mountain time|\bmst\b)\b/i,
+      'America/Denver',
+    ],
+    [
+      /\b(?:chicago|austin|dallas|houston|minneapolis|nashville|texas|illinois|central time|\bcst\b)\b/i,
+      'America/Chicago',
+    ],
+    [
+      /\b(?:new york|boston|atlanta|miami|washington,? d\.?c\.?|philadelphia|pittsburgh|eastern time|\best\b|\bedt\b|\bnyc\b)\b/i,
+      'America/New_York',
+    ],
+    [/\b(?:toronto|ottawa|montreal|ontario|quebec)\b/i, 'America/Toronto'],
+    [/\b(?:vancouver|british columbia)\b/i, 'America/Vancouver'],
+    [/\b(?:mexico city|guadalajara|mexico)\b/i, 'America/Mexico_City'],
+    [/\b(?:são paulo|sao paulo|rio de janeiro|brazil|brasil)\b/i, 'America/Sao_Paulo'],
+    [/\b(?:buenos aires|argentina)\b/i, 'America/Argentina/Buenos_Aires'],
+    [
+      /\b(?:london|manchester|edinburgh|united kingdom|\buk\b|england|scotland)\b/i,
+      'Europe/London',
+    ],
+    [/\b(?:dublin|ireland)\b/i, 'Europe/Dublin'],
+    [/\b(?:lisbon|portugal)\b/i, 'Europe/Lisbon'],
+    [/\b(?:berlin|munich|hamburg|frankfurt|germany|deutschland)\b/i, 'Europe/Berlin'],
+    [/\b(?:paris|lyon|france)\b/i, 'Europe/Paris'],
+    [/\b(?:madrid|barcelona|spain)\b/i, 'Europe/Madrid'],
+    [/\b(?:amsterdam|rotterdam|netherlands)\b/i, 'Europe/Amsterdam'],
+    [/\b(?:rome|milan|italy)\b/i, 'Europe/Rome'],
+    [/\b(?:stockholm|sweden)\b/i, 'Europe/Stockholm'],
+    [/\b(?:warsaw|krakow|poland)\b/i, 'Europe/Warsaw'],
+    [/\b(?:zurich|geneva|switzerland)\b/i, 'Europe/Zurich'],
+    [/\b(?:istanbul|turkey|türkiye)\b/i, 'Europe/Istanbul'],
+    [/\b(?:cairo|egypt)\b/i, 'Africa/Cairo'],
+    [/\b(?:lagos|nigeria)\b/i, 'Africa/Lagos'],
+    [/\b(?:nairobi|kenya)\b/i, 'Africa/Nairobi'],
+    [/\b(?:johannesburg|cape town|south africa)\b/i, 'Africa/Johannesburg'],
+    [/\b(?:dubai|abu dhabi|uae|united arab emirates)\b/i, 'Asia/Dubai'],
+    [/\b(?:riyadh|jeddah|saudi arabia)\b/i, 'Asia/Riyadh'],
+    [/\b(?:tel aviv|israel)\b/i, 'Asia/Jerusalem'],
+    [/\b(?:karachi|lahore|pakistan)\b/i, 'Asia/Karachi'],
+    [/\b(?:bangalore|bengaluru|mumbai|delhi|hyderabad|pune|chennai|india)\b/i, 'Asia/Kolkata'],
+    [/\b(?:singapore)\b/i, 'Asia/Singapore'],
+    [/\b(?:hong kong)\b/i, 'Asia/Hong_Kong'],
+    [/\b(?:shanghai|beijing|shenzhen|china)\b/i, 'Asia/Shanghai'],
+    [/\b(?:tokyo|osaka|japan)\b/i, 'Asia/Tokyo'],
+    [/\b(?:seoul|korea)\b/i, 'Asia/Seoul'],
+    [/\b(?:manila|philippines)\b/i, 'Asia/Manila'],
+    [/\b(?:jakarta|indonesia)\b/i, 'Asia/Jakarta'],
+    [/\b(?:sydney|melbourne|brisbane|australia)\b/i, 'Australia/Sydney'],
+    [/\b(?:auckland|wellington|new zealand)\b/i, 'Pacific/Auckland'],
+  ];
+
+  // US state codes count only as written after a comma: "Austin, TX", not the word "or".
+  const STATE_ZONES = {
+    'America/Los_Angeles': ['CA', 'WA', 'OR', 'NV'],
+    'America/Denver': ['CO', 'UT', 'AZ', 'NM', 'ID', 'MT', 'WY'],
+    'America/Chicago': [
+      'TX',
+      'IL',
+      'MN',
+      'WI',
+      'MO',
+      'TN',
+      'LA',
+      'OK',
+      'KS',
+      'IA',
+      'AL',
+      'AR',
+      'NE',
+    ],
+    'America/New_York': [
+      'NY',
+      'MA',
+      'FL',
+      'GA',
+      'NC',
+      'SC',
+      'VA',
+      'PA',
+      'NJ',
+      'OH',
+      'MI',
+      'CT',
+      'MD',
+      'DC',
+      'ME',
+      'NH',
+      'VT',
+      'RI',
+      'DE',
+      'IN',
+      'KY',
+    ],
+  };
+
+  const ZONE_NAMES = Object.freeze([...new Set(ZONE_HINTS.map(([, zone]) => zone))].sort());
+
+  function guessZone(location) {
+    const text = clean(location, 200);
+    const named = ZONE_HINTS.find(([pattern]) => pattern.test(text))?.[1];
+    if (named) return named;
+    const state = /,\s*([A-Z]{2})\b/.exec(text)?.[1];
+    return Object.keys(STATE_ZONES).find((zone) => STATE_ZONES[zone].includes(state)) || '';
+  }
+
+  /** Minutes ahead of UTC in a zone at a moment, or null for a zone this browser lacks. */
+  function zoneOffset(zone, at = Date.now()) {
+    try {
+      const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: zone,
+          hourCycle: 'h23',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+        })
+          .formatToParts(new Date(at))
+          .map(({ type, value }) => [type, Number(value)]),
+      );
+      const local = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+      return Math.round((local - Math.floor(at / 60_000) * 60_000) / 60_000);
+    } catch {
+      return null;
+    }
+  }
+
+  function hourText(hour) {
+    const wrapped = ((hour % 24) + 24) % 24;
+    const whole = Math.floor(wrapped);
+    const minutes = Math.round((wrapped - whole) * 60);
+    return `${String(whole).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  }
+
+  /** Their working day in the member's clock, and the hours both are at work. */
+  function zoneOverlap(
+    { mine, theirs, theirStart = 9, theirEnd = 17, myStart = 9, myEnd = 17 },
+    at = Date.now(),
+  ) {
+    const mineOffset = zoneOffset(mine, at);
+    const theirOffset = zoneOffset(theirs, at);
+    if (mineOffset === null || theirOffset === null) return null;
+    const shift = (mineOffset - theirOffset) / 60;
+    const start = theirStart + shift;
+    const end = theirEnd + shift;
+    // Their day may fall on my yesterday or tomorrow, so it is tried on all three.
+    const shared = [-24, 0, 24]
+      .map((move) => Math.min(end + move, myEnd) - Math.max(start + move, myStart))
+      .reduce((most, hours) => Math.max(most, hours), 0);
+    const ahead = -shift;
+    return {
+      shift,
+      start: ((start % 24) + 24) % 24,
+      end: ((end % 24) + 24) % 24,
+      shared: Math.round(shared * 10) / 10,
+      theirDay: `${hourText(start)} to ${hourText(end)}`,
+      difference:
+        ahead === 0
+          ? 'Same time as you'
+          : `${Math.abs(ahead)} hour${Math.abs(ahead) === 1 ? '' : 's'} ${ahead > 0 ? 'ahead of' : 'behind'} you`,
+    };
+  }
+
+  // --------------------------------------------------------------- Reminders
+  const NUDGE_PRESETS = Object.freeze([
+    { id: 'tonight', label: 'Tonight' },
+    { id: 'tomorrow', label: 'Tomorrow' },
+    { id: 'three', label: 'In 3 days' },
+    { id: 'week', label: 'Next week' },
+  ]);
+
+  /** When a preset rings: 19:00 tonight, or 09:00 on a later day. */
+  function nudgeTime(preset, now = new Date()) {
+    const at = new Date(now);
+    at.setSeconds(0, 0);
+    if (preset === 'tonight') {
+      at.setHours(19, 0);
+      // Later than seven in the evening, tonight means in two hours.
+      if (at.getTime() - now.getTime() < 30 * 60_000) return now.getTime() + 2 * 3600_000;
+      return at.getTime();
+    }
+    const days = { tomorrow: 1, three: 3, week: 7 }[preset];
+    if (!days) return 0;
+    at.setDate(at.getDate() + days);
+    at.setHours(9, 0);
+    return at.getTime();
+  }
+
+  function normalizeNudge(raw) {
+    const url = globalThis.__linearJobKitParts.jobUrl(raw);
+    const at = Number(raw?.at);
+    if (!url || !Number.isFinite(at) || at <= 0) return null;
+    const id = typeof raw.id === 'string' && /^[a-z0-9-]{1,42}$/.test(raw.id) ? raw.id : 'nudge-' + crypto.randomUUID();
+    return {
+      id, url, at,
+      title: clean(raw.title, 160) || 'Job',
+      company: clean(raw.company, 120),
+      fired: raw.fired === true,
+    };
+  }
+
+  /** Soonest first. One that rang more than two weeks ago is dropped. */
+  function normalizeNudges(raw, now = Date.now()) {
+    const seen = new Set();
+    return (Array.isArray(raw) ? raw : [])
+      .map(normalizeNudge)
+      .filter((nudge) => {
+        if (!nudge || seen.has(nudge.url)) return false;
+        seen.add(nudge.url);
+        return !(nudge.fired && now - nudge.at > 14 * DAY_MS);
+      })
+      .sort((a, b) => a.at - b.at)
+      .slice(0, 50);
+  }
+
+  /** One reminder for each page: setting it again moves it. */
+  function setNudge(raw, nudge, now = Date.now()) {
+    const next = normalizeNudge(nudge);
+    if (!next) return normalizeNudges(raw, now);
+    return normalizeNudges([next, ...(Array.isArray(raw) ? raw : []).filter((item) => item?.url !== next.url)], now);
+  }
+
+  const nextNudgeAt = (raw, now = Date.now()) =>
+    normalizeNudges(raw, now).find((nudge) => !nudge.fired && nudge.at > now)?.at || 0;
+
+  function nudgeLabel(at, now = Date.now()) {
+    const date = new Date(at);
+    const clock = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const start = (value) => new Date(value).setHours(0, 0, 0, 0);
+    const days = Math.round((start(at) - start(now)) / DAY_MS);
+    if (at <= now) return days === 0 ? `Due today, ${clock}` : 'Overdue';
+    if (days === 0) return `Today, ${clock}`;
+    if (days === 1) return `Tomorrow, ${clock}`;
+    return `${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${clock}`;
+  }
+
+  // ---------------------------------------------------------- Parked tabs
+  const normalizeScratch = (raw) => typeof raw === 'string' ? raw.slice(0, 6000) : '';
+
   // ---------------------------------------------------------------- Preferences
 
   function normalizeToolPrefs(raw) {
@@ -301,6 +549,10 @@
     const parts = globalThis.__linearJobKitParts || {};
     return {
       history: value.history !== false,
+      discreet: value.discreet === true,
+      zone: clean(value.zone, 60),
+      dayStart: whole(value.dayStart, 0, 23, 9),
+      dayEnd: whole(value.dayEnd, 1, 24, 17),
       words: parts.normalizeWords ? parts.normalizeWords(value.words) : [],
       steps: parts.normalizeSteps ? parts.normalizeSteps(value.steps) : [],
       school: clean(value.school, 80),
@@ -371,7 +623,7 @@
     const data = Object.fromEntries(
       Object.entries(parsed.data).filter(
         ([key, value]) =>
-          known.has(key) && value !== null && (typeof value === 'object' || Number.isFinite(value)),
+          known.has(key) && value !== null && (typeof value === 'object' || Number.isFinite(value) || (key === 'linearJobScratchV1' && typeof value === 'string')),
       ),
     );
     return {
@@ -386,6 +638,17 @@
   globalThis.__linearJobKitParts = {
     ...globalThis.__linearJobKitParts,
     DEFAULT_SNIPPETS,
+    NUDGE_PRESETS,
+    ZONE_NAMES,
+    guessZone,
+    nextNudgeAt,
+    normalizeNudges,
+    normalizeScratch,
+    nudgeLabel,
+    nudgeTime,
+    setNudge,
+    zoneOffset,
+    zoneOverlap,
     PAY_UNITS,
     boardVerdict,
     fillSnippet,

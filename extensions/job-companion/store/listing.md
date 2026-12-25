@@ -19,6 +19,7 @@ Job Companion brings your job capture, résumé switching, ATS fit scoring, port
 - Read every posting in brief: what you would do, what they want, what they offer, and wording worth a closer look, with your own deal-breaker words flagged.
 - See how long a posting has been open and whether it was posted before, keep a copy of its text, and see what changed.
 - Find someone who could refer you, research the company in one click, get likely interview questions, and add dates to your calendar.
+- Set reminders, keep a scratchpad, find shared working hours across time zones, and review job history insights. Discreet mode blurs job titles and employers.
 - Use the Tools tab: a searchable history of the jobs you opened, a later list, your numbers, quiet applications, a focus sprint, snippets with a right-click insert, a pay converter, interview stories, and backup. They stay in your browser.
 - Dim or hide jobs you already dealt with on job boards.
 - See fit at a glance: a match ring, pay range, workplace type, seniority, and days left to apply, plus the next best action for the role.

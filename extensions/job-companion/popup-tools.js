@@ -8,7 +8,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
   if (!$('panel-tools') || !ui || typeof kit?.postingBrief !== 'function') return null;
   const { h, icon } = ui;
   const KEYS =
-    /^linearJob(?:History|Later|Copies|Checklists|Stories|Snippets|ToolPrefs|Sprint|Activity)V1$/;
+    /^linearJob(?:History|Scratch|Nudges|Later|Copies|Checklists|Stories|Snippets|ToolPrefs|Sprint|Activity)V1$/;
   let tools = null;
   let jobKey = null;
   let reading = null;
@@ -40,7 +40,11 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     reading = (async () => {
       do {
         again = false;
-        const next = await send('tools:getState', { job: state.job || null });
+        const next = await send('tools:getState', {
+          job: state.job || null,
+          status: state.checkingStatus ? undefined : state.currentStatus,
+          missing: state.missingSkills,
+        });
         tools = next?.prefs ? next : null;
       } while (again);
       render();
@@ -134,6 +138,39 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
       title: 'Pay converter',
       about: 'By the hour, month and year, side by side',
       draw: work.pay,
+    },
+    {
+      id: 'zones',
+      icon: 'globe',
+      tone: 'teal',
+      title: 'Time zones',
+      about: 'Find working hours you share',
+      draw: work.zones,
+    },
+    {
+      id: 'scratch',
+      icon: 'note',
+      tone: 'amber',
+      title: 'Scratchpad',
+      about: 'Keep notes in this browser',
+      draw: work.scratch,
+    },
+    {
+      id: 'reminders',
+      icon: 'calendar',
+      tone: 'blue',
+      title: 'Reminders',
+      about: 'Return to a job when you are ready',
+      stat: (t) => count(t.nudges?.length),
+      draw: lists.reminders,
+    },
+    {
+      id: 'insights',
+      icon: 'chart',
+      tone: 'green',
+      title: 'History insights',
+      about: 'Where you looked, pay and skills',
+      draw: work.insights,
     },
     {
       id: 'stories',
@@ -257,6 +294,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     const kept = Boolean(job && tools && kit.isLater(tools.later, job));
     const letter = String(job?.company || job?.title || '').trim().charAt(0);
     $('homeJobAvatar').replaceChildren(job && letter ? letter : icon('brief'));
+    $('homeRemind').hidden = !job || !tools;
     $('homeJobLater').hidden = !job || !tools;
     $('homeJobLater').setAttribute('aria-pressed', String(kept));
     $('homeJobLaterText').textContent = kept ? 'Kept' : 'Later';
@@ -265,6 +303,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
   }
 
   function render() {
+    document.body.classList.toggle('discreet', Boolean(tools?.prefs.discreet));
     renderTiles();
     renderToday();
     renderSprint();
@@ -275,7 +314,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
 
   /** Called whenever the popup redraws the job: reads again only for another job. */
   function syncJob() {
-    const key = keyOf(state.job);
+    const key = JSON.stringify([keyOf(state.job), state.currentStatus, state.missingSkills]);
     if (key === jobKey && tools) {
       renderJobBits();
       return;
@@ -289,6 +328,8 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     if (!tools || !state.job) return [];
     const facts = [];
     const { record } = tools;
+    if (record?.visit?.changes?.length) facts.push([record.visit.changes.join(' and ') + ' changed', 'warn']);
+    if (record?.lines?.includes('You already applied here')) facts.push(['You already applied here', 'warn']);
     if (record && (record.reposted || record.level !== 'new'))
       facts.push([record.label, record.reposted || record.level === 'old' ? 'warn' : '']);
     const flags = role.summary();
@@ -342,6 +383,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     sheet = null;
     $('toolSheetBody').replaceChildren();
   });
+  $('homeRemind').addEventListener('click', () => openSheet('reminders'));
+  $('trackHistory').addEventListener('click', () => openSheet('history'));
+  $('trackInsights').addEventListener('click', () => openSheet('insights'));
   $('homeJobLater').addEventListener('click', toggleLater);
   $('laterJob').addEventListener('click', toggleLater);
   $('payTool').addEventListener('click', () => openSheet('pay'));

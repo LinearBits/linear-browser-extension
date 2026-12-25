@@ -184,7 +184,7 @@ test('the Tools tab shows a tile for each tool with what it holds', async (t) =>
   const { $, tile, text } = await mount(t);
   $('tab-tools').click();
   assert.equal($('panel-tools').hidden, false);
-  assert.equal($('toolGrid').children.length, 10);
+  assert.equal($('toolGrid').children.length, 14);
   assert.match(text(tile('history')), /^2\s*History/);
   assert.match(text(tile('stats')), /4 this week/);
   assert.match(text(tile('board')), /^Off/);
@@ -216,6 +216,17 @@ test('Home says what to check in the posting and that it has been open a while',
   const { $, text } = await mount(t);
   assert.match(text($('homeJobFacts')), /Open 30 days/);
   assert.match(text($('homeJobFacts')), /2 to check · 3 good/);
+});
+
+test('Track opens history insights and Tools compares working hours', async (t) => {
+  const { $, open, text } = await mount(t);
+  $('tab-track').click();
+  $('trackInsights').click();
+  await settle();
+  assert.match(text($('toolSheetBody')), /Jobs opened in the last 12 weeks/);
+  $('toolSheet').close();
+  const body = await open('zones');
+  assert.match(text(body), /hours in common/);
 });
 
 test('History lists what was opened, finds a job, and forgets one', async (t) => {
@@ -336,5 +347,5 @@ test('with no tools reply the popup still opens and shows no numbers', async (t)
   assert.equal($('homeToday').hidden, true);
   assert.equal($('homeJobLater').hidden, true);
   assert.equal($('briefCard').hidden, true);
-  assert.equal($('toolGrid').children.length, 10);
+  assert.equal($('toolGrid').children.length, 14);
 });

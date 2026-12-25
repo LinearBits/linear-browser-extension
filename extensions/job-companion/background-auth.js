@@ -107,6 +107,8 @@ export const PRIVILEGED_ACTIONS = new Set([
   'sites:getOpenJobs',
   'sites:saveOpenJobs',
   'tools:getState',
+  'tools:setNudge',
+  'tools:saveScratch',
   'tools:getHistory',
   'tools:clearHistory',
   'tools:setPrefs',

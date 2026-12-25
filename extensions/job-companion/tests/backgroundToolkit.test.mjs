@@ -172,6 +172,8 @@ function setup({
 
 const ACTIONS = [
   'getState',
+  'saveScratch',
+  'setNudge',
   'getHistory',
   'clearHistory',
   'setPrefs',
@@ -215,6 +217,12 @@ test('recordVisit keeps a history of the validated job pages opened', async (t) 
     location: 'Leeds',
     host: 'acme.com',
     pay: '',
+    mark: '1gg6cp9',
+    changes: [],
+    status: '',
+    missing: [],
+    yearlyPay: 0,
+    currency: '',
     posted: '',
     role: 'acme health|staff nurse',
     firstAt: NOW,
@@ -302,9 +310,11 @@ test('tools:getState gives the popup what it shows about the job on the page', a
     'copy',
     'counts',
     'later',
+    'nudges',
     'ok',
     'prefs',
     'record',
+    'scratch',
     'snippets',
     'sprint',
     'stories',
@@ -346,6 +356,8 @@ test('tools:getState on a fresh install has the usual choices and nothing kept',
   assert.deepEqual(await setup().run('getState', { job: 'not a job' }), {
     ok: true,
     prefs: companionKit.normalizeToolPrefs(),
+    scratch: '',
+    nudges: [],
     later: [],
     stories: [],
     snippets: [...companionKit.DEFAULT_SNIPPETS],
@@ -356,6 +368,32 @@ test('tools:getState on a fresh install has the usual choices and nothing kept',
     copy: null,
     checklist: null,
   });
+});
+
+test('job reminders fire once and open only the selected posting', async (t) => {
+  fixClock(t);
+  const notices = [];
+  const { run, toolkit, calls } = setup({ api: {
+    notifications: { create: async (id) => notices.push(id), clear: async () => {} },
+  } });
+  const { nudges } = await run('setNudge', { job: job(), preset: 'tomorrow' });
+  assert.equal(nudges.length, 1);
+  t.mock.timers.setTime(nudges[0].at);
+  await toolkit.ringNudges();
+  await toolkit.ringNudges();
+  assert.equal(notices.length, 1);
+  await toolkit.openNudge(notices[0]);
+  assert.equal(calls.created[0].url, job().canonicalUrl);
+  assert.deepEqual((await run('getState')).nudges, []);
+});
+
+test('scratchpad survives backup and restore', async () => {
+  const source = setup();
+  await source.run('saveScratch', { text: 'Follow up tomorrow' });
+  const data = await source.run('makeBackup');
+  const target = setup();
+  await target.run('restoreBackup', { text: data.text });
+  assert.equal((await target.run('getState')).scratch, 'Follow up tomorrow');
 });
 
 test('tools:clearHistory forgets one posting or all of them', async () => {

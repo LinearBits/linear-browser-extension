@@ -4,7 +4,7 @@ import { isRecord } from './background-helpers.js';
 import { isSealedToken } from './background-token-vault.js';
 import { ADOPTED_KEYS, DEVICE_SITE_KEYS } from './background-constants.js';
 import { SITES_ALARM } from './background-sites.js';
-import { SPRINT_ALARM } from './background-toolkit.js';
+import { NUDGE_ALARM, SPRINT_ALARM } from './background-toolkit.js';
 
 function captureModeOf(value) {
   return value === 'automatic' || value === 'ask' ? value : 'manual';
@@ -249,6 +249,7 @@ export function createSettingsManager(deps) {
       }
       await extensionApi.alarms?.clear?.(SITES_ALARM);
       await extensionApi.alarms?.clear?.(SPRINT_ALARM);
+      await extensionApi.alarms?.clear?.(NUDGE_ALARM);
       const current = await getSettings();
       await extensionApi.storage.local.remove([
         ...ACCOUNT_SCOPED_KEYS,

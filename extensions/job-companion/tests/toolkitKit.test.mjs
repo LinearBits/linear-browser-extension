@@ -88,6 +88,12 @@ test('recordVisit notes a first visit with the facts the posting gives', () => {
     location: 'Leeds, UK',
     host: 'acme.com',
     pay: '£40,000 a year',
+    mark: '',
+    changes: [],
+    status: '',
+    missing: [],
+    yearlyPay: 0,
+    currency: '',
     posted: '2031-06-01',
     role: 'acme health|staff nurse',
     firstAt: now,
@@ -98,6 +104,21 @@ test('recordVisit notes a first visit with the facts the posting gives', () => {
   const paid = { url: 'https://beta.org/jobs/2', title: 'Chef', salary: 'DOE' };
   paid.insights = { salary: { display: '$25 an hour' } };
   assert.equal(kit.recordVisit([], paid, now).visit.pay, '$25 an hour');
+});
+
+test('history detects posting changes without retaining the description', () => {
+  const now = at(2031, 6, 10);
+  const first = kit.recordVisit([], { ...nurse, description: 'First version' }, now);
+  const changed = kit.recordVisit(first.history, { ...nurse, description: 'Second version' }, now + 1000);
+  assert.deepEqual(changed.visit.changes, ['Posting']);
+  assert.equal(JSON.stringify(changed.history).includes('Second version'), false);
+  assert.equal(kit.historyInsights(changed.history, now + 1000).weeks[11], 1);
+});
+
+test('time zone overlap accounts for daylight saving', () => {
+  const options = { mine: 'America/Chicago', theirs: 'Europe/London' };
+  assert.equal(kit.zoneOverlap(options, Date.UTC(2031, 2, 19)).shared, 3);
+  assert.equal(kit.zoneOverlap(options, Date.UTC(2031, 6, 19)).shared, 2);
 });
 
 test('opening a posting again within 30 minutes is the same visit; later it counts', () => {
@@ -2146,6 +2167,10 @@ test('fillSnippet fills the words it has and names the ones it is missing', () =
 test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () => {
   const usual = {
     history: true,
+    discreet: false,
+    zone: '',
+    dayStart: 9,
+    dayEnd: 17,
     words: [],
     steps: [...kit.DEFAULT_STEPS],
     school: '',
@@ -2173,6 +2198,10 @@ test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () =>
     }),
     {
       history: false,
+      discreet: false,
+      zone: '',
+      dayStart: 9,
+      dayEnd: 17,
       words: ['clearance', 'night shift'],
       steps: ['One', 'Two'],
       school: 'University of Leeds',

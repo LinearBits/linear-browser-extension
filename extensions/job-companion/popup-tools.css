@@ -656,3 +656,7 @@ button.t-row-copy:hover strong {
     min-height: 0;
   }
 }
+
+.discreet :is(#homeJobTitle, #homeJobMeta, #homeJobFacts, #company, #role, #recentJobs, .t-row-copy, .t-job-name):not(:hover, :focus-within) {
+  filter: blur(6px);
+}
