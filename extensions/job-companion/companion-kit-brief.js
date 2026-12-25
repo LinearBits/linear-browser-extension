@@ -44,7 +44,7 @@
   const lines = (job) =>
     String(job?.description || '')
       .split('\n')
-      .map((line) => clean(line.replace(/^[\s•·*▪◦\-–—]+/, ''), 400))
+      .map((line) => clean(line.replace(/^[\s•·*▪◦\-–—]+/, ''), 6000))
       .filter(Boolean);
 
   function headingOf(line) {
@@ -57,6 +57,10 @@
   const short = (line) => (line.length > 150 ? `${line.slice(0, 147).trimEnd()}…` : line);
   const usable = (line) => line.length >= 18 && line.split(' ').length >= 3;
 
+  // The employer describing itself: "with over 25 years of experience serving customers".
+  const OWN_YEARS =
+    /\b(?:over|more than|nearly|almost) \d{1,3}\+? years\b[^.]{0,40}\b(?:serving|providing|delivering|helping|supplying|in (?:business|the (?:industry|market|business|field)))|\b(?:we|our (?:team|company|firm|business|founders?)|the (?:company|firm)) (?:have|has|bring|brings|combine) (?:over |more than |nearly |almost )?\d{1,3}\+? years\b|\b(?:founded|established|trading|in business) (?:in|since|for)\b/i;
+
   /** The highest number of years of experience a line asks for, as the posting wrote it. */
   function yearsAsked(all) {
     const found = [];
@@ -64,6 +68,7 @@
       /(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b(?![- ]old)/gi;
     for (const line of all) {
       if (!/experience|background|track record|working (?:in|with|as)|\bexp\b/i.test(line)) continue;
+      if (OWN_YEARS.test(line)) continue;
       for (const match of line.matchAll(pattern)) {
         const min = Number(match[1]);
         const max = match[2] ? Number(match[2]) : null;
@@ -77,7 +82,9 @@
   function educationAsked(text) {
     const level = /\b(?:ph\.?d|doctorate)\b/i.test(text)
       ? 'Doctorate'
-      : /\bmaster(?:'|’)?s?\b|\bm\.?sc\b|\bmba\b/i.test(text)
+      : /\bmaster(?:'|’)s\b|\bmasters? (?:degree|level|qualification)\b|\bmasters in\b|\bmaster of (?:science|arts|business|engineering|public)\b|\bm\.?sc\b|\bmba\b/i.test(
+            text,
+          )
         ? 'Master’s degree'
         : /\bbachelor(?:'|’)?s?\b|\bb\.?sc?\b|\bundergraduate degree\b|\bcollege degree\b|\buniversity degree\b/i.test(
               text,
@@ -101,6 +108,7 @@
     const all = lines(job);
     const text = all.join('\n');
     const parts = { duties: [], wants: [], offers: [] };
+    const asked = [];
     let section = '';
     let headed = false;
     for (const line of all) {
@@ -110,6 +118,7 @@
         headed = headed || heading !== 'other';
         continue;
       }
+      if (section === 'wants') asked.push(line);
       if (section && usable(line)) parts[section].push(short(line));
     }
     if (!headed) {
@@ -124,7 +133,7 @@
       duties: parts.duties.slice(0, 5),
       wants: parts.wants.slice(0, 5),
       offers: parts.offers.slice(0, 5),
-      years: yearsAsked(all),
+      years: yearsAsked(asked) || yearsAsked(all),
       education: educationAsked(text),
       words,
       minutes: words ? Math.max(1, Math.round(words / READ_WORDS_PER_MINUTE)) : 0,
@@ -138,12 +147,12 @@
     ['pressure', 'check', 'Fast-paced or high pressure', /fast[- ]paced|high[- ]pressure|thrive under pressure|tight deadlines/i],
     ['hats', 'check', 'Several jobs in one', /wear(?:ing|s)? (?:many|multiple|several|a lot of) hats/i],
     ['hours', 'check', 'Nights, weekends or on call', /nights? (?:and|or|&) weekends?|evenings? (?:and|or|&) weekends?|weekends? (?:as|when) (?:needed|required)|overtime (?:is |may be |will be )?(?:required|expected)|long hours|\bon[- ]call\b/i],
-    ['family', 'check', '“Like a family” wording', /(?:we(?:'|’)re|we are|like) (?:a |one )?(?:big |close[- ]knit )?family\b(?![- ]friendly)|work family/i],
+    ['family', 'check', '“Like a family” wording', /(?:we(?:'|’)re|we are|like) (?:a |one )?(?:big |close[- ]knit )?family\b(?!-)(?! (?:friendly|owned|run|business|company|firm|office|practice|of\b))|work family/i],
     ['rockstar', 'check', 'Rockstar or ninja wording', /\b(?:rock\s?stars?|ninjas?|gurus?|superheroe?s?)\b/i],
     ['play-hard', 'check', '“Work hard, play hard”', /work hard[,;]? (?:and )?play hard/i],
     ['urgent', 'check', 'Urgent hire', /urgent(?:ly)? (?:hiring|need|require)|immediate (?:start|joiner)|start immediately|\basap\b/i],
     ['alone', 'check', 'Little onboarding implied', /self[- ]starter|hit the ground running|minimal (?:supervision|guidance|direction)|sink or swim/i],
-    ['flexible-you', 'check', 'You must be flexible on hours', /must be flexible|flexib(?:le|ility) (?:with|in|on) (?:your )?(?:hours|schedule|shifts)|rotating shifts/i],
+    ['flexible-you', 'check', 'You must be flexible on hours', /must be flexible|(?:need|needs|have|has|able|expected|required|willing) to be flexible|flexib(?:le|ility) (?:with|in|on) (?:your )?(?:hours|schedule|shifts) (?:is|are) (?:required|needed|essential|expected|a must)|flexible availability|rotating shifts/i],
     ['vague-pay', 'check', 'Pay described, not stated', /competitive (?:salary|pay|compensation|wage)|salary (?:is )?(?:negotiable|doe\b)|commensurate with experience|depending on experience/i],
     ['unlimited-pto', 'note', 'Unlimited time off: ask how much people take', /unlimited (?:pto|paid time off|vacation|holiday|leave)/i],
     ['travel', 'note', 'Travel is part of the job', /travel (?:of )?(?:up to )?\d{1,3}\s?%|\d{1,3}\s?% travel|(?:extensive|frequent|regular|significant) travel|willing(?:ness)? to travel/i],
@@ -154,8 +163,8 @@
     ['parental', 'good', 'Parental leave', /parental leave|maternity(?! cover)|paternity|family leave/i],
     ['learning', 'good', 'Money or time for learning', /learning (?:budget|stipend|allowance)|education(?:al)? (?:budget|stipend|allowance|reimbursement)|tuition (?:reimbursement|assistance)|professional development|training budget|conference budget/i],
     ['health', 'good', 'Health cover', /health(?:care)? (?:insurance|cover(?:age)?|plan|benefits)|medical(?:,| and) dental|private medical|medical insurance/i],
-    ['retirement', 'good', 'Retirement plan', /401\(?k\)?|pension|retirement (?:plan|savings|matching|contribution)|superannuation/i],
-    ['equity', 'good', 'Equity or stock', /(?<!diversity,? )(?<!diversity and )\bequity\b(?![- ]only)(?!,? (?:and |& )?(?:inclusion|diversity))|stock options?|\brsus?\b|\bespp\b|share (?:options|scheme)/i],
+    ['retirement', 'good', 'Retirement plan', /401\(?k\)?|\bpension\b|retirement (?:plan|savings|matching|contribution)|superannuation/i],
+    ['equity', 'good', 'Equity or stock', /(?<!diversity,? )(?<!diversity and )(?<!pay )(?<!private )(?<!gender )(?<!health )(?<!racial )(?<!social )(?<!home )(?<!brand )\bequity\b(?![- ]only)(?!,? (?:and |& )?(?:inclusion|diversity))|stock options?|\brsus?\b|\bespp\b|share (?:options|scheme)/i],
     ['bonus', 'good', 'Bonus', /(?:annual|yearly|performance|sign[- ]?on|signing|quarterly) bonus|13th month|bonus (?:scheme|plan|program)/i],
     ['flex', 'good', 'Flexible hours', /flexible (?:working|work) (?:hours|arrangements?|schedule)|flexible (?:hours|schedule)|flexi?[- ]?time|async(?:hronous)?[- ]first|work from anywhere/i],
     ['home-office', 'good', 'Money for your home office', /home[- ]office (?:budget|stipend|allowance|setup)|remote (?:work )?(?:stipend|budget|allowance)|equipment (?:budget|stipend|allowance)/i],
@@ -173,13 +182,36 @@
       .filter((stop) => stop >= 0)
       .map((stop) => stop + 1);
     const end = stops.length ? Math.min(...stops) : text.length;
-    const sentence = clean(text.slice(start, end), 400);
-    return sentence.length > MAX_QUOTE ? `${sentence.slice(0, MAX_QUOTE - 1).trimEnd()}…` : sentence;
+    const raw = text.slice(start, end);
+    const sentence = raw.trim();
+    if (sentence.length <= MAX_QUOTE) return sentence;
+    // A long sentence is cut around the words that were found, not from its start.
+    const at = index - start - (raw.length - raw.trimStart().length);
+    let from = at + length > MAX_QUOTE - 1 ? Math.max(0, at - 60) : 0;
+    const space = from ? sentence.indexOf(' ', from) : -1;
+    if (space >= 0 && space < at) from = space + 1;
+    const piece = sentence.slice(from, from + MAX_QUOTE - (from ? 2 : 1)).trimEnd();
+    return `${from ? '…' : ''}${piece}${from + piece.length < sentence.length ? '…' : ''}`;
   }
 
-  function quote(text, pattern) {
-    const match = pattern.exec(text);
-    return match ? sentenceAround(text, match.index, match[0].length) : '';
+  // "No nights or weekends" and "relocation assistance is not provided" say the opposite.
+  const NOT_BEFORE = /(?:\b(?:no|not|never|without)\b|n(?:'|’)t\b)[^.\n,;:!?—–]{0,24}$/i;
+  const NOT_AFTER = /^[^.\n,;!?—–]{0,24}(?:\bnot\b|n(?:'|’)t\b|\bunavailable\b|:\s*(?:no|none|n\/a)\b)/i;
+
+  /** The sentence around the first place a pattern is found and not denied. */
+  function quote(text, pattern, { denied = true } = {}) {
+    const all = new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`);
+    for (const match of text.matchAll(all)) {
+      const end = match.index + match[0].length;
+      if (
+        denied &&
+        (NOT_BEFORE.test(text.slice(Math.max(0, match.index - 40), match.index)) ||
+          NOT_AFTER.test(text.slice(end, end + 40)))
+      )
+        continue;
+      return sentenceAround(text, match.index, match[0].length);
+    }
+    return '';
   }
 
   /** The member's own words, lower case, each once. */
@@ -218,14 +250,18 @@
     if (payStated) flags.good.unshift({ id: 'pay', label: 'Pay is stated', quote: '' });
     const workplace = `${clean(job?.insights?.workplaceType)} ${clean(job?.location)}`;
     if (/remote/i.test(workplace)) {
-      const limit = quote(text, REMOTE_LIMIT);
+      const limit = quote(text, REMOTE_LIMIT, { denied: false });
       if (limit) flags.check.unshift({ id: 'remote-limits', label: 'Remote, with limits', quote: limit });
     }
     const whole = `${clean(job?.title, 200)}\n${text}`;
     for (const word of normalizeWords(words)) {
       const pattern = wordPattern(word);
       if (pattern.test(whole)) {
-        flags.yours.push({ id: `word:${word}`, label: word, quote: quote(whole, pattern) });
+        flags.yours.push({
+          id: `word:${word}`,
+          label: word,
+          quote: quote(whole, pattern, { denied: false }),
+        });
       }
     }
     return flags;

@@ -13,9 +13,41 @@
   const people = (keywords, extra = '') =>
     `https://www.linkedin.com/search/results/people/?keywords=${q(keywords)}${extra}`;
 
-  // A posting on one of these is not on the employer's own domain.
+  // A posting on one of these is not on the employer's own domain: hiring
+  // systems, then job boards, then personal mail.
   const NOT_EMPLOYER_HOSTS =
-    /(?:^|\.)(?:greenhouse\.io|grnh\.se|lever\.co|myworkdayjobs\.com|workday\.com|ashbyhq\.com|smartrecruiters\.com|icims\.com|workable\.com|bamboohr\.com|jobvite\.com|teamtailor\.com|recruitee\.com|breezy\.hr|personio\.(?:com|de)|taleo\.net|successfactors\.com|linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|dice\.com|wellfound\.com|monster\.com|google\.com|notion\.site|gmail\.com|outlook\.com|yahoo\.com)$/i;
+    /(?:^|\.)(?:greenhouse\.io|grnh\.se|lever\.co|myworkdayjobs\.com|myworkdaysite\.com|workday\.com|ashbyhq\.com|smartrecruiters\.com|icims\.com|workable\.com|bamboohr\.com|jobvite\.com|teamtailor\.com|recruitee\.com|breezy\.hr|personio\.(?:com|de)|taleo\.net|successfactors\.com|oraclecloud\.com|eightfold\.ai|pinpointhq\.com|rippling\.com|applytojob\.com|jazz\.co|paylocity\.com|paycomonline\.net|adp\.com|ultipro\.com|ukg\.(?:com|net)|dayforcehcm\.com|csod\.com|avature\.net|phenompeople\.com|freshteam\.com|zohorecruit\.com|comeet\.com|gem\.com|dover\.io|angel\.co|notion\.site|gmail\.com|googlemail\.com|hotmail\.[a-z.]+|live\.com|msn\.com|icloud\.com|me\.com|aol\.com|proton\.me|protonmail\.com|gmx\.[a-z]+|mail\.com|zoho\.com|yandex\.[a-z]+|fastmail\.com|hey\.com|ymail\.com)$/i;
+  // Sites with an address in many countries, such as glassdoor.co.uk.
+  const BOARD_NAMES = new Set(
+    'linkedin indeed glassdoor ziprecruiter monster google yahoo outlook adzuna jooble talent simplyhired careerjet stepstone totaljobs reed seek jobstreet naukri xing'.split(
+      ' ',
+    ),
+  );
+  const bare = (host) =>
+    host.replace(/^(?:www|careers?|jobs?|boards?|apply|hire|hiring|work|join|app)\./, '');
+  /** The name a site is registered under: "glassdoor" for glassdoor.co.uk. */
+  function siteName(host) {
+    const labels = host.split('.');
+    const country = labels.length > 2 && labels.at(-1).length === 2 && labels.at(-2).length <= 3;
+    return labels.at(country ? -3 : -2) || '';
+  }
+  let boards = null;
+  /** The hosts of the job sites Companion lists, read once. */
+  function boardHosts() {
+    if (boards) return boards;
+    const sites = globalThis.LinearJobKit?.JOB_SITES || globalThis.__linearJobKitParts?.JOB_SITES;
+    const hosts = new Set();
+    for (const site of Array.isArray(sites) ? sites : []) {
+      try {
+        hosts.add(bare(new URL(site.url).hostname));
+      } catch {
+        // A site without an address has no host to leave out.
+      }
+    }
+    if (hosts.size) boards = hosts;
+    return hosts;
+  }
+  const onBoard = (host) => [...boardHosts()].some((board) => host === board || host.endsWith(`.${board}`));
   // The team a title belongs to, and who usually hires for it.
   const TEAMS = [
     [/engineer|developer|programmer|software|devops|sre\b|architect|qa\b|full[- ]?stack|front[- ]?end|back[- ]?end/i, 'engineering', 'engineering manager'],
@@ -133,8 +165,9 @@
     } catch {
       return '';
     }
-    host = host.replace(/^(?:www|careers?|jobs?|boards?|apply|hire|hiring|work|join)\./, '');
-    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) || NOT_EMPLOYER_HOSTS.test(host)) return '';
+    host = bare(host);
+    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host)) return '';
+    if (NOT_EMPLOYER_HOSTS.test(host) || BOARD_NAMES.has(siteName(host)) || onBoard(host)) return '';
     return host;
   }
 

@@ -31,8 +31,8 @@
     const ms = typeof value === 'number' ? value : Date.parse(value);
     return Number.isFinite(ms) && ms > 0 ? ms : 0;
   };
-  const plainKey = (value) =>
-    clean(value, 200)
+  const plainKey = (value, max = 200) =>
+    clean(value, max)
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
@@ -74,12 +74,27 @@
     return clean(job?.insights?.salary?.display || job?.salary, 80);
   }
 
+  const dayOf = (ms) => {
+    const date = new Date(ms);
+    const two = (value) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  };
+  // A day written as YYYY-MM-DD is that day where the member is, not midnight in UTC.
+  const dayTime = (day) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+    return match
+      ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime()
+      : time(day);
+  };
+
   function postedDay(job) {
+    const raw = clean(job?.datePosted, 40);
+    if (/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(raw) && time(raw)) return raw.slice(0, 10);
     const posted = time(job?.datePosted);
-    if (posted) return new Date(posted).toISOString().slice(0, 10);
+    if (posted) return dayOf(posted);
     const age = Number(job?.insights?.postingHealth?.ageDays);
     return Number.isFinite(age) && age >= 0 && job?.seenAt
-      ? new Date(time(job.seenAt) - age * DAY_MS).toISOString().slice(0, 10)
+      ? dayOf(time(job.seenAt) - age * DAY_MS)
       : '';
   }
 
@@ -150,7 +165,10 @@
     const since = days > 0 ? now - days * DAY_MS : 0;
     return (Array.isArray(history) ? history : []).filter((visit) => {
       if (visit.lastAt < since) return false;
-      const text = plainKey(`${visit.title} ${visit.company} ${visit.location} ${visit.host}`);
+      const text = plainKey(
+        `${visit.title} ${visit.company} ${visit.location} ${visit.host}`,
+        1200,
+      );
       return words.every((word) => text.includes(word));
     });
   }
@@ -212,10 +230,15 @@
     const earlier =
       (role &&
         list
-          .filter((entry) => entry.role === role && entry.url !== visit?.url)
+          .filter(
+            (entry) =>
+              entry.role === role &&
+              entry.url !== visit?.url &&
+              entry.firstAt < (visit?.firstAt ?? now),
+          )
           .sort((a, b) => a.firstAt - b.firstAt)[0]) ||
       null;
-    const posted = time(postedDay({ ...job, seenAt: now }) || visit?.posted);
+    const posted = dayTime(postedDay({ ...job, seenAt: now }) || visit?.posted);
     const firstAt = Math.min(visit?.firstAt || now, earlier?.firstAt || now);
     const seenDays = daysBetween(firstAt, now);
     const postedDays = posted ? Math.max(0, daysBetween(posted, now)) : null;
@@ -246,7 +269,9 @@
   }
 
   const csvCell = (value) => {
-    const text = String(value ?? '');
+    let text = String(value ?? '');
+    // A spreadsheet runs a cell that starts like this as a formula.
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
 

@@ -245,6 +245,11 @@
   /** The words a snippet can use, from the job on the page and the member's profile. */
   function snippetValues(job, profile, now = new Date()) {
     const name = clean(profile?.name || profile?.fullName, 80);
+    // "Hiring Team" stands in when a posting names no one.
+    const contact = clean(job?.contacts?.[0]?.name, 80);
+    const person = /\b(?:team|hiring|recruit\w*|talent|careers?|hr|human resources|department)\b/i.test(contact)
+      ? ''
+      : contact;
     const skills = (Array.isArray(job?.insights?.skills) ? job.insights.skills : [])
       .slice(0, 3)
       .map((skill) => clean(skill, 40))
@@ -252,7 +257,7 @@
     return {
       company: clean(job?.company, 80),
       role: clean(job?.title, 120),
-      recruiter: clean(job?.contacts?.[0]?.name, 80).split(' ')[0] || '',
+      recruiter: person.split(' ')[0] || '',
       name,
       firstName: name.split(' ')[0] || '',
       skills: skills.join(', '),

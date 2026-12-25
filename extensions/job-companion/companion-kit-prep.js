@@ -20,7 +20,7 @@
     (skill) => `How do you keep your ${skill} skills up to date?`,
   ];
   const SENIOR = /\b(?:senior|sr|staff|principal|lead|head|manager|director|vp|chief)\b/i;
-  const JUNIOR = /\b(?:junior|jr|graduate|intern|entry|trainee|apprentice|associate)\b/i;
+  const JUNIOR = /\b(?:junior|jr|graduate|intern(?:ship)?|entry|trainee|apprentice(?:ship)?|associate)\b/i;
 
   /**
    * Questions a recruiter is likely to ask about this posting, and questions to
@@ -143,8 +143,28 @@
       .replace(/\\/g, '\\\\')
       .replace(/\r?\n/g, '\\n')
       .replace(/([,;])/g, '\\$1');
-  // Lines longer than 75 bytes continue on the next line after a space.
-  const fold = (line) => line.match(/.{1,70}/gu)?.join('\r\n ') || line;
+  const bytesOf = (char) => {
+    const point = char.codePointAt(0);
+    return point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+  };
+  // A line is at most 75 bytes; a longer one continues on the next line after a space.
+  function fold(line) {
+    const pieces = [];
+    let piece = '';
+    let size = 0;
+    for (const char of line) {
+      const bytes = bytesOf(char);
+      if (size + bytes > (pieces.length ? 74 : 75)) {
+        pieces.push(piece);
+        piece = '';
+        size = 0;
+      }
+      piece += char;
+      size += bytes;
+    }
+    pieces.push(piece);
+    return pieces.join('\r\n ');
+  }
 
   /** A date with no time is a whole day; with a time it lasts `minutes`. */
   function calendarEvent({ title, start, minutes = 60, details = '', url = '', allDay = false }) {

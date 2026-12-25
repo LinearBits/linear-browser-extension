@@ -321,7 +321,8 @@ export function createToolkit(deps) {
         {
           prefs,
           status: statuses?.[url]?.status || '',
-          opened: opened.has(url),
+          // History is kept under the kit's own form of a link.
+          opened: opened.has(kit.jobUrl({ canonicalUrl: url }) || url),
           skipped: kit.isSkipped(skipped, card.company || statuses?.[url]?.company),
         },
       );

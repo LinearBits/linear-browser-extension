@@ -1134,12 +1134,12 @@ async function runE2E(testDir) {
           return rect.width > 0 && rect.height > 0 && rect.left >= parent.left && rect.right <= parent.right;
         }).length;
       })()`);
-      assert.equal(visibleIcons, 6, `Brand and five workspace icons fit at ${width}px`);
+      assert.equal(visibleIcons, 7, `Brand and six workspace icons fit at ${width}px`);
       await waitFor(() => cdp.evalInSession(popupSession, `(() => {
-        const header = document.getElementById('appbar');
-        const tabs = document.querySelector('.tabs');
-        return parseFloat(getComputedStyle(tabs).top) >= header.offsetHeight;
-      })()`), { label: `sticky tabs clear the header at ${width}px` });
+        const header = document.getElementById('appbar').getBoundingClientRect();
+        const tabs = document.querySelector('.tabs').getBoundingClientRect();
+        return tabs.top >= header.bottom && tabs.bottom <= innerHeight + 1;
+      })()`), { label: `the tab bar sits at the bottom, clear of the header, at ${width}px` });
     }
     await cdp.send('Emulation.setDeviceMetricsOverride',
       { width: 680, height: 860, deviceScaleFactor: 2, mobile: false }, popupSession);
