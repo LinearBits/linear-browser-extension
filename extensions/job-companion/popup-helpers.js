@@ -29,9 +29,9 @@ const POPUP_STATUS_LABELS = {
   no_response: 'No response',
 };
 
-const POPUP_TAB_KEYS = ['home', 'job', 'apply', 'track', 'settings'];
-// Keys 1 to 4; Home has H.
-const POPUP_NUMBER_TABS = ['job', 'apply', 'track', 'settings'];
+const POPUP_TAB_KEYS = ['home', 'job', 'apply', 'track', 'tools', 'settings'];
+// Keys 1 to 5; Home has H.
+const POPUP_NUMBER_TABS = ['job', 'apply', 'track', 'settings', 'tools'];
 
 const POPUP_SETTINGS_SECTION_IDS = new Set([
   'settingsPanel',

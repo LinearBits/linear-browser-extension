@@ -117,6 +117,7 @@ export function createToolkit(deps) {
       stories: kit.normalizeStories(stories),
       snippets,
       sprint: kit.sprintProgress(sprint, activity),
+      week: kit.searchStats(activity).weeks.find((week) => week.current)?.count || 0,
       counts: { history: visits.length, copies: kept.length },
       record: about ? kit.postingRecord(visits, about) : null,
       copy: about ? kit.findCopy(kept, about) : null,

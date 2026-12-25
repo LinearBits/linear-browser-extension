@@ -237,7 +237,7 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
         openCommandPaletteModal();
         return;
       }
-      if (['1', '2', '3', '4'].includes(key)) {
+      if (['1', '2', '3', '4', '5'].includes(key)) {
         event.preventDefault();
         activateTab(POPUP_NUMBER_TABS[Number(key) - 1], { focusTab: true });
         return;

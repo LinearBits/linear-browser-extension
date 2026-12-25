@@ -37,6 +37,7 @@ globalThis.LinearJobPopupHome = function createPopupHome(ctx) {
     onChange: () => renderHomeJob(),
   });
   const sites = globalThis.LinearJobPopupSites(ctx);
+  const tools = globalThis.LinearJobPopupTools?.({ ...ctx, onChange: () => renderHomeJob() }) || null;
 
   async function loadHome() {
     if (loading) {
@@ -98,6 +99,7 @@ globalThis.LinearJobPopupHome = function createPopupHome(ctx) {
           needs.label,
           needs.tone === 'warn' ? 'warn' : needs.tone === 'ok' ? 'good' : '',
         ]);
+      facts.push(...(tools?.jobFacts() || []));
     } else {
       const unreadable = Boolean(state.scanError);
       $('homeJobTitle').textContent = unreadable ? 'Can’t read this page' : 'No job on this page';
@@ -233,14 +235,17 @@ globalThis.LinearJobPopupHome = function createPopupHome(ctx) {
     renderHomeJob() {
       decide.render();
       renderHomeJob();
+      tools?.syncJob();
     },
     renderHomeProfile() {
       sites.render();
       decide.render();
       decide.renderPlan();
       renderHomeJob();
+      tools?.syncJob();
     },
+    loadTools: async () => tools?.loadTools(),
     setHomeSearch: (search) => sites.setSearch(search, { now: true }),
-    homeCommands: () => [...sites.commands(), ...decide.commands()],
+    homeCommands: () => [...sites.commands(), ...decide.commands(), ...(tools?.commands() || [])],
   };
 };

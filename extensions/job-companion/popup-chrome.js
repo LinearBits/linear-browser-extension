@@ -380,6 +380,8 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     } else if (next === 'track') {
       c.renderToday?.().catch(() => {});
       c.loadInboxSummary?.().catch(() => {});
+    } else if (next === 'tools') {
+      c.loadTools?.().catch(() => {});
     } else if (next === 'settings') {
       c.syncSidePanelPref?.();
       c.loadOverlayPrefs?.().catch(() => {});
