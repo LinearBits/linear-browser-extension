@@ -202,7 +202,12 @@ export async function startWorker(config, chromium) {
       handleSIGTERM: false,
       handleSIGHUP: false,
       proxy,
-      args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
+      args: [
+        `--disable-extensions-except=${extensionDir}`,
+        `--load-extension=${extensionDir}`,
+        '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+        '--disable-quic',
+      ],
     });
     // Auto-dismiss unexpected JS alert/confirm/prompt/beforeunload dialogs so page scripts never deadlock.
     const attachDialogGuard = (page) => {

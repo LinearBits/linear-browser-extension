@@ -1013,3 +1013,69 @@ test('a finished job is followed by the next one at once, and an empty queue is 
   assert.ok((await run([{ halted: true, outcome: 'needs_user' }]))[0] > 0.9);
   assert.ok((await run([{ tickError: 'Runner tick failed; retrying.' }]))[0] > 0.9);
 });
+
+test('egress proxy blocks non-443 CONNECT ports before DNS lookup and allows dev API port when loopback is enabled', async (t) => {
+  let lookups = 0;
+  const proxy = await createEgressProxy({
+    apiBase: 'http://127.0.0.1:4321',
+    allowLoopback: true,
+    lookup: async () => {
+      lookups += 1;
+      return [{ address: '93.184.216.34', family: 4 }];
+    },
+  });
+  t.after(() => proxy.close());
+
+  const sendConnect = (target) =>
+    new Promise((resolve, reject) => {
+      const socket = net.connect(proxy.port, '127.0.0.1');
+      let data = '';
+      socket.on('error', reject);
+      socket.on('data', (chunk) => {
+        data += chunk.toString('utf8');
+        if (data.includes('\r\n\r\n')) {
+          socket.destroy();
+          resolve(data.split('\r\n')[0]);
+        }
+      });
+      socket.on('connect', () => {
+        socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
+      });
+    });
+
+  for (const blocked of ['example.com:22', 'example.com:25', 'example.com:5432', 'example.com:6379', 'example.com:8080', '127.0.0.1:5432']) {
+    const statusLine = await sendConnect(blocked);
+    assert.match(statusLine, /^HTTP\/1\.1 403 /, `${blocked} should be rejected with 403, got ${statusLine}`);
+  }
+  assert.equal(lookups, 0, 'blocked CONNECT ports must be rejected before DNS lookup');
+
+  const allowedDev = await sendConnect('127.0.0.1:4321');
+  assert.doesNotMatch(allowedDev, /^HTTP\/1\.1 403 /, `dev API loopback port should pass port allowlist, got ${allowedDev}`);
+});
+
+test('worker Chromium launch args disable WebRTC non-proxied UDP and QUIC', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'lj-worker-args-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_validtoken123\n', 'utf8');
+  let capturedArgs = null;
+  const fakeChromium = {
+    async launchPersistentContext(_userDataDir, opts) {
+      capturedArgs = opts.args;
+      return {
+        pages: () => [],
+        on() {},
+        async route() {},
+        async unrouteAll() {},
+        async close() {},
+      };
+    },
+  };
+  const worker = await startWorker(
+    { tokenFile, profileDir: join(dir, 'profile'), apiBase: 'https://linearbits.com', headed: false },
+    fakeChromium,
+  );
+  t.after(() => worker.close());
+  assert.ok(capturedArgs.includes('--force-webrtc-ip-handling-policy=disable_non_proxied_udp'));
+  assert.ok(capturedArgs.includes('--disable-quic'));
+});
