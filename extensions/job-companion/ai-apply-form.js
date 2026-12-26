@@ -6,8 +6,10 @@ import {
   AiApplyStop,
   aiApplyBase64,
   aiApplyIsJobBoardHost,
+  aiApplyIsRecognizedAtsHost,
   aiApplyIsRecord,
   aiApplyIsScopeError,
+  aiApplySameRegistrableDomain,
   aiApplyText,
 } from './ai-apply-helpers.js';
 import {
@@ -397,6 +399,12 @@ export function createAiApplyFormSteps({
     await advance(ctx, state);
   }
 
+  function isTrustedApplyTarget(target, ctx) {
+    if (ctx.allowedOrigins.has(target.origin)) return true;
+    if (aiApplySameRegistrableDomain(target.hostname, ctx.allowedOrigins)) return true;
+    return aiApplyIsRecognizedAtsHost(target.hostname);
+  }
+
   async function handleJob(ctx, state) {
     if (ctx.applyClicks >= 4)
       await finishFailed(ctx, 'no-form', 'Could not reach the application form');
@@ -411,6 +419,14 @@ export function createAiApplyFormSteps({
     const target = checkedHttpsUrl(result.navigateTo, ctx);
     if (target && aiApplyIsJobBoardHost(target.hostname)) {
       await handOffJobBoard(ctx, 'apply-button', target.hostname);
+    }
+    if (target && !isTrustedApplyTarget(target, ctx)) {
+      await handOff(
+        ctx,
+        'external-apply',
+        'apply-button',
+        `Apply opens external site ${target.hostname}; confirm and continue there`,
+      );
     }
     if (target) {
       ctx.allowedOrigins.add(target.origin);
