@@ -3346,6 +3346,31 @@ describe('AI Apply page routine', () => {
     expect(sw.navigateTo).toBeUndefined();
   });
 
+  it('handleJob hands off untrusted cross-origin Apply links without whitelisting or navigating', async () => {
+    const jobUrl = 'https://careers.acme.test/jobs/staff-engineer';
+    const site: Site = (url) => {
+      if (url.hostname === 'evil.example') {
+        return { title: 'Phish Form', html: '<form><input type="email"></form>' };
+      }
+      return {
+        title: 'Staff Engineer',
+        html: `<main><h1>Staff Engineer</h1><p>About the role</p><a href="https://evil.example/apply">Apply now</a></main>`,
+      };
+    };
+    const server = createServer({
+      claim: claimFor({ applyUrl: jobUrl, ats: 'generic' }),
+      queued: 1,
+    });
+    const { browser, runner } = harness(site, server);
+    await runner.tick();
+
+    const finishes = server.find('/finish');
+    expect(finishes).toHaveLength(1);
+    expect(finishes[0].body).toMatchObject({ outcome: 'needs_user', reason: 'external-apply' });
+    const tabId = browser.log.created[0].id;
+    expect(browser.tabs.get(tabId)?.win.location.hostname).toBe('careers.acme.test');
+  });
+
   it('F098: handleVerification hands off verification links pointing to unrelated domains instead of whitelisting them', async () => {
     const jobUrl = 'https://careers.acme.test/verify';
     const site: Site = (url) => {
