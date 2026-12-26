@@ -191,6 +191,12 @@ export async function createEgressProxy({
   const devApiHost = devApi ? normalizeHost(devApi.hostname) : '';
   const devApiPort = devApi ? Number(devApi.port) || (devApi.protocol === 'https:' ? 443 : 80) : 0;
 
+  function isAllowedConnectPort(hostname, port) {
+    if (port === 443) return true;
+    const host = normalizeHost(hostname).replace(/^\[|\]$/g, '');
+    return Boolean(allowLoopback && devApiHost && host === devApiHost && port === devApiPort);
+  }
+
   function validateRecords(records, allowTargetLoopback) {
     if (!Array.isArray(records) || records.length === 0) return null;
     const validated = [];
@@ -404,6 +410,10 @@ export async function createEgressProxy({
     const authority = parseAuthority(req.url);
     if (!authority) {
       clientSocket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (!isAllowedConnectPort(authority.hostname, authority.port)) {
+      clientSocket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
     const resolved = await resolvePublicTarget(authority.hostname, authority.port);
