@@ -403,8 +403,9 @@ const {
     liveSync.noteDelivered(body);
     return applicationSync.patchDelivered(operation, body, outbox);
   },
-  upsertDelivered: (operation, body, outbox) => {
+  upsertDelivered: async (operation, body, outbox) => {
     liveSync.noteDelivered(body);
+    await capture.rememberHandled(operation.payload).catch(() => {});
     return applicationSync.upsertDelivered(operation, body, outbox);
   },
   onDeadLetter: (operation) => telemetry.recordDeadLetter(operation),
@@ -448,6 +449,7 @@ const applicationSync = createApplicationSync({
   requireCurrentConnection,
   flushOutbox,
   isFlushing,
+  alignReminder: (...args) => features.alignReminder(...args),
 });
 
 const { extractFromTab, probeApplicationFrames, readPageJob, readPageForms } = createPageReader({
@@ -548,7 +550,7 @@ const handleMessage = createMessageRouter({
   inspectActiveTab, inspectActiveJob, publicSettings, saveSettings, testConnectionSettings,
   upsertFromPopup, refreshJobOverlay, getActiveTab, cachedStatus, catalogMatch,
   fetchExtensionJobFit, getDiagnostics, flushOutbox, retryDeadLetters, handleWatcher,
-  getSettings, localDataSummary, eraseLocalData, pairing, tabImport, telemetry,
+  getSettings, localDataSummary, eraseLocalData, pairing, connectionLifecycle, tabImport, telemetry,
   dailyPlan, aiApplyRunner, applicationSync, tracking, features, portal, capture, sites, toolkit,
 });
 

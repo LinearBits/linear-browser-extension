@@ -7,6 +7,7 @@ import {
   shortHash,
   validLifecycleStatus,
 } from './background-helpers.js';
+import { NOTES_MAX } from './background-sync-model.js';
 
 export function createBackgroundPipelineFeatures(deps) {
   const {
@@ -26,6 +27,12 @@ export function createBackgroundPipelineFeatures(deps) {
     exportApplicationData,
     setFollowUpReminder,
     clearFollowUpReminder,
+    alignReminder,
+    trackedAppIdIn,
+    readStatusCache,
+    connectionIsCurrent,
+    withOutboxLock,
+    notifyWorkspaceTabs = async () => {},
   } = deps;
 
   const PENDING_HANDOFF_KEY = 'linearJobPendingHandoffV1';
@@ -101,7 +108,7 @@ export function createBackgroundPipelineFeatures(deps) {
       body.status = validLifecycleStatus(payload.status);
     }
     if (typeof payload.notes === 'string') {
-      body.notes = boundedText(payload.notes, 5000);
+      body.notes = boundedText(payload.notes, NOTES_MAX);
     }
     const expectedUpdatedAt =
       typeof payload.expectedUpdatedAt === 'string' ? payload.expectedUpdatedAt.slice(0, 64) : '';
@@ -138,6 +145,27 @@ export function createBackgroundPipelineFeatures(deps) {
     };
   }
 
+  // The server's queue decides for tracked applications. A reminder stays listed when it
+  // is this browser's own, or when its new date has not reached the server yet.
+  async function missingFromServer(items, serverItems) {
+    const listedIds = new Set(serverItems.map((it) => it?.applicationId).filter(Boolean));
+    const listedUrls = new Set(
+      serverItems
+        .map((it) => canonicalizeJobUrl(it?.applyUrl || it?.canonicalUrl || ''))
+        .filter(Boolean),
+    );
+    const cache = await readStatusCache();
+    const kept = [];
+    for (const item of items) {
+      const url = canonicalizeJobUrl(item.canonicalUrl);
+      const listed = listedIds.has(trackedAppIdIn(cache, item)) || listedUrls.has(url);
+      const owned =
+        item.applicationId && !(await applicationSync?.isUnsynced(item, 'nextFollowUpAt'));
+      if (!listed && !owned) kept.push(item);
+    }
+    return kept;
+  }
+
   async function getFollowUpQueue() {
     const settings = await getSettings();
     const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
@@ -147,6 +175,7 @@ export function createBackgroundPipelineFeatures(deps) {
       targetType: 'local_reminder',
       fingerprint: item.fingerprint || '',
       canonicalUrl: item.canonicalUrl || '',
+      ...(item.applicationId ? { applicationId: item.applicationId } : {}),
       jobTitle: item.title || 'Application',
       company: item.company || '',
       dueAt: item.targetDate,
@@ -162,17 +191,7 @@ export function createBackgroundPipelineFeatures(deps) {
       const res = await apiRequest('/follow-ups', { method: 'GET' }, settings);
       if (!Array.isArray(res?.items)) throw new Error('Follow-ups unavailable.');
       const serverItems = res.items;
-      const seenUrls = new Set(
-        serverItems
-          .map((it) => canonicalizeJobUrl(it?.applyUrl || it?.canonicalUrl || ''))
-          .filter(Boolean),
-      );
-      const merged = [
-        ...serverItems,
-        ...localDue.filter(
-          (loc) => !loc.canonicalUrl || !seenUrls.has(canonicalizeJobUrl(loc.canonicalUrl)),
-        ),
-      ];
+      const merged = [...serverItems, ...(await missingFromServer(localDue, serverItems))];
       return {
         connected: true,
         items: merged,
@@ -198,10 +217,10 @@ export function createBackgroundPipelineFeatures(deps) {
     }
     if (payload.targetType === 'local_reminder') {
       if (action === 'done') {
-        await clearFollowUpReminder({
-          fingerprint: payload.fingerprint,
-          canonicalUrl: payload.canonicalUrl,
-        });
+        await clearFollowUpReminder(
+          { fingerprint: payload.fingerprint, canonicalUrl: payload.canonicalUrl },
+          { applicationId: payload.applicationId },
+        );
         return { ok: true, local: true };
       }
       if (action === 'snooze') {
@@ -215,6 +234,7 @@ export function createBackgroundPipelineFeatures(deps) {
             company: payload.company || '',
           },
           nextDate,
+          { applicationId: payload.applicationId },
         );
         return { ok: true, local: true, nextDate };
       }
@@ -240,12 +260,27 @@ export function createBackgroundPipelineFeatures(deps) {
       ...(payload.jobTitle ? { jobTitle: boundedText(payload.jobTitle, 180) } : {}),
       ...(payload.company ? { company: boundedText(payload.company, 140) } : {}),
     };
-    const res = await apiRequest('/follow-ups/act', { method: 'POST', body });
+    const { applicationId = '' } = body;
+    const settings = applicationId ? await getSettings() : null;
+    const res = await apiRequest('/follow-ups/act', { method: 'POST', body }, settings);
     if (!res?.ok) throw new Error(res?.error || 'Follow-up could not be updated.');
-    if (action === 'done' && (payload.fingerprint || payload.canonicalUrl)) {
-      await clearFollowUpReminder(
-        { fingerprint: payload.fingerprint, canonicalUrl: payload.canonicalUrl },
-        { applicationId: '' },
+    if (applicationId && action !== 'polish_ai') {
+      const next =
+        action === 'snooze'
+          ? res.snoozedUntil ||
+            new Date(Date.now() + (body.snoozeDays || 3) * 86_400_000).toISOString()
+          : res.nextFollowUpAt;
+      if (body.targetType !== 'contact') {
+        await withOutboxLock(async () => {
+          if (!(await connectionIsCurrent(settings))) return;
+          await alignReminder(
+            { applicationId, canonicalUrl: payload.applyUrl || payload.canonicalUrl || '' },
+            next,
+          );
+        }).catch(() => {});
+      }
+      void Promise.resolve(
+        notifyWorkspaceTabs('applicationsChanged', { ids: [applicationId] }),
       ).catch(() => {});
     }
     return { ...res, ok: true };

@@ -52,6 +52,7 @@ export function registerAiApplyPageFields() {
       CONSENT_RE,
       NOT_CONSENT,
       LEGAL_ATTEST_RE,
+      DECLARATION_RE,
       PRIVACY_CONSENT_RE,
       CONTRACT_TERMS_RE,
       SIGNATURE_RE,
@@ -164,17 +165,40 @@ export function registerAiApplyPageFields() {
       for (const el of field.els) el.setAttribute(KEY_ATTR, field.key);
     };
 
+    // The server writes a date or an amount the way these inputs take it.
+    const inputType = (field) => {
+      const type = field.type === 'text' ? field.els[0].type : '';
+      return type === 'date' || type === 'number' ? type : field.type;
+    };
     const publicQuestion = (field, extra = {}) => ({
       key: field.key,
       label: field.label,
-      type: field.type,
+      type: inputType(field),
       options: field.options.slice(0, 300),
       required: Boolean(field.required),
+      ...(field.type === 'checkbox' && field.multiple ? { multiple: true } : {}),
       ...extra,
     });
 
     const yesish = (answer) =>
       /^(yes|y|true|1|checked|agree|i agree|accept|confirm|i confirm)\b/.test(norm(answer));
+
+    // A date or number input drops anything but its own format.
+    const typedValue = (el, answer) => {
+      const text = String(answer).trim();
+      if (el.type === 'number') {
+        const amount = /^[$€£]?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?: [a-z]{3,5})?$/i.exec(text);
+        return amount ? amount[1].replace(/,/g, '') + (amount[2] || '') : answer;
+      }
+      if (
+        el.type === 'date' &&
+        /^(?:[a-z]{3,9}\.? \d{1,2},? |\d{1,2} [a-z]{3,9}\.?,? )\d{4}$/i.test(text)
+      ) {
+        const date = new Date(`${text} UTC`);
+        return Number.isNaN(date.getTime()) ? answer : date.toISOString().slice(0, 10);
+      }
+      return answer;
+    };
 
     const applyAnswer = async (field, answer, overwrite) => {
       const el = field.els[0];
@@ -183,7 +207,7 @@ export function registerAiApplyPageFields() {
         const current =
           el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? el.value : el.textContent;
         if (String(current || '').trim() && !overwrite) return true;
-        typeInto(el, answer);
+        typeInto(el, typedValue(el, answer));
         // A field that empties itself wants something else than typed text.
         return Boolean(String(el.value ?? el.textContent ?? '').trim());
       }
@@ -214,13 +238,14 @@ export function registerAiApplyPageFields() {
         const labels = field.els.map(optionLabel);
         const named = new Set(labels.map(norm));
         // "Research and Development" may be one option: only an answer that names none is split.
+        // The server sends several options one per line.
         const partsOf = (text, breaks) =>
           named.has(norm(text))
             ? [text]
             : breaks.length
               ? text.split(breaks[0]).flatMap((part) => partsOf(part, breaks.slice(1)))
               : [text];
-        const wanted = partsOf(String(answer), [/[;\n]/, /,/, /\band\b/i])
+        const wanted = partsOf(String(answer), [/\n/, /;/, /,/, /\band\b/i])
           .map((part) => part.trim())
           .filter(Boolean);
         let hits = 0;
@@ -317,7 +342,8 @@ export function registerAiApplyPageFields() {
           if (field.required) signatureBlocked.push(field.label);
           continue;
         }
-        if (LEGAL_ATTEST_RE.test(signature)) {
+        const oneBox = field.kind === 'checkbox' && !field.multiple;
+        if ((oneBox ? LEGAL_ATTEST_RE : DECLARATION_RE).test(signature)) {
           if (field.required) attestationBlocked.push(field.label);
           continue;
         }
@@ -330,7 +356,7 @@ export function registerAiApplyPageFields() {
           coverPasted = true;
           continue;
         }
-        const eeo = field.kind === 'checkbox' && field.els.length === 1 ? '' : eeoKind(signature);
+        const eeo = oneBox ? '' : eeoKind(signature);
         if (eeo) {
           const value = eeo === 'eeo' ? '' : String(profile[eeo] || '');
           let done = false;
@@ -382,7 +408,9 @@ export function registerAiApplyPageFields() {
               ? false
               : CONSENT_RE.test(signature) &&
                 !NOT_CONSENT.test(signature) &&
-                /agree|consent|acknowledg|certif|terms|privacy|policy|accept/.test(signature);
+                /\bagree\b|consent|acknowledg|\bcertify|terms|privacy|policy|accept/.test(
+                  signature,
+                );
         if (consent) {
           if (!field.required) continue;
           if (

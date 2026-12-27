@@ -218,7 +218,7 @@ export function registerFillAtsMapsPrimary() {
         },
         {
           selector: 'input[id*="city" i], input[name*="city" i], input[id*="addresscity" i]',
-          role: 'location',
+          role: 'city',
           strategy: 'text',
         },
         { selector: 'input[type="file"]', role: 'resumeFile', strategy: 'file' },

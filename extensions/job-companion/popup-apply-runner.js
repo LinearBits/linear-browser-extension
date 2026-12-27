@@ -21,7 +21,7 @@ globalThis.LinearJobPopupApplyRunner = function createPopupApplyRunner(ctx) {
     const s = String(stepKind || '').toLowerCase();
     if (s === 'confirm' || s === 'submitted') return { index: 5, label: 'Submitted' };
     if (s === 'submit' || s === 'review' || s === 'proof') return { index: 4, label: 'Review' };
-    if (s === 'fill' || s === 'resume' || s === 'answer' || s === 'questions' || s === 'next') {
+    if (['fill', 'upload', 'answers', 'next', 'resume', 'answer', 'questions'].includes(s)) {
       return { index: 3, label: 'Fill' };
     }
     if (
@@ -40,7 +40,7 @@ globalThis.LinearJobPopupApplyRunner = function createPopupApplyRunner(ctx) {
     const s = String(step || '').toLowerCase();
     if (s === 'confirm' || s === 'submitted') return 'SENT';
     if (s === 'submit' || s === 'review') return 'REVIEW';
-    if (s === 'fill' || s === 'resume' || s === 'answer') return 'FILL';
+    if (['fill', 'upload', 'answers', 'resume', 'answer'].includes(s)) return 'FILL';
     if (s === 'verify' || s === 'verification') return '2FA';
     if (s === 'account' || s === 'signin' || s === 'signup') return 'AUTH';
     if (s === 'error' || s === 'failed' || s === 'captcha') return 'ERR';

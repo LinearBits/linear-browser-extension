@@ -11,16 +11,6 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   let resumeLoadSequence = 0;
   let inboxLoadSequence = 0;
 
-  function selectedResumeSelection() {
-    const raw = String(state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId || '').trim();
-    if (!raw) return {};
-    const [resumeId, resumeVariantId] = raw.includes('::') ? raw.split('::', 2) : [raw, ''];
-    return {
-      ...(resumeId ? { resumeId } : {}),
-      ...(resumeVariantId ? { resumeVariantId } : {}),
-    };
-  }
-
   function populateFallbackResumeSelect(items, activeVariantId) {
     const select = elements.applyResumeSelect;
     if (!select) return;
@@ -72,7 +62,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     const items = Array.isArray(res.items) ? res.items : [];
     state.resumes = items;
     state.activeResumeId = res.activeResumeId || '';
-    const activeVariantId = res.activeResumeVariantId || '';
+    state.activeResumeVariantId = res.activeResumeVariantId || '';
     if (!items.length) {
       state.resumeChoice = '';
     } else if (state.resumeChoice) {
@@ -87,12 +77,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     if (globalThis.__applyStudio?.syncResumes) {
       globalThis.__applyStudio.syncResumes();
     } else {
-      populateFallbackResumeSelect(items, activeVariantId);
+      populateFallbackResumeSelect(items, state.activeResumeVariantId);
     }
   }
 
   async function triggerResumeDownload(format) {
-    const resumeId = state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId;
+    const resumeId = resumeInUse(state);
     if (!resumeId) {
       setStatus('Select or upload a résumé in Linear Jobs first.', 'warn');
       return;
@@ -204,9 +194,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     runner.bindRunnerEvents();
     elements.setActiveResumeBtn?.addEventListener('click', () =>
       withBusy('Switching active résumé…', async () => {
-        const resumeId = state.resumeChoice || elements.applyResumeSelect?.value;
+        const resumeId = resumeInUse(state);
         if (!resumeId) throw new Error('Choose a résumé variant first.');
-        const res = await send('setActiveResume', { resumeId }); state.activeResumeId = res.activeResumeId || resumeId;
+        const res = await send('setActiveResume', { resumeId });
+        const main = resumeFields(resumeId);
+        state.activeResumeId = res.activeResumeId || main.resumeId;
+        state.activeResumeVariantId = res.activeResumeVariantId || main.resumeVariantId || '';
         if (res.mainResume && state.bootstrap) state.bootstrap.mainResume = res.mainResume;
         if (state.job && state.catalog) renderCatalogAndFit(state.catalog, state.job, { force: true });
         await loadResumes().catch(() => {});
@@ -218,7 +211,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.downloadResumeDocxBtn?.addEventListener('click', () => triggerResumeDownload('docx'));
 
     elements.tailorResumeBtn?.addEventListener('click', () => {
-      const resumeId = (state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId || '').split('::')[0];
+      const { resumeId } = resumeFields(resumeInUse(state));
       openApp(resumeId ? `/resumes?view=editor&resume=${encodeURIComponent(resumeId)}` : '/resumes');
     });
 
@@ -227,7 +220,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         if (!state.job) throw new Error('Inspect a job page first.');
         const res = await send('scoreAts', {
           job: state.job,
-          resumeId: state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId,
+          resumeId: resumeInUse(state),
         });
         const raw = res.overallScore ?? res.score;
         if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
@@ -420,7 +413,6 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   }
 
   return {
-    selectedResumeSelection,
     loadResumes,
     triggerResumeDownload,
     loadInboxSummary,

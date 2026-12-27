@@ -35,3 +35,14 @@ for (const kind of [PATCH_KIND, 'application-upsert']) {
     assert.deepEqual(list, [merged]);
   });
 }
+
+test('a résumé chosen while offline replaces the earlier choice and its version', () => {
+  const list = [];
+  const save = (payload) =>
+    queueOperation(list, { kind: 'application-upsert', payload: { canonicalUrl: 'https://example.com/a', ...payload } }, limits);
+  save({ resumeId: 'r1', resumeVariantId: 'v1', resumeChosen: true });
+  const { payload } = save({ resumeId: 'r2', resumeChosen: true });
+  assert.equal(payload.resumeId, 'r2');
+  assert.equal('resumeVariantId' in payload, false);
+  assert.equal(save({ title: 'Engineer' }).payload.resumeId, 'r2');
+});

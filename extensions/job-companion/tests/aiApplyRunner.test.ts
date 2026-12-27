@@ -1625,6 +1625,77 @@ describe('AI Apply runner', () => {
     expect(browser.log.activated).toEqual([41]);
   });
 
+  it('never reports a rejected Submit as sent because the page thanked the person beforehand', async () => {
+    for (const reload of [false, true]) {
+      const claim = claimFor({ applyUrl: 'https://careers.acme.test/apply', ats: 'generic' });
+      claim.packet.resume.available = false;
+      const server = createServer({ claim });
+      const { runner } = harness(
+        (url) => ({
+          title: 'Apply',
+          html: `<h2>Thank you for your application interest</h2>
+            <form aria-label="Job application">
+              <label for="email">Email</label><input id="email" type="email" required>
+              <button type="submit">Submit application</button>
+            </form>`,
+          setup(doc, go) {
+            doc.querySelector('form').addEventListener('submit', (event: Event) => {
+              event.preventDefault();
+              if (reload && !url.search) go('/apply?error=1');
+            });
+          },
+        }),
+        server,
+      );
+      await runner.tick();
+      expect(server.find('/finish')[0].body, String(reload)).toMatchObject({
+        outcome: 'needs_user',
+        reason: 'uncertain-submit',
+      });
+    }
+  });
+
+  it('hands off with the whole question, and says which required file is missing', async () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const label =
+      'Describe a time you led a migration of a large payments system, what went wrong, and how you measured the result';
+    const finish = async (field: string) => {
+      const server = createServer({ claim: claimFor({ applyUrl, ats: 'generic' }) });
+      const { runner } = harness(
+        () => ({
+          title: 'Apply',
+          html: `<form aria-label="Job application">
+            <label for="email">Email</label><input id="email" type="email" required>
+            <label for="cv">Resume</label><input id="cv" name="resume" type="file">
+            ${field}<button type="submit">Submit application</button></form>`,
+        }),
+        server,
+      );
+      await runner.tick();
+      const steps = server.find('/events').map((call) => call.body.step);
+      return { body: server.find('/finish')[0].body, step: steps.at(-1) };
+    };
+    const question = await finish(
+      `<label for="q">${label}</label><textarea id="q" required></textarea>`,
+    );
+    expect(question.body).toMatchObject({
+      outcome: 'needs_user',
+      reason: `unknown-field:${label}`,
+    });
+    expect(question.body).not.toHaveProperty('missingFile');
+    const file = await finish(
+      '<label for="t">Transcript</label><input id="t" name="transcript" type="file" required>',
+    );
+    expect(file).toMatchObject({
+      step: 'upload',
+      body: {
+        outcome: 'needs_user',
+        reason: 'unknown-field:Transcript',
+        missingFile: 'Transcript',
+      },
+    });
+  });
+
   it('never signs a required employer form even when consent boxes are enabled', async () => {
     const applyUrl = 'https://careers.acme.test/apply';
     const site: Site = () => ({
@@ -2848,6 +2919,102 @@ describe('AI Apply page routine', () => {
       successBaseline: ['application has been received'],
     });
     expect(stale.result.kind).toBe('form');
+  });
+
+  it('does not take a thank-you note that was there before Submit for a confirmation', async () => {
+    const note = '<h2>Thank you for your application interest</h2><p>Your application has been received once you press Submit.</p>';
+    const form = `<form aria-label="Job application"><label for="name">Full name</label><input id="name" name="name" required>
+      <button type="submit">Submit application</button></form>`;
+    const url = 'https://careers.acme.test/jobs/1/apply';
+    const before = await run(url, note + form, 'advance', { dryRun: true });
+    const { baseline } = before.result;
+    expect(baseline.length).toBeGreaterThan(0);
+    const inspect = async (html: string, input: any) =>
+      (
+        await run(url, html, 'inspect', { afterSubmit: true, successBaseline: baseline, ...input })
+      ).result.confirmation;
+    expect(await inspect(note + form, {})).toBeFalsy();
+    expect(await inspect(note + form, { submitNavigated: true })).toBeFalsy();
+    expect(
+      await inspect('<h1>Thank you for applying</h1>', { submitNavigated: true }),
+    ).toBeTruthy();
+  });
+
+  it('asks the server for facts and leaves only a signed declaration to the candidate', async () => {
+    const radio = (name: string, label: string) =>
+      `<fieldset><legend>${label}</legend>
+        <label><input type="radio" name="${name}" value="y" required>Yes</label>
+        <label><input type="radio" name="${name}" value="n">No</label></fieldset>`;
+    const ask = async (field: string) => {
+      const win = newWindow('https://careers.acme.test/jobs/1/apply');
+      win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">${field}<button type="submit">Submit application</button></form>`;
+      const injected = injectPageAction(win);
+      await injected('scope', pageTiming(win));
+      const { questions } = await injected('complete', { ...pageTiming(win), profile: {} });
+      return questions.map((q: any) => q.label);
+    };
+    for (const label of [
+      'Are you at least 18 years of age?',
+      'Are you a U.S. citizen?',
+      'Do you hold an active security clearance?',
+      'Which AWS certifications do you have?',
+      'Are you bound by a non-compete agreement?',
+    ]) {
+      expect(await ask(radio('fact', label)), label).toEqual([label]);
+    }
+    for (const label of [
+      'Do you certify that the information above is true and complete?',
+      'Do you agree to the arbitration agreement?',
+    ]) {
+      expect(await ask(radio('signed', label)), label).toEqual([]);
+    }
+  });
+
+  it('answers a transgender question from its own saved answer, not the saved gender', async () => {
+    const win = newWindow('https://careers.acme.test/jobs/1/apply');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      <fieldset><legend>Do you identify as transgender?</legend>
+        <label><input id="yes" type="radio" name="t" value="y">Yes</label>
+        <label><input id="no" type="radio" name="t" value="n">No</label>
+        <label><input id="skip" type="radio" name="t" value="s">I don't wish to answer</label></fieldset>
+      <button type="submit">Submit application</button></form>`;
+    const injected = injectPageAction(win);
+    await injected('scope', pageTiming(win));
+    await injected('complete', {
+      ...pageTiming(win),
+      profile: { gender: 'Decline to self-identify', transgender: 'No' },
+    });
+    const checked = ['yes', 'no', 'skip'].filter((id) => win.document.getElementById(id).checked);
+    expect(checked).toEqual(['no']);
+  });
+
+  it('names a date, an amount, and a question with several answers, and fills each', async () => {
+    const win = newWindow('https://careers.acme.test/jobs/1/apply');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      <label for="start">When can you start?</label><input id="start" type="date" required>
+      <label for="pay">Expected yearly pay</label><input id="pay" type="number" required>
+      <fieldset><legend>Which offices suit you? *</legend>
+        <label><input id="a" type="checkbox" name="office" value="a" required>Austin, TX; downtown</label>
+        <label><input id="b" type="checkbox" name="office" value="b">Boston, MA</label>
+        <label><input id="c" type="checkbox" name="office" value="c">Chicago, IL</label></fieldset>
+      <button type="submit">Submit application</button></form>`;
+    const injected = injectPageAction(win);
+    const timing = pageTiming(win);
+    await injected('scope', timing);
+    const { questions } = await injected('complete', { ...timing, profile: {} });
+    expect(questions.map((q: any) => [q.type, q.multiple])).toEqual([
+      ['date', undefined],
+      ['number', undefined],
+      ['checkbox', true],
+    ]);
+    const texts = ['February 1, 2027', '$120,000 USD', 'Austin, TX; downtown\nBoston, MA'];
+    await injected('answer', {
+      ...timing,
+      answers: questions.map((q: any, i: number) => ({ key: q.key, answer: texts[i] })),
+    });
+    const at = (id: string) => win.document.getElementById(id);
+    expect([at('start').value, at('pay').value]).toEqual(['2027-02-01', '120000']);
+    expect(['a', 'b', 'c'].map((id) => at(id).checked)).toEqual([true, true, false]);
   });
 
   it('keeps its success phrases in sync with watcher.js', () => {

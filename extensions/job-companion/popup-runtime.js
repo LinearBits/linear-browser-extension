@@ -179,10 +179,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
     if (changedJob) {
       state.application = null;
       state.resumeChoice = '';
-      if (previousKey) {
-        if (elements.applyResumeSelect) elements.applyResumeSelect.value = state.activeResumeId;
-        if (state.activeTab === 'apply' && state.job) c.loadResumes().catch(() => {});
-      }
+      if (previousKey && state.activeTab === 'apply' && state.job) c.loadResumes().catch(() => {});
       resetJobTransientState();
       elements.duplicateAlert.hidden = true;
       elements.atsScoreBadge.textContent = 'Not scored';

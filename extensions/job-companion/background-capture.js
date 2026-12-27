@@ -186,8 +186,8 @@ export function createCapture(deps) {
     return handled[name] ? 'name' : '';
   }
 
-  // Automatic mode adds a job once. One the user took back or removed stays out
-  // until they save it themselves.
+  // Automatic mode adds a job once, and never one that was in the pipeline: whoever
+  // saved it, a job removed since stays out until the user saves it themselves.
   async function rememberHandled(job) {
     await withStorageKeyLock(CAPTURE_STATE_KEY, async () => {
       const stored = (await extensionApi.storage.local.get(CAPTURE_STATE_KEY))?.[CAPTURE_STATE_KEY];
@@ -250,6 +250,7 @@ export function createCapture(deps) {
     if (!(await staysOn(tabId, pageUrl))) return 'left';
     await checked.set(tabId, seen);
     if (status.application?.id) {
+      await rememberHandled(job).catch(() => {});
       if (status.matchedBy === 'sameJob' && !unchanged) {
         await joinPage(job, status.application.id).catch(() => {});
       }
@@ -500,6 +501,7 @@ export function createCapture(deps) {
     handleAccessRemoved,
     mayTrack,
     mayRecordApplied,
+    rememberHandled,
     handleOverlayAction,
     joinSameJob,
     setMode,

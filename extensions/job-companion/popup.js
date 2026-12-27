@@ -148,7 +148,6 @@ async function withBusy(message, task) {
 const { loadLearnFlags, loadBestResumeRecommendation, resetResumeRecommendation } =
   createPopupLoaders({
     state,
-    elements,
     send: (...args) => send(...args),
     serviceBase: (...args) => serviceBase(...args),
     storageGet,
@@ -275,7 +274,6 @@ const {
 });
 
 const {
-  selectedResumeSelection,
   loadResumes,
   loadInboxSummary,
   renderAiApply,
@@ -316,6 +314,7 @@ const {
   recordRecentJob,
   loadCustomRules,
   loadOutboxDetails,
+  loadDeadLetters,
   initTheme,
   applyTheme,
   applyAccent,
@@ -477,7 +476,6 @@ const { bindPrimaryActions } = globalThis.LinearJobPopupActions({
   requestOrigins,
   isTrackedStatus,
   getCurrentTags: () => currentTags,
-  selectedResumeSelection,
   rescanIfStale,
   render,
   recordRecentJob,
@@ -529,6 +527,7 @@ async function initialize() {
     controllers.loadHome?.().catch(() => {});
     await loadRecentJobs().catch(() => renderRecentJobs());
     maybeShowWhatsNew().catch(() => {});
+    loadDeadLetters();
     refreshTelemetry().catch(() => {});
     loadWeeklyGoal()
       .then(() => renderToday())

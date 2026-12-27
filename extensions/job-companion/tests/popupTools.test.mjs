@@ -360,6 +360,40 @@ test('board tidy, a sprint and a story are each saved from their sheet', async (
   assert.match(text(body), /Fixed the checkout/);
 });
 
+test('choosing dim or hide keeps the words being typed and the keyboard', async (t) => {
+  const { open, last, document } = await mount(t);
+  const body = await open('board');
+  const words = body.querySelector('textarea');
+  words.value = 'unpaid, night shift';
+  const [dim, hide] = body.querySelectorAll('.seg-btn');
+  hide.focus();
+  hide.click();
+  await settle();
+  assert.equal(last('tools:setPrefs').prefs.board.mode, 'hide');
+  assert.equal(body.querySelector('textarea').value, 'unpaid, night shift');
+  assert.deepEqual([dim, hide].map((node) => node.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.ok(document.activeElement === hide);
+});
+
+test('taking a job off the later list moves the keyboard to the next one', async (t) => {
+  const { $, open, kept, document } = await mount(t);
+  const jobs = ['a', 'b'].map((id) => ({ url: `https://jobs.test/${id}`, title: id }));
+  kept.later = kit.addLater([], jobs).later;
+  $('tab-tools').click();
+  await settle();
+  const sheet = await open('later');
+  const done = () => [...sheet.querySelectorAll('[aria-label="Done with this one"]')];
+  assert.equal(done().length, 2);
+  done()[0].focus();
+  done()[0].click();
+  await settle();
+  assert.equal(done().length, 1);
+  assert.ok(document.activeElement === done()[0]);
+  done()[0].click();
+  await settle();
+  assert.match(document.activeElement.textContent, /Keep my open job tabs/);
+});
+
 test('key 5 opens Tools and the command palette lists every tool', async (t) => {
   const { $, document, fire } = await mount(t);
   fire(document, 'keydown', { key: '5' });

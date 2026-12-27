@@ -1304,7 +1304,7 @@ test('resume selection ignores a late response and labels the active variant', a
 test('editing a selected variant opens its owning resume in the app', async () => {
   const source = await readFile(popupScriptUrl, 'utf8');
   const opened = [];
-  const { nodes } = popupRuntime(source, {
+  const { context, nodes } = popupRuntime(source, {
     tabs: {
       async create(tab) {
         opened.push(tab.url);
@@ -1312,7 +1312,7 @@ test('editing a selected variant opens its owning resume in the app', async () =
     },
   });
   await new Promise((resolve) => setImmediate(resolve));
-  nodes.get('applyResumeSelect').value = 'resume-one::variant-two';
+  vm.runInContext(`state.resumeChoice = 'resume-one::variant-two'`, context);
   nodes.get('tailorResumeBtn').click();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(opened.at(-1), 'https://linearbits.com/jobs/resumes?view=editor&resume=resume-one');

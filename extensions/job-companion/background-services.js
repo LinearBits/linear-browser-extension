@@ -215,6 +215,8 @@ export function createCompanionServices(deps) {
     withStorageKeyLock,
     applicationSync,
     dailyPlan,
+    rememberSavedJob: (job) => capture.rememberHandled(job),
+    notifyWorkspaceTabs: (...args) => liveSync.notifyWorkspaceTabs(...args),
   });
 
   const getAiApplyRunner = () => aiApplyRunner;
@@ -258,7 +260,7 @@ export function createCompanionServices(deps) {
     verifyConnectionSettings,
     readBootstrapCache: () => getFeatures().readBootstrapCache(),
     connection: connectionLifecycle,
-    notifyWorkspaceTabs: (type, data) => liveSync.notifyWorkspaceTabs(type, data),
+    notifyWorkspaceTabs: (...args) => liveSync.notifyWorkspaceTabs(...args),
   });
 
   const tabImport = createTabImport({

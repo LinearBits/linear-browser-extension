@@ -50,6 +50,14 @@ export function handoffMatchesJob(entry, job) {
   );
 }
 
+// Runs in the page. 'other' is a bridge that did not step aside: one from before it knew
+// how, or another installed build. It answers first, so a second copy would not help.
+function bridgeOnPage(replacedEvent) {
+  if (globalThis.__linearBitsCompanionBridge) return 'live';
+  window.dispatchEvent(new CustomEvent(replacedEvent));
+  return document.documentElement.dataset.linearJobCompanion ? 'other' : 'none';
+}
+
 export function createLiveSync(deps) {
   const {
     extensionApi,
@@ -80,19 +88,41 @@ export function createLiveSync(deps) {
     );
   }
 
+  // Chrome adds the bridge only on a full page load after the install: a Jobs page
+  // that was already open, or reached from another LinearBits page, needs it now.
+  async function connectPage(tab) {
+    if (!tab?.id || tab.discarded || !isTrustedWorkspaceSenderUrl(tab.url)) return false;
+    const target = { tabId: tab.id };
+    const [probe] = await extensionApi.scripting.executeScript({
+      target,
+      func: bridgeOnPage,
+      args: [`linear-job-companion:${extensionApi.runtime.id}:replaced`],
+    });
+    if (probe?.result !== 'none') return false;
+    await extensionApi.scripting.executeScript({ target, files: ['linearbits-bridge.js'] });
+    return true;
+  }
+
+  async function connectOpenPages() {
+    const tabs = await extensionApi.tabs.query({});
+    await Promise.allSettled(tabs.map(connectPage));
+  }
+
   // linearbits-bridge.js posts these to the page as
   // {channel:'linear-job-companion', source:'linearbits-extension', type, ...data}.
-  async function notifyWorkspaceTabs(type, data = {}) {
+  async function notifyWorkspaceTabs(type, data = {}, askingTabId = 0) {
     if (!extensionApi.tabs?.sendMessage) return 0;
     const tabs = await workspaceTabs().catch(() => []);
+    const ids = new Set(tabs.map((tab) => tab.id));
+    if (askingTabId) ids.add(askingTabId);
     await Promise.all(
-      tabs.map((tab) =>
+      [...ids].map((id) =>
         Promise.resolve(
-          extensionApi.tabs.sendMessage(tab.id, { action: 'bridge:event', type, data }),
+          extensionApi.tabs.sendMessage(id, { action: 'bridge:event', type, data }),
         ).catch(() => null),
       ),
     );
-    return tabs.length;
+    return ids.size;
   }
 
   async function announceChanges() {
@@ -246,6 +276,8 @@ export function createLiveSync(deps) {
     noteDelivered,
     announceChanges,
     notifyWorkspaceTabs,
+    connectPage,
+    connectOpenPages,
     forgetApplications,
     rememberOpenedTab,
     handleTabCreated,

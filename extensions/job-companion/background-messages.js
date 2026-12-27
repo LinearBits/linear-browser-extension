@@ -28,6 +28,7 @@ export function createMessageRouter(deps) {
     localDataSummary,
     eraseLocalData,
     pairing,
+    connectionLifecycle,
     tabImport,
     telemetry,
     dailyPlan,
@@ -82,6 +83,7 @@ export function createMessageRouter(deps) {
             tags: message.tags,
             resumeId: message.resumeId,
             resumeVariantId: message.resumeVariantId,
+            resumeChosen: message.resumeChosen === true,
             ...sanitizeLeadFields(message),
           })),
         };
@@ -94,6 +96,7 @@ export function createMessageRouter(deps) {
             tags: message.tags,
             resumeId: message.resumeId,
             resumeVariantId: message.resumeVariantId,
+            resumeChosen: message.resumeChosen === true,
             ...sanitizeLeadFields(message),
           })),
         };
@@ -106,6 +109,7 @@ export function createMessageRouter(deps) {
             tags: message.tags,
             resumeId: message.resumeId,
             resumeVariantId: message.resumeVariantId,
+            resumeChosen: message.resumeChosen === true,
             ...sanitizeLeadFields(message),
           })),
         };
@@ -218,6 +222,7 @@ export function createMessageRouter(deps) {
         return await pairing.confirmPairing(
           typeof message.id === 'string' ? message.id : '',
           message.accept === true,
+          sender,
         );
       case 'localDataSummary':
         return { ok: true, ...(await localDataSummary()) };
@@ -229,10 +234,12 @@ export function createMessageRouter(deps) {
           ...(await aiApplyRunner.getState({ refresh: Boolean(message.refresh) })),
         };
       case 'aiApply:setEnabled':
+        if (message.enabled === true) await connectionLifecycle.requireAcceptedToken();
         return { ok: true, ...(await aiApplyRunner.setEnabled(message.enabled === true)) };
       case 'aiApply:setProofScreenshots':
         return { ok: true, ...(await aiApplyRunner.setProofScreenshots(message.enabled === true)) };
       case 'aiApply:runNow':
+        await connectionLifecycle.requireAcceptedToken();
         return { ok: true, ...(await aiApplyRunner.runNow()) };
       case 'aiApply:focusNeedsUser':
         return { ok: true, ...(await aiApplyRunner.focusNeedsUser()) };
@@ -243,6 +250,7 @@ export function createMessageRouter(deps) {
           tags: message.tags,
           resumeId: message.resumeId,
           resumeVariantId: message.resumeVariantId,
+          resumeChosen: message.resumeChosen === true,
           confirmNotSubmitted: message.confirmNotSubmitted === true,
         });
         void refreshJobOverlay(tab?.id);

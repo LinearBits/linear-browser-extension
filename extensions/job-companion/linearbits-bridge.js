@@ -177,25 +177,29 @@
     );
   }
 
+  // After an update this copy can only fail, and it would answer before the new one.
+  const replacedEvent = `${commandChannel}:replaced`;
+
+  function teardown() {
+    window.removeEventListener('message', onWindowMessage);
+    window.removeEventListener(replacedEvent, teardown);
+    try {
+      extApi?.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
+    } catch {
+      // Ignore.
+    }
+    try {
+      if (document?.documentElement?.dataset) {
+        delete document.documentElement.dataset.linearJobCompanion;
+      }
+    } catch {
+      // Ignore.
+    }
+  }
+
+  window.addEventListener(replacedEvent, teardown);
   window.addEventListener('message', onWindowMessage);
   extApi?.runtime?.onMessage?.addListener?.(onRuntimeMessage);
 
-  globalThis.__linearBitsCompanionBridge = {
-    version,
-    teardown() {
-      window.removeEventListener('message', onWindowMessage);
-      try {
-        extApi?.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
-      } catch {
-        // Ignore.
-      }
-      try {
-        if (document?.documentElement?.dataset) {
-          delete document.documentElement.dataset.linearJobCompanion;
-        }
-      } catch {
-        // Ignore.
-      }
-    },
-  };
+  globalThis.__linearBitsCompanionBridge = { version, teardown };
 })();

@@ -52,6 +52,28 @@ test('the notes indicator says when an edit is only saved locally', async () => 
   assert.equal(indicator.textContent, 'Saved locally · not synced');
 });
 
+test('an edit sends only the field that changed, plus one an earlier save could not deliver', async () => {
+  let reply = { ok: true, synced: true };
+  const { context, nodes, sent } = await startPopup((message) =>
+    message.action === 'saveNotesTags' ? reply : undefined,
+  );
+  vm.runInContext(`state.job = { url: '${JOB_URL}' }`, context);
+  const save = async (field) => {
+    vm.runInContext(`queueSaveNotesTags('${field}')`, context);
+    await vm.runInContext('flushPendingNotesSaves()', context);
+    await settle();
+    const { notes, tags } = sent.filter((m) => m.action === 'saveNotesTags').at(-1);
+    return { notes: notes !== undefined, tags: tags !== undefined };
+  };
+  nodes.get('candidateNotes').value = 'Called the recruiter';
+  assert.deepEqual(await save('tags'), { notes: false, tags: true });
+  reply = { ok: false };
+  assert.deepEqual(await save('notes'), { notes: true, tags: false });
+  reply = { ok: true, synced: true };
+  assert.deepEqual(await save('tags'), { notes: true, tags: true });
+  assert.deepEqual(await save('tags'), { notes: false, tags: true });
+});
+
 test('a conflict shows both versions and settles only on the user’s choice', async () => {
   const conflict = {
     id: 'conflict-1',
@@ -162,6 +184,37 @@ test('reminders set only in this browser join the synced follow-up list', async 
     node.className === 'recent-open' ? node : node.children?.map(openButton).find(Boolean);
   const titles = nodes.get('dueFollowUpsList').children.map((li) => openButton(li).children[0].textContent);
   assert.deepEqual(titles, ['Server A', 'Local B']);
+});
+
+test('a tracked application shows once: its own date wins over the reminder kept in this browser', async () => {
+  const past = new Date(Date.now() - 86_400_000).toISOString();
+  let items = [];
+  let offline = false;
+  const { context, nodes, storageValues } = await startPopup((message) =>
+    message.action === 'getFollowUpQueue' ? { ok: true, offline, items } : undefined,
+  );
+  storageValues.linearJobReminders = {
+    a: { fingerprint: 'a', applicationId: 'app-a', canonicalUrl: 'https://board.test/a', title: 'Local A', company: 'Acme', targetDate: past },
+  };
+  vm.runInContext('state.settings.connected = true', context);
+  const openButton = (node) =>
+    node.className === 'recent-open' ? node : node.children?.map(openButton).find(Boolean);
+  const titles = async () => {
+    await vm.runInContext('renderToday()', context);
+    return nodes
+      .get('dueFollowUpsList')
+      .children.map((li) => openButton(li)?.children[0].textContent)
+      .filter(Boolean);
+  };
+  items = [{ targetType: 'application', applicationId: 'app-a', jobTitle: 'Server A', applyUrl: JOB_URL, dueAt: past }];
+  assert.deepEqual(await titles(), ['Server A']);
+  items = [];
+  assert.deepEqual(await titles(), []);
+  items = [{ targetType: 'local_reminder', applicationId: 'app-a', jobTitle: 'Local A', dueAt: past }];
+  assert.deepEqual(await titles(), ['Local A']);
+  offline = true;
+  items = [];
+  assert.deepEqual(await titles(), ['Local A']);
 });
 
 test('Save sends the notes with the capture, re-checks the tab, and says when it only queued', async () => {

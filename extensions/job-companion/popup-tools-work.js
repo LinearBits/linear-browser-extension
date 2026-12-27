@@ -461,9 +461,10 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
           class: 'seg-btn',
           'aria-pressed': String(prefs.board.mode === value),
           text: label,
-          onclick: async () => {
-            await setBoard({ mode: value });
-            board(body);
+          onclick: async ({ currentTarget }) => {
+            if (!(await setBoard({ mode: value }))) return;
+            for (const mode of modes.children)
+              mode.setAttribute('aria-pressed', String(mode === currentTarget));
           },
         }),
       ),

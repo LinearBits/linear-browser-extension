@@ -15,12 +15,10 @@ export function registerFillPassGeneric() {
     const visible = fe.visible;
     const {
       values,
-      choices,
       EXTENDED_KEYS,
       consentRe,
-      notOwnContact,
       rules,
-      choiceRules,
+      choiceFor,
       norm,
       coreGenericField,
       signature,
@@ -68,11 +66,23 @@ export function registerFillPassGeneric() {
     const strictAnswerRe =
       /sponsor|visa|immigration|work permit|work authori|authoriz|eligible to work|right to work|relocat|salary|compensation|\bpay\b|notice period|availability|start date|preferred (first )?name|how did you (hear|find|learn|discover)|where did you (hear|find|see)|referr|\bsource\b|18 years|criminal|convict|felony|citizen|certif|attest|signature|acknowledg/;
 
-    const matchAnswer = (sig) => {
+    // Years in one skill are not the years in another, nor the total.
+    const YEARS_WORDS = new Set(
+      'how many much number years year experience work working professional total overall'.split(
+        ' ',
+      ),
+    );
+    const sameYears = (label, saved) =>
+      !/\byears?\b/.test(norm(label)) ||
+      [...bag(label)].every((w) => saved.has(w) || FILLER.has(w) || YEARS_WORDS.has(w));
+
+    // `label` is the question without the placeholder a form shows inside the field.
+    const matchAnswer = (sig, label = sig) => {
       const s = norm(sig);
       if (!s) return '';
       if (strictAnswerRe.test(s)) return library.find((a) => a.q === s)?.answer || '';
-      const exact = library
+      const usable = library.filter((a) => sameYears(label, a.bag));
+      const exact = usable
         .filter((a) => a.bag.size >= 3 && ` ${s} `.includes(` ${a.q} `))
         .sort((a, b) => b.q.length - a.q.length)[0];
       if (exact) return exact.answer;
@@ -80,7 +90,7 @@ export function registerFillPassGeneric() {
       let best = null;
       let bestScore = 0;
       let runnerUp = 0;
-      for (const a of library) {
+      for (const a of usable) {
         const score = dice(a.bag, target);
         if (score > bestScore) {
           runnerUp = bestScore;
@@ -142,7 +152,7 @@ export function registerFillPassGeneric() {
         !(el.tagName === 'TEXTAREA' || (el.type || 'text').toLowerCase() === 'text')
       )
         continue;
-      const answer = matchAnswer(questionText(el));
+      const answer = matchAnswer(questionText(el), fe.rawLabel(el));
       if (answer) {
         setMeta({ role: 'answer', via: 'answer', required: Boolean(el.required) });
         if (setValue(el, answer)) {
@@ -169,18 +179,9 @@ export function registerFillPassGeneric() {
         );
         continue;
       }
-      let target = '';
-      let key = '';
-      for (const rule of choiceRules) {
-        if (!choices[rule.key] || !rule.re.test(sig)) continue;
-        if (notOwnContact.test(sig)) continue;
-        if (rule.unless && rule.unless.test(sig)) continue;
-        target = choices[rule.key];
-        key = rule.key;
-        break;
-      }
+      let { target = '', key = '' } = choiceFor(sig, fe.rawLabel(el)) || {};
       if (!target) {
-        target = matchAnswer(questionText(el));
+        target = matchAnswer(questionText(el), fe.rawLabel(el));
         if (target) key = 'answer';
       }
       if (target) {
@@ -220,18 +221,9 @@ export function registerFillPassGeneric() {
         );
         continue;
       }
-      let target = '';
-      let key = '';
-      for (const rule of choiceRules) {
-        if (!choices[rule.key] || !rule.re.test(sig)) continue;
-        if (notOwnContact.test(sig)) continue;
-        if (rule.unless && rule.unless.test(sig)) continue;
-        target = choices[rule.key];
-        key = rule.key;
-        break;
-      }
+      let { target = '', key = '' } = choiceFor(sig, fe.rawLabel(el)) || {};
       if (!target) {
-        target = matchAnswer(questionText(el));
+        target = matchAnswer(questionText(el), fe.rawLabel(el));
         if (target) key = 'answer';
       }
       if (!target) continue;
@@ -283,16 +275,7 @@ export function registerFillPassGeneric() {
           );
           continue;
         }
-        let target = '';
-        let key = '';
-        for (const rule of choiceRules) {
-          if (!choices[rule.key] || !rule.re.test(sig)) continue;
-          if (notOwnContact.test(sig)) continue;
-          if (rule.unless && rule.unless.test(sig)) continue;
-          target = choices[rule.key];
-          key = rule.key;
-          break;
-        }
+        let { target = '', key = '' } = choiceFor(sig, question) || {};
         if (!target) {
           target = matchAnswer(question);
           if (target) key = 'answer';

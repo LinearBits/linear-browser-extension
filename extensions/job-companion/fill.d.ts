@@ -52,6 +52,8 @@ export interface AutofillVault {
   portfolioUrl?: string;
   salaryExpectation?: string;
   workAuthorized?: boolean | null;
+  /** Countries the candidate can work in; a question about another one is left blank. */
+  authorizedCountries?: string[];
   needsSponsorship?: boolean | null;
   willingToRelocate?: boolean | null;
   gender?: string;

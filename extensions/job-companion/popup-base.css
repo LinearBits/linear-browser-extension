@@ -265,7 +265,13 @@ main#popupMain {
   background: var(--warn-soft);
 }
 
-.chip-warn::before {
+.chip-danger {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.chip-warn::before,
+.chip-danger::before {
   content: '';
   width: 12px;
   height: 12px;

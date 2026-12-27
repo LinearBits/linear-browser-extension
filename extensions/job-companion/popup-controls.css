@@ -447,6 +447,15 @@ textarea {
   font-size: 12px;
 }
 
+input:is([type='checkbox'], [type='radio']) {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--fill);
+}
+
 select {
   appearance: none;
   padding-right: 24px;

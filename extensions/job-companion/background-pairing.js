@@ -8,6 +8,7 @@ import { boundedText, bridgeAiApplyFields } from './background-helpers.js';
 export const PAIRING_USER_ACTIVATION_REQUIRED = 'Click the button again to confirm.';
 const PENDING_PAIR_KEY = 'linearJobPendingPairV1';
 const PENDING_PAIR_TTL_MS = 2 * 60_000;
+export const PAIRING_EXPIRY_ALARM = 'linear-job-pairing-expiry';
 
 // Features this build announces in its bridge ping.
 export const COMPANION_BRIDGE_CAPABILITIES = Object.freeze([
@@ -43,6 +44,7 @@ export function createPairing(deps) {
     notifyWorkspaceTabs = async () => {},
   } = deps;
   const memoryPending = new Map();
+  let confirming = false;
 
   // A page can only pair the extension with LinearBits itself or with its own
   // origin (local development), never with a third-party API.
@@ -75,6 +77,7 @@ export function createPairing(deps) {
       needsReconnect: state.needsReconnect,
       connectionId: connected ? boundedText(cachedBoot?.connection?.id, 80) || null : null,
       accountFingerprint: connected ? (await connection.accountFingerprint()) || null : null,
+      pairingPending: confirming || Boolean(await livePending()),
     };
   }
 
@@ -101,19 +104,35 @@ export function createPairing(deps) {
     else memoryPending.delete(PENDING_PAIR_KEY);
   }
 
+  // The page that asked may have no token yet, so it is named here: it waits for this answer.
+  function announceSettled(entry) {
+    void Promise.resolve(notifyWorkspaceTabs('connectionChanged', {}, entry.tabId)).catch(() => {});
+  }
+
+  function closeConfirmWindow(entry) {
+    return extensionApi.windows?.remove?.(entry.windowId)?.catch?.(() => {});
+  }
+
   // The token was minted for this pair alone: once declined or expired, revoke it.
   async function discardPending(entry) {
     if (!entry) return;
     await writePending(null);
-    if (entry.windowId) await extensionApi.windows?.remove?.(entry.windowId)?.catch?.(() => {});
+    if (entry.windowId) await closeConfirmWindow(entry);
     await connection.revokeToken({ apiBase: entry.apiBase, connectionToken: entry.token });
+  }
+
+  // The confirmation window stays open: it tells the person that the request expired.
+  async function expirePending(entry) {
+    await writePending(null);
+    announceSettled(entry);
+    void connection.revokeToken({ apiBase: entry.apiBase, connectionToken: entry.token });
   }
 
   async function livePending(now = Date.now()) {
     const entry = await readPending();
     if (!entry) return null;
     if (now - Number(entry.createdAt || 0) > PENDING_PAIR_TTL_MS) {
-      await discardPending(entry);
+      await expirePending(entry);
       return null;
     }
     return entry;
@@ -239,7 +258,7 @@ export function createPairing(deps) {
         })
       : legacyToken;
     try {
-      return await pairWithToken({ apiBase, appBase, token, viaCode, current });
+      return await pairWithToken({ apiBase, appBase, token, viaCode, current, tabId: sender?.tab?.id });
     } catch (error) {
       // A token the extension redeemed is ours alone: never leave it live.
       if (viaCode) {
@@ -251,7 +270,7 @@ export function createPairing(deps) {
     }
   }
 
-  async function pairWithToken({ apiBase, appBase, token, viaCode, current }) {
+  async function pairWithToken({ apiBase, appBase, token, viaCode, current, tabId }) {
     const verified = await verifyConnectionSettings({ apiBase, appBase, connectionToken: token });
     const nextAccountId = `${apiBase}|${verified.profileId}`;
     const existingAccountId = await currentAccountId(current, token);
@@ -281,8 +300,12 @@ export function createPairing(deps) {
       verified,
       createdAt: Date.now(),
       windowId: 0,
+      tabId: Number(tabId) || 0,
     };
     await writePending(entry);
+    extensionApi.alarms?.create?.(PAIRING_EXPIRY_ALARM, {
+      when: entry.createdAt + PENDING_PAIR_TTL_MS + 1000,
+    });
     const windowId = await openConfirmWindow();
     if (windowId) await writePending({ ...entry, windowId });
     return {
@@ -310,18 +333,24 @@ export function createPairing(deps) {
     };
   }
 
-  async function confirmPairing(id, accept) {
+  async function confirmPairing(id, accept, sender) {
     const entry = await livePending();
     if (!entry || !id || entry.id !== id) {
       throw new Error('This pairing request expired. Start pairing again from Linear Jobs.');
     }
     if (!accept) {
       await discardPending(entry);
+      announceSettled(entry);
       return { ok: true, paired: false, canceled: true };
     }
-    await writePending(null);
-    const current = await getSettings();
+    confirming = true;
     try {
+      await writePending(null);
+      // The confirmation window closes itself after its own button; the popup's button leaves it behind.
+      if (entry.windowId && sender?.url !== extensionApi.runtime.getURL('pair-confirm.html')) {
+        void closeConfirmWindow(entry);
+      }
+      const current = await getSettings();
       const result = await completePairing({
         apiBase: entry.apiBase,
         appBase: entry.appBase,
@@ -329,17 +358,25 @@ export function createPairing(deps) {
         verified: entry.verified || null,
         previous: current,
       });
-      void notifyWorkspaceTabs('connectionChanged', {});
-      return { ok: true, ...result };
+      return { ok: true, ...result, pairingPending: false };
     } catch (error) {
       void connection.revokeToken({ apiBase: entry.apiBase, connectionToken: entry.token });
       throw error;
+    } finally {
+      confirming = false;
+      announceSettled(entry);
     }
   }
 
   async function handleWindowRemoved(windowId) {
     const entry = await readPending();
-    if (entry?.windowId && entry.windowId === windowId) await discardPending({ ...entry, windowId: 0 });
+    if (!entry?.windowId || entry.windowId !== windowId) return;
+    await discardPending({ ...entry, windowId: 0 });
+    announceSettled(entry);
+  }
+
+  async function handleExpiryAlarm() {
+    await livePending();
   }
 
   return {
@@ -348,5 +385,6 @@ export function createPairing(deps) {
     getPendingPairing,
     confirmPairing,
     handleWindowRemoved,
+    handleExpiryAlarm,
   };
 }

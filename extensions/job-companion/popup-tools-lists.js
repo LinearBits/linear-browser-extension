@@ -188,21 +188,22 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
 
     const parkButton = button('Keep my open job tabs', {
       icon: 'layers',
+      dataset: { focusKey: 'park' },
       title: 'Adds every job page open in this browser, then closes those tabs',
       onclick: park,
     });
     if (!items.length) {
-      put(body, 
+      redrawKeepingFocus(body, [
         empty(
           'bookmark',
           'Nothing kept yet',
           'Press Later on a job to come back to it. Or keep every job tab you have open and close them.',
           parkButton,
         ),
-      );
+      ]);
       return;
     }
-    put(body, 
+    redrawKeepingFocus(body, [
       h(
         'div',
         { class: 't-bar' },
@@ -222,12 +223,17 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
             title: item.title || item.host,
             meta: [item.company, item.host, `added ${kit.agoText(item.addedAt)}`].filter(Boolean).join(' · '),
             href: item.url,
-            actions: [iconButton('check', 'Done with this one', { onclick: () => remove(item) })],
+            actions: [
+              iconButton('check', 'Done with this one', {
+                dataset: { focusKey: item.url, action: 'done' },
+                onclick: () => remove(item),
+              }),
+            ],
           }),
         ),
       ),
       h('p', { class: 't-note', text: 'Kept in this browser. Opening a job does not take it off the list.' }),
-    );
+    ]);
   }
 
   // ---------------------------------------------------------------- Quiet

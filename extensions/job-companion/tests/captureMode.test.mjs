@@ -685,3 +685,52 @@ test('a chosen mode ends when another account connects, even on an install that 
   assert.equal((await connect('ljx_b')).ok, true);
   assert.equal(await mode(), 'manual');
 });
+
+test('automatic mode never adds back a job that was in the pipeline and has been removed', async () => {
+  const auto = capture({
+    lookup: { status: 'saved', application: { id: 'app-1' }, known: { text: 'Saved Dec 3' } },
+  });
+  assert.equal(await auto.review(9, JOB_URL), 'known');
+  auto.answer({ status: 'untracked', offline: false });
+  auto.handleTabRemoved(9);
+  await tick();
+  assert.equal(await auto.review(9, JOB_URL), 'handled');
+  assert.equal(auto.log.saved.length, 0);
+});
+
+test('a job saved by hand or sent to AI Apply is remembered too', async (t) => {
+  const saved = (body) => [200, { status: 'saved', application: application('app-1', { canonicalUrl: body.url }) }];
+  for (const [action, route] of [
+    ['save', 'PUT /applications/by-url'],
+    ['importAndAiApply', 'POST /ai-apply/import-and-queue'],
+  ]) {
+    const storage = { linearJobSettings: settings() };
+    const { fetch } = server({ [route]: saved });
+    const { send } = await startBackground(t, { storage, fetch });
+    const result = await send({ action, job: JOB });
+    assert.equal(result.ok, true, result.error);
+    assert.ok(storage.linearJobAutoCaptureV1?.handled[JOB_URL], action);
+  }
+});
+
+test('only a résumé the person chose is sent with a job', async (t) => {
+  const storage = { linearJobSettings: settings() };
+  const { fetch, calls } = server({
+    'PUT /applications/by-url': (body) => [200, { status: body.status, application: application('app-1') }],
+    'POST /ai-apply/import-and-queue': () => [200, { status: 'saved', application: application('app-1') }],
+  });
+  const { send } = await startBackground(t, { storage, fetch });
+  const chosen = { resumeId: 'resume-1', resumeVariantId: 'variant-1', resumeChosen: true };
+  for (const action of ['save', 'markInProgress', 'markApplied', 'importAndAiApply']) {
+    calls.length = 0;
+    await send({ action, job: { ...JOB, resumeId: 'main' }, resumeId: 'main' });
+    await send({ action, job: JOB, ...chosen });
+    const sent = calls
+      .filter((call) => call.body?.canonicalUrl)
+      .map(({ body }) => [body.resumeId, body.resumeVariantId, body.resumeChosen]);
+    assert.deepEqual(sent, [
+      [undefined, undefined, undefined],
+      ['resume-1', 'variant-1', true],
+    ], action);
+  }
+});

@@ -269,8 +269,15 @@ export function registerFillMatching() {
           '',
       ).trim();
 
+    // "Confirm your email" asks for the same address again.
+    const repeated = (field) =>
+      field
+        .replace(/^(?:please )?(?:confirm|verify|re ?enter|re ?type|repeat) /, '')
+        .replace(/ (?:confirmation|again)(?= (?:required|optional)$|$)/, '');
+
     const coreFieldMatches = (raw, key) => {
-      const field = norm(String(raw).replace(/([a-z])([A-Z])/g, '$1 $2'))
+      const text = norm(String(raw).replace(/([a-z])([A-Z])/g, '$1 $2'));
+      const field = (key === 'email' ? repeated(text) : text)
         .replace(/\blinked in\b/g, 'linkedin')
         .replace(/\bgit hub\b/g, 'github')
         .replace(
@@ -396,22 +403,104 @@ export function registerFillMatching() {
       /without\s+(requiring\s+|needing\s+|the\s+need\s+for\s+|obtaining\s+)?(visa\s+)?sponsor/;
     const reversedChoice = /\b(no|not|never|unwilling|unable|cannot|can't|won't|don't|doesn't)\b/;
     const sponsorRe = /sponsor|visa\s+support|h-?1b/;
+    const needsSponsorRe =
+      /\b(?:requir\w*|need\w*)\b[^?]*(?:sponsor|visa\s+support|h-?1b)|(?:sponsor\w*|visa\s+support|h-?1b)[^?]*\b(?:requir\w*|need\w*)\b/;
+    const relocateRe =
+      /\b(?:are|would|will|can|could|do)\s+you\s+(?:(?:willing|able|open|prepared)\s+to\s+|agree\s+to\s+|plan\s+to\s+|intend\s+to\s+)?relocate\b|(?:open|willing)[\s_-]*to[\s_-]*relocat(?:e|ion|ing)\b/;
+    const relocationHelpRe =
+      /assist|package|reimburs|expense|\bcosts?\b|support|help|accommodation|housing/;
     const workAuthRe =
       /legally\s+authoriz|authoriz(ed|ation)\s+to\s+work|eligible\s+to\s+work|right\s+to\s+work|work\s+authoriz/;
     const notSponsorOnly = new RegExp(
-      `${withoutSponsor.source}|${workAuthRe.source}|${reversedChoice.source}`,
+      `${withoutSponsor.source}|${workAuthRe.source}|${reversedChoice.source}|relocat|accommodation|housing`,
     );
     const notAuthOnly = new RegExp(
       `${withoutSponsor.source}|${sponsorRe.source}|${reversedChoice.source}`,
     );
+    // The server's rules for places (profile_answers.go): a question about a country gets
+    // the general answer only when the candidate can work there.
+    const COUNTRIES = new Map(
+      'united states|u s|usa|u s a|united states of america;united kingdom|uk|u k|great britain|britain|england|northern ireland;canada;australia;new zealand;ireland;germany;france;netherlands|the netherlands;spain;portugal;italy;poland;sweden;norway;denmark;finland;switzerland;austria;belgium;india;singapore;japan;israel;mexico;brazil;united arab emirates|uae;egypt;south africa;european union|eu'
+        .split(';')
+        .flatMap((entry) => {
+          const names = entry.split('|');
+          return names.map((name) => [name, names[0]]);
+        }),
+    );
+    // "us" and "america" name the country only where a country is expected.
+    const countryNamed = (place) => {
+      const name = norm(place);
+      return COUNTRIES.get(name) || (/^(?:the )?us$|^america$/.test(name) ? 'united states' : '');
+    };
+    const listed = Array.isArray(vault.authorizedCountries)
+      ? vault.authorizedCountries.filter((item) => typeof item === 'string' && item.trim())
+      : [];
+    const home = vault.country || fe.countryOf(vault.location);
+    const workCountries = (listed.length ? listed : authorized === true && home ? [home] : []).map(
+      (item) => countryNamed(item) || norm(item),
+    );
+    const PLACE_ASKED =
+      /\b(?:work|working|employment|employed|live|reside)\s+(?:in|within|inside)\s+(?:the\s+)?([a-z][a-z ]{1,40}?)(?:\s+(?:and|or|without|with|for|as|if|on)\b|$)/;
+    const NO_PLACE =
+      /^(?:this|that|stated|specified|listed|posted|our|your|the|a|an|any|which|where|country|countries|location|role|position|job|office|company|team|person|area|region)\b/;
+    // undefined: no place named. false: one the candidate did not list, or one that is unclear.
+    const mayWorkThere = (sig) => {
+      const text = norm(sig);
+      const named = new Set(
+        [...COUNTRIES].filter(([alias]) => ` ${text} `.includes(` ${alias} `)).map(([, c]) => c),
+      );
+      const place = PLACE_ASKED.exec(text)?.[1] || '';
+      if (place && !NO_PLACE.test(place)) {
+        const country = countryNamed(place);
+        if (country) named.add(country);
+        else if (!named.size) return false;
+      }
+      if (!named.size) return undefined;
+      return named.size === 1 && workCountries.includes([...named][0]);
+    };
     const choiceRules = aiApplyCoreOnly
       ? []
       : [
-          { re: withoutSponsor, key: 'authorizedWithoutSponsorship', unless: reversedChoice },
-          { re: sponsorRe, key: 'needsSponsorship', unless: notSponsorOnly },
-          { re: workAuthRe, key: 'workAuthorized', unless: notAuthOnly },
-          { re: /relocat/, key: 'willingToRelocate', unless: reversedChoice },
+          {
+            re: withoutSponsor,
+            key: 'authorizedWithoutSponsorship',
+            unless: reversedChoice,
+            answer: (value, there) => (there === (value === 'yes') ? value : ''),
+          },
+          {
+            re: needsSponsorRe,
+            key: 'needsSponsorship',
+            label: /^(?:needs )?(?:visa |employment )?sponsorship$/,
+            unless: notSponsorOnly,
+            answer: (value, there) =>
+              value === 'yes' || there || !workCountries.length ? value : '',
+          },
+          {
+            re: workAuthRe,
+            key: 'workAuthorized',
+            unless: notAuthOnly,
+            answer: (_value, there) => (there ? 'yes' : ''),
+          },
+          {
+            re: relocateRe,
+            key: 'willingToRelocate',
+            label: /^relocation$/,
+            unless: new RegExp(`${relocationHelpRe.source}|${reversedChoice.source}`),
+          },
         ];
+    // The profile's yes or no for a question, or null when it does not settle it.
+    const choiceFor = (sig, question) => {
+      if (notOwnContact.test(sig)) return null;
+      const asked = norm(question).replace(/ (?:required|optional)$/, '');
+      const rule = choiceRules.find(
+        ({ re, label, unless }) => (re.test(sig) || label?.test(asked)) && !unless.test(sig),
+      );
+      if (!rule) return null;
+      const there = rule.answer ? mayWorkThere(sig) : undefined;
+      const value = choices[rule.key];
+      const target = there === undefined ? value : rule.answer(value, there);
+      return target ? { key: rule.key, target } : null;
+    };
 
     const signature = (el) =>
       [
@@ -467,7 +556,7 @@ export function registerFillMatching() {
       notOwnContact,
       rules,
       reversedChoice,
-      choiceRules,
+      choiceFor,
       norm,
       labelFor,
       coreGenericField,

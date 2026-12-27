@@ -9,6 +9,7 @@ import {
   shortHash,
   uniqueId,
 } from './background-helpers.js';
+import { NOTES_MAX } from './background-sync-model.js';
 
 export function createBackgroundLocalFeatures(deps) {
   const {
@@ -54,7 +55,7 @@ export function createBackgroundLocalFeatures(deps) {
     const entry = (normKey && all[normKey]) || all[key];
     if (!isRecord(entry)) return { notes: '', tags: [] };
     return {
-      notes: boundedText(entry.notes, 5000),
+      notes: boundedText(entry.notes, NOTES_MAX),
       tags: boundedStringList(entry.tags, 16, 40),
     };
   }
@@ -70,8 +71,11 @@ export function createBackgroundLocalFeatures(deps) {
 
   async function resolveTrackedAppId(job, explicitAppId = '') {
     const direct = boundedText(explicitAppId || job?.applicationId, 80);
-    if (direct) return direct;
-    const cache = await readStatusCache();
+    return direct || trackedAppIdIn(await readStatusCache(), job);
+  }
+
+  function trackedAppIdIn(cache, job) {
+    if (job?.applicationId) return boundedText(job.applicationId, 80);
     const candidates = [
       job?.fingerprint,
       job?.canonicalUrl,
@@ -106,16 +110,26 @@ export function createBackgroundLocalFeatures(deps) {
       : null;
   }
 
-  async function saveLocalEdit({ storageKey, action, job, applicationId, write, patch }) {
+  async function saveLocalEdit({
+    storageKey,
+    action,
+    job,
+    applicationId,
+    write,
+    patch,
+    patchOptions,
+  }) {
     const settings = await getSettings();
     const { saved, operation } = await withOutboxLock(async () => {
       if (!(await connectionIsCurrent(settings))) {
         throw new Error(`The connection changed while ${action}. Refresh and try again.`);
       }
       const saved = await withStorageKeyLock(storageKey, write);
-      const target = applicationSync ? await syncTarget(job, applicationId) : null;
+      const fields = patch(saved);
+      const changed = Object.keys(fields).length > 0;
+      const target = applicationSync && changed ? await syncTarget(job, applicationId) : null;
       const operation = target
-        ? await applicationSync.enqueuePatchLocked(target, patch(saved))
+        ? await applicationSync.enqueuePatchLocked(target, fields, patchOptions?.())
         : null;
       return { saved, operation };
     });
@@ -123,9 +137,13 @@ export function createBackgroundLocalFeatures(deps) {
     return { ...saved, ...(await applicationSync.settleAfterEnqueue(operation)) };
   }
 
+  // Notes or tags left out did not change: they keep their stored value and are not sent.
   async function saveJobNotesTags(key, notes, tags, options = {}) {
     const storageKey = normalizeNotesStorageKey(key);
     if (!storageKey) return { ok: false };
+    const target = noteTarget(storageKey, options?.applicationId);
+    let sameNotes = notes === undefined;
+    let editsCutCopy = false;
     return saveLocalEdit({
       storageKey: NOTES_TAGS_KEY,
       action: 'saving notes',
@@ -133,18 +151,28 @@ export function createBackgroundLocalFeatures(deps) {
       applicationId: options?.applicationId,
       write: async () => {
         const all = await readNotesTags();
+        const existing = [all[storageKey], all[key]].find(isRecord);
+        const before = boundedText(existing?.notes, NOTES_MAX);
+        if (applicationSync && !sameNotes) {
+          sameNotes = await applicationSync.isCutCopy(target, notes);
+          editsCutCopy = !sameNotes && (await applicationSync.isCutCopy(target, before));
+        }
         if (key !== storageKey && Object.hasOwn(all, key)) {
           delete all[key];
         }
         all[storageKey] = {
-          notes: boundedText(notes, 5000),
-          tags: boundedStringList(tags, 16, 40),
+          notes: sameNotes ? before : boundedText(notes, NOTES_MAX),
+          tags: boundedStringList(tags === undefined ? existing?.tags : tags, 16, 40),
           updatedAt: new Date().toISOString(),
         };
         await extensionApi.storage.local.set({ [NOTES_TAGS_KEY]: all });
         return { ok: true, notes: all[storageKey].notes, tags: all[storageKey].tags };
       },
-      patch: ({ notes: nextNotes, tags: nextTags }) => ({ notes: nextNotes, tags: nextTags }),
+      patch: (saved) => ({
+        ...(sameNotes ? {} : { notes: saved.notes }),
+        ...(tags === undefined ? {} : { tags: saved.tags }),
+      }),
+      patchOptions: () => ({ askBeforeNotes: editsCutCopy }),
     });
   }
 
@@ -270,19 +298,58 @@ export function createBackgroundLocalFeatures(deps) {
     });
   }
 
+  async function readReminders() {
+    const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
+    return isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
+  }
+
   // Reminders saved before a fingerprint change sit under the old key: match
   // the job's URL too, so a new reminder or a clear never leaves one firing.
-  function dropReminders(reminders, key, job) {
+  function dropReminders(reminders, key, job, applicationId = '') {
     const url = canonicalizeJobUrl(job?.canonicalUrl || job?.url || '');
     for (const [existingKey, item] of Object.entries(reminders)) {
       const sameJob =
         existingKey === key ||
+        (applicationId && item?.applicationId === applicationId) ||
         (url && canonicalizeJobUrl(isRecord(item) ? item.canonicalUrl || '' : '') === url);
       if (!sameJob) continue;
       delete reminders[existingKey];
       if (existingKey !== key)
         extensionApi.alarms?.clear?.(`${REMINDER_ALARM_PREFIX}${existingKey}`);
     }
+  }
+
+  // Linear Jobs holds the date of a tracked application's follow-up: the browser's
+  // reminder moves or ends with it (call inside the outbox lock). `adopt` also covers
+  // reminders saved before they carried their application's id.
+  async function alignReminder({ applicationId, canonicalUrl = '' }, date, { adopt = true } = {}) {
+    if (!applicationId) return;
+    await withStorageKeyLock(REMINDERS_KEY, async () => {
+      const reminders = await readReminders();
+      const cache = adopt ? await readStatusCache() : {};
+      const url = canonicalizeJobUrl(canonicalUrl);
+      const at = Date.parse(date || '');
+      let changed = false;
+      for (const [key, item] of Object.entries(reminders)) {
+        if (!isRecord(item)) continue;
+        const linked = item.applicationId === applicationId;
+        const sameJob =
+          linked ||
+          (adopt &&
+            !item.applicationId &&
+            ((url && canonicalizeJobUrl(item.canonicalUrl || '') === url) ||
+              trackedAppIdIn(cache, item) === applicationId));
+        if (!sameJob) continue;
+        const alarm = `${REMINDER_ALARM_PREFIX}${key}`;
+        if (!Number.isFinite(at)) delete reminders[key];
+        else if (linked && Date.parse(item.targetDate) === at) continue;
+        else reminders[key] = { ...item, applicationId, targetDate: new Date(at).toISOString() };
+        changed = true;
+        if (at > Date.now()) extensionApi.alarms?.create?.(alarm, { when: at });
+        else extensionApi.alarms?.clear?.(alarm);
+      }
+      if (changed) await extensionApi.storage.local.set({ [REMINDERS_KEY]: reminders });
+    });
   }
 
   async function setFollowUpReminder(job, targetDate, options = {}) {
@@ -302,9 +369,9 @@ export function createBackgroundLocalFeatures(deps) {
       job,
       applicationId: options?.applicationId,
       write: async () => {
-        const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
-        const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
-        dropReminders(reminders, key, job);
+        const reminders = await readReminders();
+        const applicationId = await resolveTrackedAppId(job, options?.applicationId);
+        dropReminders(reminders, key, job, applicationId);
         reminders[key] = {
           fingerprint: key,
           title: boundedText(job.title, 160),
@@ -312,6 +379,7 @@ export function createBackgroundLocalFeatures(deps) {
           canonicalUrl: job.canonicalUrl || job.url,
           targetDate: isoTarget,
           createdAt: new Date().toISOString(),
+          ...(applicationId ? { applicationId } : {}),
         };
         await extensionApi.storage.local.set({ [REMINDERS_KEY]: reminders });
         if (extensionApi.alarms?.create) {
@@ -331,9 +399,8 @@ export function createBackgroundLocalFeatures(deps) {
       job,
       applicationId: options?.applicationId,
       write: async () => {
-        const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
-        const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
-        dropReminders(reminders, key, job);
+        const reminders = await readReminders();
+        dropReminders(reminders, key, job, await resolveTrackedAppId(job, options?.applicationId));
         await extensionApi.storage.local.set({ [REMINDERS_KEY]: reminders });
         if (extensionApi.alarms?.clear) {
           extensionApi.alarms.clear(`${REMINDER_ALARM_PREFIX}${key}`);
@@ -497,6 +564,8 @@ export function createBackgroundLocalFeatures(deps) {
     deleteCustomFieldRule,
     setFollowUpReminder,
     clearFollowUpReminder,
+    alignReminder,
+    trackedAppIdIn,
     checkDuplicateJob,
     listApplicationsForSearch,
   };

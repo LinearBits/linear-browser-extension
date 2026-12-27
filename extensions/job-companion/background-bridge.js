@@ -67,7 +67,7 @@ export function createBridgeHandler(deps) {
           readBootstrapCache(),
         ]);
         if (!sameWorkspaceOrigin(sender?.url || sender?.tab?.url, pub.appBase)) {
-          const { capabilities } = await pairing.bridgeConnectionFields();
+          const { capabilities, pairingPending } = await pairing.bridgeConnectionFields();
           return {
             ok: true,
             installed: true,
@@ -77,6 +77,7 @@ export function createBridgeHandler(deps) {
             needsReconnect: false,
             connectionId: null,
             accountFingerprint: null,
+            pairingPending,
             apiBase: pub.apiBase,
             appBase: pub.appBase,
             aiApplyEnabled: false,
@@ -248,6 +249,7 @@ export function createBridgeHandler(deps) {
         return { ok: false, error: 'Chrome Side Panel API is unavailable in this window.' };
       }
       case 'bridge:setAiApplyRunner': {
+        if (message.enabled === true) await connection.requireAcceptedToken();
         if (message.enabled === true && !userActivated) {
           // Without a fresh click, turning on is only ever a no-op on a runner already on.
           const [state, cachedBoot] = await Promise.all([
@@ -266,6 +268,7 @@ export function createBridgeHandler(deps) {
         return { ok: true, ...bridgeAiApplyFields(aiApply, cachedBoot) };
       }
       case 'bridge:runAiApplyNow': {
+        await connection.requireAcceptedToken();
         // runNow() may turn a disabled runner on only with the click's gesture; the
         // check happens inside runNow so a concurrent "off" cannot be undone.
         const aiApply = await aiApplyRunner.runNow({ mayEnable: userActivated });

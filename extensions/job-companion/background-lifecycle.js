@@ -1,6 +1,7 @@
 // Service-worker lifecycle, alarm, tab, window, and notification listeners.
 import { canonicalizeJobUrl } from './extract.js';
 import { isRecord, openTabAnywhere } from './background-helpers.js';
+import { PAIRING_EXPIRY_ALARM } from './background-pairing.js';
 import { SITES_ALARM } from './background-sites.js';
 import { NUDGE_ALARM, NUDGE_NOTICE, SPRINT_ALARM } from './background-toolkit.js';
 
@@ -126,6 +127,9 @@ export function registerBackgroundLifecycle(deps) {
 
   extensionApi.runtime.onInstalled.addListener((details) => {
     rememberInstallVersion(details).catch(() => {});
+    if (details?.reason === 'install' || details?.reason === 'update') {
+      liveSync.connectOpenPages().catch(() => {});
+    }
     setupContextMenus();
     applySidePanelBehavior().catch(() => {});
     runMaintenance(false).catch(() => {});
@@ -155,8 +159,11 @@ export function registerBackgroundLifecycle(deps) {
 
   extensionApi.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
     capture.handleTabUpdated(tabId, changeInfo, tab);
-    if (tab?.active === false) return;
     const complete = changeInfo?.status === 'complete';
+    if (complete || (changeInfo?.url && changeInfo.status !== 'loading')) {
+      liveSync.connectPage(tab).catch(() => {});
+    }
+    if (tab?.active === false) return;
     if (!complete && !changeInfo?.url) return;
     broadcastTabUpdated(tabId, {
       windowId: tab?.windowId,
@@ -169,6 +176,8 @@ export function registerBackgroundLifecycle(deps) {
       runMaintenance(false).catch(() => {});
     } else if (alarm.name === ROTATION_ALARM) {
       connectionLifecycle.maybeRotate().catch(() => {});
+    } else if (alarm.name === PAIRING_EXPIRY_ALARM) {
+      pairing.handleExpiryAlarm().catch(() => {});
     } else if (alarm.name === AI_APPLY_ALARM) {
       aiApplyRunner.tick().catch(() => {});
     } else if (alarm.name === TELEMETRY_ALARM) {

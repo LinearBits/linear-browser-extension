@@ -504,6 +504,77 @@ describe('fillFormFromVault', () => {
     expect(select.value).toBe('yes');
   });
 
+  it('fills an email confirmation field during AI Apply', async () => {
+    document.body.innerHTML = applicationForm(`
+      <label for="email">Email</label><input id="email" type="email">
+      <label for="again">Confirm your email address *</label><input id="again" type="email">
+      <label for="retype">Re-enter email</label><input id="retype">
+      <label for="why">Confirm how email campaigns are tested</label><input id="why">`);
+    await fillFormFromVault({ ...vault, aiApplyCoreOnly: true, aiApplyExpectedUrl: location.href });
+    const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+    expect([value('email'), value('again'), value('retype'), value('why')]).toEqual([
+      vault.email,
+      vault.email,
+      vault.email,
+      '',
+    ]);
+  });
+
+  it('answers a work question about a country only from the countries the person listed', async () => {
+    const ask = async (question: string, facts: Record<string, unknown>) => {
+      document.body.innerHTML = applicationForm(
+        `<label for="q">${question}</label><select id="q"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select>`,
+      );
+      await fillFormFromVault({ ...vault, ...facts });
+      return (document.getElementById('q') as HTMLSelectElement).value;
+    };
+    const us = {
+      location: 'Austin, TX',
+      workAuthorized: true,
+      needsSponsorship: false,
+      willingToRelocate: true,
+    };
+    const both = { ...us, authorizedCountries: ['United States', 'Canada'] };
+    const cases: [string, Record<string, unknown>, string][] = [
+      ['Are you authorized to work in the United States?', us, 'yes'],
+      ['Are you authorized to work in the US?', us, 'yes'],
+      ['Are you legally authorized to work in Canada?', us, ''],
+      ['Are you legally authorized to work in Canada?', both, 'yes'],
+      ['Are you authorized to work in Germany?', both, ''],
+      ['Are you authorized to work in Freedonia?', both, ''],
+      ['Are you authorized to work in this country?', us, 'yes'],
+      ['Will you now or in the future require visa sponsorship?', us, 'no'],
+      ['Do you require sponsorship to work in Germany?', us, ''],
+      ['Visa sponsorship *', us, 'no'],
+      ['Relocation', us, 'yes'],
+      ['Does your current employer sponsor events?', us, ''],
+      ['Are you willing to relocate?', us, 'yes'],
+      ['Do you need relocation assistance?', us, ''],
+    ];
+    const got = [];
+    for (const [question, facts] of cases) got.push([question, await ask(question, facts)]);
+    expect(got).toEqual(cases.map(([question, , answer]) => [question, answer]));
+  });
+
+  it('does not reuse the years saved for one skill, or in total, for another', async () => {
+    const answers = [
+      { question: 'How many years of professional experience do you have?', answer: '9' },
+      { question: 'How many years of experience do you have with Python?', answer: '6' },
+    ];
+    const ask = async (question: string) => {
+      document.body.innerHTML = applicationForm(
+        `<label for="q">${question}</label><input id="q" placeholder="Type a number">`,
+      );
+      await fillFormFromVault({ ...vault, answers });
+      return (document.getElementById('q') as HTMLInputElement).value;
+    };
+    expect(await ask('How many years of professional experience do you have with Kubernetes?')).toBe(
+      '',
+    );
+    expect(await ask('How many years of Python experience do you have?')).toBe('6');
+    expect(await ask('How many total years of professional experience do you have?')).toBe('9');
+  });
+
   it('does not double-fill a field the ATS pass already handled', async () => {
     // #email matches both the Greenhouse map and the generic /e-?mail/ rule.
     document.body.innerHTML = applicationForm(

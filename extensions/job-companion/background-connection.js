@@ -2,6 +2,7 @@
 // is paired with (fingerprint), whether the token still works (needsReconnect),
 // and the token's own lifecycle (pairing-code redeem, rotation, revocation).
 import { PRODUCTION_WORKSPACE_ORIGINS } from './workspace-origins.js';
+import { aiApplyHandOffText } from './ai-apply-controls.js';
 
 export const CONNECTION_HEALTH_KEY = 'linearJobConnectionHealthV1';
 export const ROTATION_STATE_KEY = 'linearJobTokenRotationV1';
@@ -106,6 +107,11 @@ export function createConnectionLifecycle(deps) {
       stored?.tokenId && stored.tokenId === (await tokenId(current.connectionToken)),
     );
     return { needsReconnect, reason: needsReconnect ? String(stored.reason || '') : '' };
+  }
+
+  /** AI Apply cannot start with a key the server refused: only pairing again helps. */
+  async function requireAcceptedToken() {
+    if ((await health()).needsReconnect) throw new Error(aiApplyHandOffText('reconnect'));
   }
 
   async function accountFingerprint() {
@@ -261,6 +267,7 @@ export function createConnectionLifecycle(deps) {
     noteAuthFailure,
     noteAuthSuccess,
     health,
+    requireAcceptedToken,
     accountFingerprint,
     verifyAccountFingerprint,
     revokeToken,

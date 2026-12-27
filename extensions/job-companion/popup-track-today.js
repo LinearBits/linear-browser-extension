@@ -234,6 +234,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
         targetType: 'local_reminder',
         fingerprint: item.fingerprint,
         canonicalUrl: item.canonicalUrl,
+        applicationId: item.applicationId || '',
         jobTitle: item.title,
         company: item.company,
         dueAt: item.targetDate,
@@ -245,9 +246,22 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     const listed = new Set(
       serverDue.map((item) => followUpUrlKey(item.applyUrl || item.canonicalUrl)).filter(Boolean),
     );
+    // Once Linear Jobs answers, a tracked application's own date decides. The reply
+    // still lists the browser reminders whose date it has not received yet.
+    const answered = Array.isArray(followUpRes?.items) && !followUpRes.offline;
+    const unsentIds = new Set(
+      (answered ? followUpRes.items : [])
+        .filter((item) => item?.targetType === 'local_reminder')
+        .map((item) => item.applicationId)
+        .filter(Boolean),
+    );
     const due = [
       ...serverDue,
-      ...localDue.filter((item) => !listed.has(followUpUrlKey(item.canonicalUrl))),
+      ...localDue.filter(
+        (item) =>
+          !listed.has(followUpUrlKey(item.canonicalUrl)) &&
+          (!answered || !item.applicationId || unsentIds.has(item.applicationId)),
+      ),
     ];
 
     const unavailable = state.settings?.connected && (!followUpRes || followUpRes.offline);
@@ -317,7 +331,10 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
           updateReminder(
             [done],
             'clearFollowUpReminder',
-            { job: { fingerprint: item.fingerprint, canonicalUrl: item.canonicalUrl } },
+            {
+              job: { fingerprint: item.fingerprint, canonicalUrl: item.canonicalUrl },
+              ...(item.applicationId ? { applicationId: item.applicationId } : {}),
+            },
             'Follow-up cleared.',
           ),
         );
@@ -350,6 +367,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
           targetType: item.targetType,
           applicationId: item.applicationId || '',
           contactId: item.contactId || '',
+          applyUrl: item.applyUrl || '',
         };
         const buttons = [snoozeBtn, doneBtn];
         snoozeBtn.addEventListener('click', () =>

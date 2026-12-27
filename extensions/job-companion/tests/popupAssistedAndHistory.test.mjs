@@ -154,3 +154,126 @@ test('Mark Applied +3d sets nextFollowUpAt and shows active reminder', async (t)
   assert.ok(appliedCall?.nextFollowUpAt);
   assert.equal($('activeReminder').hidden, false);
 });
+
+const twoResumes = {
+  getCompanionBootstrap: () => ({ activeResumeId: 'main' }),
+  listResumes: () => ({
+    activeResumeId: 'main',
+    items: [
+      { id: 'newest', title: 'Newest' },
+      { id: 'main', title: 'Main', variants: [{ id: 'ust', label: 'UST' }] },
+    ],
+  }),
+};
+const resumeOf = ({ resumeId, resumeVariantId, resumeChosen }) => ({ resumeId, resumeVariantId, resumeChosen });
+const shortDate = (iso) =>
+  new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso));
+const APPLIED_AT = '2026-12-01T12:00:00Z';
+const none = { resumeId: undefined, resumeVariantId: undefined, resumeChosen: undefined };
+
+test('a save, Mark applied and AI Apply name a résumé only when the person picked one', async (t) => {
+  const { $, sent } = await mount(t, {
+    ...twoResumes,
+    inspect: () => ({
+      job,
+      status: { status: 'saved', application: { id: 'app-1', resumeId: 'main', resumeVariantId: 'ust' } },
+    }),
+    importAndAiApply: () => ({ status: 'saved', queued: true }),
+    markApplied: () => ({ status: 'applied' }),
+  });
+  const last = (action) => resumeOf(sent.findLast((message) => message.action === action));
+  $('tab-apply').click();
+  await flush();
+  assert.equal($('applyResumeSelect').value, 'main::ust');
+  $('importAiApply').click();
+  await flush();
+  assert.deepEqual(last('importAndAiApply'), none);
+
+  const chip = $('applyResumeChips').querySelector('[data-value="newest"]');
+  chip.focus();
+  chip.click();
+  assert.equal($('applyResumeSelect').value, 'newest');
+  const pressed = $('applyResumeChips').querySelector('[aria-pressed="true"]');
+  assert.equal(pressed.dataset.value, 'newest');
+  assert.ok($('applyResumeChips').ownerDocument.activeElement === pressed, 'the picked chip keeps the keyboard');
+  const chosen = { resumeId: 'newest', resumeVariantId: undefined, resumeChosen: true };
+  $('importAiApply').click();
+  await flush();
+  assert.deepEqual(last('importAndAiApply'), chosen);
+  $('applied').click();
+  await flush();
+  assert.deepEqual(last('markApplied'), chosen);
+});
+
+test('the résumé attached on the page is the one recorded', async (t) => {
+  const { $, sent } = await mount(t, {
+    ...twoResumes,
+    fill: () => ({ count: 1 }),
+    formAssist: ({ op }) => (op === 'attach' ? { fields: [{ role: 'resume', label: 'CV' }], report: null } : { report: null }),
+    markApplied: () => ({ status: 'applied', applicationId: 'app-1' }),
+  });
+  $('smartFillAttachBtn').click();
+  await flush();
+  $('markAppliedFollow3dBtn').click();
+  await flush();
+  assert.deepEqual(resumeOf(sent.findLast(({ action }) => action === 'markApplied')), {
+    resumeId: 'main',
+    resumeVariantId: undefined,
+    resumeChosen: true,
+  });
+  assert.match($('status').textContent, /^Marked Applied · follow-up set for /);
+});
+
+test('a follow-up on an application already sent leaves its stage, date and résumé alone', async (t) => {
+  let reply = { synced: true };
+  const { $, sent } = await mount(t, {
+    ...twoResumes,
+    inspect: () => ({
+      job,
+      status: { status: 'interviewing', application: { id: 'app-1', appliedAt: APPLIED_AT } },
+    }),
+    setFollowUpReminder: () => reply,
+  });
+  assert.equal($('quickApplyLogLabel').textContent, 'Update follow-up');
+  assert.equal($('markAppliedFollow3dBtn').textContent, '+3d');
+  $('markAppliedFollow7dBtn').click();
+  await flush();
+  assert.equal(sent.some(({ action }) => action === 'markApplied'), false);
+  const request = sent.find(({ action }) => action === 'setFollowUpReminder');
+  assert.equal(request.applicationId, 'app-1');
+  assert.equal('nextAction' in request, false);
+  assert.ok($('quickAppliedSummary').textContent.startsWith(`Applied ${shortDate(APPLIED_AT)} · Follow up `));
+  assert.match($('status').textContent, /^Follow-up set for [^.]+\.$/);
+
+  reply = { rejected: true };
+  $('markAppliedFollow3dBtn').click();
+  await flush();
+  assert.match($('status').textContent, /did not accept it/);
+  assert.equal($('status').className, 'warn');
+});
+
+test('the applied message says what Linear Jobs did with the stage', async (t) => {
+  const { $ } = await mount(t, {
+    inspect: () => ({ job, status: { status: 'saved', application: { id: 'app-1', appliedAt: APPLIED_AT } } }),
+    markApplied: () => ({ status: 'offer', applicationId: 'app-1' }),
+  });
+  $('markAppliedFollow3dBtn').click();
+  await flush();
+  assert.match($('status').textContent, /^Follow-up set for [^.]+\. The stage is still Offer\.$/);
+  assert.ok($('quickAppliedSummary').textContent.startsWith(`Applied ${shortDate(APPLIED_AT)} · `));
+});
+
+for (const [status, bar, row] of [
+  ['rejected', true, true],
+  ['withdrawn', true, true],
+  ['no_response', true, true],
+  ['tentative', true, true],
+  ['accepted', false, true],
+  ['in_progress', false, false],
+]) {
+  test(`the ${status} stage ${row ? 'offers no' : 'offers a'} follow-up to log`, async (t) => {
+    const { $ } = await mount(t, { inspect: () => ({ job, status: { status, application: { id: 'app-1' } } }) });
+    assert.equal($('quickApplyFollowUpBar').hidden, bar);
+    assert.equal($('quickApplyLogRow').hidden, row);
+  });
+}

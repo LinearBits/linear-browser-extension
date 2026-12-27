@@ -34,6 +34,8 @@ export function createBackgroundResumeFeatures(deps) {
     getAiApplyRunner,
     invalidateJobFitCache,
     recordActivity,
+    applicationSync = null,
+    rememberSavedJob = async () => {},
   } = deps;
 
   // Saved answers from /bootstrap never touch disk: session storage (cleared
@@ -292,7 +294,15 @@ export function createBackgroundResumeFeatures(deps) {
     }
     const settings = await getSettings();
     const clientEventId = uniqueId();
-    const payload = applicationPayload(job, 'saved', 'popup-ai-apply', clientEventId, options);
+    const [known, cutNotes] = await Promise.all([
+      applicationSync?.knownRecord(job),
+      options.notes ? applicationSync?.buildsOnCutNotes(job, options.notes) : false,
+    ]);
+    const payload = applicationPayload(job, 'saved', 'popup-ai-apply', clientEventId, {
+      ...options,
+      ...(cutNotes ? { notes: '' } : {}),
+      observedUpdatedAt: known?.server?.updatedAt || '',
+    });
     const data = await apiRequest(
       '/ai-apply/import-and-queue',
       {
@@ -335,6 +345,7 @@ export function createBackgroundResumeFeatures(deps) {
         Date.now(),
         { alreadyLocked: true },
       ).catch(() => {});
+      await rememberSavedJob(payload).catch(() => {});
     }).catch(() => {});
     const runner = getAiApplyRunner();
     const runnerState = await runner.getState({ refresh: true }).catch(() => null);

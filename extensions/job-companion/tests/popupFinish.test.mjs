@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 
 const html = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
-const source = readFileSync(new URL('../popup-finish.js', import.meta.url), 'utf8');
+const source = ['popup-helpers.js', 'popup-finish.js']
+  .map((name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8'))
+  .join('\n');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -29,10 +31,9 @@ function mount(t, handlers = {}) {
   const statuses = [];
   const ctx = {
     extensionApi: { runtime: { onMessage: { addListener: (listener) => (onMessage = listener) } } },
-    elements: {
-      applyResumeSelect: { value: 'resume-7' },
-    },
+    elements: {},
     state: {
+      activeResumeId: 'resume-7',
       settings: { apiBase: 'https://api.example.com' },
       job: {
         title: 'Engineer',

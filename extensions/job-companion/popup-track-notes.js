@@ -64,7 +64,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
         next.splice(idx, 1);
         setCurrentTags(next);
         renderTags();
-        queueSaveNotesTags();
+        queueSaveNotesTags('tags');
         const left = elements.tagsList.children || [];
         (left[Math.min(idx, left.length - 1)]?.querySelector?.('button') || elements.newTagInput)?.focus?.();
       });
@@ -189,7 +189,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     }
   }
 
-  function queueSaveNotesTags() {
+  // Only the edited field is sent, so the other one is never written from a stale copy.
+  function queueSaveNotesTags(field) {
     const revision = bumpNotesEditRevision();
     const key = noteKeyOf(state.job);
     if (!key) return;
@@ -201,7 +202,9 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     const notes = elements.candidateNotes.value.trim();
     const tags = [...getCurrentTags()];
     const applicationId = state.application?.id || '';
-    const draft = { notes, tags, failed: false };
+    const unsent = notesDrafts.get(key)?.edited || [];
+    const edited = field ? [...new Set([...unsent, field])] : ['notes', 'tags'];
+    const draft = { notes, tags, edited, failed: false };
     notesDrafts.set(key, draft);
     const save = async () => {
       pendingNotesSaves.delete(key);
@@ -209,8 +212,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       try {
         const res = await send('saveNotesTags', {
           key,
-          notes,
-          tags,
+          ...(edited.includes('notes') ? { notes } : {}),
+          ...(edited.includes('tags') ? { tags } : {}),
           applicationId,
         });
         outcome = notesSyncOutcome(res);
@@ -478,7 +481,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
   }
 
   function bindNotesAndOutboxEvents() {
-    elements.candidateNotes.addEventListener('input', () => queueSaveNotesTags());
+    elements.candidateNotes.addEventListener('input', () => queueSaveNotesTags('notes'));
 
     elements.addTagBtn.addEventListener('click', () => {
       const currentTags = getCurrentTags();
@@ -487,7 +490,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       if (val && !currentTags.includes(val)) {
         setCurrentTags([...currentTags, val]);
         renderTags();
-        queueSaveNotesTags();
+        queueSaveNotesTags('tags');
       }
       elements.newTagInput.value = '';
     });
@@ -508,7 +511,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       if (tag && !currentTags.includes(tag)) {
         setCurrentTags([...currentTags, tag]);
         renderTags();
-        queueSaveNotesTags();
+        queueSaveNotesTags('tags');
       }
     });
 

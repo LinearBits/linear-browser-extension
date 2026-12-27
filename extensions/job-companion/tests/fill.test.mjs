@@ -267,12 +267,27 @@ const PROVIDER_FIXTURES = {
   iCIMS: {
     href: 'https://careers-acme.icims.com/jobs/1/apply',
     support: 'core',
+    vault: { ...VAULT, location: 'Austin, TX, USA' },
+    expected: { city: 'Austin' },
     text: {
       firstName: () => el('input', { id: 'firstname' }),
       lastName: () => el('input', { id: 'lastname' }),
       email: () => el('input', { id: 'email', type: 'email' }),
       phone: () => el('input', { id: 'phone', type: 'tel' }),
-      location: () => el('input', { id: 'city' }),
+      city: () => el('input', { id: 'city' }),
+    },
+    file: () => el('input', { type: 'file' }),
+  },
+  BambooHR: {
+    href: 'https://acme.bamboohr.com/careers/1',
+    support: 'full',
+    vault: { ...VAULT, location: 'Austin, TX, USA' },
+    expected: { city: 'Austin' },
+    text: {
+      firstName: () => el('input', { name: 'firstName' }),
+      lastName: () => el('input', { name: 'lastName' }),
+      email: () => el('input', { name: 'email', type: 'email' }),
+      city: () => el('input', { name: 'city' }),
     },
     file: () => el('input', { type: 'file' }),
   },

@@ -833,3 +833,37 @@ test('two fills in a row leave no outline behind', async (t) => {
   t.mock.timers.tick(3000);
   assert.equal(byId('email').style.outline, '');
 });
+
+test('the résumé goes only to an upload that asks for it', async (t) => {
+  const { win } = mount(t, 'https://careers.example.com/jobs/1/apply', '');
+  const uploads = (html, options) => {
+    win.document.body.innerHTML = `<form>${html}</form>`;
+    const items = createFieldEngine().fileInputs(win.document, options);
+    return Object.fromEntries(items.map((item) => [item.el.id, item.role]));
+  };
+  assert.deepEqual(
+    uploads(`<fieldset><legend>Attach your résumé and other documents</legend>
+      <label for="cv">Resume</label><input id="cv" type="file">
+      <label for="letter">Cover letter</label><input id="letter" type="file">
+      <label for="grades">Transcript</label><input id="grades" type="file"></fieldset>`),
+    { cv: 'resume', letter: 'cover', grades: 'other' },
+  );
+  assert.deepEqual(uploads('<label for="a">Resume / Cover letter</label><input id="a" type="file">'), {
+    a: 'resume',
+  });
+  assert.deepEqual(uploads('<label for="a">Transcript</label><input id="a" type="file">'), {
+    a: 'other',
+  });
+  const generic = '<label for="a">Upload file</label><input id="a" type="file">';
+  assert.deepEqual(uploads(generic), { a: 'resume' });
+  assert.deepEqual(uploads(generic, { resumeKey: 'id:cv' }), { a: 'other' });
+});
+
+test('an option is matched by its own text before punctuation is ignored', async (t) => {
+  mount(t, 'https://careers.example.com/jobs/1/apply', '');
+  const { pickOption } = createFieldEngine();
+  const languages = ['C', 'C++', 'C#'];
+  assert.equal(pickOption(languages, 'C++'), 1);
+  assert.equal(pickOption(languages, 'C#'), 2);
+  assert.equal(pickOption(['C++', 'C#'], 'C'), -1);
+});

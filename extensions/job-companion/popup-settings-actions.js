@@ -78,6 +78,7 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
     if (sequence !== profileSequence || !state.settings.connected) return;
     state.bootstrap = boot;
     state.activeResumeId = boot.activeResumeId || '';
+    state.activeResumeVariantId = boot.activeResumeVariantId || '';
     if (state.job) renderInsights(state.job);
     getControllers().renderHomeProfile?.();
     if (boot.weeklyGoal) await loadWeeklyGoal().then(() => renderToday());
@@ -183,10 +184,14 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       if (changes.linearJobSettings || changes.linearJobConnectionHealthV1) {
         refreshConnection().catch(() => {});
       }
-      if (changes.linearJobOutbox) {
-        updateQueue(changes.linearJobOutbox.newValue?.length || 0);
-        if (state.activeTab === 'settings') loadOutboxDetails().catch(() => {});
-      }
+      if (changes.linearJobOutbox) updateQueue(changes.linearJobOutbox.newValue?.length || 0);
+      if (changes.linearJobDeadLetters)
+        updateQueue(state.outboxCount, changes.linearJobDeadLetters.newValue?.length || 0);
+      if (
+        (changes.linearJobOutbox || changes.linearJobDeadLetters) &&
+        state.activeTab === 'settings'
+      )
+        loadOutboxDetails().catch(() => {});
       if (changes.linearJobStatusCache) followStageChange(changes.linearJobStatusCache);
       if (changes.linearJobAiApply && !state.aiApply?.enabled && !state.aiApply?.active)
         refreshAiApply(false);

@@ -53,9 +53,9 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
       appendFact('Location rule', policy.remoteRestriction, elements.policyRadarFacts);
     }
     const needsVisa = state.bootstrap?.profileSummary?.requiresSponsorship === true;
-    const dealbreaker =
-      (needsVisa && policy.sponsorship === 'no') ||
-      (policy.clearance && policy.clearance !== 'none' && policy.citizenshipRequired);
+    const dealbreaker = needsVisa && policy.sponsorship === 'no';
+    const restricted =
+      policy.clearance && policy.clearance !== 'none' && policy.citizenshipRequired;
     // Eligibility conflicts promote above fit details so dealbreakers are hard to miss.
     const panel = elements.policyRadarCard;
     const anchor = dealbreaker ? elements.insightsPanel : elements.postingHealthCard?.nextElementSibling;
@@ -67,13 +67,21 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
         container.insertBefore(panel, anchor || null);
       }
     }
-    elements.policyRadarBadge.textContent = dealbreaker ? 'Mismatch Alert' : 'Clear';
-    elements.policyRadarBadge.className = `pill ${dealbreaker ? 'danger' : 'good'}`;
+    const [badge, tone, alert] = dealbreaker
+      ? [
+          'Mismatch Alert',
+          'danger',
+          'This posting does not offer sponsorship, and your Linear Jobs profile says you need it.',
+        ]
+      : restricted
+        ? ['Check', '', 'This posting asks for citizenship and a security clearance.']
+        : ['Clear', 'good', ''];
+    elements.policyRadarBadge.textContent = badge;
+    elements.policyRadarBadge.className = `pill ${tone}`.trim();
     if (elements.policyRadarAlert) {
-      elements.policyRadarAlert.hidden = !dealbreaker;
-      elements.policyRadarAlert.textContent = dealbreaker
-        ? 'This posting conflicts with your sponsorship or citizenship eligibility settings in Linear Jobs.'
-        : '';
+      elements.policyRadarAlert.hidden = !alert;
+      elements.policyRadarAlert.className = `banner ${dealbreaker ? 'banner-danger' : 'banner-info'}`;
+      elements.policyRadarAlert.textContent = alert;
     }
   }
 
@@ -375,8 +383,7 @@ globalThis.LinearJobPopupInsights = function createPopupInsights(ctx) {
     elements.primaryAction.hidden = !inline;
     elements.toggleJobTools.hidden = !hasJob;
     elements.stageControl.hidden = !isTrackedStatus(state.currentStatus) || !hasJob;
-    elements.applied.hidden =
-      isTrackedStatus(state.currentStatus) && state.currentStatus !== 'saved';
+    elements.applied.hidden = !canMarkApplied(state.currentStatus);
     for (const action of ['save', 'applied']) {
       const button = elements[action];
       const primary = details.action === action;
