@@ -17,7 +17,6 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
@@ -39,13 +38,17 @@ input, select, textarea, button { min-width: 0; max-width: 100%; }
     margin: 0;
     border-radius: 0;
   }
-  /* Only adjacent visible disclosures share an edge. */
-  .panel-grid > .sec:not([hidden]) ~ .sec { border-top: 0; }
-  .panel-grid > .sec:not(.sec:not([hidden]) ~ .sec) {
+  /* Only adjacent visible disclosures share an edge; other content between them ends the group. */
+  .panel-grid > .sec:not([hidden]) ~ .sec:not(:not(.sec) + *) { border-top: 0; }
+  .panel-grid > :not(.sec) + .sec { margin-top: 10px; }
+  .panel-grid > .sec:has(+ :not(.sec, [hidden])) { margin-bottom: 10px; }
+  .panel-grid > .sec:not(.sec:not([hidden]) ~ .sec),
+  .panel-grid > :not(.sec) + .sec {
     border-start-start-radius: var(--r-lg);
     border-start-end-radius: var(--r-lg);
   }
-  .panel-grid > .sec:not(:has(~ .sec:not([hidden]))) {
+  .panel-grid > .sec:not(:has(~ .sec:not([hidden]))),
+  .panel-grid > .sec:has(+ :not(.sec, [hidden])) {
     border-end-start-radius: var(--r-lg);
     border-end-end-radius: var(--r-lg);
   }

@@ -898,7 +898,7 @@ kbd,
 .apply-start {
   margin-bottom: 18px;
 }
-.apply-start .btn-row {
+.apply-start > .btn-row {
   margin: 14px 0 7px;
 }
 .apply-start .muted:not(:empty) {
