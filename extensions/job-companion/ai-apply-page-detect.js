@@ -45,6 +45,18 @@ export function registerAiApplyPageDetect() {
       /\bcertify|applicant s? ?certification|\battest|\baffirm\b|\bdeclar(?:e|ation)|truthful|(?:true|complete|correct) and accurate|accurate and (?:true|truthful|complete|correct)|information.{0,50}\b(?:true|accurate|correct)\b|(?:answers|statements|responses) (?:above|below|provided|given|made|contained|in|on|i) .{0,50}\b(?:true|accurate)\b|arbitration|waiver|release of claims|non.?disclosure|confidentiality agreement/;
     const PRIVACY_CONSENT_RE =
       /privacy|data protection|personal (data|information)|gdpr|consent to (the )?(processing|use)/;
+    // Consents that mention privacy but ask for something else.
+    const OTHER_ACT_RE =
+      /\bcredit\b|consumer report|investigat|\breferences?\b|contact.{0,40}(employer|supervisor|manager)|\bsms\b|\btexts\b|\btext messag|whatsapp|phone calls?|marketing|newsletter|promotion|receiv(e|ing).{0,40}(e ?mails?|communications?|updates|offers|alerts)|\brecording|be(ing)? recorded|record (the|my|your|this)|automated|artificial intelligence|\bai\b|biometric|facial|fingerprint|medical|\bhealth\b|genetic|photograph|likeness|assessment/;
+    const CITES_PRIVACY_RE =
+      /\b(as (described|set out|outlined|stated|explained|detailed|specified|provided)|in accordance|in line|according|consistent|subject|pursuant|under|per)\b.{0,60}(privacy|data protection|gdpr)/;
+    const DATA_USE_RE =
+      /(process|collect|\bus(e|ing)\b|stor(e|ing|age)|retain|retention|handl|transfer|shar(e|ing)).{0,60}(data|information|details|application|resume|\bcv\b)/;
+    const privacyOnly = (signature) =>
+      PRIVACY_CONSENT_RE.test(signature) &&
+      !LEGAL_ATTEST_RE.test(signature) &&
+      !OTHER_ACT_RE.test(signature) &&
+      (!CITES_PRIVACY_RE.test(signature) || DATA_USE_RE.test(signature));
     const CONTRACT_TERMS_RE = /\bterms\b|\bconditions\b|\bagreement\b|\bcontract\b/;
     const SIGNATURE_RE =
       /signature|sign your (full )?name|type your (full |legal )?name|i hereby|i certify|i attest|i acknowledge|digital sign|e sign/;
@@ -544,10 +556,7 @@ export function registerAiApplyPageDetect() {
           label: cleanLabel(label) || 'Terms and conditions',
           required,
           attestation,
-          autoAllowed:
-            PRIVACY_CONSENT_RE.test(signature) &&
-            !CONTRACT_TERMS_RE.test(visibleText) &&
-            !attestation,
+          autoAllowed: privacyOnly(signature) && !CONTRACT_TERMS_RE.test(visibleText),
         });
       }
       return out;
@@ -558,7 +567,7 @@ export function registerAiApplyPageDetect() {
       NOT_CONSENT,
       LEGAL_ATTEST_RE,
       DECLARATION_RE,
-      PRIVACY_CONSENT_RE,
+      privacyOnly,
       CONTRACT_TERMS_RE,
       SIGNATURE_RE,
       CAPTCHA_FIELD,

@@ -1852,6 +1852,60 @@ describe('AI Apply runner', () => {
     }
   });
 
+  it('agrees only to privacy notices, never to another act that mentions privacy', async () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const run = async (consents: string[], control: 'checkbox' | 'radio' | 'select') => {
+      const field = (text: string, i: number) => {
+        if (control === 'checkbox')
+          return `<div><label><input id="c${i}" type="checkbox" required> ${text}</label></div>`;
+        if (control === 'radio')
+          return `<fieldset><legend>${text} *</legend><label><input id="c${i}" type="radio" name="r${i}" value="y" required> Yes</label>
+            <label><input type="radio" name="r${i}" value="n" required> No</label></fieldset>`;
+        return `<div><label for="c${i}">${text} *</label><select id="c${i}" required><option value="">Select</option><option>Yes</option><option>No</option></select></div>`;
+      };
+      const site: Site = () => ({
+        html: `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+          <label for="email">Email</label><input id="email" type="email" required>
+          ${consents.map(field).join('')}<button type="submit">Submit application</button></form>`,
+      });
+      const server = createServer({
+        claim: claimFor({ applyUrl, ats: 'generic', policy: { acceptRequiredConsents: true } }),
+        answers: (body: any) => ({
+          answers: body.questions.map((q: any) => ({ key: q.key, answer: '', source: 'none' })),
+        }),
+      } as any);
+      const { browser, runner } = harness(site, server);
+      await runner.tick();
+      const given = consents.map((_, i) => {
+        const el = browser.doc(41).getElementById(`c${i}`) as any;
+        return control === 'select' ? el.value !== '' : el.checked;
+      });
+      return { given, finish: server.find('/finish')[0]?.body, scripts: browser.log.scripts };
+    };
+    const others = [
+      'Do you consent to a credit check as described in our Privacy Policy?',
+      'I authorize a consumer report under the Privacy Policy',
+      'I agree to receive text messages as set out in the Privacy Policy',
+      'I agree that you may contact my current employer. See our Privacy Policy',
+      'I consent to the recording of my interview, see the Privacy Policy',
+      'I consent to automated decisions about my personal data',
+      'I agree to the Privacy Policy and to receiving job alerts',
+      'Do you agree to a home visit in accordance with our Privacy Policy?',
+    ];
+    const notices = [
+      'I have read and agree to the Acme Privacy Policy',
+      'I consent to the processing of my personal data in accordance with the Privacy Notice',
+      'I acknowledge the data protection notice for applicants',
+    ];
+    for (const control of ['checkbox', 'radio', 'select'] as const) {
+      const other = await run(others, control);
+      expect(other.given, control).toEqual(others.map(() => false));
+      expect(other.finish.outcome, control).toBe('needs_user');
+      expect(other.scripts, control).not.toContain('advance');
+      expect((await run(notices, control)).given, control).toEqual(notices.map(() => true));
+    }
+  });
+
   it('does not treat an arbitration agreement as privacy consent', async () => {
     const applyUrl = 'https://careers.acme.test/apply';
     const site: Site = () => ({

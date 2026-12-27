@@ -53,7 +53,7 @@ export function registerAiApplyPageFields() {
       NOT_CONSENT,
       LEGAL_ATTEST_RE,
       DECLARATION_RE,
-      PRIVACY_CONSENT_RE,
+      privacyOnly,
       CONTRACT_TERMS_RE,
       SIGNATURE_RE,
       CAPTCHA_FIELD,
@@ -418,7 +418,7 @@ export function registerAiApplyPageFields() {
             !accept ||
             (consentItem
               ? !consentItem.autoAllowed
-              : !PRIVACY_CONSENT_RE.test(signature) || CONTRACT_TERMS_RE.test(norm(field.label)))
+              : !privacyOnly(signature) || CONTRACT_TERMS_RE.test(norm(field.label)))
           ) {
             consentBlocked.push(field.label);
             continue;
