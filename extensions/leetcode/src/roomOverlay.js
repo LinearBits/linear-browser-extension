@@ -67,7 +67,7 @@
             position: fixed;
             bottom: 24px;
             right: 24px;
-            z-index: 2147483647;
+            z-index: 2147483645;
             display: flex;
             align-items: center;
             gap: 4px;
@@ -386,11 +386,11 @@
 
           <div class="lb-drawer-body" id="lb-drawer-body">
             <div>
-              <div class="lb-section-title">Spatial Pattern</div>
+              <div class="lb-section-title" id="lb-room-pattern"></div>
               <h2 class="lb-room-title" id="lb-room-title" aria-live="polite"></h2>
               <div id="lb-picker-wrap" hidden style="margin-top: 10px;">
-                <label for="lb-room-picker" class="lb-section-title" style="display:block;margin-bottom:4px;">Pick a pattern room</label>
-                <select id="lb-room-picker" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--lb-line);background:var(--lb-surface);color:var(--lb-text);font:inherit;"></select>
+                <label for="lb-room-picker" id="lb-picker-label" class="lb-section-title" style="display:block;margin-bottom:4px;"></label>
+                <select id="lb-room-picker" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--lb-line);background:var(--lb-surface);color:var(--lb-text);font:inherit;font-size:13px;"></select>
               </div>
               <dl class="lb-meta">
                 <div><dt>Guide</dt><dd id="lb-room-guide"></dd></div>
@@ -452,15 +452,23 @@
     }
 
     function updateRoom(room, { keepPicker = false } = {}) {
-      const { roomTitle, character, district, spatialCue, invariant, roomUrl, matched } = room;
+      const { pattern, roomTitle, character, district, spatialCue, invariant, roomUrl, matched, guessed } = room;
+      shadowRoot.getElementById('lb-room-pattern').textContent =
+        matched === false ? 'Spatial Pattern' : `Pattern: ${pattern}`;
       shadowRoot.getElementById('lb-room-title').textContent = roomTitle;
       shadowRoot.getElementById('lb-room-guide').textContent = character;
       shadowRoot.getElementById('lb-room-district').textContent = district;
       const pickerWrap = shadowRoot.getElementById('lb-picker-wrap');
-      if (pickerWrap) pickerWrap.hidden = !keepPicker && matched !== false;
+      if (pickerWrap) pickerWrap.hidden = !keepPicker && matched !== false && !guessed;
       if (!keepPicker) {
+        shadowRoot.getElementById('lb-picker-label').textContent = guessed
+          ? 'Guessed from the title. Wrong pattern? Pick a room'
+          : 'Pick a pattern room';
         const picker = shadowRoot.getElementById('lb-room-picker');
-        if (picker) picker.value = '';
+        const rooms = globalThis.LinearBitsRoomCatalog?.PATTERN_ROOMS || {};
+        if (picker) {
+          picker.value = guessed ? Object.keys(rooms).find((key) => rooms[key].roomUrl === roomUrl) || '' : '';
+        }
       }
       if (activeRoomUrl !== roomUrl) {
         activeRoomUrl = roomUrl;

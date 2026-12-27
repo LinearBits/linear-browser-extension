@@ -50,6 +50,13 @@ describe('LeetCode Extension Pattern Matcher', () => {
     const windowCustom = matchPatternRoom('longest-k-distinct-window');
     expect(windowCustom.linearBitsSlug).toBe('sliding-window');
 
+    expect(windowCustom.guessed).toBe(true);
+    expect(matchPatternRoom('minimum-window-substring').guessed).toBeUndefined();
+
+    // The keyword "sum" would send these to Prefix Sum.
+    expect(matchPatternRoom('path-sum').linearBitsSlug).toBe('binary-tree');
+    expect(matchPatternRoom('minimum-path-sum').linearBitsSlug).toBe('dynamic-programming');
+
     const fallback = matchPatternRoom('some-unknown-problem');
     expect(fallback.matched).toBe(false);
     expect(fallback.pattern).toBe('Unmatched Pattern');

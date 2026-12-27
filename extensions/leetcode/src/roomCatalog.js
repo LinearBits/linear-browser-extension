@@ -123,11 +123,18 @@
     'binary-tree-level-order-traversal': 'tree-traversal',
     'lowest-common-ancestor-of-a-binary-search-tree': 'tree-traversal',
     'diameter-of-binary-tree': 'tree-traversal',
+    'path-sum': 'tree-traversal',
+    'path-sum-ii': 'tree-traversal',
+    'path-sum-iii': 'tree-traversal',
+    'sum-root-to-leaf-numbers': 'tree-traversal',
+    'sum-of-left-leaves': 'tree-traversal',
     'climbing-stairs': 'dynamic-programming',
     'coin-change': 'dynamic-programming',
     'house-robber': 'dynamic-programming',
     'longest-increasing-subsequence': 'dynamic-programming',
     'partition-equal-subset-sum': 'dynamic-programming',
+    'minimum-path-sum': 'dynamic-programming',
+    'longest-palindromic-substring': 'dynamic-programming',
   };
 
   // `/learn/rooms-studio?palace=algorithms-house&chamber=<chamber>&ref=leetcode_ext`
@@ -142,6 +149,11 @@
 
   const PATTERN_ROOMS = Object.freeze(Object.fromEntries(
     Object.entries(ROOMS).map(([key, room]) => [key, Object.freeze({ ...room, matched: true, roomUrl: roomUrl(room) })]),
+  ));
+
+  // A keyword in the title is a guess, so the drawer offers the other rooms as well.
+  const GUESSED_ROOMS = Object.freeze(Object.fromEntries(
+    Object.entries(PATTERN_ROOMS).map(([key, room]) => [key, Object.freeze({ ...room, guessed: true })]),
   ));
 
   const UNMATCHED_ROOM = Object.freeze({
@@ -169,12 +181,12 @@
     const key = Object.prototype.hasOwnProperty.call(SLUG_MAP, slug) ? SLUG_MAP[slug] : undefined;
     if (key && Object.prototype.hasOwnProperty.call(PATTERN_ROOMS, key)) return PATTERN_ROOMS[key];
 
-    if (slug.includes('window') || slug.includes('substring')) return PATTERN_ROOMS['sliding-window'];
-    if (slug.includes('tree') || slug.includes('depth')) return PATTERN_ROOMS['tree-traversal'];
-    if (slug.includes('graph') || slug.includes('island')) return PATTERN_ROOMS['graph-bfs-dfs'];
-    if (slug.includes('stack') || slug.includes('temperature') || slug.includes('histogram')) return PATTERN_ROOMS['monotonic-stack'];
-    if (slug.includes('sum') || slug.includes('subarray')) return PATTERN_ROOMS['prefix-sum'];
-    if (slug.includes('dp') || slug.includes('coin') || slug.includes('robber')) return PATTERN_ROOMS['dynamic-programming'];
+    if (slug.includes('window') || slug.includes('substring')) return GUESSED_ROOMS['sliding-window'];
+    if (slug.includes('tree') || slug.includes('depth')) return GUESSED_ROOMS['tree-traversal'];
+    if (slug.includes('graph') || slug.includes('island')) return GUESSED_ROOMS['graph-bfs-dfs'];
+    if (slug.includes('stack') || slug.includes('temperature') || slug.includes('histogram')) return GUESSED_ROOMS['monotonic-stack'];
+    if (slug.includes('sum') || slug.includes('subarray')) return GUESSED_ROOMS['prefix-sum'];
+    if (slug.includes('dp') || slug.includes('coin') || slug.includes('robber')) return GUESSED_ROOMS['dynamic-programming'];
 
     return UNMATCHED_ROOM;
   }
