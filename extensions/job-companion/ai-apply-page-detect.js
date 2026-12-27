@@ -26,6 +26,7 @@ export function registerAiApplyPageDetect() {
       markedRequired,
       requiredBox,
       kindOf,
+      yesNoButtons,
       signatureOf,
       keyFor,
       findScope,
@@ -159,6 +160,11 @@ export function registerAiApplyPageDetect() {
     const CAPTCHA_WIDGETS =
       '.g-recaptcha, .h-captcha, .cf-turnstile, [data-hcaptcha-widget-id], #px-captcha, .px-captcha, #arkose-container, [id^="arkose" i], .frc-captcha, #challenge-stage, #challenge-form, #cf-challenge-running';
     const detectCaptcha = () => {
+      // Lever's hCaptcha takes no room until it asks something of a person.
+      const collapsed = (node) => {
+        const rect = node.getBoundingClientRect?.();
+        return Boolean(rect) && rect.width > 0 !== rect.height > 0;
+      };
       const frames = queryAll('iframe').filter((frame) => {
         const src = String(frame.getAttribute('src') || frame.src || '');
         const titled = /captcha|challenge|human verification/i.test(
@@ -167,13 +173,14 @@ export function registerAiApplyPageDetect() {
         if (!CAPTCHA_FRAME.test(src) && !titled) return false;
         if (/[?&]size=invisible/i.test(src)) return false;
         if (frame.closest('.grecaptcha-badge')) return false;
-        return visible(frame);
+        return visible(frame) && !collapsed(frame);
       });
       const widgets = queryAll(CAPTCHA_WIDGETS).filter(
         (widget) =>
           widget.getAttribute('data-size') !== 'invisible' &&
           !widget.closest('.grecaptcha-badge') &&
-          visible(widget),
+          visible(widget) &&
+          !collapsed(widget),
       );
       const title = String(document.title || '');
       const shortBody = getBodyText().slice(0, 1500);
@@ -513,6 +520,7 @@ export function registerAiApplyPageDetect() {
     const consentBoxes = (root) => {
       const out = [];
       for (const el of queryAll('input[type="checkbox"]', root).filter(present)) {
+        if (yesNoButtons(el).length) continue;
         const label = rawLabel(el);
         const box = el.closest(FIELD_BOX);
         const visibleText = norm(`${label} ${box ? ownText(box, 300) : ''}`);

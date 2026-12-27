@@ -48,6 +48,8 @@ export function registerFormAssist() {
         if ((kind === 'radio' || kind === 'checkbox') && el.name) {
           const root = el.form || el.getRootNode?.() || document;
           els = byRoot.get(root)?.get(`${kind}:${el.name}`) || [el];
+        } else if (kind === 'radio' && el.tagName === 'BUTTON') {
+          els = fe.yesNoButtons(el);
         }
         for (const item of els) grouped.add(item);
         const group = els.length > 1 || kind === 'radio';
@@ -63,7 +65,7 @@ export function registerFormAssist() {
       const { el, els, type } = field;
       if (els.some((item) => ctx.previewed(item))) return false;
       if (type === 'radio' || type === 'checkbox-group' || type === 'checkbox')
-        return !els.some((item) => item.checked);
+        return !els.some(fe.isChecked);
       if (type === 'file') return !(el.files && el.files.length);
       if (type === 'select') return ctx.selectEmpty(el);
       if (type === 'listbox') return fe.listboxEmpty(el);

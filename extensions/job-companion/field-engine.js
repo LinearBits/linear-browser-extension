@@ -286,7 +286,7 @@ export function registerFieldEngine() {
 
     // ---------------------------------------------------------------- labels
     const FIELD_BOX =
-      '[data-automation-id^="formField"], .field, .form-group, .form-field, .application-question, .question, .input-wrapper, .application-field, li';
+      '[data-automation-id^="formField"], .field, .form-group, .form-field, .application-question, .question, .input-wrapper, .application-field, .ashby-application-form-field-entry, li';
     const cleanLabel = (value) =>
       clip(
         String(value || '')
@@ -312,7 +312,11 @@ export function registerFieldEngine() {
         }
       }
       const wrap = el.closest?.('label');
-      if (wrap) add(ownText(wrap));
+      if (wrap) {
+        // Lever's <label> also wraps the field's status texts; its own label part says it all.
+        const own = wrap.querySelector('[class*="label" i]');
+        add(ownText(own && !own.contains(el) && before(own, el) && ownText(own) ? own : wrap));
+      }
       const labelledBy = el.getAttribute('aria-labelledby');
       if (labelledBy) {
         for (const id of labelledBy.split(/\s+/)) {
@@ -330,8 +334,12 @@ export function registerFieldEngine() {
       const aria = clip(el.getAttribute('aria-label'), 300);
       if (aria && !parts.includes(aria)) parts.push(aria);
       if (parts.length) return parts.join(' ');
-      const box = el.closest?.(FIELD_BOX);
-      if (box) {
+      for (
+        let box = el.closest?.(FIELD_BOX);
+        box && !parts.length;
+        box = box.parentElement?.closest(FIELD_BOX)
+      ) {
+        if (box.querySelectorAll('input:not([type="hidden"]), select, textarea').length > 1 && box !== el.closest(FIELD_BOX)) break;
         for (const label of box.querySelectorAll(
           'label, legend, [class*="label" i], [data-automation-id*="label" i], [class*="question" i]',
         )) {
@@ -390,6 +398,7 @@ export function registerFieldEngine() {
       return clip(first.getAttribute('aria-label') || first.name || '');
     };
     const optionLabel = (el) => {
+      if (el.tagName === 'BUTTON') return textOf(el, 160);
       const label = rawLabel(el);
       const question = el.getAttribute('aria-label');
       if (/(^|\.)linkedin\.com$/i.test(location.hostname) && question && label === question) {
@@ -419,8 +428,23 @@ export function registerFieldEngine() {
     const TEXT_TYPES = new Set([
       '', 'text', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
     ]);
+    // A Yes/No question drawn as two toggle buttons (Ashby). The page keeps the
+    // answer in aria-pressed, beside a hidden checkbox that cannot say "No".
+    const yesNoButtons = (el) => {
+      const group = el.closest?.('[role="group"], [role="radiogroup"], [class*="yesno" i]');
+      const buttons = group ? [...group.querySelectorAll('button[aria-pressed]')] : [];
+      const names = buttons.map((button) => norm(button.textContent)).sort();
+      return names.join() === 'no,yes' ? buttons : [];
+    };
+    const isChecked = (el) =>
+      el.tagName === 'BUTTON' ? el.getAttribute('aria-pressed') === 'true' : Boolean(el.checked);
+    // Lever's location field: a plain input that keeps only a place picked from its panel.
+    const suggestionPanel = (el) =>
+      el.parentElement?.querySelector(':scope > [class*="dropdown" i] > [class*="dropdown-results" i]') || null;
     const kindOf = (el) => {
       const tag = el.tagName;
+      if (tag === 'BUTTON' && el.hasAttribute('aria-pressed') && yesNoButtons(el).includes(el))
+        return 'radio';
       if (tag === 'TEXTAREA') return 'textarea';
       if (tag === 'SELECT') return 'select';
       if (tag === 'INPUT') {
@@ -434,7 +458,7 @@ export function registerFieldEngine() {
         ) {
           return type;
         }
-        if (el.getAttribute('role') === 'combobox') return 'listbox';
+        if (el.getAttribute('role') === 'combobox' || suggestionPanel(el)) return 'listbox';
         return TEXT_TYPES.has(type) ? 'text' : '';
       }
       if (el.getAttribute('aria-haspopup') === 'listbox' || el.getAttribute('role') === 'combobox')
@@ -464,12 +488,13 @@ export function registerFieldEngine() {
         ),
       );
     const FIELD_SELECTOR =
-      'input, textarea, select, [contenteditable="true"], [role="combobox"], button[aria-haspopup="listbox"]';
+      'input, textarea, select, [contenteditable="true"], [role="combobox"], button[aria-haspopup="listbox"], button[aria-pressed]';
     const fieldControls = (root) =>
       queryAll(FIELD_SELECTOR, root).filter((el) => {
         const kind = kindOf(el);
         if (!kind || kind === 'password' || kind === 'search') return false;
         if (el.closest?.('[role="listbox"]')) return false;
+        if (kind === 'checkbox' && yesNoButtons(el).length) return false;
         if (kind === 'checkbox' || kind === 'radio' || kind === 'file') return present(el);
         if (!visible(el) || el.disabled || el.readOnly) return false;
         return !searchish(el);
@@ -558,7 +583,7 @@ export function registerFieldEngine() {
       clip, norm, hash, escapeCss, sleep, settle, resetCaches, visible, present, enabled,
       shadowRoots, queryAll, byId, textOf, ownText, controlText, before, FIELD_BOX, cleanLabel,
       labelText, rawLabel, groupContainer, groupQuestion, optionLabel, markedRequired, requiredBox,
-      kindOf, signatureOf, searchish, FIELD_SELECTOR, fieldControls, keyFor, insideForm,
+      kindOf, yesNoButtons, isChecked, suggestionPanel, signatureOf, searchish, FIELD_SELECTOR, fieldControls, keyFor, insideForm,
       findScopes, findScope, scopeFields, NEWSLETTER, ...questionKinds(),
     };
     return { ...core, ...ns.createFieldWidgets(core, { idleMs, maxMs }) };

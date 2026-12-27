@@ -650,3 +650,127 @@ test('field-engine preserves rootsCache on attribute settle() and incrementally 
   assert.deepEqual(inputs.map((el) => el.id), ['in-b']);
   assert.equal(fullDocStarScans, 1, 'childList settle() scanned only added subtrees and pruned removed shadow host');
 });
+
+test('Yes and No buttons are one question that autofill answers and undo clears', async (t) => {
+  const { win } = mount(
+    t,
+    'https://jobs.ashbyhq.com/acme/1/application',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <label for="email">Email</label><input id="email" type="email">
+      <div class="ashby-application-form-field-entry"><label class="_required_x">Will you now or in the future require visa sponsorship?</label>
+        <div role="group" class="_yesno_x"><button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button><input type="checkbox" name="q1"></div></div>
+      <div role="group"><button type="button" aria-pressed="false">Bold</button><button type="button" aria-pressed="false">Italic</button></div>
+    </form>`,
+  );
+  const buttons = [...win.document.querySelectorAll('[aria-pressed]')];
+  for (const button of buttons.slice(0, 2)) {
+    button.addEventListener('click', () => {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      for (const other of buttons.slice(0, 2)) other.setAttribute('aria-pressed', String(on && other === button));
+    });
+  }
+  const pressed = () => buttons.map((button) => button.getAttribute('aria-pressed') === 'true');
+  const fe = createFieldEngine();
+  assert.deepEqual(
+    fe.fieldControls(win.document.body).map((el) => el.id || el.name || el.textContent),
+    ['resume', 'email', 'Yes', 'No'],
+  );
+  await injectedFill({ ...VAULT, needsSponsorship: false });
+  assert.deepEqual(pressed(), [false, true, false, false]);
+  await injectedUndo();
+  assert.deepEqual(pressed(), [false, false, false, false]);
+});
+
+const greenhouseSelect = (id, label) => `<div class="select"><div class="select__container">
+  <label id="${id}-label" for="${id}">${label}<span aria-hidden="true">*</span></label>
+  <div class="select-shell"><div class="select__control"><div class="select__value-container"><div class="select__placeholder">Select...</div>
+    <div class="select__input-container"><input class="select__input" id="${id}" type="text" role="combobox" aria-expanded="false" aria-required="true" aria-labelledby="${id}-label"></div></div></div></div></div></div>`;
+
+test('a Greenhouse dropdown opens on mouseup and shows its value beside the input', async (t) => {
+  const { win, byId } = mount(
+    t,
+    'https://job-boards.greenhouse.io/acme/jobs/1',
+    `<form aria-label="Job application">${greenhouseSelect('q1', 'Have you worked here before?')}</form>`,
+  );
+  const input = byId('q1');
+  const control = input.closest('.select__control');
+  control.addEventListener('mouseup', () => {
+    const open = input.getAttribute('aria-expanded') === 'true';
+    input.setAttribute('aria-expanded', String(!open));
+    byId('q1-list')?.remove();
+    if (open) return;
+    input.setAttribute('aria-controls', 'q1-list');
+    control.insertAdjacentHTML('afterend', '<div role="listbox" id="q1-list"><div role="option">Yes</div><div role="option">No</div></div>');
+    for (const option of byId('q1-list').children) {
+      option.addEventListener('click', () => {
+        control.querySelector('.select__value-container').insertAdjacentHTML('afterbegin', `<div class="select__single-value">${option.textContent}</div>`);
+        input.setAttribute('aria-expanded', 'false');
+        byId('q1-list').remove();
+      });
+    }
+  });
+  const fe = createFieldEngine({ idleMs: 20, maxMs: 200 });
+  assert.equal(fe.listboxEmpty(input), true);
+  assert.deepEqual((await fe.openListbox(input)).map((option) => option.textContent), ['Yes', 'No']);
+  await fe.closeListbox(input);
+  input.setAttribute('aria-expanded', 'false');
+  byId('q1-list')?.remove();
+  assert.equal(await fe.chooseListbox(input, 'No'), true);
+  assert.equal(win.document.querySelector('.select__single-value').textContent, 'No');
+  assert.equal(fe.listboxEmpty(input), false);
+});
+
+test('a Lever location keeps only a picked place, and its label leaves out the status texts', async (t) => {
+  const { win, byId } = mount(
+    t,
+    'https://jobs.lever.co/acme/1/apply',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div>
+        <div class="application-field"><input class="location-input" id="loc" type="text" name="location" required>
+          <div class="dropdown-container"><div class="dropdown-results"></div><div class="dropdown-no-results">No location found</div></div></div></label></li>
+      <li class="application-question custom-question"><div><div class="application-label"><div class="text">Which university did you attend?<span class="required">✱</span></div></div>
+        <div class="application-field"><select name="cards[1][field0]" required><option value="">Select...</option><option>MIT</option></select></div></div></li>
+    </form>`,
+  );
+  const input = byId('loc');
+  let picked = '';
+  input.addEventListener('keyup', () => {
+    const panel = win.document.querySelector('.dropdown-results');
+    if (input.value !== 'Austin') return;
+    panel.innerHTML = '<div>Austin, MN, USA</div><div>Austin, TX, USA</div>';
+    for (const place of panel.children)
+      place.addEventListener('click', () => {
+        picked = place.textContent;
+        input.value = picked;
+        panel.innerHTML = '';
+      });
+  });
+  input.addEventListener('blur', () => {
+    if (input.value !== picked) input.value = '';
+  });
+  const fe = createFieldEngine({ idleMs: 20, maxMs: 200 });
+  assert.equal(fe.cleanLabel(fe.rawLabel(input)), 'Current location');
+  assert.equal(fe.cleanLabel(fe.rawLabel(win.document.querySelector('select'))), 'Which university did you attend?');
+  assert.equal(await fe.chooseListbox(input, 'Austin, Texas, United States'), true);
+  assert.equal(input.value, 'Austin, TX, USA');
+  picked = '';
+  input.value = '';
+  assert.equal(await fe.chooseListbox(input, 'Austin'), false, 'two Austins and no state: not guessed');
+  assert.equal(input.value, '');
+});
+
+test('the résumé goes to the résumé upload, not to one that only autofills the form', async (t) => {
+  const { win } = mount(
+    t,
+    'https://jobs.ashbyhq.com/acme/1/application',
+    `<form aria-label="Job application">
+      <div class="_upload"><p>Autofill from resume</p><p>Upload your resume here to autofill key application fields.</p><input type="file" id="auto"></div>
+      <div role="group" aria-labelledby="up" aria-required="true"><div id="up">Resume/CV<span class="required">*</span></div><label for="cv">Attach</label><input type="file" id="cv"></div>
+    </form>`,
+  );
+  const inputs = createFieldEngine().fileInputs(win.document);
+  assert.deepEqual(
+    inputs.map((item) => [item.el.id, item.role, item.label, item.required]),
+    [['auto', 'autofill', inputs[0].label, false], ['cv', 'resume', 'Resume/CV', true]],
+  );
+});

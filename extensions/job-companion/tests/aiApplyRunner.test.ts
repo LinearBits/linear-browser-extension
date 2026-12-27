@@ -1823,6 +1823,24 @@ describe('AI Apply runner', () => {
     expect(browser.log.activated).toEqual([41]);
   });
 
+  it('says in plain words when the job site does not load', async () => {
+    const server = createServer({
+      claim: claimFor({ applyUrl: 'https://careers.acme.test/apply', ats: 'generic' }),
+    });
+    const { browser, runner } = harness(() => ({ html: '<p>Down</p>' }), server);
+    browser.chrome.scripting.executeScript = async () => {
+      throw new Error('Frame with ID 0 is showing error page');
+    };
+
+    await runner.tick();
+
+    const [finish] = server.find('/finish');
+    expect(finish.body.outcome).toBe('failed');
+    const said = JSON.stringify(server.find('/events').map((call: any) => call.body));
+    expect(said).toContain('The job page did not load');
+    expect(said).not.toContain('Frame with ID');
+  });
+
   it('hands off when the first inspected page is an unrecognized redirect', async () => {
     const applyUrl = 'https://careers.acme.test/apply';
     const site: Site = () => ({
@@ -2744,6 +2762,62 @@ describe('AI Apply page routine', () => {
       expect(win.document.getElementById('yes').checked).toBe(false);
       expect(win.document.getElementById('no').checked).toBe(!ambiguous);
     }
+  });
+
+  it('says when an employer page has no form because the job is closed', async () => {
+    const closed = [
+      '<h1>This job is no longer available</h1><p>Search our open roles.</p>',
+      '<h1>Sorry, we could not find anything here</h1><p>The job posting you are looking for might have closed, or it has been removed.</p>',
+      '<h1>Job not found</h1>',
+    ];
+    for (const html of closed) {
+      const { result } = await run('https://careers.acme.test/jobs/1', html, 'inspect');
+      expect(result).toMatchObject({ kind: 'unknown', jobClosed: true });
+    }
+    const open = await run('https://careers.acme.test/jobs/1', '<h1>Closing the loop</h1>', 'inspect');
+    expect(open.result.jobClosed).toBe(false);
+  });
+
+  it('asks and answers an Ashby question drawn as Yes and No buttons', async () => {
+    const question = (id: string, label: string, pressed = '') =>
+      `<div class="_fieldEntry_x ashby-application-form-field-entry"><label class="_heading_x _required_x ashby-application-form-question-title" for="${id}">${label}</label>
+        <div role="group" class="_yesno_x ashby-application-form-input-yesno">
+          <button type="button" aria-pressed="${pressed === 'yes'}" data-option="yes">Yes</button>
+          <button type="button" aria-pressed="${pressed === 'no'}" data-option="no">No</button>
+          <input type="checkbox" tabindex="-1" name="${id}">
+        </div></div>`;
+    const win = newWindow('https://jobs.ashbyhq.com/acme/1/application');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      ${question('relocate', 'Are you willing to relocate?')}
+      ${question('visa', 'Do you require visa sponsorship?')}
+      ${question('done', 'Have you worked here before?', 'no')}
+      <button type="submit">Submit Application</button></form>`;
+    for (const button of win.document.querySelectorAll('[data-option]')) {
+      button.addEventListener('click', () => {
+        for (const other of button.parentElement.querySelectorAll('button'))
+          other.setAttribute('aria-pressed', String(other === button));
+      });
+    }
+    const injected = injectPageAction(win);
+    const timing = pageTiming(win);
+    await injected('scope', timing);
+    const { questions } = await injected('complete', { ...timing, profile: {} });
+    expect(questions.map((q: any) => [q.label, q.type, q.options, q.required])).toEqual([
+      ['Are you willing to relocate?', 'radio', ['Yes', 'No'], true],
+      ['Do you require visa sponsorship?', 'radio', ['Yes', 'No'], true],
+    ]);
+    const applied = await injected('answer', {
+      ...timing,
+      answers: [
+        { key: questions[0].key, answer: 'Yes' },
+        { key: questions[1].key, answer: 'No' },
+      ],
+    });
+    expect(applied).toMatchObject({ applied: 2, unmatched: [] });
+    expect(
+      [...win.document.querySelectorAll('[aria-pressed="true"]')].map((b: any) => b.textContent),
+    ).toEqual(['Yes', 'No', 'No']);
+    expect((await injected('complete', { ...timing, profile: {} })).questions).toEqual([]);
   });
 
   it('detects confirmations only after the runner submitted, by heading, new body text, or success URL', async () => {
