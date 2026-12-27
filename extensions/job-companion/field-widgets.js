@@ -311,12 +311,12 @@ export function registerFieldWidgets() {
         const role = /\bauto ?fill\b/.test(signature)
           ? 'autofill'
           : /cover/.test(signature)
-          ? 'cover'
-          : /resume|curriculum|\bcv\b/.test(signature)
-            ? 'resume'
-            : PHOTO_FIELD.test(signature)
-              ? 'photo'
-              : 'other';
+            ? 'cover'
+            : /resume|curriculum|\bcv\b/.test(signature)
+              ? 'resume'
+              : PHOTO_FIELD.test(signature)
+                ? 'photo'
+                : 'other';
         const required =
           Boolean(el.required) ||
           el.getAttribute('aria-required') === 'true' ||
@@ -334,7 +334,7 @@ export function registerFieldWidgets() {
         };
       });
       if (fallback && !described.some((item) => item.role === 'resume')) {
-        const fallback = 
+        const fallback =
           described.find((item) => item.role === 'other') ||
           described.find((item) => item.role === 'autofill');
         if (fallback) fallback.role = 'resume';
