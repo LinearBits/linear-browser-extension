@@ -15,6 +15,9 @@ export { createEgressProxy, isBlockedIpAddress, isLoopbackApiBase, isPublicWorke
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+/** A setup problem the operator can fix, worded for the terminal. */
+class WorkerSetupError extends Error {}
+
 // The API reads it as X-Companion-Version: the runner's minimum is enforced on every AI Apply route.
 export async function workerVersion() {
   const pkg = JSON.parse(await readFile(join(here, 'package.json'), 'utf8'));
@@ -23,19 +26,21 @@ export async function workerVersion() {
 
 export function configuration(env = process.env, args = process.argv.slice(2)) {
   const configuredUrl = env.AI_APPLY_API_URL?.trim();
-  if (!configuredUrl) throw new Error('Set AI_APPLY_API_URL to the API that issued the connection token.');
+  if (!configuredUrl) throw new WorkerSetupError('Set AI_APPLY_API_URL to the API that issued the connection token.');
   const api = URL.parse(configuredUrl);
   if (!api || api.username || api.password || api.href !== `${api.origin}/`) {
-    throw new Error('AI_APPLY_API_URL must be an origin without credentials, path or query.');
+    throw new WorkerSetupError('AI_APPLY_API_URL must be an origin without credentials, path or query.');
   }
   if (api.protocol !== 'https:' && !(api.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(api.hostname))) {
-    throw new Error('The API requires HTTPS (loopback HTTP is allowed for local tests).');
+    throw new WorkerSetupError('The API requires HTTPS (loopback HTTP is allowed for local tests).');
   }
   if (!env.AI_APPLY_TOKEN_FILE || !env.AI_APPLY_PROFILE_DIR) {
-    throw new Error('Set AI_APPLY_TOKEN_FILE and AI_APPLY_PROFILE_DIR for this account.');
+    throw new WorkerSetupError('Set AI_APPLY_TOKEN_FILE and AI_APPLY_PROFILE_DIR for this account.');
   }
   for (const arg of args) {
-    if (!['--headed', '--resume', '--once'].includes(arg)) throw new Error('Unknown worker option.');
+    if (!['--headed', '--resume', '--once'].includes(arg)) {
+      throw new WorkerSetupError(`Unknown worker option: ${arg}. Use --headed, --resume or --once.`);
+    }
   }
   return {
     apiBase: api.origin,
@@ -91,7 +96,7 @@ export function resolveJobCompanionDir(env = process.env) {
       // Fall through to the descriptive error below.
     }
   }
-  throw new Error(
+  throw new WorkerSetupError(
     `Unable to locate Job Companion runner sources (checked: ${candidates.join(', ')}). ` +
       'Run the worker from a LinearBits/linear-browser-extension checkout or set LINEARBITS_BROWSER_EXTENSION_ROOT.',
   );
@@ -138,7 +143,7 @@ export async function bindProfile(profileDir, apiBase, token) {
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
     if (await readFile(file, 'utf8') !== binding) {
-      throw new Error(PROFILE_BOUND_MESSAGE);
+      throw new WorkerSetupError(PROFILE_BOUND_MESSAGE);
     }
   }
 }
@@ -177,9 +182,24 @@ export async function pruneStalePages(context, status) {
   return stale.length;
 }
 
+async function readToken(file) {
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    throw new WorkerSetupError(`Cannot read the connection token file ${file} (${error.code}).`);
+  }
+  const token = text.trim();
+  if (!/^ljx_[A-Za-z0-9_-]+$/.test(token)) {
+    throw new WorkerSetupError(
+      `Invalid connection token file ${file}. Save only the key that starts with ljx_ in it.`,
+    );
+  }
+  return token;
+}
+
 export async function startWorker(config, chromium) {
-  const token = (await readFile(config.tokenFile, 'utf8')).trim();
-  if (!/^ljx_[A-Za-z0-9_-]+$/.test(token)) throw new Error('Invalid connection token file.');
+  const token = await readToken(config.tokenFile);
   await bindProfile(config.profileDir, config.apiBase, token);
   const extensionDir = join(config.profileDir, 'runner-extension');
   await prepareExtension(extensionDir, config.apiBase);
@@ -476,13 +496,25 @@ async function main() {
   if (exitCode) process.exitCode = exitCode;
 }
 
+// Only messages written here reach the terminal: a browser error can carry page or form text.
+export function failureMessage(error) {
+  if (error instanceof WorkerSetupError) return error.message;
+  const text = String(error?.message || '');
+  if (error?.code === 'ERR_MODULE_NOT_FOUND') {
+    return 'Playwright is not installed. Run `npm ci --prefix services/ai-apply-worker`.';
+  }
+  if (text.includes("Executable doesn't exist")) {
+    return 'Chromium is not installed. Run `npm --prefix services/ai-apply-worker run browser:install`.';
+  }
+  if (text.includes('ProcessSingleton')) {
+    return 'Another worker is using this browser profile. Stop it, or set AI_APPLY_PROFILE_DIR to another directory.';
+  }
+  return 'AI Apply worker stopped; check configuration, browser installation and API availability.';
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
-    console.error(
-      error?.message === PROFILE_BOUND_MESSAGE
-        ? PROFILE_BOUND_MESSAGE
-        : 'AI Apply worker stopped; check configuration, browser installation and API availability.',
-    );
+    console.error(failureMessage(error));
     process.exitCode = 1;
   });
 }

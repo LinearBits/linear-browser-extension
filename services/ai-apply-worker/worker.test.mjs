@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import net from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   bindProfile,
   configuration,
   createEgressProxy,
+  failureMessage,
   isBlockedIpAddress,
   isPublicWorkerTarget,
   prepareExtension,
@@ -1078,4 +1080,36 @@ test('worker Chromium launch args disable WebRTC non-proxied UDP and QUIC', asyn
   t.after(() => worker.close());
   assert.ok(capturedArgs.includes('--force-webrtc-ip-handling-policy=disable_non_proxied_udp'));
   assert.ok(capturedArgs.includes('--disable-quic'));
+});
+
+test('names the setup problem in the terminal and keeps other error text out of it', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-messages-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  const run = (args, env) =>
+    spawnSync(process.execPath, [fileURLToPath(new URL('./worker.mjs', import.meta.url)), ...args], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, AI_APPLY_PROFILE_DIR: join(dir, 'profile'), AI_APPLY_TOKEN_FILE: tokenFile, ...env },
+    });
+  const api = { AI_APPLY_API_URL: 'http://127.0.0.1:9' };
+
+  const noUrl = run([], {});
+  assert.equal(noUrl.status, 1);
+  assert.match(noUrl.stderr, /^Set AI_APPLY_API_URL/);
+  assert.match(run(['--head'], api).stderr, /^Unknown worker option: --head\./);
+
+  await assert.rejects(startWorker({ tokenFile }, {}), (error) => {
+    assert.match(failureMessage(error), /^Cannot read the connection token file .*\(ENOENT\)/);
+    return true;
+  });
+  await writeFile(tokenFile, 'secret-value');
+  await assert.rejects(startWorker({ tokenFile }, {}), (error) => {
+    assert.match(failureMessage(error), /^Invalid connection token file/);
+    assert.ok(!failureMessage(error).includes('secret-value'));
+    return true;
+  });
+
+  assert.match(failureMessage(new Error("Executable doesn't exist at /x")), /^Chromium is not installed/);
+  assert.match(failureMessage(new Error('Failed to create a ProcessSingleton')), /^Another worker is using/);
+  assert.match(failureMessage(new Error('page text: Jane Doe')), /^AI Apply worker stopped;/);
 });
