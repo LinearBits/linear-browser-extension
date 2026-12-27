@@ -154,14 +154,30 @@ async function workerContext(cdp, extensionId) {
     targetId: worker.targetId,
     flatten: true,
   });
-  const created = new Promise((resolve) =>
-    cdp.on('Runtime.executionContextCreated', (params, from) => {
-      if (from === sessionId) resolve(params.context.id);
-    }),
-  );
+  let contextId;
+  cdp.on('Runtime.executionContextCreated', (params, from) => {
+    if (from === sessionId) contextId = params.context.id;
+  });
   await cdp.send('Runtime.enable', {}, sessionId);
-  const contextId = await created;
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  // The worker is a target before its script has run, so wait for what the script defines.
+  const ready = async () => {
+    if (contextId === undefined) return false;
+    const { result } = await cdp.send(
+      'Runtime.evaluate',
+      {
+        expression: `Boolean(globalThis.chrome?.tabs) && typeof executeWithDeps === 'function' && typeof fillFormFromVault === 'function'`,
+        contextId,
+        returnByValue: true,
+      },
+      sessionId,
+    );
+    return result?.value === true;
+  };
+  const started = Date.now();
+  while (!(await ready().catch(() => false))) {
+    if (Date.now() - started > 15_000) throw new Error('The extension worker did not start');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   return async (body) => {
     const res = await cdp.send(
       'Runtime.evaluate',
