@@ -55,11 +55,11 @@
   const bridgeId = extApi?.runtime?.id || null;
   const commandChannel = bridgeId ? `${CHANNEL}:${bridgeId}` : CHANNEL;
 
-  let version = '0.8.0';
+  let version = '';
   try {
-    version = extApi?.runtime?.getManifest?.()?.version || version;
+    version = extApi?.runtime?.getManifest?.()?.version || '';
   } catch {
-    // Keep fallback version string.
+    // Restricted document or unavailable manifest.
   }
 
   try {
