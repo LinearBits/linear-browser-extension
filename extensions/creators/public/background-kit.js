@@ -95,6 +95,14 @@ export const kitActive = (kit) =>
   kit.zoom !== 1 ||
   kit.muted;
 
+const CAMERA_FAULTS = {
+  blocked:
+    'Chrome blocked the camera. Allow it for LinearBits Creators, then show the camera again.',
+  missing: 'No camera was found.',
+  busy: 'The camera could not start. Close any other app that is using it, then show the camera again.',
+  lost: 'The camera stopped. Check that it is plugged in, then show the camera again.',
+};
+
 export function createKitHandlers({
   targetTab,
   dockOpen,
@@ -207,11 +215,12 @@ export function createKitHandlers({
     return toPage(tab.id, { ...message, accent: colorOf(tab.id) ?? '#3ecf8e' });
   }
 
-  async function savePrefs(update) {
-    const next = normalizeKitPrefs(update(await readPrefs()));
-    await chrome.storage.local.set({ [KIT_PREFS_KEY]: next });
-    return next;
-  }
+  const savePrefs = (update) =>
+    serial(async () => {
+      const next = normalizeKitPrefs(update(await readPrefs()));
+      await chrome.storage.local.set({ [KIT_PREFS_KEY]: next });
+      return next;
+    });
 
   async function kitAction(message) {
     switch (message.action) {
@@ -338,7 +347,9 @@ export function createKitHandlers({
       case 'kit:camera-offer':
         return cameraOffer(message);
       case 'kit:camera-fault':
-        return cameraFailed(message.fault === 'missing' ? 'missing' : 'blocked');
+        return cameraFailed(
+          Object.hasOwn(CAMERA_FAULTS, message.fault) ? message.fault : 'blocked',
+        );
       case 'kit:check':
         return check();
       default:
@@ -391,10 +402,7 @@ export function createKitHandlers({
     cameraFrames.clear();
     tellDock({
       type: 'error',
-      error:
-        fault === 'blocked'
-          ? 'Chrome blocked the camera. Allow it for LinearBits Creators, then show the camera again.'
-          : 'No camera was found.',
+      error: CAMERA_FAULTS[fault],
     });
     await sync();
     broadcast();

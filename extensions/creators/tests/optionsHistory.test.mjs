@@ -9,11 +9,20 @@ const nodes = Object.fromEntries(
   }),
 );
 const removed = [];
+let onChanged;
+let removeFails = false;
 globalThis.document = { getElementById: (id) => nodes[id] };
 globalThis.chrome = {
   storage: {
-    local: { get: async () => ({}), remove: async (key) => void removed.push(key) },
-    onChanged: { addListener() {} },
+    local: {
+      get: async () => ({}),
+      remove: async (key) => {
+        if (removeFails) throw new Error('no');
+        removed.push(key);
+        onChanged({ [key]: { oldValue: [] } }, 'local');
+      },
+    },
+    onChanged: { addListener: (listener) => (onChanged = listener) },
   },
 };
 await import('../public/options-history.js');
@@ -33,4 +42,13 @@ test('a double-click on Delete all sessions only asks; a separate second click d
   await press(1);
   assert.equal(removed.length, 1);
   assert.equal(nodes['history-summary'].textContent, 'All saved sessions were deleted.');
+});
+
+test('a failed delete says so', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  removeFails = true;
+  await press(1);
+  await press(1);
+  removeFails = false;
+  assert.match(nodes['history-summary'].textContent, /Could not delete/);
 });

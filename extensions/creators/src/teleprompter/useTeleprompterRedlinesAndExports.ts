@@ -360,7 +360,8 @@ export function useTeleprompterRedlinesAndExports({
     if (!token) return;
     setEditingLineText((prev) => {
       if (strike && prev.includes(strike)) {
-        return prev.replace(strike, token);
+        // A function: `$&` or `$$` in the typed words is text, not a replacement pattern.
+        return prev.replace(strike, () => token);
       }
       return `${prev.trim()} ${token}`.trim();
     });

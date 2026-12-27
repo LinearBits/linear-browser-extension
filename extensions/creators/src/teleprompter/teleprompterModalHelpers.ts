@@ -168,6 +168,20 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** Words without punctuation or accents: speech recognition writes "resume" for "résumé". */
+export function plainWords(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_\s]/gu, '')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/** Chrome's reasons for a microphone it will not open, which waiting does not fix. */
+export const speechBlocked = (error: unknown): boolean =>
+  error === 'not-allowed' || error === 'service-not-allowed';
+
 export function speechRecognitionCtor(): (new () => unknown) | null {
   if (typeof window === 'undefined') return null;
   const speech = window as unknown as {

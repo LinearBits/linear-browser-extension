@@ -42,7 +42,7 @@ class FakeConnection extends EventTarget {
 }
 
 let listeners: Set<(message: unknown) => void>;
-let track: { stop: ReturnType<typeof vi.fn> };
+let track: EventTarget & { stop: ReturnType<typeof vi.fn> };
 let getUserMedia: ReturnType<typeof vi.fn>;
 const listen = (listener: (message: unknown) => void) => {
   listeners.add(listener);
@@ -64,7 +64,7 @@ const settle = () =>
 beforeEach(() => {
   FakeConnection.made = [];
   listeners = new Set();
-  track = { stop: vi.fn() };
+  track = Object.assign(new EventTarget(), { stop: vi.fn() });
   getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }));
   vi.stubGlobal('RTCPeerConnection', FakeConnection);
   Object.defineProperty(navigator, 'mediaDevices', {
@@ -155,6 +155,26 @@ test('a blocked or missing camera is reported, and no frame is offered anything'
   await settle();
   expect(missing.result.current).toBe('missing');
   expect(action).toHaveBeenLastCalledWith('kit:camera-fault', { fault: 'missing' });
+});
+
+test('a camera another app holds, or one that is unplugged, is named as that', async () => {
+  const action = vi.fn(async () => ({ ok: true }));
+  getUserMedia.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotReadableError' }));
+  const busy = renderHook(() => useDockCamera({ on: true, action, listen }));
+  await settle();
+  expect(busy.result.current).toBe('busy');
+  expect(action).toHaveBeenCalledWith('kit:camera-fault', { fault: 'busy' });
+  busy.unmount();
+
+  const lost = renderHook(() => useDockCamera({ on: true, action, listen }));
+  await settle();
+  expect(lost.result.current).toBe('live');
+  act(() => void track.dispatchEvent(new Event('ended')));
+  expect(lost.result.current).toBe('lost');
+  expect(action).toHaveBeenLastCalledWith('kit:camera-fault', { fault: 'lost' });
+  lost.unmount();
+  track.dispatchEvent(new Event('ended'));
+  expect(action).toHaveBeenCalledTimes(2);
 });
 
 test('a camera that opens after the bubble was switched off is closed at once', async () => {

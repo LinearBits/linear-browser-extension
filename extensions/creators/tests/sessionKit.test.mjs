@@ -362,3 +362,9 @@ test('a run sheet holds each page once and finds the page in front', () => {
   );
   assert.equal(normalizeRunSheet(made).length, 2, 'a made run sheet survives being stored');
 });
+
+test('sign-in keys of any common spelling never reach a published link', () => {
+  for (const key of ['jwt', 'sid', 'session_id', 'sessionId', 'csrf-token', 'access-key', 'auth'])
+    assert.equal(pageOf(`https://example.com/a?${key}=abc&tab=2`).url, 'https://example.com/a?tab=2');
+  assert.equal(pageOf('https://example.com/?author=me').url, 'https://example.com/?author=me');
+});

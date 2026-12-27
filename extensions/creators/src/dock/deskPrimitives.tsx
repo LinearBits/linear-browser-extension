@@ -53,13 +53,20 @@ export function useDraft(stored: string, save: (value: string) => void, delay = 
     latest.current = stored;
     setValue(stored);
   }, [stored]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const flush = () => {
       window.clearTimeout(timer.current);
-      if (dirty.current) saveRef.current(latest.current);
-    },
-    [],
-  );
+      if (!dirty.current) return;
+      dirty.current = false;
+      saveRef.current(latest.current);
+    };
+    // Closing the window never unmounts, so the last words typed are saved from here.
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
   const change = (next: string) => {
     dirty.current = true;
     latest.current = next;

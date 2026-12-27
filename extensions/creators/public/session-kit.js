@@ -21,7 +21,7 @@ const TRACKING =
   /^(utm_\w+|fbclid|gclid|gclsrc|dclid|gbraid|wbraid|gad_source|gad_campaignid|msclkid|yclid|twclid|ttclid|li_fat_id|mc_eid|mc_cid|mkt_tok|igshid|ref_src|srsltid|_hsenc|_hsmi|_gl|_ga)$/i;
 // Query keys that carry a sign-in or a signature. A link under a video must never hold one.
 const SECRET =
-  /^(access_token|id_token|refresh_token|auth_token|token|authorization|code|key|api_?key|sig|signature|secret|client_secret|password|passwd|pwd|otp|x-amz-.+|x-goog-.+)$/i;
+  /^(.*[_-]?token|auth|authorization|jwt|code|key|(api|access)[_-]?key|sig|signature|(client[_-]?)?secret|sid|session[_-]?id|credentials?|password|passwd|pwd|otp|x-amz-.+|x-goog-.+)$/i;
 const MAX_URL = 600;
 // A page passed in under two seconds was a redirect. An address that only changes its query
 // within ten seconds is one page being typed into or filtered, not a new page each time.

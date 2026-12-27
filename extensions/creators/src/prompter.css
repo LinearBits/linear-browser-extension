@@ -306,6 +306,20 @@ textarea:focus-visible {
   font-size: 12px;
 }
 
+/* In the pinned window the prompter fills the height, so the message lies over its foot. */
+.capture-error.is-floating {
+  position: fixed;
+  z-index: calc(var(--z-recording, 10000) + 2);
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--yt-rose);
+  border-radius: 6px;
+  background: var(--yt-surface-1);
+}
+
 .capture-paste {
   display: grid;
   gap: 10px;

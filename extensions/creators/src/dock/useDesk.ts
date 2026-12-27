@@ -140,7 +140,15 @@ export function useDesk({
     pending.current = {};
     if (Object.keys(patch).length) await actionRef.current('kit:prefs', { ...patch });
   }, []);
-  useEffect(() => () => void flushPrefs(), [flushPrefs]);
+  useEffect(() => {
+    // Closing the window never unmounts, so the last words typed are sent from here.
+    const onHide = () => void flushPrefs();
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      void flushPrefs();
+    };
+  }, [flushPrefs]);
   const savePrefs = useCallback(
     (patch: PrefsPatch) => {
       setPrefs((current) =>

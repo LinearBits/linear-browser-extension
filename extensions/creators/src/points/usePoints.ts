@@ -94,6 +94,12 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
     onSaveRef.current(text);
   }, []);
 
+  // Closing the window never unmounts, so an edit made just before it is saved from here.
+  useEffect(() => {
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [flush]);
+
   const change = useCallback(
     (next: PointNode[]) => {
       setNodes(next);

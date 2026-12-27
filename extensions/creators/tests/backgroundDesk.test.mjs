@@ -680,3 +680,66 @@ test('a slow first read cannot put back an older session over a newer one', asyn
     chrome.storage.session.get = realGet;
   }
 });
+
+test('changes sent at the same moment are all kept', async () => {
+  const { act, kit } = setup();
+  const [first, second] = await Promise.all([act('run:add-current'), act('run:add-current')]);
+  assert.equal(first.ok, true);
+  assert.equal(second.error, 'That page is already in the run sheet.');
+  assert.equal((await act('session:read')).run.items.length, 1);
+
+  await Promise.all([
+    act('session:set', { intro: 'Hello' }),
+    act('session:set', { outro: 'Goodbye' }),
+  ]);
+  const { prefs } = await act('session:read');
+  assert.deepEqual([prefs.intro, prefs.outro], ['Hello', 'Goodbye']);
+
+  await Promise.all([
+    kit.kitAction({ action: 'kit:prefs', pop: 'Free sheet' }),
+    kit.kitAction({ action: 'kit:prefs', card: { title: 'Two Sum' } }),
+  ]);
+  const saved = (await kit.kitAction({ action: 'kit:read' })).prefs;
+  assert.deepEqual([saved.pop, saved.card.title], ['Free sheet', 'Two Sum']);
+});
+
+test('deleting one saved session while another finishes loses neither change', async () => {
+  const { act } = setup();
+  await act('session:start');
+  clock += 60_000;
+  await act('session:finish');
+  const [old] = (await act('session:read')).history;
+  await act('session:start');
+  clock += 60_000;
+  await Promise.all([act('session:finish'), act('history:remove', { id: old.id })]);
+  const { history } = await act('session:read');
+  assert.equal(history.length, 1);
+  assert.notEqual(history[0].id, old.id);
+});
+
+test('a run sheet Chrome could not store is not shown as saved', async () => {
+  const { act } = setup();
+  const { set } = chrome.storage.local;
+  chrome.storage.local.set = async () => {
+    throw new Error('QUOTA_BYTES quota exceeded');
+  };
+  try {
+    await assert.rejects(act('run:add-current'));
+  } finally {
+    chrome.storage.local.set = set;
+  }
+  assert.equal((await act('session:read')).run.items.length, 0);
+});
+
+test('a camera fault is told apart: in use, unplugged, blocked', async () => {
+  const { kit } = setup();
+  for (const [fault, words] of [
+    ['busy', /other app/],
+    ['lost', /camera stopped/],
+    ['missing', /No camera/],
+    ['toString', /blocked/],
+  ]) {
+    await kit.kitAction({ action: 'kit:camera-fault', fault });
+    assert.match(notices.at(-1).error, words);
+  }
+});

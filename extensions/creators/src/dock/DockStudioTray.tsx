@@ -185,7 +185,11 @@ function CameraTab({ desk, captions, camera: feed, linked }: DockTrayProps) {
           ? 'Chrome blocked the camera. Allow the camera for LinearBits Creators in Chrome’s site settings, then show it again.'
           : kit.cameraFault === 'missing'
             ? 'No camera was found on this computer.'
-            : camera.on && feed === 'starting'
+            : kit.cameraFault === 'busy'
+              ? 'The camera could not start. Close any other app that is using it, then show it again.'
+              : kit.cameraFault === 'lost'
+                ? 'The camera stopped. Check that it is plugged in, then show it again.'
+                : camera.on && feed === 'starting'
               ? 'If Chrome asks for the camera in this window, allow it. The website never gets the camera.'
               : kit.captions.on
                 ? CAPTION_NOTES[captions]

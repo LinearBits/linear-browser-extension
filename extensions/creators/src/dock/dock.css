@@ -726,6 +726,10 @@ button.dock-target:hover {
   color: var(--dock-text);
 }
 
+.dock-mini.is-sure {
+  color: var(--dock-danger);
+}
+
 .dock-note,
 .dock-readout {
   margin: 0;
