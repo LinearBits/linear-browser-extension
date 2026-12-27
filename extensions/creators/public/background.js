@@ -594,4 +594,4 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.studioUrl) broadcast();
 });
 
-registerContextAndInstallListeners({ setTarget, openDock, liveWindow, deliver });
+registerContextAndInstallListeners({ setTarget, openDock, liveWindow, deliver, docks });

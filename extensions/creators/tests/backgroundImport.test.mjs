@@ -895,6 +895,22 @@ test('right-click on a LinearBits page focuses the element under the menu', asyn
     await flush();
     assert.equal(sentOfType('capture-command').length, count, 'other sites are ignored');
     assert.ok(sentOfType('capture-command').length > before);
+
+    const dock = connectDock();
+    const told = () => dock.received.filter((item) => item.type === 'error').at(-1)?.error ?? '';
+    try {
+      listeners.contextClicked({ menuItemId: 'capture-blur', frameId: 7 }, page);
+      await flush();
+      assert.match(told(), /embedded frame/);
+      chrome.tabs.sendMessage = async (tabId, value) =>
+        value.type === 'capture-context-target' ? null : realSend(tabId, value);
+      listeners.contextClicked({ menuItemId: 'capture-hide', frameId: 0 }, page);
+      await flush();
+      assert.match(told(), /Right-click it again/);
+      assert.equal(sentOfType('capture-command').length, count, 'nothing is drawn on a guess');
+    } finally {
+      dock.disconnect();
+    }
   } finally {
     chrome.tabs.sendMessage = realSend;
   }

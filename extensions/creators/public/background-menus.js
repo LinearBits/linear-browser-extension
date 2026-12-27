@@ -103,7 +103,13 @@ const CONTEXT_ACTIONS = {
   'capture-hide': { title: 'Hide this for the take', hide: true },
 };
 
-export function registerContextAndInstallListeners({ setTarget, openDock, liveWindow, deliver }) {
+export function registerContextAndInstallListeners({
+  setTarget,
+  openDock,
+  liveWindow,
+  deliver,
+  docks,
+}) {
   const RECORDING_PATTERNS = chrome.runtime.getManifest?.()?.content_scripts?.[0]?.matches ?? [
     'https://*/*',
     'http://*/*',
@@ -164,7 +170,14 @@ export function registerContextAndInstallListeners({ setTarget, openDock, liveWi
     });
   }
 
-  async function contextAction(menuItemId, tab) {
+  /** The dock is the only place that can say why nothing happened; one just opened needs a moment. */
+  async function tellDock(error) {
+    for (let tries = 0; !docks.size && tries < 30; tries += 1)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    for (const port of docks) port.postMessage({ type: 'error', error });
+  }
+
+  async function contextAction(menuItemId, tab, frameId = 0) {
     if (!recordingUrl(tab?.url)) return;
     await setTarget(tab);
     if (menuItemId === 'capture-dock') {
@@ -179,21 +192,29 @@ export function registerContextAndInstallListeners({ setTarget, openDock, liveWi
     }
     const action = CONTEXT_ACTIONS[menuItemId];
     if (!action) return;
+    // The page never sees a click inside a frame, and would answer with an older one.
+    if (frameId) {
+      await tellDock('That is inside an embedded frame. Right-click the page around it.');
+      return;
+    }
     const picked = await chrome.tabs
       .sendMessage(tab.id, { type: 'capture-context-target' })
       .catch(() => null);
-    if (action.hide) {
-      if (picked) await deliver({ type: 'zap-point', x: picked.x, y: picked.y });
+    if (!picked) {
+      await tellDock('Could not tell what you clicked. Right-click it again.');
       return;
     }
-    const rect =
-      picked?.rect ??
-      (picked ? { x: picked.x - 150, y: picked.y - 90, width: 300, height: 180 } : null);
-    if (rect) await deliver({ type: 'focus-rect', mode: action.mode, rect });
+    const rect = picked.rect ?? { x: picked.x - 150, y: picked.y - 90, width: 300, height: 180 };
+    const result = await deliver(
+      action.hide
+        ? { type: 'zap-point', x: picked.x, y: picked.y }
+        : { type: 'focus-rect', mode: action.mode, rect },
+    );
+    if (!result.ok && result.error) await tellDock(result.error);
   }
 
   chrome.contextMenus?.onClicked.addListener((info, tab) => {
-    void contextAction(info.menuItemId, tab).catch(() => {});
+    void contextAction(info.menuItemId, tab, info.frameId).catch(() => {});
   });
 
   chrome.runtime.onInstalled.addListener(({ reason } = {}) => {

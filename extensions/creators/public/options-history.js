@@ -33,8 +33,9 @@ exportButton?.addEventListener('click', async () => {
 });
 
 let armed = 0;
-clearButton?.addEventListener('click', async () => {
-  // Deleting cannot be undone, so the button asks once more before it does.
+clearButton?.addEventListener('click', async (event) => {
+  // Deleting cannot be undone, so the button asks once more, and a double-click only asks.
+  if (event.detail > 1) return;
   if (Date.now() - armed > 5000) {
     armed = Date.now();
     clearButton.textContent = 'Delete them for good?';

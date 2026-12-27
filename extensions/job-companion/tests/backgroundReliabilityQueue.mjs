@@ -224,7 +224,8 @@ export async function runReliabilityQueueTests(harness) {
   storage.linearJobOutbox[0].nextAttemptAt = 0;
   assert.equal(typeof listeners.online, 'function');
   listeners.online();
-  for (let attempt = 0; attempt < 20 && storage.linearJobOutbox.length; attempt += 1) {
+  const deadline = performance.now() + 2_000;
+  while (storage.linearJobOutbox.length && performance.now() < deadline) {
     await new Promise((resolve) => setImmediate(resolve));
   }
   assert.equal(storage.linearJobOutbox.length, 0);

@@ -1589,6 +1589,10 @@ test('Disconnect and erase local data states what will be lost and erases only o
   assert.equal(button.textContent, 'Click again to erase');
   assert.equal(sent.includes('eraseLocalData'), false);
 
+  button.dispatch('click', { detail: 2 });
+  await settle();
+  assert.equal(sent.includes('eraseLocalData'), false, 'the second half of a double-click is not an answer');
+
   button.click();
   await settle();
   assert.equal(sent.filter((action) => action === 'eraseLocalData').length, 1);

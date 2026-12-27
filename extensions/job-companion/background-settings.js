@@ -403,8 +403,11 @@ export function createSettingsManager(deps) {
           previousId = verifiedPreviousId;
         }
       }
+      // A token nobody can verify means an earlier owner, so only a browser that had none keeps it all.
+      const adopted =
+        previousId || current.connectionToken || current.tokenUnreadable ? [] : ADOPTED_KEYS;
       const hasLocalData = ACCOUNT_SCOPED_KEYS.some(
-        (key) => stored[key] != null && !ADOPTED_KEYS.includes(key),
+        (key) => stored[key] != null && !adopted.includes(key),
       );
       const switching = (previousId && previousId !== accountId) || (!previousId && hasLocalData);
       if (switching) {
@@ -450,7 +453,7 @@ export function createSettingsManager(deps) {
           ACCOUNT_SCOPED_KEYS.map((key) => [
             key,
             restored[key] ??
-              (!previousId && ADOPTED_KEYS.includes(key) ? stored[key] : null) ??
+              (adopted.includes(key) ? stored[key] : null) ??
               defaults[key] ??
               null,
           ]),

@@ -424,9 +424,10 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
       }),
     );
 
-    // Two clicks: the first states what will be lost, the second erases.
-    elements.eraseLocalData.addEventListener('click', () =>
-      withBusy('Checking local data…', async () => {
+    // Two clicks: the first states what will be lost, the second erases. A double-click is one.
+    elements.eraseLocalData.addEventListener('click', (event) => {
+      if (event?.detail > 1) return;
+      return withBusy('Checking local data…', async () => {
         if (Date.now() > eraseArmedUntil) {
           const summary = await send('localDataSummary');
           if (summary.aiApplyBusy) {
@@ -469,8 +470,8 @@ globalThis.LinearJobPopupSettingsActions = function createPopupSettingsActions(c
           message: 'Disconnected and erased local Linear Jobs data in this browser.',
           kind: 'ok',
         };
-      }),
-    );
+      });
+    });
 
     elements.retry.addEventListener('click', () =>
       withBusy('Retrying queued updates…', async () => {

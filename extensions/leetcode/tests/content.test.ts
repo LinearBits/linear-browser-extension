@@ -290,3 +290,29 @@ it('keeps manual pattern picker visible across selections, resets stale picker v
   expect(pickerWrap.hidden).toBe(true);
   expect(picker.value).toBe('');
 });
+
+it('says when a room is only guessed from the title and lets the learner choose another', () => {
+  const doc = window.document.implementation.createHTMLDocument();
+  const page = {
+    location: new URL('https://leetcode.com/problems/combination-sum/'),
+    navigation: { addEventListener: vi.fn() },
+    addEventListener: vi.fn(),
+  };
+  const realm = { document: doc, window: page, URLSearchParams, MutationObserver };
+  for (const script of ['roomCatalog.js', 'roomOverlay.js', 'content.js']) {
+    runInNewContext(readScript(script), realm);
+  }
+  doc.dispatchEvent(new Event('DOMContentLoaded'));
+  const shadow = doc.getElementById('linearbits-extension-host')!.shadowRoot!;
+  const picker = shadow.querySelector<HTMLSelectElement>('#lb-room-picker')!;
+
+  expect(shadow.querySelector<HTMLElement>('#lb-picker-wrap')!.hidden).toBe(false);
+  expect(shadow.querySelector('#lb-picker-label')?.textContent).toMatch(/^Guessed from the title/);
+  expect(shadow.querySelector('#lb-room-pattern')?.textContent).toBe('Pattern: Prefix Sum & Cumulative Hashing');
+  expect(picker.value).toBe('prefix-sum');
+
+  picker.value = 'dynamic-programming';
+  picker.onchange?.(new Event('change'));
+  expect(shadow.querySelector('#lb-room-title')?.textContent).toBe('The Tapestry of Subproblems');
+  expect(shadow.querySelector<HTMLElement>('#lb-picker-wrap')!.hidden).toBe(false);
+});

@@ -174,6 +174,8 @@ test('the Session menu names a chapter, lists it, and asks twice before starting
   await press('x');
   expect(sentActions('session:reset')).toHaveLength(0);
   expect(cell('Throw it away?')).toBeTruthy();
+  fireEvent.click(cell('Throw it away?'), { detail: 2 });
+  expect(sentActions('session:reset'), 'a double-click only asks').toHaveLength(0);
   await press('x');
   expect(sentActions('session:reset')).toHaveLength(1);
 

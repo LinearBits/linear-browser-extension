@@ -156,14 +156,17 @@ Chromium's built-in proxy bypass for loopback is turned off, and request routing
 
 ## Troubleshooting
 
-The command line prints one general message for most startup failures, so check the likely causes in order. The more specific messages below come from the code that calls the module directly, such as the tests.
+The worker names a setup problem it recognizes. Any other failure gets one general message, because a browser error can contain text from an application form.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `AI Apply worker stopped; …` right after start | A required variable is missing, the URL is not a bare origin, a flag is unknown, the token file is invalid, Job Companion's source is missing or Chromium is not installed | Check the [configuration](#configuration), then run `npm --prefix services/ai-apply-worker run browser:install` |
+| `Set AI_APPLY_…`, `Unknown worker option: …` or `Cannot read the connection token file …` | A variable, a flag or the token file is missing or wrong | Correct what the message names. See [Configuration](#configuration) |
+| `Playwright is not installed.` or `Chromium is not installed.` | The worker's dependencies are missing | Run the command in the message |
+| `Another worker is using this browser profile.` | A second worker, or one that is still stopping, has the same profile open | Wait for it to exit, or use another profile directory |
+| `AI Apply worker stopped; …` | Chromium or the API failed in a way the worker does not recognize | Check that the API answers, then start again with `--headed` to watch the browser |
 | `This browser profile belongs to another connection; …` | The profile was created with another origin or token | Set `AI_APPLY_PROFILE_DIR` to a new directory |
-| `Invalid connection token file.` (module only) | The file is empty or holds anything besides one `ljx_` token | Save only the token in the file |
-| `Unable to locate Job Companion runner sources …` (module only) | The worker was moved out of the checkout | Set `LINEARBITS_BROWSER_EXTENSION_ROOT` or `LINEARBITS_JOB_COMPANION_DIR` |
+| `Invalid connection token file …` | The file is empty or holds anything besides one `ljx_` token | Save only the token in the file |
+| `Unable to locate Job Companion runner sources …` | The worker was moved out of the checkout | Set `LINEARBITS_BROWSER_EXTENSION_ROOT` or `LINEARBITS_JOB_COMPANION_DIR` |
 | `AI Apply worker transient disconnect (n/10); retrying.` | The browser or its service worker did not answer | The worker retries with a delay that grows from 1 to 60 seconds, and exits after 10 failures in a row |
 | `pauseReason` is `reconnect` | The token expired or was revoked. The worker does not renew tokens | Create a new token, choose a new profile directory and restart |
 | `pauseReason` is `scope` | The token does not allow AI Apply | Create a token with AI Apply, choose a new profile directory and restart |

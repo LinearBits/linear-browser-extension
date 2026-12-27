@@ -14,11 +14,11 @@ The extension requests no browser permissions, stores nothing and sends no netwo
 ## What it does
 
 1. Open any problem on LeetCode. The **LinearBits Room** button appears in the lower corner. The **⇄** button moves it to the other side until the page reloads.
-2. Open the drawer to see the room's name, guide, district and spatial cue.
+2. Open the drawer to see the pattern and the room's name, guide, district and spatial cue.
 3. Recall the rule for the pattern, then expand **Core Invariant Rule** to check it. It stays closed until you open it.
 4. Select **Walk this Room in 3D** to open the room in a new tab on `linearbits.com`.
 
-When the extension does not recognize the problem, the drawer shows **Pick a pattern room** so you can choose one of the seven rooms yourself. Press <kbd>Esc</kbd>, the close button or the backdrop to close the drawer. While it is open, <kbd>Tab</kbd> stays inside it.
+When the extension only guesses the room from the problem title, or does not recognize the problem, the drawer lists the seven rooms so you can choose one yourself. Press <kbd>Esc</kbd>, the close button or the backdrop to close the drawer. While it is open, <kbd>Tab</kbd> stays inside it.
 
 The toolbar popup links to the Rooms Studio and the LeetCode problem list.
 
@@ -65,7 +65,7 @@ The button and drawer live in a shadow root, so LeetCode's styles and the extens
 
 [`src/roomCatalog.js`](src/roomCatalog.js) decides which room to show:
 
-1. **Exact match.** `SLUG_MAP` lists 45 problem slugs with their rooms.
+1. **Exact match.** `SLUG_MAP` lists 52 problem slugs with their rooms.
 2. **Keyword match.** Otherwise the first keyword found in the slug wins, in this order:
 
    | Slug contains | Room |
@@ -79,7 +79,7 @@ The button and drawer live in a shadow root, so LeetCode's styles and the extens
 
 3. **No match.** The drawer asks you to pick a pattern.
 
-A keyword match is a guess. To correct one, or to add a problem, add its slug to `SLUG_MAP`:
+A keyword match is a guess, and the drawer says so. To correct one, or to add a problem, add its slug to `SLUG_MAP`:
 
 ```js
 'valid-palindrome-ii': 'two-pointers',
@@ -126,6 +126,6 @@ A pushed `v*` tag tests and packs this extension and attaches the archive to the
 | --- | --- | --- |
 | No button on a problem page | The tab was open before the extension loaded | Refresh the tab |
 | No button on other LeetCode pages | The button appears only under `/problems/` | Open a problem |
-| The drawer shows the wrong room | A keyword in the slug matched | Add the slug to `SLUG_MAP` |
+| The drawer shows the wrong room | A keyword in the slug matched | Pick another room in the drawer. To fix it for good, add the slug to `SLUG_MAP` |
 | Chrome reports that the manifest is missing | The wrong folder was selected | Select `src/`, or the extracted folder that contains `manifest.json` |
 | `LEETCODE_LEARN_ORIGIN must be an HTTPS or loopback HTTP origin.` | The value has a path, credentials or plain HTTP | Use a bare origin such as `https://learn.example.org` |

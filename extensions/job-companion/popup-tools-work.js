@@ -17,6 +17,29 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
   const meter = (part) =>
     h('span', { class: 't-meter', 'aria-hidden': 'true' }, h('span', { style: `width:${Math.round(part * 100)}%` }));
 
+  /** One bar a week; `name` says which week for people who cannot see the bars. */
+  const weekBars = (weeks) => {
+    const most = Math.max(1, ...weeks.map((week) => week.count));
+    return h(
+      'div',
+      {
+        class: 't-bars',
+        role: 'img',
+        style: `--bars:${weeks.length}`,
+        'aria-label': weeks.map((week) => `${week.name}: ${week.count}`).join(', '),
+      },
+      weeks.map((week) =>
+        h(
+          'div',
+          { dataset: { current: String(week.current) } },
+          h('b', { text: week.count ? String(week.count) : '' }),
+          h('i', { style: `height:${Math.round((week.count / most) * 100)}%` }),
+          h('small', { text: week.label }),
+        ),
+      ),
+    );
+  };
+
   // ---------------------------------------------------------------- Numbers
 
   async function stats(body) {
@@ -46,23 +69,7 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
       ),
       section(
         'Applications sent, last 8 weeks',
-        h(
-          'div',
-          {
-            class: 't-bars',
-            role: 'img',
-            'aria-label': numbers.weeks.map((week) => `Week of ${week.label}: ${week.count}`).join(', '),
-          },
-          numbers.weeks.map((week) =>
-            h(
-              'div',
-              { dataset: { current: String(week.current) } },
-              h('b', { text: week.count ? String(week.count) : '' }),
-              h('i', { style: `height:${Math.round((week.count / numbers.most) * 100)}%` }),
-              h('small', { text: week.label }),
-            ),
-          ),
-        ),
+        weekBars(numbers.weeks.map((week) => ({ ...week, name: `Week of ${week.label}` }))),
       ),
       section(
         'How far your jobs got',
@@ -525,12 +532,18 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
   async function insights(body) {
     const response = await run(() => send('tools:getHistory'));
     if (!response) return;
+    if (!response.history.length) {
+      put(body, empty('chart', 'Nothing to count yet', 'Open job postings with Companion on. Where you looked, the pay and the skills build up here.'));
+      return;
+    }
     const info = kit.historyInsights(response.history);
     const entries = (items) => items.map(([name, value]) => row({ title: name, meta: String(value) }));
     put(body,
       h('div', {class: 't-stats'}, info.funnel.map(([label, value]) => stat(value, label))),
-      h('strong', {text: 'Jobs opened in the last 12 weeks'}),
-      h('div', {class: 't-stats'}, info.weeks.map((value, index) => stat(value, index === 11 ? 'This week' : (11-index) + ' weeks ago'))),
+      section('Jobs opened, last 12 weeks', weekBars(info.weeks.map((count, index) => {
+        const back = info.weeks.length - 1 - index;
+        return { count, current: !back, label: back ? `${back}w` : 'Now', name: back ? `${plural(back, 'week')} ago` : 'This week' };
+      }))),
       info.sites.length && h('strong', { text: 'Sites' }),
       h('ul', { class: 't-list' }, entries(info.sites)),
       info.gaps.length && h('strong', { text: 'Skills missed most often' }),

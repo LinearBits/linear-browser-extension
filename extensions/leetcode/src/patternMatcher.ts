@@ -11,6 +11,7 @@ export interface PatternRoomInfo {
   spatialCue: string;
   roomUrl: string;
   matched?: boolean;
+  guessed?: boolean;
 }
 
 type RoomCatalog = {

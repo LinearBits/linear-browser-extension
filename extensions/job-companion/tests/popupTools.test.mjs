@@ -223,10 +223,28 @@ test('Track opens history insights and Tools compares working hours', async (t) 
   $('tab-track').click();
   $('trackInsights').click();
   await settle();
-  assert.match(text($('toolSheetBody')), /Jobs opened in the last 12 weeks/);
+  assert.match(text($('toolSheetBody')), /Jobs opened, last 12 weeks/);
   $('toolSheet').close();
   const body = await open('zones');
   assert.match(text(body), /hours in common/);
+});
+
+test('History insights counts jobs a week at a time, and says so when there is nothing to count', async (t) => {
+  const { $, document, kept } = await mount(t);
+  $('trackInsights').click();
+  await settle();
+  const bars = document.querySelector('#toolSheetBody .t-bars');
+  assert.equal(bars.children.length, 12);
+  assert.match(bars.getAttribute('aria-label'), /, 1 week ago: 0, This week: 2$/);
+  assert.equal(bars.lastElementChild.querySelector('small').textContent, 'Now');
+  $('closeToolSheet').click();
+  await settle();
+
+  kept.history = [];
+  $('trackInsights').click();
+  await settle();
+  assert.match($('toolSheetBody').textContent, /Nothing to count yet/);
+  assert.equal(document.querySelector('#toolSheetBody .t-stat'), null);
 });
 
 test('History lists what was opened, finds a job, and forgets one', async (t) => {
@@ -245,6 +263,17 @@ test('History lists what was opened, finds a job, and forgets one', async (t) =>
   await settle();
   assert.match(last('tools:clearHistory').url, /data-analyst/);
   assert.match(text(body), /Nothing matches/);
+
+  const clear = [...body.querySelectorAll('button')].find((node) => node.textContent === 'Clear history');
+  clear.click();
+  fire(clear, 'click', { detail: 2 });
+  await settle();
+  assert.equal(clear.textContent, 'Clear everything?', 'a double-click only asks');
+  assert.ok(last('tools:clearHistory').url);
+  clear.click();
+  await settle();
+  assert.equal(last('tools:clearHistory').url, undefined);
+  assert.match(text(body), /No jobs opened yet/);
 });
 
 test('the Role tab reads the posting in brief and saves deal-breaker words', async (t) => {

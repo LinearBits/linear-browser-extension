@@ -352,7 +352,7 @@ button.t-row-copy:hover strong {
 }
 .t-bars {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--bars, 8), minmax(0, 1fr));
   align-items: end;
   gap: 6px;
   height: 118px;
@@ -386,11 +386,18 @@ button.t-row-copy:hover strong {
   background: var(--accent-grad);
 }
 .t-bars small {
-  overflow: hidden;
-  max-width: 100%;
   color: var(--muted);
   font-size: 9.5px;
   white-space: nowrap;
+}
+@media (max-width: 379px) {
+  /* The month goes above the day in every column, so a date is never cut to another date. */
+  .t-bars small {
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+    word-spacing: 100vw;
+  }
 }
 .t-funnel {
   display: grid;
