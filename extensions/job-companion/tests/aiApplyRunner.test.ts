@@ -1817,6 +1817,41 @@ describe('AI Apply runner', () => {
     expect(browser.log.scripts).not.toContain('advance');
   });
 
+  it('never answers a legal question by itself because it mentions privacy', async () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const questions = [
+      'Do you consent to a background check as described in our Privacy Policy?',
+      'Do you consent to the processing of your personal information for a criminal background check?',
+    ];
+    for (const acceptRequiredConsents of [true, false]) {
+      const site: Site = () => ({
+        html: `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+          <label for="email">Email</label><input id="email" type="email" required>
+          <fieldset><legend>${questions[0]} *</legend>
+            <label><input type="radio" name="bg" id="bg-yes" value="y" required> Yes</label>
+            <label><input type="radio" name="bg" value="n" required> No</label></fieldset>
+          <label for="crim">${questions[1]} *</label>
+          <select id="crim" required><option value="">Select</option><option>Yes</option><option>No</option></select>
+          <button type="submit">Submit application</button></form>`,
+      });
+      const server = createServer({
+        claim: claimFor({ applyUrl, ats: 'generic', policy: { acceptRequiredConsents } }),
+        answers: (body: any) => ({
+          answers: body.questions.map((q: any) => ({ key: q.key, answer: '', source: 'none' })),
+        }),
+      } as any);
+      const { browser, runner } = harness(site, server);
+      await runner.tick();
+      const asked = server.find('/answers')[0].body.questions.map((q: any) => q.label);
+      for (const question of questions)
+        expect(asked.some((label: string) => label.includes(question))).toBe(true);
+      expect(browser.doc(41).getElementById('bg-yes').checked).toBe(false);
+      expect(browser.doc(41).getElementById('crim').value).toBe('');
+      expect(server.find('/finish')[0].body.outcome).toBe('needs_user');
+      expect(browser.log.scripts).not.toContain('advance');
+    }
+  });
+
   it('does not treat an arbitration agreement as privacy consent', async () => {
     const applyUrl = 'https://careers.acme.test/apply';
     const site: Site = () => ({

@@ -408,6 +408,7 @@ export function registerAiApplyPageFields() {
               ? false
               : CONSENT_RE.test(signature) &&
                 !NOT_CONSENT.test(signature) &&
+                !LEGAL_ATTEST_RE.test(signature) &&
                 /\bagree\b|consent|acknowledg|\bcertify|terms|privacy|policy|accept/.test(
                   signature,
                 );
@@ -432,6 +433,9 @@ export function registerAiApplyPageFields() {
             const index = field.els.findIndex((el) => AGREE_OPTION.test(norm(optionLabel(el))));
             if (index >= 0) setChecked(field.els[index], true);
             else consentBlocked.push(field.label);
+          } else {
+            consentBlocked.push(field.label);
+            continue;
           }
           consented += 1;
           continue;
