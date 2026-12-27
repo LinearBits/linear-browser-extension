@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { OwnScriptTemplate } from './types';
+import type { OwnScriptTemplate, TemplateDraft } from './types';
 
 // The creator's own script templates, with the ones they starred or used last. They stay in
 // this Chrome profile, beside the scripts.
@@ -7,7 +7,7 @@ import type { OwnScriptTemplate } from './types';
 export const TEMPLATES_KEY = 'captureScriptTemplatesV1';
 const MAX_OWN = 60;
 const MAX_RECENT = 8;
-const MAX_TEXT = 60_000;
+export const MAX_TEXT = 60_000;
 
 export interface TemplateShelf {
   own: OwnScriptTemplate[];
@@ -99,6 +99,7 @@ export const noteUse = (
 export function useTemplateShelf() {
   const [shelf, setShelf] = useState<TemplateShelf>(() => readShelf(null));
   const [error, setError] = useState('');
+  const [drafts] = useState(() => new Map<string, TemplateDraft>());
 
   useEffect(() => {
     let live = true;
@@ -136,7 +137,7 @@ export function useTemplateShelf() {
     }
   };
 
-  return { shelf, change, error };
+  return { shelf, change, error, drafts };
 }
 
 export type ShelfTools = ReturnType<typeof useTemplateShelf>;

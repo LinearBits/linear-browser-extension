@@ -59,6 +59,28 @@
 .tpl-note[data-tone='warn'] {
   color: var(--warn);
 }
+.tpl-where,
+.tpl-moved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.tpl-where .tpl-note {
+  flex: 0 1 auto;
+}
+.tpl-moved {
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tpl-moved > span {
+  flex: 1 1 200px;
+}
 .tpl-form,
 .tpl-helper {
   display: grid;

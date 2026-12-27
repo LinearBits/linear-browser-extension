@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { companionKit as kit } from '../background-kit.js';
-import { mount, settle } from './popupToolsHarness.mjs';
+import { job, mount, settle } from './popupToolsHarness.mjs';
 
 const byText = (body, words, tag = 'button') =>
   [...body.querySelectorAll(tag)].find((node) => node.textContent.trim() === words);
@@ -166,6 +166,223 @@ test('Insert types into the page, refuses a gap, and copies when no box is chose
   await click(insert());
   assert.match(page.clip.at(-1), /^Hi Dana/);
   assert.match(status(page), /No text box is chosen/);
+});
+
+const GLOBEX = {
+  canonicalUrl: 'https://globex.test/chef',
+  title: 'Head chef',
+  company: 'Globex',
+};
+const REFERRAL = 'Hi {{contact}}, I saw the {{role}} role at {{company}}.';
+const chooseAgain = (body) => click(byText(body, 'All templates'));
+
+test('an open template stays with its job when the tab moves, until you ask', async (t) => {
+  const page = await mount(t, {
+    kept: { snippets: [own({ text: REFERRAL })] },
+    replies: {
+      'tools:readField': () => ({ field: { editable: true, max: 0, used: 0 } }),
+      'tools:insertText': () => ({ inserted: true }),
+    },
+  });
+  const body = await page.open('snippets');
+  await openTemplate(body, 'Ask for the pay range');
+  type(page, body, 'contact', 'Dana');
+  const acme = 'Hi Dana, I saw the Product engineer role at Acme.';
+  const preview = () => page.text(body.querySelector('.tpl-preview'));
+  const moved = () => body.querySelector('.tpl-moved');
+
+  // To a message box, which has no posting: nothing to say, and nothing is lost.
+  await page.moveTo(null);
+  assert.equal(moved().hidden, true);
+  await click(byText(body, 'Insert'));
+  assert.equal(page.last('tools:insertText').text, acme);
+
+  await page.moveTo(GLOBEX);
+  assert.equal(preview(), acme);
+  assert.equal(
+    page.text(moved().querySelector('span')),
+    'This tab now shows Head chef at Globex. The text here is still for Product engineer at Acme.',
+  );
+  await click(byText(body, 'Copy'));
+  assert.equal(page.clip.at(-1), acme);
+  type(page, body, 'contact', 'Dana Lee');
+  await click(byText(body, 'Copy'));
+  assert.equal(page.clip.at(-1), 'Hi Dana Lee, I saw the Product engineer role at Acme.');
+
+  await click(byText(body, 'Fill it in for this job'));
+  assert.equal(moved().hidden, true);
+  assert.equal(preview(), 'Hi Their first name, I saw the Head chef role at Globex.');
+  await click(page.$('toastAction'));
+  assert.equal(preview(), 'Hi Dana Lee, I saw the Product engineer role at Acme.');
+  assert.equal(moved().hidden, false);
+});
+
+test('words typed for one job never come back for another', async (t) => {
+  const page = await mount(t, { kept: { snippets: [own({ text: REFERRAL })] } });
+  const body = await page.open('snippets');
+  await openTemplate(body, 'Ask for the pay range');
+  type(page, body, 'contact', 'Dana');
+  await click(byText(body, 'Edit the words'));
+  const words = () => body.querySelector('[aria-label="The finished text"]');
+  assert.match(words().value, /Dana.*Acme/);
+  await chooseAgain(body);
+
+  await page.moveTo(GLOBEX);
+  // The quick copy shows no text, so it must not carry a name typed for Acme.
+  await click(body.querySelector('[aria-label="Copy Ask for the pay range"]'));
+  assert.deepEqual(page.clip, []);
+  assert.equal(status(page), 'Fill in: Their first name.');
+  assert.equal(words(), null);
+  assert.equal(body.querySelector('[data-key="contact"]').value, '');
+  assert.equal(body.querySelector('[data-key="company"]').value, 'Globex');
+
+  await page.moveTo(job);
+  await chooseAgain(body);
+  await openTemplate(body, 'Ask for the pay range');
+  assert.match(words().value, /Dana.*Acme/);
+});
+
+test('drafts in the list follow the tab', async (t) => {
+  const page = await mount(t);
+  const body = await page.open('snippets');
+  await click(chip(body, 'job'));
+  const thanks = titles(body).at(-1);
+  await page.moveTo(null);
+  assert.equal(chip(body, 'job').hidden, true);
+  assert.equal(titles(body).includes(thanks), false);
+  await page.moveTo(GLOBEX);
+  assert.equal(chip(body, 'job').hidden, false);
+  await click(body.querySelector(`[aria-label="Copy ${thanks}"]`));
+  if (!page.clip.length) await click(byText(body, 'Copy'));
+  assert.match(page.clip.at(-1), /Globex/);
+  assert.doesNotMatch(page.clip.at(-1), /Acme/);
+});
+
+test('without a job, the quick copy shows earlier answers instead of reusing them', async (t) => {
+  const page = await mount(t, { kept: { snippets: [own({ text: 'Hi {{contact}}, hello.' })] } });
+  await page.moveTo(null);
+  const body = await page.open('snippets');
+  await openTemplate(body, 'Ask for the pay range');
+  type(page, body, 'contact', 'Dana');
+  await chooseAgain(body);
+  await click(body.querySelector('[aria-label="Copy Ask for the pay range"]'));
+  assert.deepEqual(page.clip, []);
+  assert.equal(body.querySelector('[data-key="contact"]').value, 'Dana');
+});
+
+test('a template edited while the tab moves comes back for the job it was opened for', async (t) => {
+  const page = await mount(t, { kept: { snippets: [own({ text: REFERRAL })] } });
+  const body = await page.open('snippets');
+  await openTemplate(body, 'Ask for the pay range');
+  await click(byText(body, 'Edit'));
+  await page.moveTo(GLOBEX);
+  page.fire(body.querySelector('textarea'), 'input');
+  assert.match(body.querySelector('pre.t-preview').textContent, /Acme/);
+  page.fire(body.querySelector('form'), 'submit');
+  await settle();
+  assert.match(page.text(body.querySelector('.tpl-preview')), /at Acme\.$/);
+  assert.equal(body.querySelector('.tpl-moved').hidden, false);
+});
+
+test('a page Companion may not read says so, and asks for that site as Rescan does', async (t) => {
+  let open = false;
+  let inserted = { inserted: false, noAccess: true };
+  const page = await mount(t, {
+    access: false,
+    kept: { snippets: [own({ text: 'Hello there.' })] },
+    replies: {
+      'tools:readField': () =>
+        open ? { field: { editable: true, max: 0, used: 0 } } : { field: null, noAccess: true },
+      'tools:insertText': () => inserted,
+    },
+  });
+  const body = await page.open('snippets');
+  await openTemplate(body, 'Ask for the pay range');
+  const where = () => body.querySelector('.tpl-where');
+  assert.match(page.text(where()), /needs your permission to type into this page/);
+  assert.equal(byText(body, 'Insert').hidden, true);
+  open = true;
+  await click(byText(body, 'Allow this site'));
+  assert.deepEqual(page.asked, ['https://mail.test/*']);
+  assert.equal(byText(body, 'Insert').hidden, false);
+  assert.equal(where().hidden, true);
+
+  // A tab opened since then may be closed to Companion again.
+  await click(byText(body, 'Insert'));
+  assert.equal(page.clip.at(-1), 'Hello there.');
+  assert.match(status(page), /may not type into this page yet, so it was copied/);
+  inserted = { inserted: false };
+  await click(byText(body, 'Insert'));
+  assert.match(status(page), /No text box is chosen/);
+});
+
+test('a refused site stays on offer, and a page no extension may type into is named', async (t) => {
+  const closed = { 'tools:readField': () => ({ field: null, noAccess: true }) };
+  const kept = { snippets: [own({ text: 'Hello there.' })] };
+  for (const [grants, expected] of [
+    [false, /needs your permission/],
+    [true, /Chrome lets no extension type into this page/],
+  ]) {
+    const page = await mount(t, { access: false, grants, kept, replies: closed });
+    const body = await page.open('snippets');
+    await openTemplate(body, 'Ask for the pay range');
+    const allow = byText(body, 'Allow this site');
+    await click(allow);
+    assert.match(page.text(body.querySelector('.tpl-where')), expected);
+    assert.equal(allow.hidden, grants);
+  }
+});
+
+test('a text box clicked after the template opened is found with Check again', async (t) => {
+  let field = null;
+  const page = await mount(t, {
+    kept: { snippets: [own({ text: 'Hello there.' })] },
+    replies: { 'tools:readField': () => ({ field }) },
+  });
+  const body = await page.open('snippets');
+  await openTemplate(body, 'Ask for the pay range');
+  assert.match(page.text(body), /click a text box there first/);
+  field = { editable: true, max: 40, used: 0 };
+  await click(byText(body, 'Check again'));
+  assert.equal(byText(body, 'Insert').hidden, false);
+  assert.match(page.text(body), /has room for 40 characters/);
+});
+
+test('text over the limit is refused with the limit, never cut', async (t) => {
+  const page = await mount(t);
+  const body = await page.open('snippets');
+  await click(byText(body, 'New'));
+  const text = body.querySelector('textarea');
+  text.value = 'x'.repeat(4001);
+  page.fire(text, 'input');
+  const limit = /A template takes up to 4,000 characters, and this has 4,001/;
+  assert.match(page.text(body.querySelector('.tpl-problems')), limit);
+  page.fire(body.querySelector('form'), 'submit');
+  await settle();
+  assert.equal(page.last('tools:saveSnippets'), undefined);
+  assert.match(status(page), limit);
+  assert.equal(text.value.length, 4001);
+  // An emoji is one character here, as it is when the text is saved.
+  text.value = '🙂'.repeat(4000);
+  page.fire(body.querySelector('form'), 'submit');
+  await settle();
+  assert.equal(page.kept.snippets[0].text, '🙂'.repeat(4000));
+});
+
+test('opened before the saved ones are read, it waits, so a save cannot replace them', async (t) => {
+  let release;
+  const hold = new Promise((resolve) => (release = resolve));
+  const page = await mount(t, { hold, kept: { snippets: [own({ text: 'Hello there.' })] } });
+  const body = await page.open('snippets');
+  assert.equal(titles(body).length, 0);
+  release();
+  await settle();
+  assert.ok(titles(body).includes('Ask for the pay range'));
+  await click(byText(body, 'New'));
+  body.querySelector('textarea').value = 'A second one.';
+  page.fire(body.querySelector('form'), 'submit');
+  await settle();
+  assert.equal(page.kept.snippets.map(({ text }) => text).join(), 'A second one.,Hello there.');
 });
 
 test('a gap written by hand in your own words is not copied in silence', async (t) => {

@@ -8,6 +8,7 @@
     '{{#if tone is "formal"}}Dear {{contact | default: "hiring team"}},{{else}}Hi {{contact | default: "there"}},{{/if}}';
   const END = '{{signOff}},\n{{myName}}';
   const text = (...parts) => parts.join('\n\n');
+  const picks = (...values) => values.map((value) => ({ value }));
 
   const MESSAGE_TEMPLATES = [
     // ------------------------------------------------------------ Recruiters
@@ -59,7 +60,7 @@
         until: {
           label: 'When you may look again',
           placeholder: 'in the spring',
-          options: ['in three months', 'in six months', 'next year'],
+          options: picks('in three months', 'in six months', 'next year'),
           optional: true,
         },
         interest: { label: 'Roles you would want', placeholder: 'senior product design' },
@@ -360,7 +361,7 @@
         expected: {
           label: 'When they said you would hear',
           placeholder: 'by the end of last week',
-          options: ['last week', 'by the end of last week', 'at the start of this week'],
+          options: picks('last week', 'by the end of last week', 'at the start of this week'),
         },
       },
     },
@@ -417,7 +418,7 @@
         before: {
           label: 'When you talked',
           placeholder: 'last spring',
-          options: ['six months ago', 'last year'],
+          options: picks('six months ago', 'last year'),
         },
         oldRole: { label: 'The role back then', placeholder: 'Junior designer' },
         news: { label: 'What is new', placeholder: 'I have led two product launches' },

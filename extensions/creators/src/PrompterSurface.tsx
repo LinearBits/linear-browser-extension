@@ -12,7 +12,7 @@ import {
   type PrompterScripts,
 } from './prompterSession';
 import { usePrompterView, type PrompterView } from './prompterView';
-import { SaveAsTemplate } from './templates/SaveAsTemplate';
+import { SaveAsTemplate, unsavedKey } from './templates/SaveAsTemplate';
 import { useTemplateShelf } from './templates/shelf';
 import { formatSecondsToTimestamp, parseTranscriptLines } from './teleprompter/promptTranscript';
 import { transcriptToEditorBlocks } from './teleprompter/scriptSerialization';
@@ -36,12 +36,15 @@ function BarLead({
   session,
   view,
   studioConfigured,
+  unsavedTemplate,
   onView,
   onCompose,
 }: {
   session: PrompterScripts;
   view: PrompterView;
   studioConfigured: boolean;
+  /** Edits to a template of this script are waiting. */
+  unsavedTemplate: boolean;
   onView: (view: PrompterView) => void;
   onCompose: (what: Composing) => void;
 }) {
@@ -81,7 +84,9 @@ function BarLead({
         <hr />
         <option value={NEW}>New script or points…</option>
         <option value={TEMPLATE}>New from a template…</option>
-        <option value={SAVE}>Save as a template…</option>
+        <option value={SAVE}>
+          {unsavedTemplate ? 'Finish your unsaved template…' : 'Save as a template…'}
+        </option>
         {studioConfigured ? <option value={STUDIO}>Open script studio…</option> : null}
       </select>
     </div>
@@ -143,6 +148,7 @@ export function PrompterSurface({
           view={view}
           hidden={composing !== null}
           studioConfigured={studioConfigured}
+          unsavedTemplate={templates.drafts.has(unsavedKey(selected.transcript, selected.points))}
           onView={choose}
           onCompose={setComposing}
           onClose={onClose}
@@ -188,6 +194,7 @@ function ScriptPrompter({
   view,
   hidden,
   studioConfigured,
+  unsavedTemplate,
   onView,
   onCompose,
   onClose,
@@ -199,6 +206,7 @@ function ScriptPrompter({
   view: PrompterView;
   hidden: boolean;
   studioConfigured: boolean;
+  unsavedTemplate: boolean;
   onView: (view: PrompterView) => void;
   onCompose: (what: Composing) => void;
   onClose: () => void;
@@ -226,6 +234,7 @@ function ScriptPrompter({
       session={session}
       view={view}
       studioConfigured={studioConfigured}
+      unsavedTemplate={unsavedTemplate}
       onView={onView}
       onCompose={onCompose}
     />

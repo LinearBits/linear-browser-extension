@@ -339,6 +339,7 @@
           label: 'Notice period',
           placeholder: '2 weeks',
           options: picks('two weeks', 'one month', 'two months', 'three months'),
+          optional: false,
           remember: true,
         },
         start: { label: 'Earliest day', type: 'date', optional: true },

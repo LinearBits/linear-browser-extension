@@ -43,6 +43,8 @@ test('fields, defaults and conditions read as the shared template language does'
   expect(say('{{#if a}}A {{a}}{{else}}none{{/if}}')).toBe('none');
   expect(say('{{#unless a}}none{{/unless}}')).toBe('none');
   expect(say('{{#if tone is "formal"}}Dear{{else}}Hi{{/if}}', { tone: 'formal' })).toBe('Dear');
+  // Names every object answers to are still plain field names.
+  expect(say('{{constructor}} {{toString | valueOf}}')).toBe('[[Constructor]] [[To string]]');
   // Words typed into a field are never read as template code.
   expect(say('{{a}}', { a: '{{b}} $& $1' })).toBe('{{b}} $& $1');
 });
@@ -106,6 +108,18 @@ test('nothing is made up: only the ending has a default, and gaps stay marked', 
     expect(made.missing).toContain('Opening line');
     expect(made.script).toContain('[[Opening line]]');
     expect(made.title).toBe(item.title);
+  }
+});
+
+test('no code for a moving date reaches a field, a ready answer or the script', () => {
+  for (const item of SCRIPT_TEMPLATES) {
+    for (const seconds of lengthsFor(item)) {
+      const fields = templateFields(item, seconds);
+      const values = answersFor(fields, {});
+      const built = buildScript(item, examples(item.id, seconds), { seconds });
+      const lines = hookLines(item, examples(item.id, seconds), seconds);
+      expect(JSON.stringify([fields, values, built, lines]), item.id).not.toMatch(/@/);
+    }
   }
 });
 

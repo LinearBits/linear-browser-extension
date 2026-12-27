@@ -9,6 +9,7 @@ export const TEMPLATES_KEY = 'linearJobTemplatesV1';
 export const SNIPPET_MENU = 'linear-job-snippet';
 export const SAVE_TEMPLATE_MENU = 'linear-job-template-save';
 const MAX_MENU_SNIPPETS = 12;
+const NO_ACCESS = /cannot access|cannot be scripted|host permission|permission to access/i;
 
 /**
  * Puts text where the cursor is, in a way page frameworks notice. Runs in the page.
@@ -204,7 +205,10 @@ export function createTemplates(deps) {
       .suggestTemplateVariables(text, { company, role, contactName, contact, myName })
       .filter(({ source }) => source === 'known')
       .map((item) => ({ ...item, label: kit.variableLabel(item.key, item.label) }));
-    const made = kit.templatizeText(text, found);
+    // Names turned into fields can make the text longer than a template takes.
+    const filled = kit.templatizeText(text, found);
+    const fits = kit.charCount(filled.text) <= kit.MAX_SNIPPET_TEXT;
+    const made = fits ? filled : { text, variables: [] };
     let full = false;
     await change(SNIPPETS_KEY, (stored) => {
       const items = own(stored);
@@ -219,7 +223,7 @@ export function createTemplates(deps) {
     });
     if (full) return `You have ${kit.MAX_SNIPPETS} templates, which is the most. Delete one first.`;
     setupMenus();
-    const words = found.map(({ label }) => label.toLowerCase());
+    const words = fits ? found.map(({ label }) => label.toLowerCase()) : [];
     return words.length
       ? `Saved to Templates. It fills in the ${words.join(', ')} next time.`
       : 'Saved to Templates, in the Tools tab.';
@@ -240,11 +244,18 @@ export function createTemplates(deps) {
 
   /** The frame whose text box the person clicked, when it can be told apart. */
   async function findField() {
-    const { id: tabId } = await getActiveTab();
-    const [main] = await extensionApi.scripting.executeScript({
-      target: { tabId },
-      func: readTextField,
-    });
+    const { id: tabId, url } = await getActiveTab();
+    let main;
+    try {
+      [main] = await extensionApi.scripting.executeScript({
+        target: { tabId },
+        func: readTextField,
+      });
+    } catch (error) {
+      // Clicking inside the side panel does not open a newly visited site to extensions.
+      if (/^https?:/i.test(url || '') && NO_ACCESS.test(error?.message)) return { noAccess: true };
+      throw error;
+    }
     if (!main?.result?.inFrame) return { target: { tabId }, field: main?.result };
     const frames = await extensionApi.scripting.executeScript({
       target: { tabId, allFrames: true },
@@ -257,6 +268,7 @@ export function createTemplates(deps) {
 
   async function readField() {
     const found = await findField().catch(() => null);
+    if (found?.noAccess) return { field: null, noAccess: true };
     return { field: isRecord(found?.field) && found.field.editable ? found.field : null };
   }
 
@@ -269,7 +281,7 @@ export function createTemplates(deps) {
       ? await inPage(found.target, insertTextAtCursor, [words]).catch(() => false)
       : false;
     if (done?.max) throw new Error(tooLong(done));
-    return { inserted: Boolean(done) };
+    return { inserted: Boolean(done), ...(found?.noAccess ? { noAccess: true } : {}) };
   }
 
   return {

@@ -55,6 +55,22 @@ export interface OwnScriptTemplate {
   updatedAt: string;
 }
 
+/** Words that became a field, with how each place had them, so they can be put back. */
+export interface FieldSwap {
+  words: string;
+  name: string;
+  script: readonly string[];
+  points: readonly string[];
+}
+
+/** Edits to a template that were not saved, kept while the prompter is open. */
+export interface TemplateDraft {
+  name: string;
+  script: string;
+  points: string;
+  swaps: readonly FieldSwap[];
+}
+
 /** A filled-in template, ready to become a script. */
 export interface StartScript {
   script: string;

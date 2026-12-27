@@ -45,7 +45,10 @@ export const visit = (title, company, days, count = 1) => ({
   count,
 });
 
-export async function mount(t, { prefs = {}, replies = {}, kept: start = {} } = {}) {
+export async function mount(
+  t,
+  { prefs = {}, replies = {}, kept: start = {}, access = true, grants = true, hold = null } = {},
+) {
   const url = 'chrome-extension://job-companion/popup.html';
   const window = new Window({ url });
   t.after(() => window.happyDOM.close());
@@ -54,6 +57,9 @@ export async function mount(t, { prefs = {}, replies = {}, kept: start = {} } = 
   const $ = (id) => document.getElementById(id);
   const sent = [];
   const clip = [];
+  const listeners = [];
+  const asked = [];
+  let onTab = job;
   const kept = {
     prefs,
     history: [visit('Product engineer', 'Acme', 0, 3), visit('Data analyst', 'Birch', 2)],
@@ -75,7 +81,7 @@ export async function mount(t, { prefs = {}, replies = {}, kept: start = {} } = 
         apiBase: 'https://custom.test',
       },
     }),
-    inspect: () => ({ job, status: 'untracked' }),
+    inspect: () => ({ job: onTab, status: 'untracked' }),
     getCompanionBootstrap: () => ({ profileSummary: { fullName: 'Sam Rivera' } }),
     'sites:getHome': () => ({
       sites: kit.normalizeSites({ order: ['linkedin'] }),
@@ -86,7 +92,8 @@ export async function mount(t, { prefs = {}, replies = {}, kept: start = {} } = 
       reminder: kit.normalizeReminder(null),
       openJobCount: 0,
     }),
-    'tools:getState': ({ job: about }) => {
+    'tools:getState': async ({ job: about }) => {
+      await hold;
       const history = kit.normalizeHistory(kept.history);
       return {
         prefs: toolPrefs(),
@@ -168,14 +175,25 @@ export async function mount(t, { prefs = {}, replies = {}, kept: start = {} } = 
     navigator: { clipboard: { writeText: async (text) => clip.push(text) } },
     matchMedia: () => ({ matches: true }),
     chrome: {
-      tabs: { create: async () => ({}), query: async () => [], update: async () => {} },
+      tabs: {
+        create: async () => ({}),
+        query: async () => [{ id: 9, url: 'https://mail.test/inbox' }],
+        update: async () => {},
+      },
       storage: {
         onChanged: { addListener() {} },
         local: { get: async () => ({}), set: async () => {} },
       },
-      permissions: { contains: async () => true },
+      permissions: {
+        contains: async ({ origins }) => access || !origins.includes('https://mail.test/*'),
+        request: async ({ origins }) => {
+          asked.push(...origins);
+          access = grants;
+          return grants;
+        },
+      },
       runtime: {
-        onMessage: { addListener() {} },
+        onMessage: { addListener: (listener) => listeners.push(listener) },
         async sendMessage(message) {
           sent.push(message);
           return { ok: true, ...(await handlers[message.action]?.(message)) };
@@ -199,5 +217,14 @@ export async function mount(t, { prefs = {}, replies = {}, kept: start = {} } = 
     return $('toolSheetBody');
   };
   const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
-  return { $, document, window, sent, clip, kept, fire, last, tile, open, text };
+  /** Another tab comes to the front, as the side panel sees it: a posting, or null. */
+  const moveTo = async (next) => {
+    onTab = next;
+    const scans = () => sent.filter(({ action }) => action === 'inspect').length;
+    const before = scans();
+    for (const listener of listeners) listener({ action: 'companion:tabUpdated' });
+    while (scans() === before) await new Promise((done) => setTimeout(done, 20));
+    await settle();
+  };
+  return { $, document, window, sent, clip, asked, kept, fire, last, tile, open, text, moveTo };
 }

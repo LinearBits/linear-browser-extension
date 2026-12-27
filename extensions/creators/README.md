@@ -133,7 +133,7 @@ Then choose **Speak from points**, **Read every word**, or **Edit it first**. If
 | `{{tone \| default: "calm"}}` | Uses `calm` when the field is empty |
 | `{{#if sponsor}}Thanks to {{sponsor}}.{{/if}}` | Leaves the line out when there is no sponsor |
 
-Your templates sit beside the ready ones, where you can star, edit or delete them. **Undo** brings a deleted one back.
+Your templates sit beside the ready ones, where you can star, edit or delete them. **Undo** brings a deleted one back. If you leave a template you were changing, the changes wait until you save them, start over, or close the prompter. A script or its points can hold up to 60,000 characters.
 
 ## Setups
 

@@ -326,6 +326,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
 
   /** Called whenever the popup redraws the job: reads again only for another job. */
   function syncJob() {
+    templates.jobChanged();
     const key = JSON.stringify([keyOf(state.job), state.currentStatus, state.missingSkills]);
     if (key === jobKey && tools) {
       renderJobBits();
@@ -368,7 +369,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     if (!sheet) return;
     const body = $('toolSheetBody');
     Promise.resolve()
-      .then(() => byId[sheet.id].draw(body, sheet.arg))
+      // Drawn before the first read, saved work would look lost, and a save would then lose it.
+      .then(() => tools || refresh())
+      .then(() => sheet && byId[sheet.id].draw(body, sheet.arg))
       .catch((error) => {
         body.replaceChildren(ui.empty('x', 'This could not be opened', error?.message || String(error)));
       });

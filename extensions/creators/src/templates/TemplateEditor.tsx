@@ -1,41 +1,54 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { makeField } from './build';
+import { makeField, putWordsBack, wordsIn } from './build';
 import { fieldKey, fieldsIn } from './fill';
-import type { OwnScriptTemplate } from './types';
-
-interface Swap {
-  words: string;
-  name: string;
-}
-
-const countOf = (text: string, words: string) =>
-  words.trim() ? (makeField(text, words, 'x').match(/\{\{x\}\}/g)?.length ?? 0) : 0;
+import { MAX_TEXT } from './shelf';
+import type { FieldSwap, OwnScriptTemplate, TemplateDraft } from './types';
 
 /** Names a script and marks the words that change next time. */
 export function TemplateEditor({
   own,
   suggested = '',
+  drafts,
+  draftKey,
   onSave,
   onCancel,
 }: {
   own: OwnScriptTemplate;
   /** Words worth turning into a field, like the script's title. */
   suggested?: string;
+  /** Where edits wait when the editor is left without saving. */
+  drafts: Map<string, TemplateDraft>;
+  draftKey: string;
   onSave: (next: OwnScriptTemplate) => void | Promise<void>;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(own.name);
-  const [script, setScript] = useState(own.script);
-  const [points, setPoints] = useState(own.points ?? '');
-  const [swaps, setSwaps] = useState<Swap[]>([]);
-  const offered = suggested && countOf(own.script, suggested) ? suggested : '';
+  const saved: TemplateDraft = {
+    name: own.name,
+    script: own.script,
+    points: own.points ?? '',
+    swaps: [],
+  };
+  const [draft, setDraft] = useState(() => drafts.get(draftKey) ?? saved);
+  const [restored, setRestored] = useState(() => drafts.has(draftKey));
+  const { name, script, points, swaps } = draft;
+  const fields = fieldsIn(`${script}\n${points}`);
+  const isField = (key: string) => fields.some((field) => field.key === key);
+  const offered = suggested && wordsIn(script, suggested).length ? suggested : '';
   const [words, setWords] = useState(offered);
-  const [field, setField] = useState(offered ? 'Topic' : '');
+  const [field, setField] = useState(offered && !isField('topic') ? 'Topic' : '');
   const [problem, setProblem] = useState('');
 
-  const found = countOf(`${script}\n${points}`, words);
-  const fields = fieldsIn(`${script}\n${points}`);
+  const found = wordsIn(`${script}\n${points}`, words).length;
+
+  const edit = (change: Partial<TemplateDraft>) => {
+    const next = { ...draft, ...change };
+    setDraft(next);
+    const same =
+      next.name === saved.name && next.script === saved.script && next.points === saved.points;
+    if (same) drafts.delete(draftKey);
+    else drafts.set(draftKey, next);
+  };
 
   const add = () => {
     const called = field.replace(/[{}[\]|:]/g, '').trim();
@@ -48,28 +61,46 @@ export function TemplateEditor({
       setProblem('Those words are not in the script.');
       return;
     }
+    if (isField(key)) {
+      setProblem(`There is already a field called ${called}. Give this one another name.`);
+      return;
+    }
     const label = /^[a-z][A-Za-z0-9]*$/.test(key) ? key : called;
-    setScript(makeField(script, words, label));
-    setPoints(makeField(points, words, label));
-    setSwaps([
-      ...swaps.filter(({ name: other }) => other !== label),
-      { words: words.trim(), name: label },
-    ]);
+    edit({
+      script: makeField(script, words, label),
+      points: makeField(points, words, label),
+      swaps: [
+        ...swaps,
+        {
+          words: words.trim(),
+          name: label,
+          script: wordsIn(script, words),
+          points: wordsIn(points, words),
+        },
+      ],
+    });
     setWords('');
     setField('');
     setProblem('');
   };
 
-  const putBack = (swap: Swap) => {
-    const undo = (text: string) => text.replaceAll(`{{${swap.name}}}`, () => swap.words);
-    setScript(undo(script));
-    setPoints(undo(points));
-    setSwaps(swaps.filter((other) => other !== swap));
-  };
+  const putBack = (swap: FieldSwap) =>
+    edit({
+      script: putWordsBack(script, swap.name, [...swap.script, swap.words]),
+      points: putWordsBack(points, swap.name, [...swap.points, swap.words]),
+      swaps: swaps.filter((other) => other !== swap),
+    });
 
   const save = () => {
     if (!name.trim() || !script.trim()) {
       setProblem(name.trim() ? 'The template needs some text.' : 'Give the template a name.');
+      return;
+    }
+    const length = Math.max(script.trim().length, points.trim().length);
+    if (length > MAX_TEXT) {
+      setProblem(
+        `A template takes up to ${MAX_TEXT.toLocaleString('en-US')} characters, and this has ${length.toLocaleString('en-US')}. Shorten it to save it.`,
+      );
       return;
     }
     const used = new Set(fields.map(({ key }) => key));
@@ -98,6 +129,21 @@ export function TemplateEditor({
         save();
       }}
     >
+      {restored ? (
+        <p className="tpl-note" role="status">
+          These are the changes you did not save.{' '}
+          <button
+            type="button"
+            className="tpl-link"
+            onClick={() => {
+              edit(saved);
+              setRestored(false);
+            }}
+          >
+            Start over
+          </button>
+        </p>
+      ) : null}
       <div className="tpl-field">
         <label htmlFor="tpl-name">Name</label>
         <input
@@ -107,7 +153,7 @@ export function TemplateEditor({
           value={name}
           autoFocus
           placeholder="Weekly problem video"
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => edit({ name: event.target.value })}
         />
       </div>
       <fieldset className="tpl-swap">
@@ -178,7 +224,7 @@ export function TemplateEditor({
           id="tpl-script"
           rows={9}
           value={script}
-          onChange={(event) => setScript(event.target.value)}
+          onChange={(event) => edit({ script: event.target.value })}
         />
       </div>
       {own.points ? (
@@ -188,7 +234,7 @@ export function TemplateEditor({
             id="tpl-points"
             rows={7}
             value={points}
-            onChange={(event) => setPoints(event.target.value)}
+            onChange={(event) => edit({ points: event.target.value })}
           />
         </div>
       ) : null}

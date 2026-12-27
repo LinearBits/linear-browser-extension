@@ -24,7 +24,13 @@ const job = (overrides = {}) => ({
   ...overrides,
 });
 
-function setup({ storage = {}, pageJob = null, profile = null, page = () => true } = {}) {
+function setup({
+  storage = {},
+  pageJob = null,
+  profile = null,
+  page = () => true,
+  tab = TAB,
+} = {}) {
   const menus = [];
   const scripts = [];
   const read = async (key) => structuredClone(storage[key]);
@@ -37,7 +43,7 @@ function setup({ storage = {}, pageJob = null, profile = null, page = () => true
       return pageJob;
     },
     readBootstrapCache: async () => (profile ? { profileSummary: profile } : null),
-    getActiveTab: async () => TAB,
+    getActiveTab: async () => tab,
     extensionApi: {
       contextMenus: {
         remove: (id, done) => {
@@ -273,4 +279,45 @@ test('the page functions respect limits, selections and boxes that cannot be typ
   t.after(locked.close);
   assert.equal(locked.call(insertTextAtCursor, 'Hi'), false);
   assert.equal(locked.call(readTextField).editable, false);
+});
+
+test('a site Companion may not read is told apart from a page with no text box', async () => {
+  const refuse = (message) => () => {
+    throw new Error(message);
+  };
+  const denied =
+    'Cannot access contents of url "https://mail.test/". Extension manifest must request permission to access this host.';
+  const closed = setup({ page: refuse(denied) });
+  assert.deepEqual(await closed.actions['tools:readField'](), { field: null, noAccess: true });
+  assert.deepEqual(await closed.actions['tools:insertText']({ text: 'Hello' }), {
+    inserted: false,
+    noAccess: true,
+  });
+  // Asking for a site cannot help with either of these.
+  const gone = setup({ page: refuse('Frame with ID 0 was removed.') });
+  assert.deepEqual(await gone.actions['tools:readField'](), { field: null });
+  const browser = setup({
+    page: refuse('Cannot access a chrome:// URL'),
+    tab: { id: 6, url: 'chrome://extensions/' },
+  });
+  assert.deepEqual(await browser.actions['tools:readField'](), { field: null });
+});
+
+test('a saved selection is never cut, also when its fields make it longer', async () => {
+  const saved = async (text) => {
+    const made = setup({
+      storage: { [SNIPPETS_KEY]: [] },
+      pageJob: job({ company: 'HP', contacts: [] }),
+      page: () => text,
+    });
+    const said = await made.handleMenuClicked({ menuItemId: SAVE_TEMPLATE_MENU }, TAB);
+    return { said, item: made.storage[SNIPPETS_KEY][0] };
+  };
+  const long = `HP ${'x'.repeat(3990)} the end`.slice(0, 4000);
+  const plain = await saved(long);
+  assert.equal(plain.item.text, long);
+  assert.equal(plain.said, 'Saved to Templates, in the Tools tab.');
+  const emoji = await saved('🙂'.repeat(4000));
+  assert.equal(emoji.item.text, '🙂'.repeat(4000));
+  assert.match((await saved('🙂'.repeat(4001))).said, /^That is 4,001 characters\./);
 });

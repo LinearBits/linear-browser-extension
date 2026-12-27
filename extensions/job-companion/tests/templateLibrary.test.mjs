@@ -38,6 +38,15 @@ test('every ready template is well formed, described and easy to find', () => {
     for (const variable of kit.templateVariables(template)) {
       const described = template.variables.find(({ key }) => key === variable.key);
       assert.ok(described?.label, `${id}: ${variable.key} has no label`);
+      for (const option of variable.options || []) {
+        assert.ok(option.value, `${id}: ${variable.key} has an answer with no value`);
+      }
+      const offered = kit.templateQuickPicks(variable);
+      assert.ok(
+        offered.length >= (variable.options || []).length &&
+          offered.every(({ value, label }) => value && label),
+        `${id}: ${variable.key} offers an empty answer`,
+      );
       if (!['choice', 'toggle', 'date'].includes(variable.type)) {
         assert.ok(variable.placeholder, `${id}: ${variable.key} has no example`);
         assert.notEqual(variable.placeholder, variable.label, `${id}: ${variable.key}`);
@@ -47,6 +56,92 @@ test('every ready template is well formed, described and easy to find', () => {
   for (const group of groups) {
     assert.ok(library.filter((item) => item.group === group).length >= 4, group);
   }
+});
+
+test('a field marked optional can be left empty without leaving a gap', () => {
+  for (const template of kit.templateLibrary()) {
+    const variables = kit.templateVariables(template);
+    const typed = Object.fromEntries(
+      variables.map(({ key, optional, options, type }) => [
+        key,
+        optional ? '' : type === 'choice' ? options[0].value : 'x',
+      ]),
+    );
+    assert.deepEqual(filled(template, typed, {}).missing, [], template.id);
+  }
+});
+
+test('a field named like a built-in word is an ordinary field', () => {
+  const template = kit.asTemplate({ name: 'Lesson', text: 'Call the {{constructor}} first.' });
+  const [variable] = kit.templateVariables(template);
+  assert.deepEqual([variable.key, variable.label], ['constructor', 'Constructor']);
+  assert.deepEqual(filled(template, {}, {}).missing, ['Constructor']);
+});
+
+test('no code for a moving date reaches a button, a field or the text', () => {
+  const code = /@(?:today|tomorrow|next:|month|week|quarter|year|now)/i;
+  for (const template of kit.templateLibrary()) {
+    const variables = kit.templateVariables(template);
+    const context = kit.templateContext(job(), profile, NOW);
+    const values = kit.resolveTemplateValues({ variables, context, now: NOW });
+    assert.doesNotMatch(JSON.stringify(values), code, template.id);
+    for (const variable of variables) {
+      const shown = [variable.label, variable.placeholder, variable.help];
+      assert.doesNotMatch(shown.join(' '), code, `${template.id}: ${variable.key}`);
+      for (const pick of kit.templateQuickPicks(variable, { job: job(), profile, now: NOW })) {
+        assert.doesNotMatch(`${pick.label} ${pick.value}`, code, `${template.id}: ${variable.key}`);
+        const text = filled(template, { [variable.key]: pick.value }).text;
+        assert.doesNotMatch(text, code, `${template.id}: ${variable.key}`);
+      }
+    }
+  }
+});
+
+test('ready dates written as bare codes read in plain words, and go in as dates', () => {
+  const words = {
+    '@today': 'Today',
+    '@today+0d': 'Today',
+    '@today+1d': 'Tomorrow',
+    '@today+7d': 'In a week',
+    '@today+30d': 'In 30 days',
+    '@today+5b': 'In 5 working days',
+    '@today+2m': 'In 2 months',
+    '@today+1y': 'In a year',
+    '@today-1w': 'A week ago',
+    '@today-10d': '10 days ago',
+    '@next:monday': 'Next Monday',
+    '@monthEnd': 'End of month',
+  };
+  for (const [value, label] of Object.entries(words)) {
+    const template = kit.asTemplate({
+      name: 'Reply',
+      text: 'By {{due}}.',
+      variables: [
+        { key: 'due', label: 'Due', type: 'date', options: [{ value }, { value: '@soon' }] },
+      ],
+    });
+    const [variable] = kit.templateVariables(template);
+    const picks = kit.templateQuickPicks(variable, { now: NOW });
+    assert.deepEqual(
+      picks.map((pick) => pick.label),
+      [label],
+      value,
+    );
+    assert.match(picks[0].value, /^\d{4}-\d\d-\d\d$/, value);
+    assert.match(
+      filled(template, { due: picks[0].value }, {}).text,
+      /^By [A-Z][a-z]+ \d+, \d{4}\.$/,
+    );
+  }
+  const reply = (text, defaultValue) => {
+    const variables = [{ key: 'due', label: 'Due', type: 'date', defaultValue }];
+    const values = kit.plainValues(kit.resolveTemplateValues({ variables, now: NOW }));
+    return kit.fillTemplate(text, values, { variables, now: NOW }).text;
+  };
+  assert.equal(reply('By {{due}}.', '@soon'), 'By [[Due]].');
+  assert.equal(reply('By {{due | default: "@today+7d"}}.'), 'By June 19, 2031.');
+  assert.equal(reply('By {{due | default: "@today+7d" | date: "short"}}.'), 'By Jun 19.');
+  assert.equal(reply('Ask {{due | default: "@sara"}}.'), 'Ask @sara.');
 });
 
 test('no template makes up a fact: only tone, sign-off, pay period and a reply date have defaults', () => {

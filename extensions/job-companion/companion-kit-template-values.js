@@ -101,9 +101,7 @@
       return {
         id: clean(item.id, 40),
         name: clean(item.name, 60),
-        text: String(item.text ?? '')
-          .slice(0, MAX_SNIPPET_TEXT)
-          .trim(),
+        text: [...String(item.text ?? '')].slice(0, MAX_SNIPPET_TEXT).join('').trim(),
         ...(clean(item.group, 20) ? { group: clean(item.group, 20) } : {}),
         ...(variables.length ? { variables } : {}),
         ...(clean(item.basedOn, 40) ? { basedOn: clean(item.basedOn, 40) } : {}),
@@ -281,6 +279,12 @@
     return '';
   }
 
+  /** A ready value worked out for today. A code no date comes from is no date. */
+  function startValue({ type }, value = '', now) {
+    const start = kit().resolveDynamicValue(value, { now });
+    return type === 'date' && start.startsWith('@') ? '' : start;
+  }
+
   /** Best answer for each variable: typed, then the job and profile, then last time, then the default. */
   function resolveTemplateValues({ variables, typed = {}, context, remembered, now }) {
     return Object.fromEntries(
@@ -294,9 +298,7 @@
         if (known) return [key, { value: known, origin: 'context' }];
         const last = variable.remember ? firstFilled(remembered, [key]) : '';
         if (last) return [key, { value: last, origin: 'remembered' }];
-        const start = variable.defaultValue
-          ? kit().resolveDynamicValue(variable.defaultValue, { now })
-          : '';
+        const start = startValue(variable, variable.defaultValue, now);
         return [key, { value: start, origin: start ? 'default' : 'missing' }];
       }),
     );
@@ -318,21 +320,16 @@
     return '';
   }
 
-  const DATE_PICKS = [
-    { value: '@today', label: 'Today' },
-    { value: '@tomorrow', label: 'Tomorrow' },
-    { value: '@today+3b', label: 'In 3 working days' },
-    { value: '@today+7d', label: 'In a week' },
-    { value: '@today+14d', label: 'In 2 weeks' },
-    { value: '@monthEnd', label: 'End of month' },
-  ];
-  const PAST_PICKS = [
-    { value: '@today', label: 'Today' },
-    { value: '@today-1d', label: 'Yesterday' },
-    { value: '@today-7d', label: 'A week ago' },
-    { value: '@today-14d', label: '2 weeks ago' },
-    { value: '@today-1m', label: 'A month ago' },
-  ];
+  const asPicks = (values) => values.map((value) => ({ value }));
+  const DATE_PICKS = asPicks([
+    '@today',
+    '@tomorrow',
+    '@today+3b',
+    '@today+7d',
+    '@today+14d',
+    '@monthEnd',
+  ]);
+  const PAST_PICKS = asPicks(['@today', '@today-1d', '@today-7d', '@today-14d', '@today-1m']);
   const ALREADY_HAPPENED = /\b(?:applied|interviewed|met|spoke|talked)\b/i;
 
   /** Ready answers for a field: people and skills from the posting, then the template's own. */
@@ -358,10 +355,10 @@
     const seen = new Set();
     return picks
       .map((pick) => ({
-        value: kit().resolveDynamicValue(pick.value, { now }),
-        label: pick.label || pick.value,
+        value: startValue(variable, pick.value, now),
+        label: kit().dynamicValueLabel(pick.label || pick.value),
       }))
-      .filter(({ value }) => !seen.has(value) && seen.add(value));
+      .filter(({ value }) => value && !seen.has(value) && seen.add(value));
   }
 
   // ---------------------------------------------------------------- Finished text into a template

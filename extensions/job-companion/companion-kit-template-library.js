@@ -102,7 +102,7 @@
     postedPay: { label: 'Pay in the posting', placeholder: '$85,000 to $110,000' },
     myCity: { label: 'Where you live', placeholder: 'Cairo', remember: true },
   };
-  const usual = (key) => COMMON[key] || OLD_WORDS[key];
+  const usual = (key) => [COMMON, OLD_WORDS].find((known) => Object.hasOwn(known, key))?.[key];
   const variableLabel = (key, label) => usual(key)?.label || label;
 
   /** A saved template as the gallery shows it, with the usual variables described for it. */

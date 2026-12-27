@@ -41,7 +41,8 @@ export function PasteScript({
   // The template open in the gallery, '' for the gallery itself, or null for the text box.
   const [browsing, setBrowsing] = useState<string | null>(fromTemplate ? '' : null);
   const [saving, setSaving] = useState(false);
-  const [savedAs, setSavedAs] = useState(false);
+  // How saving this text as a template ended, until the text changes.
+  const [outcome, setOutcome] = useState<'saved' | 'left' | null>(null);
   // Text a template took the place of, one click away.
   const [setAside, setSetAside] = useState('');
   const outline = looksLikeOutline(draft);
@@ -79,9 +80,9 @@ export function PasteScript({
         points={nodes ? serializePoints(nodes) : undefined}
         tools={templates}
         compact={compact}
-        onDone={(saved) => {
+        onDone={(saved, unsaved) => {
           setSaving(false);
-          setSavedAs(saved);
+          setOutcome(saved ? 'saved' : unsaved ? 'left' : null);
         }}
       />
     );
@@ -97,6 +98,7 @@ export function PasteScript({
         onEdit={(text) => {
           if (draft.trim() && draft !== text) setSetAside(draft);
           setDraft(text);
+          setOutcome(null);
           setBrowsing(null);
         }}
         onBack={() => {
@@ -168,7 +170,7 @@ export function PasteScript({
           }
           onChange={(event) => {
             setDraft(event.target.value);
-            setSavedAs(false);
+            setOutcome(null);
           }}
           onKeyDown={onKeyDown}
         />
@@ -181,6 +183,7 @@ export function PasteScript({
               onClick={() => {
                 setSetAside(draft);
                 setDraft(setAside);
+                setOutcome(null);
               }}
             >
               Bring it back
@@ -231,9 +234,17 @@ export function PasteScript({
             ) : null}
           </div>
         </div>
-        {savedAs ? (
+        {outcome === 'saved' ? (
           <p className="tpl-note" role="status">
             Saved. You will find it under Yours.
+          </p>
+        ) : null}
+        {outcome === 'left' ? (
+          <p className="tpl-note" role="status">
+            The template was not saved.{' '}
+            <button type="button" className="tpl-link" onClick={() => setSaving(true)}>
+              Bring it back
+            </button>
           </p>
         ) : null}
       </form>

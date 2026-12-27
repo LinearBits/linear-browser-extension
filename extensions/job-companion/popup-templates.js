@@ -1,29 +1,53 @@
 // The Templates sheet: find one, fill it in from the open job and your profile,
 // read it, then copy it or type it into the page. The editor for your own is in
 // popup-template-editor.js. A gap is always marked, named and easy to reach.
+// The side panel outlives the tab it was opened on, so an open template stays with
+// the job it was opened for: what is copied is what the preview shows.
 globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
   const { kit, state, send, ui, run, setStatus, writeClipboard } = api;
   const { h, button, iconButton, empty, row, pill, plural, put } = ui;
-  const { question } = globalThis.LinearJobPopupTemplateFields(
+  const { question, pageBox } = globalThis.LinearJobPopupTemplateFields(
     api,
     () => state.bootstrap?.profileSummary,
   );
   const groupLabels = Object.fromEntries(kit.TEMPLATE_GROUPS.map(({ id, label }) => [id, label]));
-  // What was typed into a template stays while the popup is open, so looking around loses nothing.
+  // What was typed stays while the popup is open, so looking around loses nothing. It is kept
+  // for one job and one template: a name typed for one company must not reach another.
   const kept = new Map();
   let view = 'all';
   let query = '';
+  let shownJob = null;
+  let onJobChange = () => {};
 
   const profile = () => state.bootstrap?.profileSummary;
   const shelf = () => kit.normalizeShelf(api.tools()?.templates);
   const mine = () => (api.tools()?.snippets || []).map(kit.asTemplate);
   const drafts = () => kit.jobDrafts(api.job(), profile());
   const all = () => [...drafts(), ...mine(), ...kit.templateLibrary()];
-  const context = () => kit.templateContext(api.job(), profile());
+  const jobKey = (job) => (job ? kit.jobUrl(job) || `${job.title || ''}|${job.company || ''}` : '');
+  const jobName = (job) => [job.title, job.company].filter(Boolean).join(' at ') || 'another job';
+  /** The job on the tab now, with the values it gives. */
+  const setting = () => {
+    const job = api.job();
+    return { job, key: jobKey(job), context: kit.templateContext(job, profile()) };
+  };
+  const draftFor = (template, at) => {
+    const key = `${at.key}\n${template.id}`;
+    if (!kept.has(key)) kept.set(key, { values: {}, edited: null });
+    return kept.get(key);
+  };
   const editor = globalThis.LinearJobPopupTemplateEditor(api, {
-    context,
-    done: (body, template) => (template ? use(body, template) : gallery(body)),
+    setting,
+    done: (body, template, at) => (template ? use(body, template, at) : gallery(body)),
   });
+
+  /** Called whenever the popup draws the job: tells the open screen when it is another one. */
+  function jobChanged() {
+    const key = jobKey(api.job());
+    if (key === shownJob) return;
+    shownJob = key;
+    onJobChange();
+  }
 
   async function setShelf(change) {
     const result = await run(() => send('tools:setShelf', change));
@@ -32,13 +56,12 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
   }
 
   /** The template with everything known put in: what to show, copy and remember. */
-  function finish(template) {
-    const { values: typed = {} } = kept.get(template.id) || {};
+  function finish(template, at, typed = draftFor(template, at).values) {
     const variables = kit.templateVariables(template);
     const resolved = kit.resolveTemplateValues({
       variables,
       typed,
-      context: context(),
+      context: at.context,
       remembered: shelf().remembered,
     });
     const values = kit.plainValues(resolved);
@@ -158,9 +181,11 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
           template.own && pill('Yours'),
           iconButton('copy', `Copy ${template.title}`, {
             onclick: () => {
-              const result = finish(template);
+              const at = setting();
+              // Without a job there is no telling whom earlier answers were for: show them first.
+              const result = finish(template, at, at.key ? undefined : {});
               if (!result.missing.length) return copy(template, result);
-              use(body, template);
+              use(body, template, at);
               setStatus(`Fill in: ${result.missing.join(', ')}.`, 'warn');
               return null;
             },
@@ -180,10 +205,13 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
     }
 
     function draw() {
+      const jobless = !drafts().length;
+      if (jobless && view === 'job') view = 'all';
       const parts = sections();
       const total = parts.reduce((sum, [, items]) => sum + items.length, 0);
       for (const chip of chips.children) {
         chip.setAttribute('aria-pressed', String(chip.dataset.view === view));
+        if (chip.dataset.view === 'job') chip.hidden = jobless;
       }
       count.textContent = query.trim() ? `${plural(total, 'template')} found` : '';
       put(
@@ -206,7 +234,7 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
       ['starred', 'Starred'],
       ['recent', 'Recent'],
       ['mine', 'Yours'],
-      ...(drafts().length ? [['job', 'This job']] : []),
+      ['job', 'This job'],
       ...Object.entries(groupLabels),
     ];
     if (!views.some(([id]) => id === view)) view = 'all';
@@ -258,6 +286,9 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
       }),
     );
     draw();
+    onJobChange = () => {
+      if (list.isConnected) draw();
+    };
     chips
       .querySelector('[aria-pressed="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -266,18 +297,21 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
 
   // ---------------------------------------------------------------- Using one
 
-  function use(body, template) {
-    const draft = kept.get(template.id) || { values: {}, edited: null };
-    kept.set(template.id, draft);
+  function use(body, template, at = setting()) {
+    const draft = draftFor(template, at);
     const limit = kit.TEMPLATE_LIMITS[template.limit];
     const saved = (api.tools()?.snippets || []).find(({ id }) => id === template.id);
     const questions = new Map();
-    let box = null;
+    let made = finish(template, at);
     const preview = h('div', { class: 't-preview tpl-preview', 'aria-label': 'How it reads' });
     const count = h('p', { class: 'tpl-note' });
-    const where = h('p', { class: 'tpl-note' });
+    const moved = h('div', { class: 'tpl-moved', role: 'status', hidden: true });
     const insert = button('Insert', { icon: 'pencil', hidden: true, onclick: insertIt });
-    const redraw = () => use(body, template);
+    const page = pageBox(() => {
+      insert.hidden = !page.found();
+      drawCount();
+    });
+    const redraw = () => use(body, template, at);
     const setEdited = (text) => {
       draft.edited = text;
       redraw();
@@ -285,7 +319,6 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
 
     /** The text as it stands: from the fields, or as the person changed it by hand. */
     const result = () => {
-      const made = finish(template);
       if (draft.edited === null) return made;
       const left = [...draft.edited.matchAll(/\[\[([^\]\n]+)\]\]/g)].map(([, name]) => name);
       return { ...made, ...checked(draft.edited, [...new Set(left)]) };
@@ -299,21 +332,38 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
       count.textContent = limit
         ? `${length.toLocaleString()} of ${limit.max.toLocaleString()} characters${over ? `, ${over.toLocaleString()} too many` : ''}. ${limit.where}.`
         : plural(length, 'character');
-      const room = box?.max ? Math.max(0, box.max - box.used) : null;
-      where.dataset.tone = room !== null && text.length > room ? 'warn' : '';
-      if (!box) {
-        where.textContent =
-          'To type it into the page, click a text box there first, then open this again.';
-      } else {
-        where.textContent =
-          room === null
-            ? ''
-            : `The text box on the page has room for ${plural(room, 'character')}.`;
+      page.draw(text.length);
+    }
+
+    /** Another job on the tab changes nothing here until the person asks for it. */
+    function drawMoved() {
+      const now = api.job();
+      moved.hidden = !now || jobKey(now) === at.key;
+      const still = at.job ? `is still for ${jobName(at.job)}` : 'was filled in without a job';
+      put(
+        moved,
+        !moved.hidden && [
+          h('span', { text: `This tab now shows ${jobName(now)}. The text here ${still}.` }),
+          button('Fill it in for this job', { cls: 'btn btn-xs', onclick: refill }),
+        ],
+      );
+    }
+
+    function refill() {
+      const next = all().find(({ id }) => id === template.id);
+      if (!next) {
+        gallery(body);
+        return;
       }
+      use(body, next);
+      setStatus(`Filled in for ${jobName(api.job())}.`, 'ok', {
+        action: { label: 'Undo', run: redraw },
+      });
     }
 
     function drawPreview() {
-      const { variables, values } = finish(template);
+      made = finish(template, at);
+      const { variables, values } = made;
       put(
         preview,
         kit.templateSegments(template.text, values, { variables }).map(({ kind, key, text }) => {
@@ -332,26 +382,32 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
     }
 
     async function insertIt() {
-      const made = result();
-      if (made.missing.length) {
-        const gap = made.variables.find(({ label }) => made.missing.includes(label));
+      const ready = result();
+      if (ready.missing.length) {
+        const gap = ready.variables.find(({ label }) => ready.missing.includes(label));
         questions.get(gap?.key)?.focus();
-        setStatus(`Fill in first: ${made.missing.join(', ')}.`, 'warn');
+        setStatus(`Fill in first: ${ready.missing.join(', ')}.`, 'warn');
         return;
       }
-      const done = await run(() => send('tools:insertText', { text: made.text }));
+      const done = await run(() => send('tools:insertText', { text: ready.text }));
       if (!done) return;
       if (done.inserted) {
         setStatus('Typed into the page. Read it once more before you send it.', 'ok');
-        await used(template, made);
+        await used(template, ready);
         return;
       }
-      await copy(template, made);
-      setStatus('No text box is chosen on the page, so it was copied.', 'warn');
+      await copy(template, ready);
+      setStatus(
+        done.noAccess
+          ? 'Companion may not type into this page yet, so it was copied.'
+          : 'No text box is chosen on the page, so it was copied.',
+        'warn',
+      );
+      page.look();
     }
 
     function fields() {
-      const { variables, resolved } = finish(template);
+      const { variables, resolved } = made;
       const startOver = button('Start over', {
         cls: 'btn btn-sm btn-ghost',
         hidden: !Object.keys(draft.values).length,
@@ -373,7 +429,7 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
       // What only the person knows comes first; what is already filled in follows.
       const given = kit.resolveTemplateValues({
         variables,
-        context: context(),
+        context: at.context,
         remembered: shelf().remembered,
       });
       const inOrder = [
@@ -381,13 +437,14 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
         ...variables.filter(({ key }) => given[key].value),
       ];
       const asked = inOrder.map((variable) => {
-        const made = question(variable, resolved[variable.key], (value) => {
+        const answer = (value) => {
           draft.values[variable.key] = value;
           startOver.hidden = false;
           drawPreview();
-        });
-        questions.set(variable.key, made);
-        return made.node;
+        };
+        const asking = question(variable, resolved[variable.key], answer, at.job);
+        questions.set(variable.key, asking);
+        return asking.node;
       });
       return [
         preview,
@@ -413,6 +470,7 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
       button('Save as a template', {
         onclick: () =>
           editor.open(body, {
+            at,
             seed: {
               name: `${template.title.slice(0, 50)} (mine)`,
               text: draft.edited,
@@ -434,6 +492,7 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
 
     const makeMine = () =>
       editor.open(body, {
+        at,
         seed: {
           name: template.title.slice(0, 60),
           text: template.text,
@@ -455,7 +514,10 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
         }),
         h('span', { class: 't-grow' }),
         saved
-          ? button('Edit', { icon: 'pencil', onclick: () => editor.open(body, { item: saved }) })
+          ? button('Edit', {
+              icon: 'pencil',
+              onclick: () => editor.open(body, { item: saved, at }),
+            })
           : button('Make it mine', {
               icon: 'copy',
               title: 'Copy this template and change the words',
@@ -463,10 +525,11 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
             }),
         canStar(template) && starButton(template, redraw),
       ),
+      moved,
       h('h3', { class: 'tpl-title', text: template.title }),
       template.when && h('p', { class: 'tpl-note', text: `${template.when}.` }),
       draft.edited === null ? fields() : [words(), count],
-      where,
+      page.node,
       h(
         'div',
         { class: 't-bar tpl-actions' },
@@ -479,7 +542,7 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
         draft.edited === null
           ? button('Edit the words', {
               cls: 'btn btn-sm btn-ghost',
-              onclick: () => setEdited(finish(template).text),
+              onclick: () => setEdited(made.text),
             })
           : byHand(),
       ),
@@ -487,13 +550,13 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
     if (draft.edited === null) drawPreview();
     else drawCount();
     body.scrollTop = 0;
-    Promise.resolve(send('tools:readField'))
-      .then((found) => {
-        box = found?.field || null;
-        insert.hidden = !box;
-        drawCount();
-      })
-      .catch(() => {});
+    drawMoved();
+    page.look();
+    onJobChange = () => {
+      if (!moved.isConnected) return;
+      drawMoved();
+      page.look();
+    };
     return null;
   }
 
@@ -505,5 +568,5 @@ globalThis.LinearJobPopupTemplates = function createPopupTemplates(api) {
       run: () => api.openSheet('snippets', { view: id }),
     }));
 
-  return { gallery, commands };
+  return { gallery, commands, jobChanged };
 };

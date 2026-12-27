@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Cdp, sleep, waitFor } from './cdp.mjs';
 
 const DIST = process.env.CREATORS_EXTENSION_DIR || fileURLToPath(new URL('../../dist', import.meta.url));
 const CHROME =
@@ -20,7 +21,6 @@ const skip = !existsSync(CHROME)
   : !existsSync(join(DIST, 'dock.html'))
     ? 'build the extension first'
     : false;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const ARTICLE = `<main style="font:18px/1.6 system-ui;max-width:900px;margin:40px auto;padding:0 24px">
   <h1>Two Sum, one pass</h1><p>Look up the complement before inserting the value.</p></main>`;
@@ -48,78 +48,6 @@ let profile;
 let cdp;
 let origin;
 let extensionId;
-
-class Cdp {
-  constructor(url) {
-    this.socket = new WebSocket(url);
-    this.nextId = 1;
-    this.waiting = new Map();
-    this.socket.addEventListener('message', (event) => {
-      const message = JSON.parse(event.data);
-      const pending = this.waiting.get(message.id);
-      if (!pending) return;
-      this.waiting.delete(message.id);
-      if (message.error) pending.reject(new Error(message.error.message));
-      else pending.resolve(message.result);
-    });
-  }
-  open() {
-    return new Promise((resolve, reject) => {
-      this.socket.addEventListener('open', resolve, { once: true });
-      this.socket.addEventListener('error', reject, { once: true });
-    });
-  }
-  send(method, params = {}, sessionId) {
-    const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.waiting.delete(id);
-        reject(new Error(`Chrome timed out: ${method}`));
-      }, 15_000);
-      this.waiting.set(id, {
-        resolve: (value) => { clearTimeout(timer); resolve(value); },
-        reject: (error) => { clearTimeout(timer); reject(error); },
-      });
-      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  }
-  async attach(targetId) {
-    const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
-    return sessionId;
-  }
-  async evaluate(sessionId, expression) {
-    const { result, exceptionDetails } = await this.send(
-      'Runtime.evaluate',
-      { expression, awaitPromise: true, returnByValue: true },
-      sessionId,
-    );
-    if (exceptionDetails)
-      throw new Error(exceptionDetails.exception?.description ?? 'evaluate failed');
-    return result.value;
-  }
-  async target(predicate, timeout = 10_000) {
-    const end = Date.now() + timeout;
-    while (Date.now() < end) {
-      const { targetInfos } = await this.send('Target.getTargets');
-      const hit = targetInfos.find(predicate);
-      if (hit) return hit;
-      await sleep(100);
-    }
-    throw new Error('target did not appear');
-  }
-}
-
-/** Polls `check` until `accept(value)` holds; returns the last value either way. */
-async function waitFor(check, accept = Boolean, timeout = 6000) {
-  const end = Date.now() + timeout;
-  let last;
-  while (Date.now() < end) {
-    last = await check();
-    if (accept(last)) return last;
-    await sleep(100);
-  }
-  return last;
-}
 
 before(async () => {
   if (skip) return;

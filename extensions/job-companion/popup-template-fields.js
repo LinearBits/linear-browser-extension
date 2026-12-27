@@ -1,8 +1,8 @@
-// One field of a template: the right control for it, ready answers under it, and
-// where its value came from.
+// The parts of an open template: one field, with ready answers under it and where its
+// value came from, and the line about the text box on the page.
 globalThis.LinearJobPopupTemplateFields = function createPopupTemplateFields(api, profile) {
-  const { kit, ui } = api;
-  const { h, field, toggle } = ui;
+  const { extensionApi, kit, requestOrigins, run, send, ui } = api;
+  const { h, button, field, plural, toggle } = ui;
   const MAX_PICKS = 6;
   const INPUT_TYPES = { date: 'date', email: 'email', phone: 'tel', url: 'url' };
 
@@ -39,7 +39,7 @@ globalThis.LinearJobPopupTemplateFields = function createPopupTemplateFields(api
   }
 
   /** One question of the form, with its ready answers under it. */
-  function question(variable, answer, onChange) {
+  function question(variable, answer, onChange, job) {
     const { label, type, optional, help } = variable;
     if (type === 'toggle') {
       const on = !['', 'false'].includes(answer.value);
@@ -64,7 +64,7 @@ globalThis.LinearJobPopupTemplateFields = function createPopupTemplateFields(api
       type === 'choice'
         ? []
         : kit
-            .templateQuickPicks(variable, { job: api.job(), profile: profile() })
+            .templateQuickPicks(variable, { job, profile: profile() })
             .filter(({ value }) => value !== answer.value)
             .slice(0, MAX_PICKS);
     setNote(help || fromWhere(variable, answer));
@@ -100,5 +100,62 @@ globalThis.LinearJobPopupTemplateFields = function createPopupTemplateFields(api
     };
   }
 
-  return { question };
+  /** Whether the text can be typed into the page, and what to do when it cannot. */
+  function pageBox(onLook) {
+    const words = h('p', { class: 'tpl-note' });
+    const act = button('Check again', { cls: 'btn btn-xs', hidden: true, onclick: () => next() });
+    const node = h('div', { class: 'tpl-where' }, words, act);
+    let box = null;
+    let closed = false;
+    let asked = false;
+    let turn = 0;
+    let next = () => look();
+
+    async function look() {
+      turn += 1;
+      const mine = turn;
+      const found = await Promise.resolve(send('tools:readField')).catch(() => null);
+      if (mine !== turn) return;
+      box = found?.field || null;
+      closed = Boolean(found?.noAccess);
+      if (!closed) asked = false;
+      onLook();
+    }
+
+    /** Asks for this one site, as Rescan does. Chrome wants the question inside a click. */
+    async function allow() {
+      const granted = await run(async () => {
+        const [tab] = await extensionApi.tabs.query({ active: true, currentWindow: true });
+        return requestOrigins([tab?.url]);
+      });
+      if (!granted) return;
+      asked = true;
+      await look();
+    }
+
+    function draw(length) {
+      const room = box?.max ? Math.max(0, box.max - box.used) : null;
+      words.dataset.tone = room !== null && length > room ? 'warn' : '';
+      act.hidden = Boolean(box) || (closed && asked);
+      act.querySelector('span').textContent = closed ? 'Allow this site' : 'Check again';
+      next = closed ? allow : look;
+      if (closed) {
+        words.textContent = asked
+          ? 'Chrome lets no extension type into this page. Copy the text instead.'
+          : 'Companion needs your permission to type into this page.';
+      } else if (!box) {
+        words.textContent = 'To type it into the page, click a text box there first.';
+      } else {
+        words.textContent =
+          room === null
+            ? ''
+            : `The text box on the page has room for ${plural(room, 'character')}.`;
+      }
+      node.hidden = !words.textContent && act.hidden;
+    }
+
+    return { node, found: () => Boolean(box), look, draw };
+  }
+
+  return { question, pageBox };
 };

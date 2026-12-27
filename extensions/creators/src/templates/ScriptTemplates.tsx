@@ -64,11 +64,13 @@ export function ScriptTemplates({
   onEdit: (text: string) => void;
   onBack: () => void;
 }) {
-  const { shelf, change, error } = tools;
+  const { shelf, change, error, drafts } = tools;
   const [view, setView] = useState<View>('all');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState(openFirst);
   const [editing, setEditing] = useState<OwnScriptTemplate | null>(null);
+  // Left without saving; the edits wait in `drafts`.
+  const [unsaved, setUnsaved] = useState<OwnScriptTemplate | null>(null);
   const [deleted, setDeleted] = useState<{ item: OwnScriptTemplate; at: number } | null>(null);
   // Answers stay while the gallery is open, so looking at another template loses nothing.
   const typed = useRef(new Map<string, Record<string, string>>());
@@ -92,11 +94,16 @@ export function ScriptTemplates({
     : inView;
   const open = items.find(({ id }) => id === openId);
 
+  const leaveEditor = () => {
+    setUnsaved(editing && drafts.has(editing.id) ? editing : null);
+    setEditing(null);
+  };
+
   const leave = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
-    if (editing) setEditing(null);
+    if (editing) leaveEditor();
     else if (open) setOpenId('');
     else onBack();
   };
@@ -132,7 +139,7 @@ export function ScriptTemplates({
         <button
           type="button"
           className="tpl-back"
-          onClick={() => (editing ? setEditing(null) : open ? setOpenId('') : onBack())}
+          onClick={() => (editing ? leaveEditor() : open ? setOpenId('') : onBack())}
         >
           <ArrowLeft size={15} /> {editing || open ? 'All templates' : 'Back'}
         </button>
@@ -147,9 +154,13 @@ export function ScriptTemplates({
       {editing ? (
         <TemplateEditor
           own={editing}
-          onCancel={() => setEditing(null)}
+          drafts={drafts}
+          draftKey={editing.id}
+          onCancel={leaveEditor}
           onSave={async (next) => {
-            if (await change((current) => putOwn(current, next))) setEditing(null);
+            if (!(await change((current) => putOwn(current, next)))) return;
+            drafts.delete(next.id);
+            leaveEditor();
           }}
         />
       ) : open ? (
@@ -181,6 +192,14 @@ export function ScriptTemplates({
               </button>
             ))}
           </div>
+          {unsaved ? (
+            <p className="tpl-note" role="status">
+              Your changes to “{unsaved.name}” were not saved.{' '}
+              <button type="button" className="tpl-link" onClick={() => setEditing(unsaved)}>
+                Bring them back
+              </button>
+            </p>
+          ) : null}
           {deleted ? (
             <p className="tpl-note" role="status">
               Deleted “{deleted.item.name}”.{' '}

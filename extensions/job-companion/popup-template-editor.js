@@ -3,7 +3,7 @@
 // which of its names, dates and amounts change next time.
 globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
   api,
-  { context, done },
+  { setting, done },
 ) {
   const { kit, send, ui, run, setStatus } = api;
   const { h, button, field, section, put, submit } = ui;
@@ -43,7 +43,7 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
   }
 
   /** Opens with a saved template (`item`), or with a start for a new one (`seed`). */
-  function open(body, { item = null, seed = {} }) {
+  function open(body, { item = null, seed = {}, at = setting() }) {
     const start = item || seed;
     let variables = [...(start.variables || [])];
     const name = h('input', {
@@ -69,6 +69,14 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
     const preview = h('pre', { class: 't-preview', 'aria-label': 'How it reads for this job' });
     const problems = h('ul', { class: 'tpl-problems', role: 'status' });
     const inText = () => new Set(kit.templateReferences(text.value).map(({ key }) => key));
+
+    /** Pasted text and new fields can pass the limit, and cutting would lose the ending. */
+    const tooLong = () => {
+      const [length, max] = [kit.charCount(text.value.trim()), kit.MAX_SNIPPET_TEXT];
+      return length > max
+        ? `A template takes up to ${max.toLocaleString()} characters, and this has ${length.toLocaleString()}. Shorten it to save it.`
+        : '';
+    };
 
     const insertAt = (words) => {
       const from = text.selectionStart ?? text.value.length;
@@ -104,7 +112,7 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
       h('button', { type: 'button', class: 't-chip', text: label, title, onclick });
 
     function foundParts() {
-      const known = context();
+      const known = at.context;
       const found = kit.suggestTemplateVariables(
         text.value,
         Object.fromEntries(KNOWN.map((key) => [key, known[key]])),
@@ -160,10 +168,11 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
         problems,
         kit.templateProblems(text.value).map(({ message }) => h('li', { text: message })),
         half && h('li', { text: 'A field needs both {{ and }}, like {{company}}.' }),
+        tooLong() && h('li', { text: tooLong() }),
       );
       const template = kit.asTemplate({ name: '', text: text.value, variables });
       const described = kit.templateVariables(template);
-      const values = kit.resolveTemplateValues({ variables: described, context: context() });
+      const values = kit.resolveTemplateValues({ variables: described, context: at.context });
       const filled = kit.fillTemplate(text.value, kit.plainValues(values), {
         variables: described,
       });
@@ -201,6 +210,11 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
         setStatus('Write the text first.', 'warn');
         return;
       }
+      if (tooLong()) {
+        text.focus();
+        setStatus(tooLong(), 'warn');
+        return;
+      }
       const others = savedOnes();
       if (!item && others.length >= kit.MAX_SNIPPETS) {
         setStatus(
@@ -223,7 +237,7 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
         'Saved.',
       );
       const made = kept?.find(({ id }) => id === next.id);
-      if (made) done(body, kit.asTemplate(made));
+      if (made) done(body, kit.asTemplate(made), at);
     }
 
     function cancel() {
@@ -234,7 +248,8 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
       setStatus('Not saved.', 'warn', {
         action: {
           label: 'Bring it back',
-          run: () => open(body, item ? { item: { ...item, ...draft } } : { seed: draft }),
+          run: () =>
+            open(body, { at, ...(item ? { item: { ...item, ...draft } } : { seed: draft }) }),
         },
       });
     }

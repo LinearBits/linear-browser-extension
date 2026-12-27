@@ -793,6 +793,22 @@ test('checklistFor and setStepDone track the steps done for one job', () => {
   assert.deepEqual(kit.setStepDone(lists, job, 'tailor-my-resume', false, now), {});
 });
 
+test('every step of one checklist after another can be ticked for the same job', () => {
+  const job = { url: 'https://acme.com/jobs/1', title: 'Staff Nurse' };
+  let lists = {};
+  for (const { id, steps } of kit.CHECKLIST_SETS) {
+    for (const step of kit.checklistFor(steps, lists, job).items) {
+      lists = kit.setStepDone(lists, job, step.id, true);
+    }
+    const { done, total } = kit.checklistFor(steps, lists, job);
+    assert.equal(done, total, id);
+  }
+  // A tick past the limit replaces the oldest one instead of being lost.
+  for (let step = 0; step < 80; step += 1) lists = kit.setStepDone(lists, job, `own-${step}`, true);
+  assert.equal(lists['https://acme.com/jobs/1'].done.at(-1), 'own-79');
+  assert.equal(lists['https://acme.com/jobs/1'].done.length, 60);
+});
+
 test('normalizeChecklists keeps only lists filed under a web address', () => {
   const now = at(2031, 6, 10);
   assert.deepEqual(

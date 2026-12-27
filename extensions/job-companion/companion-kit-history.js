@@ -10,6 +10,8 @@
   const MAX_CHECKLISTS = 300;
   const MAX_STEPS = 12;
   const MAX_STEP_LISTS = 12;
+  // One job is worked through with several lists: applying, the interview, the offer.
+  const MAX_DONE = 60;
   // Opening the same posting again within this time is the same visit.
   const SAME_VISIT_MS = 30 * 60_000;
   const REPOST_GAP_DAYS = 14;
@@ -523,7 +525,7 @@
         {
           done: [...new Set((Array.isArray(entry.done) ? entry.done : []).map((id) => clean(id, 60)))]
             .filter(Boolean)
-            .slice(0, MAX_STEPS),
+            .slice(-MAX_DONE),
           at: time(entry.at) || Date.now(),
         },
       ])

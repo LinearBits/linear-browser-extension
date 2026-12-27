@@ -29,6 +29,10 @@ const CHANGES: Readonly<Record<string, (text: string) => string>> = {
   first: (text) => text.split(/\s+/)[0] ?? text,
 };
 
+/** A field may be called `constructor`, a word every object already answers to. */
+export const ownValue = <T>(record: Readonly<Record<string, T>> | undefined, key: string) =>
+  record && Object.hasOwn(record, key) ? record[key] : undefined;
+
 export function fieldKey(name: string): string {
   const trimmed = name.trim();
   if (PLAIN_KEY.test(trimmed)) return trimmed;
@@ -96,7 +100,7 @@ function parse(source: string): Node[] {
 }
 
 const holds = (node: Extract<Node, { kind: 'if' }>, values: Values) => {
-  const value = (values[node.key] ?? '').trim();
+  const value = (ownValue(values, node.key) ?? '').trim();
   const yes =
     node.equals === undefined
       ? Boolean(value) && value !== 'false'
@@ -116,13 +120,16 @@ export function fill(
         if (node.kind === 'text') return node.text;
         if (node.kind === 'if') return print(holds(node, values) ? node.then : node.otherwise);
         const fallback = node.filters.find(({ name }) => name === 'default')?.value ?? '';
-        const value = (values[node.key] ?? '').trim() || fallback;
+        const value = (ownValue(values, node.key) ?? '').trim() || fallback;
         if (!value) {
-          const label = labels[node.key] ?? node.label;
+          const label = ownValue(labels, node.key) ?? node.label;
           missing.add(label);
           return `[[${label}]]`;
         }
-        return node.filters.reduce((text, { name }) => CHANGES[name]?.(text) ?? text, value);
+        return node.filters.reduce(
+          (text, { name }) => ownValue(CHANGES, name)?.(text) ?? text,
+          value,
+        );
       })
       .join('');
   const text = print(parse(source));

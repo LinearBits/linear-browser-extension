@@ -1,4 +1,4 @@
-import { fill, fieldsIn, type Values } from './fill';
+import { fill, fieldsIn, ownValue, type Values } from './fill';
 import type { FieldNotes, OwnScriptTemplate, ScriptField, ScriptTemplate } from './types';
 
 // Turns a template and the creator's answers into one script in both forms the prompter reads:
@@ -73,8 +73,8 @@ export function templateFields(template: ScriptTemplate, seconds = template.leng
       key,
       label,
       optional,
-      ...COMMON[key],
-      ...template.fields[key],
+      ...ownValue(COMMON, key),
+      ...ownValue(template.fields, key),
     }));
 }
 
@@ -90,7 +90,7 @@ export function answersFor(
   return Object.fromEntries(
     fields.map(({ key, defaultValue = '', remember }) => [
       key,
-      typed[key] ?? (remember ? remembered[key] : undefined) ?? defaultValue,
+      ownValue(typed, key) ?? (remember ? ownValue(remembered, key) : undefined) ?? defaultValue,
     ]),
   );
 }
@@ -166,11 +166,10 @@ export const wordsLeft = (seconds: number, spokenWords: number) =>
   Math.round((seconds / 60) * SPOKEN_WORDS_PER_MINUTE) - spokenWords;
 
 export function ownFields(own: OwnScriptTemplate): ScriptField[] {
-  return fieldsIn(`${own.script}\n${own.points ?? ''}`).map((field) => ({
-    ...field,
-    ...COMMON[field.key],
-    ...(own.examples?.[field.key] ? { placeholder: own.examples[field.key] } : {}),
-  }));
+  return fieldsIn(`${own.script}\n${own.points ?? ''}`).map((field) => {
+    const placeholder = ownValue(own.examples, field.key);
+    return { ...field, ...ownValue(COMMON, field.key), ...(placeholder ? { placeholder } : {}) };
+  });
 }
 
 export function buildOwn(own: OwnScriptTemplate, answers: Values): BuiltScript {
@@ -186,8 +185,7 @@ export function buildOwn(own: OwnScriptTemplate, answers: Values): BuiltScript {
   };
 }
 
-/** Swaps words for a field wherever they appear, in any case. */
-export function makeField(text: string, words: string, name: string): string {
+function eachMatch(text: string, words: string, swap: (found: string) => string): string {
   const wanted = words.trim();
   if (!wanted) return text;
   const pattern = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
@@ -196,10 +194,27 @@ export function makeField(text: string, words: string, name: string): string {
     .map((part, index) =>
       index % 2
         ? part
-        : part.replace(
-            new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'giu'),
-            () => `{{${name}}}`,
-          ),
+        : part.replace(new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'giu'), swap),
     )
     .join('');
+}
+
+/** Swaps words for a field wherever they appear, in any case. */
+export const makeField = (text: string, words: string, name: string): string =>
+  eachMatch(text, words, () => `{{${name}}}`);
+
+/** The words as the text has them, once for each place: “Heaps” and “heaps”. */
+export function wordsIn(text: string, words: string): string[] {
+  const found: string[] = [];
+  eachMatch(text, words, (match) => {
+    found.push(match);
+    return match;
+  });
+  return found;
+}
+
+/** Undoes `makeField`: each place gets back the words that were there. */
+export function putWordsBack(text: string, name: string, places: readonly string[]): string {
+  let place = 0;
+  return text.replaceAll(`{{${name}}}`, () => places[place++] ?? places.at(-1)!);
 }

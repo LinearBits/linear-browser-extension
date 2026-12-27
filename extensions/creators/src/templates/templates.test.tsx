@@ -201,3 +201,122 @@ test('your template can be starred, edited, deleted and brought back in its plac
   expect(listed()).toEqual(['First', 'Second, better']);
   expect(shelf().starred).toEqual(['own-2']);
 });
+
+test('edits to your template wait when Escape, Back or Cancel leaves it', async () => {
+  stored[TEMPLATES_KEY] = { own: [{ id: 'own-1', name: 'First', script: 'One', updatedAt: '' }] };
+  await mount();
+  await click('All templates');
+  const text = () => screen.getByLabelText<HTMLTextAreaElement>('Script');
+  const ways = [
+    async () => void fireEvent.keyDown(text(), { key: 'Escape' }),
+    () => click('All templates'),
+    () => click('Cancel'),
+  ];
+  for (const [index, leave] of ways.entries()) {
+    await click('Edit First');
+    fireEvent.change(text(), { target: { value: `One, rewritten ${index}` } });
+    await leave();
+    await settle();
+    expect(screen.getByText(/Your changes to “First” were not saved/)).toBeTruthy();
+    await click('Bring them back');
+    expect(text().value).toBe(`One, rewritten ${index}`);
+    await click('Start over');
+    expect(text().value).toBe('One');
+    await click('Cancel');
+    expect(screen.queryByText(/were not saved/)).toBeNull();
+  }
+  expect(shelf().own[0]!.script).toBe('One');
+
+  await click('Edit First');
+  fireEvent.change(text(), { target: { value: 'One, better' } });
+  await click('Cancel');
+  await click('Edit First');
+  await click('Save template');
+  expect(shelf().own[0]!.script).toBe('One, better');
+  expect(screen.queryByText(/were not saved/)).toBeNull();
+});
+
+test('a template left half made can be finished, from the text box and from the prompter', async () => {
+  await mount();
+  fireEvent.change(draft(), { target: { value: 'Heaps keep the smallest number on top.' } });
+  await click('Save this as a template');
+  type('Name', 'Weekly structure');
+  type('Words in the script', 'Heaps');
+  type('Call it', 'Structure');
+  await click('Make a field');
+  fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' });
+  await settle();
+  expect(draft().value).toBe('Heaps keep the smallest number on top.');
+  await click('Bring it back');
+  expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Weekly structure');
+  await click('Put back Heaps');
+  await click('Back');
+  // Other text has nothing waiting for it.
+  fireEvent.change(draft(), { target: { value: 'Tries store words by letter.' } });
+  expect(screen.queryByRole('button', { name: 'Bring it back' })).toBeNull();
+  await click('Read every word');
+
+  await choose('action:save-template');
+  type('Name', 'Second try');
+  await click('Cancel');
+  const option = screen.getByRole<HTMLOptionElement>('option', {
+    name: 'Finish your unsaved template…',
+  });
+  await choose(option.value);
+  expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Second try');
+  await click('Save template');
+  expect(shelf().own.map(({ name }) => name)).toEqual(['Second try']);
+  expect(screen.getByRole('option', { name: 'Save as a template…' })).toBeTruthy();
+});
+
+test('words put back are the ones each place had, and a field name is used once', async () => {
+  const script = 'Heaps are quick. Use heaps, not lists.';
+  stored[TEMPLATES_KEY] = { own: [{ id: 'own-1', name: 'First', script, updatedAt: '' }] };
+  await mount();
+  await click('All templates');
+  await click('Edit First');
+  const text = () => screen.getByLabelText<HTMLTextAreaElement>('Script').value;
+  const swap = async (words: string, name: string) => {
+    type('Words in the script', words);
+    type('Call it', name);
+    await click('Make a field');
+  };
+  await swap('heaps', 'Topic');
+  expect(text()).toBe('{{topic}} are quick. Use {{topic}}, not lists.');
+  await swap('lists', 'topic');
+  expect(screen.getByRole('alert').textContent).toMatch(/already a field called topic/);
+  expect(text()).toBe('{{topic}} are quick. Use {{topic}}, not lists.');
+  await swap('lists', 'Other');
+  await click('Put back heaps');
+  expect(text()).toBe('Heaps are quick. Use heaps, not {{other}}.');
+  await click('Put back lists');
+  expect(text()).toBe(script);
+});
+
+test('a template over the limit is refused with the limit, never cut', async () => {
+  stored[TEMPLATES_KEY] = { own: [{ id: 'own-1', name: 'First', script: 'One', updatedAt: '' }] };
+  await mount();
+  await click('All templates');
+  await click('Edit First');
+  type('Script', 'x'.repeat(60_001));
+  await click('Save template');
+  expect(screen.getByRole('alert').textContent).toMatch(
+    /takes up to 60,000 characters, and this has 60,001/,
+  );
+  expect(shelf().own[0]!.script).toBe('One');
+  type('Script', 'x'.repeat(60_000));
+  await click('Save template');
+  expect(shelf().own[0]!.script).toHaveLength(60_000);
+});
+
+test('a field called constructor opens and fills in like any other', async () => {
+  const script = 'First comes the {{constructor}}.';
+  stored[TEMPLATES_KEY] = { own: [{ id: 'own-1', name: 'Classes', script, updatedAt: '' }] };
+  await mount();
+  await click('All templates');
+  await click(/^Classes/);
+  expect(screen.getByText(/Still to fill in: Constructor\./)).toBeTruthy();
+  type('Constructor', 'setup method');
+  await click('Read every word');
+  expect(saves.at(-1)!.script['transcript']).toBe('First comes the setup method.');
+});

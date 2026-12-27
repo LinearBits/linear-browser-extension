@@ -283,6 +283,27 @@
     return isoDay(moving[1] ? shiftDate(now, Number(moving[1]), moving[2]) : now);
   }
 
+  const UNITS = { d: 'day', b: 'working day', w: 'week', m: 'month', y: 'year' };
+
+  /** A moving value in words, for a button: `@today+3b` is "In 3 working days". */
+  function dynamicValueLabel(value) {
+    const text = String(value ?? '');
+    if (resolveDynamicValue(text) === text) return text;
+    if (text === '@tomorrow') return 'Tomorrow';
+    if (text === '@monthEnd') return 'End of month';
+    const next = /^@next:([a-z])([a-z]+)$/i.exec(text);
+    if (next) return `Next ${next[1].toUpperCase()}${next[2].toLowerCase()}`;
+    const [, shift = 0, unit = 'd'] = /^@today(?:([+-]\d+)([dbwmy]))?$/.exec(text);
+    const amount = Number(shift);
+    if (!amount) return 'Today';
+    if (unit === 'd' && Math.abs(amount) === 1) return amount > 0 ? 'Tomorrow' : 'Yesterday';
+    const weeks = unit === 'd' && amount % 7 === 0;
+    const count = Math.abs(weeks ? amount / 7 : amount);
+    const name = weeks ? 'week' : UNITS[unit];
+    const span = count === 1 ? `a ${name}` : `${count} ${name}s`;
+    return amount > 0 ? `In ${span}` : `${span.charAt(0).toUpperCase()}${span.slice(1)} ago`;
+  }
+
   const DAY_STYLES = {
     short: { day: 'numeric', month: 'short' },
     long: { day: 'numeric', month: 'long', year: 'numeric' },
@@ -347,7 +368,7 @@
   }
 
   /** The text cut into plain words, filled values and gaps. A gap reads `[[Start date]]`. */
-  function templateSegments(source, values = {}, { variables = [] } = {}) {
+  function templateSegments(source, values = {}, { variables = [], now } = {}) {
     const known = new Map(variables.map((item) => [item.key, item]));
     const segments = [];
     const push = (segment) => {
@@ -368,8 +389,12 @@
           const given = lookup(values, key);
           const fallback = filters.find(({ name }) => name === 'default')?.args[0];
           if (given) push({ kind: 'value', key, text: printed(given, filters, variable) });
-          else if (fallback !== undefined) push({ kind: 'value', key, text: fallback });
-          else push({ kind: 'missing', key, text: `[[${variable?.label ?? node.label}]]` });
+          else if (fallback !== undefined) {
+            const start = resolveDynamicValue(fallback, { now });
+            const text =
+              start === fallback ? start : printed(start, filters, { ...variable, type: 'date' });
+            push({ kind: 'value', key, text });
+          } else push({ kind: 'missing', key, text: `[[${variable?.label ?? node.label}]]` });
         }
       }
     };
@@ -488,6 +513,7 @@
   globalThis.__linearJobKitParts = {
     ...globalThis.__linearJobKitParts,
     charCount,
+    dynamicValueLabel,
     fillTemplate,
     resolveDynamicValue,
     templateKey,
