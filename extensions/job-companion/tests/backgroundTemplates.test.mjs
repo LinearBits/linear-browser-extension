@@ -190,7 +190,9 @@ test('selected words become a template with the names of this job turned into va
     'Hi {{contact}},\n\nThe {{role}} role at {{company}} looks great. Call me on 12 March.\n\n{{myName}}',
   );
   assert.equal(saved.name, 'The Staff Nurse role at Acme Health looks great');
-  assert.equal(saved.variables.find(({ key }) => key === 'company').placeholder, 'Acme Health');
+  const company = saved.variables.find(({ key }) => key === 'company');
+  assert.equal(company.was, 'Acme Health');
+  assert.notEqual(company.placeholder, 'Acme Health');
   assert.deepEqual(
     rest.map(({ id }) => id),
     kit.DEFAULT_SNIPPETS.map(({ id }) => id),

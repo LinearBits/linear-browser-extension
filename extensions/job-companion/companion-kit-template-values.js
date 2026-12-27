@@ -366,8 +366,18 @@
   const MONTHS =
     '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
   const NAME = "\\p{Lu}[\\p{L}'’-]+";
+  const DAY =
+    '(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\b\\.?)';
+  const DATE = `(?:\\d{1,2}(?:st|nd|rd|th)? ${MONTHS}(?:,? \\d{4})?|${MONTHS} \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}/\\d{2,4})\\b`;
+  /** Kinds whose words can stay as the example. A name or an amount belongs to one job. */
+  const PLAIN = new Set(['date', 'time', 'percent']);
   const PATTERNS = [
-    { key: 'email', label: 'Email', type: 'email', match: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g },
+    {
+      key: 'email',
+      label: 'Email',
+      type: 'email',
+      match: /(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+/g,
+    },
     {
       key: 'link',
       label: 'Link',
@@ -377,8 +387,9 @@
     {
       key: 'date',
       label: 'Date',
+      // A weekday beside a date goes with it: another date falls on another day.
       match: new RegExp(
-        `\\b(?:\\d{1,2}(?:st|nd|rd|th)? ${MONTHS}(?:,? \\d{4})?|${MONTHS} \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}/\\d{2,4})\\b`,
+        `\\b(?:${DAY},? (?:the )?)?${DATE}(?: \\(${DAY}\\)|, ${DAY}(?=[.;:)\\n]|$))?`,
         'g',
       ),
     },
@@ -398,7 +409,7 @@
       key: 'phone',
       label: 'Phone',
       type: 'phone',
-      match: /(?<![\w/-])\+?\d[\d\s().-]{7,}\d(?![\w/-])/g,
+      match: /(?<![\w/-])\+?\d[\d\s().-]{7,28}\d(?![\w/-])/g,
     },
     {
       key: 'reference',
@@ -419,16 +430,12 @@
   /** Every place the words appear on their own, outside an existing tag. */
   function occurrences(source, words) {
     const found = [];
-    for (
-      let start = source.indexOf(words);
-      start !== -1;
-      start = source.indexOf(words, start + words.length)
-    ) {
-      const end = start + words.length;
+    const next = (from) => source.indexOf(words, from);
+    for (let start = next(0); start !== -1; start = next(start + words.length)) {
       const before = source.slice(0, start);
       const joined =
         (isWordChar(words[0]) && isWordChar(source[start - 1])) ||
-        (isWordChar(words.at(-1)) && isWordChar(source[end]));
+        (isWordChar(words.at(-1)) && isWordChar(source[start + words.length]));
       const inTag =
         before.lastIndexOf('{{') > before.lastIndexOf('}}') ||
         before.lastIndexOf('[[') > before.lastIndexOf(']]');
@@ -491,7 +498,7 @@
     return suggestions;
   }
 
-  /** Each accepted part becomes a variable; the words it replaces stay on as its example. */
+  /** Each accepted part becomes a variable that knows the words it `was`, to put them back. */
   function templatizeText(source, accepted) {
     // Longest first, so "Northwind Traders" is taken before "Northwind".
     const text = [...accepted]
@@ -514,7 +521,8 @@
       variables: accepted.map((item) => ({
         ...inferTemplateVariable(kit().templateKey(item.key), item.label),
         type: item.type,
-        placeholder: item.text,
+        ...(PLAIN.has(item.key.replace(/\d+$/, '')) ? { placeholder: item.text } : {}),
+        was: item.text,
       })),
     };
   }

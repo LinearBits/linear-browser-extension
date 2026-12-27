@@ -186,8 +186,28 @@ test('finished text becomes a template, longest names first and never inside a w
     made.text,
     'Hi {{contact}}, thank you for the {{role}} interview at {{company}} on {{date}}. Acmes and {{company}}.',
   );
-  assert.equal(made.variables.find(({ key }) => key === 'role').placeholder, 'Staff Nurse');
+  const role = made.variables.find(({ key }) => key === 'role');
+  assert.equal(role.was, 'Staff Nurse');
+  assert.notEqual(role.placeholder, 'Staff Nurse', 'the next job is another role');
+  assert.equal(made.variables.find(({ key }) => key === 'date').placeholder, '12 March');
   assert.deepEqual(kit.suggestTemplateVariables('Hello team, Hi there,'), []);
+});
+
+test('a weekday beside a date goes with it', () => {
+  for (const [text, words] of [
+    ['See you on Tuesday, 12 March at noon', 'Tuesday, 12 March'],
+    ['See you on Wed 5 March 2027.', 'Wed 5 March 2027'],
+    ['By 2027-03-05 (Friday), please', '2027-03-05 (Friday)'],
+    ['On 12 March, Monday is a holiday', '12 March'],
+  ]) {
+    assert.deepEqual(
+      kit.suggestTemplateVariables(text).map((item) => [item.key, item.text]),
+      [['date', words]],
+    );
+  }
+  const long = Date.now();
+  kit.suggestTemplateVariables(`${'a.'.repeat(2000)} ${'1 '.repeat(2000)}`);
+  assert.ok(Date.now() - long < 1500, 'a long text of one kind stays quick');
 });
 
 test('unfinished text is found the way Linear Jobs finds it', () => {

@@ -215,9 +215,8 @@ export function createTemplates(deps) {
       full = items.length >= kit.MAX_SNIPPETS;
       if (full) return items;
       const id = `mine-${Date.now().toString(36)}`;
-      const variables = made.variables.map((item) => ({ ...item, was: item.placeholder }));
       return kit.normalizeSnippets([
-        { id, name: kit.templateName(text), text: made.text, variables },
+        { id, name: kit.templateName(text), text: made.text, variables: made.variables },
         ...items,
       ]);
     });

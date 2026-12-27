@@ -94,7 +94,6 @@ globalThis.LinearJobPopupTemplateEditor = function createPopupTemplateEditor(
         ...made.variables.map((variable) => ({
           ...variable,
           label: kit.variableLabel(variable.key, variable.label),
-          was: variable.placeholder,
         })),
       ];
       draw();
