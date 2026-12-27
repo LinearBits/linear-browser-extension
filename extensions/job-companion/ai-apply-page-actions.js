@@ -97,6 +97,8 @@ export function registerAiApplyPageActions() {
 
     const { collectErrors } = fields;
 
+    const CLOSED_JOB =
+      /\b(?:job|position|posting|role|vacancy|opening)\b[^.!?]{0,60}\b(?:no longer (?:available|open|active|accepting)|been filled|(?:is|has|might have|may have) (?:been |now )?(?:closed|expired|removed|taken down))\b|\bno longer accepting applications\b|\bjob not found\b/i;
     const runInspectCommand = async () => {
       await settle();
       const confirmation = detectConfirmation();
@@ -156,6 +158,7 @@ export function registerAiApplyPageActions() {
         embeddedUrl,
         apply: apply ? { label: apply.label, score: apply.score } : null,
         avoidedApply,
+        jobClosed: kind === 'unknown' && CLOSED_JOB.test(getBodyText().slice(0, 3000)),
         advance: advance
           ? { kind: advance.kind, label: advance.label, disabled: advance.disabled }
           : null,

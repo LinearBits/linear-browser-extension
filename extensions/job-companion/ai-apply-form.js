@@ -460,6 +460,8 @@ export function createAiApplyFormSteps({
     if (ctx.unknownCount >= 3) {
       if (state.captcha?.blocking)
         await handOff(ctx, 'captcha', 'captcha', 'A CAPTCHA is blocking the page');
+      if (state.jobClosed)
+        await finishFailed(ctx, 'posting-closed', 'The employer page says this job is closed');
       await finishFailed(ctx, 'no-form', 'Could not find an application form');
     }
     await sleep(timing.unknownRetryMs);

@@ -2746,6 +2746,20 @@ describe('AI Apply page routine', () => {
     }
   });
 
+  it('says when an employer page has no form because the job is closed', async () => {
+    const closed = [
+      '<h1>This job is no longer available</h1><p>Search our open roles.</p>',
+      '<h1>Sorry, we could not find anything here</h1><p>The job posting you are looking for might have closed, or it has been removed.</p>',
+      '<h1>Job not found</h1>',
+    ];
+    for (const html of closed) {
+      const { result } = await run('https://careers.acme.test/jobs/1', html, 'inspect');
+      expect(result).toMatchObject({ kind: 'unknown', jobClosed: true });
+    }
+    const open = await run('https://careers.acme.test/jobs/1', '<h1>Closing the loop</h1>', 'inspect');
+    expect(open.result.jobClosed).toBe(false);
+  });
+
   it('asks and answers an Ashby question drawn as Yes and No buttons', async () => {
     const question = (id: string, label: string, pressed = '') =>
       `<div class="_fieldEntry_x ashby-application-form-field-entry"><label class="_heading_x _required_x ashby-application-form-question-title" for="${id}">${label}</label>
