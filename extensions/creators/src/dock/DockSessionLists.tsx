@@ -242,6 +242,24 @@ function download(name: string, text: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const count = (total: number, noun: string) => `${total} ${noun}${total === 1 ? '' : 's'}`;
+
+/** A saved session cannot be brought back, so its button asks once more before it deletes. */
+function DeleteSession({ title, onDelete }: { title: string; onDelete: () => void }) {
+  const [sure, press] = useArmed(onDelete);
+  return (
+    <button
+      type="button"
+      className={`dock-mini ${sure ? 'is-sure' : ''}`}
+      aria-label={sure ? `Delete ${title} for good? Press again` : `Delete ${title}`}
+      title={sure ? 'Press again to delete for good' : 'Delete'}
+      onClick={press}
+    >
+      {sure ? <Trash2 size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
+    </button>
+  );
+}
+
 /** Finished sessions kept in this Chrome profile, newest first. */
 export function DockHistoryTab({ desk, action }: DockTrayProps) {
   const history = desk.detail?.history ?? [];
@@ -296,8 +314,8 @@ export function DockHistoryTab({ desk, action }: DockTrayProps) {
             <span className="dock-row-text">
               <b>{item.title || 'Untitled session'}</b>
               <i>
-                {item.startedAt ? DAY.format(item.startedAt) : 'Not started'} · {item.pages} pages ·{' '}
-                {item.chapters} chapters
+                {item.startedAt ? DAY.format(item.startedAt) : 'Not started'} ·{' '}
+                {count(item.pages, 'page')} · {count(item.chapters, 'chapter')}
               </i>
             </span>
             <button
@@ -318,15 +336,10 @@ export function DockHistoryTab({ desk, action }: DockTrayProps) {
             >
               <Copy size={12} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              className="dock-mini"
-              aria-label={`Delete ${item.title || 'this session'}`}
-              title="Delete"
-              onClick={() => void action('history:remove', { id: item.id }).then(desk.refresh)}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
+            <DeleteSession
+              title={item.title || 'this session'}
+              onDelete={() => void action('history:remove', { id: item.id }).then(desk.refresh)}
+            />
           </div>
         ))}
       </TrayList>

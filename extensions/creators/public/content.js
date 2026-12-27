@@ -347,7 +347,6 @@
       const transfer = data?.channel === TRANSFER_CHANNEL ? TRANSFERS[data.type] : undefined;
       if (
         !transfer ||
-        !contextAlive() ||
         event.source !== window ||
         event.origin !== location.origin ||
         typeof data.requestId !== 'string' ||
@@ -360,6 +359,11 @@
           { channel: TRANSFER_CHANNEL, requestId: data.requestId, ...transfer.reply(result) },
           location.origin,
         );
+      // After an update this copy is cut off from the extension; Studio would wait for nothing.
+      if (!contextAlive()) {
+        reply({ ok: false, error: 'LinearBits Creators was updated. Reload this page.' });
+        return;
+      }
       void send(transfer.message(data))
         .then(reply)
         .catch(() => reply({ ok: false }));

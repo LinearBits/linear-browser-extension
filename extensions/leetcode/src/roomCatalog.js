@@ -92,6 +92,10 @@
     'trapping-rain-water': 'two-pointers',
     'sort-colors': 'two-pointers',
     'valid-palindrome': 'two-pointers',
+    'valid-palindrome-ii': 'two-pointers',
+    'move-zeroes': 'two-pointers',
+    'boats-to-save-people': 'two-pointers',
+    'reverse-string': 'two-pointers',
     'remove-duplicates-from-sorted-array': 'two-pointers',
     'squares-of-a-sorted-array': 'two-pointers',
     'longest-substring-without-repeating-characters': 'sliding-window',
@@ -101,6 +105,10 @@
     'permutation-in-string': 'sliding-window',
     'find-all-anagrams-in-a-string': 'sliding-window',
     'fruit-into-baskets': 'sliding-window',
+    'max-consecutive-ones-iii': 'sliding-window',
+    'minimum-size-subarray-sum': 'sliding-window',
+    'maximum-average-subarray-i': 'sliding-window',
+    'subarray-product-less-than-k': 'sliding-window',
     'subarray-sum-equals-k': 'prefix-sum',
     'range-sum-query-immutable': 'prefix-sum',
     'product-of-array-except-self': 'prefix-sum',
@@ -110,6 +118,9 @@
     'next-greater-element-ii': 'monotonic-stack',
     'largest-rectangle-in-histogram': 'monotonic-stack',
     'online-stock-span': 'monotonic-stack',
+    'car-fleet': 'monotonic-stack',
+    'remove-k-digits': 'monotonic-stack',
+    'sum-of-subarray-minimums': 'monotonic-stack',
     'number-of-islands': 'graph-bfs-dfs',
     'clone-graph': 'graph-bfs-dfs',
     'course-schedule': 'graph-bfs-dfs',
@@ -117,6 +128,15 @@
     'pacific-atlantic-water-flow': 'graph-bfs-dfs',
     'word-ladder': 'graph-bfs-dfs',
     'rotting-oranges': 'graph-bfs-dfs',
+    'graph-valid-tree': 'graph-bfs-dfs',
+    'max-area-of-island': 'graph-bfs-dfs',
+    'surrounded-regions': 'graph-bfs-dfs',
+    'walls-and-gates': 'graph-bfs-dfs',
+    'flood-fill': 'graph-bfs-dfs',
+    '01-matrix': 'graph-bfs-dfs',
+    'shortest-path-in-binary-matrix': 'graph-bfs-dfs',
+    'number-of-provinces': 'graph-bfs-dfs',
+    'open-the-lock': 'graph-bfs-dfs',
     'invert-binary-tree': 'tree-traversal',
     'maximum-depth-of-binary-tree': 'tree-traversal',
     'validate-binary-search-tree': 'tree-traversal',
@@ -128,6 +148,11 @@
     'path-sum-iii': 'tree-traversal',
     'sum-root-to-leaf-numbers': 'tree-traversal',
     'sum-of-left-leaves': 'tree-traversal',
+    'two-sum-iv-input-is-a-bst': 'tree-traversal',
+    'binary-tree-maximum-path-sum': 'tree-traversal',
+    'kth-smallest-element-in-a-bst': 'tree-traversal',
+    'convert-sorted-array-to-binary-search-tree': 'tree-traversal',
+    'range-sum-of-bst': 'tree-traversal',
     'climbing-stairs': 'dynamic-programming',
     'coin-change': 'dynamic-programming',
     'house-robber': 'dynamic-programming',
@@ -135,6 +160,21 @@
     'partition-equal-subset-sum': 'dynamic-programming',
     'minimum-path-sum': 'dynamic-programming',
     'longest-palindromic-substring': 'dynamic-programming',
+    'maximum-subarray': 'dynamic-programming',
+    'maximum-product-subarray': 'dynamic-programming',
+    'palindromic-substrings': 'dynamic-programming',
+    'coin-change-ii': 'dynamic-programming',
+    'house-robber-ii': 'dynamic-programming',
+    'word-break': 'dynamic-programming',
+    'decode-ways': 'dynamic-programming',
+    'unique-paths': 'dynamic-programming',
+    'unique-paths-ii': 'dynamic-programming',
+    'edit-distance': 'dynamic-programming',
+    'longest-common-subsequence': 'dynamic-programming',
+    'unique-binary-search-trees': 'dynamic-programming',
+    'target-sum': 'dynamic-programming',
+    'min-cost-climbing-stairs': 'dynamic-programming',
+    'best-time-to-buy-and-sell-stock-with-cooldown': 'dynamic-programming',
   };
 
   // `/learn/rooms-studio?palace=algorithms-house&chamber=<chamber>&ref=leetcode_ext`
@@ -181,12 +221,15 @@
     const key = Object.prototype.hasOwnProperty.call(SLUG_MAP, slug) ? SLUG_MAP[slug] : undefined;
     if (key && Object.prototype.hasOwnProperty.call(PATTERN_ROOMS, key)) return PATTERN_ROOMS[key];
 
-    if (slug.includes('window') || slug.includes('substring')) return GUESSED_ROOMS['sliding-window'];
-    if (slug.includes('tree') || slug.includes('depth')) return GUESSED_ROOMS['tree-traversal'];
-    if (slug.includes('graph') || slug.includes('island')) return GUESSED_ROOMS['graph-bfs-dfs'];
-    if (slug.includes('stack') || slug.includes('temperature') || slug.includes('histogram')) return GUESSED_ROOMS['monotonic-stack'];
-    if (slug.includes('sum') || slug.includes('subarray')) return GUESSED_ROOMS['prefix-sum'];
-    if (slug.includes('dp') || slug.includes('coin') || slug.includes('robber')) return GUESSED_ROOMS['dynamic-programming'];
+    // Whole words only: "tree" must not match "street", nor "sum" match "consumed".
+    const words = new Set(slug.split('-'));
+    const has = (...keywords) => keywords.some((word) => words.has(word) || words.has(`${word}s`));
+    if (has('window', 'substring')) return GUESSED_ROOMS['sliding-window'];
+    if (has('tree', 'depth')) return GUESSED_ROOMS['tree-traversal'];
+    if (has('graph', 'island')) return GUESSED_ROOMS['graph-bfs-dfs'];
+    if (has('stack', 'temperature', 'histogram')) return GUESSED_ROOMS['monotonic-stack'];
+    if (has('sum', 'subarray')) return GUESSED_ROOMS['prefix-sum'];
+    if (has('dp', 'coin', 'robber')) return GUESSED_ROOMS['dynamic-programming'];
 
     return UNMATCHED_ROOM;
   }

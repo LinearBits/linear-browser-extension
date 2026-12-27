@@ -29,6 +29,12 @@ const POPUP_STATUS_LABELS = {
   no_response: 'No response',
 };
 
+/** Linear Jobs moves only these stages to Applied; a job not in the pipeline is added there. */
+const canMarkApplied = (status) =>
+  !Object.hasOwn(POPUP_STATUS_LABELS, status) || ['saved', 'in_progress'].includes(status);
+/** Already sent and still open, so its follow-up date can change without touching the stage. */
+const canSetFollowUp = (status) => ['applied', 'interviewing', 'offer'].includes(status);
+
 const POPUP_TAB_KEYS = ['home', 'job', 'apply', 'track', 'tools', 'settings'];
 // Keys 1 to 5; Home has H.
 const POPUP_NUMBER_TABS = ['job', 'apply', 'track', 'settings', 'tools'];
@@ -58,6 +64,7 @@ function createInitialPopupState(defaultWorkspaceOrigin) {
     bootstrap: null,
     resumes: [],
     activeResumeId: '',
+    activeResumeVariantId: '',
     autofillPreview: null,
     overlayPrefs: { pillEnabled: true, snoozedDomains: [] },
     tracking: false,
@@ -201,9 +208,49 @@ globalThis.LinearJobPopupHelpers = function createPopupHelpers(extensionApi) {
   return { normalizeInsights, storageGet, storageSet, storageRemove, writeClipboard };
 };
 
+const resumeKey = (resumeId, variantId) =>
+  resumeId && variantId ? `${resumeId}::${variantId}` : resumeId || '';
+
+function resumeFields(key) {
+  const [resumeId, resumeVariantId] = String(key || '').split('::');
+  return {
+    ...(resumeId ? { resumeId } : {}),
+    ...(resumeVariantId ? { resumeVariantId } : {}),
+  };
+}
+
+/**
+ * The résumé version the panel names and attaches: the person's pick, else the
+ * one on the application, else the main one. Never read the select for this: a
+ * browser puts its first option there without anyone choosing it.
+ */
+function resumeInUse(state) {
+  const { application } = state;
+  const wanted = [
+    state.resumeChoice,
+    resumeKey(application?.resumeId, application?.resumeVariantId),
+    resumeKey(state.activeResumeId, state.activeResumeVariantId),
+  ].filter(Boolean);
+  const listed = (state.resumes || [])
+    .filter((item) => item?.id)
+    .flatMap((item) => [
+      item.id,
+      ...(Array.isArray(item.variants) ? item.variants : [])
+        .filter((variant) => variant?.id)
+        .map((variant) => resumeKey(item.id, variant.id)),
+    ]);
+  if (!listed.length) return wanted[0] || '';
+  return wanted.find((key) => listed.includes(key)) || listed[0];
+}
+
+/** What a save may record: only a résumé the person picked, or attached on this page. */
+function chosenResume(state) {
+  const fields = resumeFields(state.lastAttachedResume?.value || state.resumeChoice);
+  return fields.resumeId ? { ...fields, resumeChosen: true } : {};
+}
+
 function createPopupLoaders({
   state,
-  elements,
   send,
   serviceBase,
   storageGet,
@@ -263,13 +310,6 @@ function createPopupLoaders({
       if (!top) {
         getControllers().clearResumeRecommendation?.();
         return;
-      }
-      if (
-        !state.resumeChoice &&
-        elements.applyResumeSelect &&
-        Array.from(elements.applyResumeSelect.options || []).some((o) => o.value === top.resumeId)
-      ) {
-        elements.applyResumeSelect.value = top.resumeId;
       }
       getControllers().setResumeRecommendation?.(top);
     } catch {

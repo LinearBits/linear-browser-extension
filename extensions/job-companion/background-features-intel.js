@@ -41,9 +41,9 @@ export function createBackgroundIntelFeatures(deps) {
       boundedText(payload.company || job.company, 80);
     const qKey = String(question || '')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim();
-    const optsKey = Array.isArray(payload.options) ? payload.options.slice(0, 12).join('|') : '';
+    const optsKey = Array.isArray(payload.options) ? payload.options.join('|').slice(0, 2000) : '';
     return `${tokenKey}::${jobKey}::${boundedText(payload.type, 24)}::${qKey}::${optsKey}`;
   }
 
@@ -124,7 +124,7 @@ export function createBackgroundIntelFeatures(deps) {
     const normalizeQuestion = (value) =>
       String(value || '')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
         .trim();
     const normalizedQuestion = normalizeQuestion(question);
     const saved = savedAnswers.find(
@@ -235,7 +235,9 @@ export function createBackgroundIntelFeatures(deps) {
           typeof patch.pillEnabled === 'boolean' ? patch.pillEnabled : current.pillEnabled,
         snoozedDomains: Array.isArray(patch.snoozedDomains)
           ? boundedStringList(patch.snoozedDomains, 100, 120)
-          : current.snoozedDomains,
+          : patch.snoozeDomain
+            ? [...new Set([...current.snoozedDomains, patch.snoozeDomain])].slice(-100)
+            : current.snoozedDomains,
       };
       await extensionApi.storage.local.set({ [OVERLAY_PREFS_KEY]: next });
       return next;

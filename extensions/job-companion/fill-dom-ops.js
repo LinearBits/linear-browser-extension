@@ -44,7 +44,11 @@ export function registerFillDomOps() {
         )
         .join(' ');
       const action = String(scope.action || '');
-      const signatureText = `${action} ${scope.getAttribute?.('aria-label') || ''} ${String(scope.textContent || '').slice(0, 5000)} ${fields}`;
+      // Without accents: "Résumé" is the word the tests below look for.
+      const signatureText =
+        `${action} ${scope.getAttribute?.('aria-label') || ''} ${String(scope.textContent || '').slice(0, 5000)} ${fields}`
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '');
       const applicationSignal =
         /\b(job application|employment application|application for|apply(?:ing)? (?:for|to)|candidate|resume|curriculum\s+vitae|cover\s+letter|submit(?: my| the)? application)\b/i.test(
           signatureText,
@@ -188,10 +192,17 @@ export function registerFillDomOps() {
 
     const isEmpty = (el) => !previewedElements.has(el) && !(el.value && el.value.trim());
 
+    const highlighted = (globalThis.__linearJobHighlighted ||= new WeakSet());
     const highlight = (el) => {
+      // A second fill within the flash must not take the flash for the page's own outline.
+      if (highlighted.has(el)) return;
       const prev = el.style.outline;
+      highlighted.add(el);
       el.style.outline = '2px solid #6366f1';
-      setTimeout(() => (el.style.outline = prev), 1500);
+      setTimeout(() => {
+        highlighted.delete(el);
+        el.style.outline = prev;
+      }, 1500);
     };
 
     const nativeSet = (el, prop, value) => {
@@ -451,7 +462,7 @@ export function registerFillDomOps() {
       const prevValue = el.tagName === 'INPUT' ? String(el.value || '') : null;
       if (!(await fe.chooseListbox(el, value, { pick, clearOnMiss: true }))) return false;
       previewItems.push(item);
-      if (prevValue !== null) undoEntries.push({ kind: 'value', el, prevValue });
+      if (prevValue !== null) undoEntries.push({ kind: 'listbox', el, prevValue });
       highlight(el);
       return true;
     };

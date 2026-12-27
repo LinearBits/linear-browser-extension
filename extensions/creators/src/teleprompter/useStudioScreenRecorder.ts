@@ -23,7 +23,7 @@ function recordingFileName(blob: Blob, title: string): string {
   const extension = blob.type.includes('mp4') ? 'mp4' : 'webm';
   const safeTitle =
     title
-      .replace(/[^a-z0-9-_]+/gi, '-')
+      .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 64) || 'recording';
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -117,6 +117,14 @@ export function useStudioScreenRecorder(title: string) {
       revokeAllClipUrls();
     };
   }, [revokeAllClipUrls, stop]);
+
+  // The take is only in memory until it is saved, so a closed window asks first.
+  useEffect(() => {
+    if (!['recording', 'paused', 'saving'].includes(status)) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [status]);
 
   useEffect(() => {
     if (status !== 'recording') return;
@@ -301,6 +309,14 @@ export function useStudioScreenRecorder(title: string) {
           { once: true },
         );
         video.addEventListener('ended', stop, { once: true });
+        capturedMicrophone?.getAudioTracks()[0]?.addEventListener(
+          'ended',
+          () => {
+            if (mountedRef.current && !finished && !streamsStopped)
+              setError('The microphone stopped. The recording goes on without your voice.');
+          },
+          { once: true },
+        );
         sessionRef.current = {
           recorder,
           finish: () => finish(false),

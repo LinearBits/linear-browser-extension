@@ -12,6 +12,8 @@ import { resolveRedlineText } from "./promptTranscript";
 import type { ParsedTranscriptLine, TeleprompterSettings } from "./types";
 import {
   FILLER_WORDS,
+  plainWords,
+  speechBlocked,
   speechRecognitionCtor,
 } from "./teleprompterModalHelpers";
 
@@ -58,21 +60,28 @@ export function useTeleprompterVoiceFollow({
       return;
     }
 
-    const toWords = (text: string) =>
-      text
-        .toLowerCase()
-        .replace(/[^\w\s]/g, "")
-        .split(/\s+/)
-        .filter(Boolean);
+    let blocked = false;
     const session = createSpeechSession({
       create: () => new SpeechRec() as Recognizer,
-      onStart: () => setVoiceStatus("Listening to voice..."),
-      onPause: () => setVoiceStatus("Mic paused"),
-      onError: () => setVoiceStatus("Mic paused"),
+      onStart: () => {
+        blocked = false;
+        setVoiceStatus("Listening to voice...");
+      },
+      onPause: () => {
+        if (!blocked) setVoiceStatus("Mic paused");
+      },
+      onError: (error) => {
+        blocked = speechBlocked(error);
+        setVoiceStatus(
+          blocked
+            ? "Chrome blocked the microphone. Allow it for LinearBits Creators, then try again"
+            : "Mic paused",
+        );
+      },
       restartDelay: (attempt) =>
         attempt > 5 ? null : Math.min(4000, 250 * 2 ** (attempt - 1)),
       onResult({ spoken, finals }) {
-        const finalWords = finals.flatMap(toWords);
+        const finalWords = finals.flatMap(plainWords);
         if (fillerDetector) {
           const fillersHit = finalWords.filter((w) =>
             FILLER_WORDS.has(w),
@@ -82,8 +91,7 @@ export function useTeleprompterVoiceFollow({
         if (finalWords.length > 0)
           setSpokenWordTally((c) => c + finalWords.length);
 
-        const rawWords = toWords(spoken);
-        const tokens = rawWords.filter((w) => w.length > 2);
+        const tokens = plainWords(spoken).filter((w) => w.length > 2);
         if (tokens.length === 0) return;
 
         // Match spoken tokens against current and next 4 visible speech lines
@@ -93,14 +101,12 @@ export function useTeleprompterVoiceFollow({
         );
         const windowSlice = visibleLines.slice(curPos, curPos + 5);
         for (const candidate of windowSlice) {
-          const lineWords = resolveRedlineText(
-            candidate.text,
-            redlineMode === "original" ? "original" : "replacement",
-          )
-            .toLowerCase()
-            .replace(/[^\w\s]/g, "")
-            .split(/\s+/)
-            .filter(Boolean);
+          const lineWords = plainWords(
+            resolveRedlineText(
+              candidate.text,
+              redlineMode === "original" ? "original" : "replacement",
+            ),
+          );
           let matchHits = 0;
           let lastMatchedWordIdx = 0;
           for (const t of tokens.slice(-6)) {

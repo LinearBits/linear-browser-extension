@@ -11,11 +11,6 @@ function Prompter() {
   useRemoteKeys();
   return (
     <div className="capture-prompter-popup yt-studio-shell">
-      {session.error && session.selected ? (
-        <p className="capture-error" role="alert">
-          {session.error}
-        </p>
-      ) : null}
       <PrompterSurface session={session} onClose={() => window.close()} />
     </div>
   );

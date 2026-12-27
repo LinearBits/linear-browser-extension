@@ -29,6 +29,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
   let queued = null;
   let queuedAt = 0;
   let blankedFor = 0;
+  let navigated = false;
 
   try {
     Promise.resolve(extensionApi.windows?.getCurrent?.())
@@ -69,8 +70,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
     refreshPending = state.busy;
     if (state.busy) return false;
     getControllers().clearPortalSecret?.();
-    if (elements.autofillPreviewDialog.open) closeModal(elements.autofillPreviewDialog);
-    state.autofillPreview = null;
+    if (navigated) closeStalePreview(null);
     render({ job: null, settings: state.settings, status: { status: 'untracked' } });
     elements['panel-job'].dataset.view = 'scanning';
     elements.roleOverview.hidden = true;
@@ -79,6 +79,17 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
     getControllers().renderHomeJob?.();
     blankedFor = sequence;
     return true;
+  }
+
+  // A page that only finished loading keeps the preview the person is reading; a reload
+  // has the same address but a new form.
+  function closeStalePreview(page) {
+    const { tabId, tabUrl } = state.autofillPreview || {};
+    const samePage = tabUrl && tabUrl === page?.tabUrl && tabId === page.tabId;
+    if (samePage && !navigated) return;
+    navigated = false;
+    if (elements.autofillPreviewDialog.open) closeModal(elements.autofillPreviewDialog);
+    state.autofillPreview = null;
   }
 
   function cancelQueued() {
@@ -98,6 +109,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
     scan(mine)
       .then((res) => {
         if (mine !== sequence) return;
+        closeStalePreview(res);
         render(res);
         recordRecentJob(res.job).catch(() => {});
         if (staleJobNotice) setStatus(staleJobNotice, 'warn');
@@ -116,6 +128,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
       })
       .catch((error) => {
         if (mine !== sequence) return;
+        closeStalePreview(null);
         controllers.clearPortalSecret?.();
         controllers.loadPortalCredentials?.().catch(() => {});
         showInspectionFailure(error);
@@ -131,6 +144,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
 
   function onTabUpdated({ windowId, loading } = {}) {
     if (ownWindowId && windowId && windowId !== ownWindowId) return;
+    if (loading) navigated = true;
     if (typeof setTimeout !== 'function') {
       runQueued();
       return;

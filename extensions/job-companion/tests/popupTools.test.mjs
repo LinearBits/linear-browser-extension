@@ -360,6 +360,40 @@ test('board tidy, a sprint and a story are each saved from their sheet', async (
   assert.match(text(body), /Fixed the checkout/);
 });
 
+test('choosing dim or hide keeps the words being typed and the keyboard', async (t) => {
+  const { open, last, document } = await mount(t);
+  const body = await open('board');
+  const words = body.querySelector('textarea');
+  words.value = 'unpaid, night shift';
+  const [dim, hide] = body.querySelectorAll('.seg-btn');
+  hide.focus();
+  hide.click();
+  await settle();
+  assert.equal(last('tools:setPrefs').prefs.board.mode, 'hide');
+  assert.equal(body.querySelector('textarea').value, 'unpaid, night shift');
+  assert.deepEqual([dim, hide].map((node) => node.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.ok(document.activeElement === hide);
+});
+
+test('taking a job off the later list moves the keyboard to the next one', async (t) => {
+  const { $, open, kept, document } = await mount(t);
+  const jobs = ['a', 'b'].map((id) => ({ url: `https://jobs.test/${id}`, title: id }));
+  kept.later = kit.addLater([], jobs).later;
+  $('tab-tools').click();
+  await settle();
+  const sheet = await open('later');
+  const done = () => [...sheet.querySelectorAll('[aria-label="Done with this one"]')];
+  assert.equal(done().length, 2);
+  done()[0].focus();
+  done()[0].click();
+  await settle();
+  assert.equal(done().length, 1);
+  assert.ok(document.activeElement === done()[0]);
+  done()[0].click();
+  await settle();
+  assert.match(document.activeElement.textContent, /Keep my open job tabs/);
+});
+
 test('key 5 opens Tools and the command palette lists every tool', async (t) => {
   const { $, document, fire } = await mount(t);
   fire(document, 'keydown', { key: '5' });
@@ -377,4 +411,71 @@ test('with no tools reply the popup still opens and shows no numbers', async (t)
   assert.equal($('homeJobLater').hidden, true);
   assert.equal($('briefCard').hidden, true);
   assert.equal($('toolGrid').children.length, 14);
+});
+
+test('a tool that answers late never lands in the sheet opened after it', async (t) => {
+  let answer;
+  const { $, open, text } = await mount(t, { replies: { 'tools:getStats': () => new Promise((done) => (answer = done)) } });
+  await open('stats');
+  $('toolSheet').close();
+  await open('pay');
+  answer({ ok: true, stats: { empty: true } });
+  await settle();
+  assert.match(text($('toolSheetBody')), /An hour/);
+  assert.doesNotMatch(text($('toolSheetBody')), /No numbers yet/);
+});
+
+test('the tiles stay the same buttons when their numbers change, so focus can return to them', async (t) => {
+  const { $, document, tile, text } = await mount(t);
+  const later = tile('later');
+  later.focus();
+  $('homeJobLater').click();
+  await settle();
+  assert.equal(tile('later'), later);
+  assert.equal(document.activeElement, later);
+  assert.match(text(later), /^1/);
+});
+
+test('a switch goes back when its change could not be saved', async (t) => {
+  const { open } = await mount(t, { replies: { 'tools:setPrefs': () => ({ ok: false, error: 'Storage is full.' }) } });
+  const body = await open('board');
+  const control = body.querySelector('[role="switch"]');
+  const before = control.textContent;
+  control.click();
+  await settle();
+  assert.equal(control.textContent, before);
+});
+
+test('notes are kept when the sheet is opened again', async (t) => {
+  const { $, open, last, fire } = await mount(t, { replies: { 'tools:saveScratch': ({ text }) => ({ scratch: text }) } });
+  const body = await open('scratch');
+  const pad = body.querySelector('textarea');
+  pad.value = 'Ask about on-call';
+  fire(pad, 'input');
+  fire(pad, 'blur');
+  await settle();
+  assert.equal(last('tools:saveScratch').text, 'Ask about on-call');
+  $('toolSheet').close();
+  assert.equal((await open('scratch')).querySelector('textarea').value, 'Ask about on-call');
+});
+
+test('a snippet needs its text, and a deleted one can be put back', async (t) => {
+  const { $, open, last, sent } = await mount(t, { replies: { 'tools:saveSnippets': ({ snippets }) => ({ snippets }) } });
+  let body = await open('snippets');
+  const saves = () => sent.filter(({ action }) => action === 'tools:saveSnippets').length;
+  const press = (label) => [...body.querySelectorAll('button')].find((node) => node.textContent.trim() === label).click();
+  press('New snippet');
+  body.querySelector('input').value = 'Only a name';
+  press('Save');
+  await settle();
+  assert.equal(saves(), 0);
+  assert.match($('status').textContent, /Fill in “Text” first/);
+  press('Cancel');
+  body.querySelector('.t-row-copy').click();
+  press('Delete');
+  await settle();
+  assert.equal(last('tools:saveSnippets').snippets.length, 3);
+  $('toastAction').click();
+  await settle();
+  assert.equal(last('tools:saveSnippets').snippets.length, 4);
 });

@@ -547,6 +547,86 @@ test('tools:parkTabs takes forty tabs at a time and keeps them when a tab will n
   const stuck = setup({ pages: pages.slice(0, 2), failClose: true });
   const kept = await stuck.run('parkTabs');
   assert.deepEqual([kept.added, stuck.storage[LATER_KEY].length], [2, 2]);
+  assert.deepEqual([kept.kept, kept.closed], [2, 0]);
+});
+
+test('tools:parkTabs leaves a window open when it holds nothing but the closed jobs', async () => {
+  const page = (id) => ({ id, url: `https://acme.com/jobs/${id}`, title: `Job ${id}` });
+  const { run, calls } = setup({ pages: [page(1), page(2), page(3)] , api: {
+    tabs: {
+      query: async () => [
+        { id: 1, windowId: 10 },
+        { id: 2, windowId: 10 },
+        { id: 3, windowId: 20 },
+        { id: 4, windowId: 20 },
+      ],
+      create: async (options) => void order.push(['create', options.windowId]),
+      remove: async (ids) => void order.push(['remove', ...ids]),
+    },
+  } });
+  const order = [];
+  void calls;
+  await run('parkTabs');
+  assert.deepEqual(order, [['create', 10], ['remove', 1, 2, 3]]);
+});
+
+test('a full later list says that its oldest job was removed', async () => {
+  const later = Array.from({ length: 200 }, (_, index) => ({
+    url: `https://acme.com/jobs/${index}`,
+    title: `Job ${index}`,
+    addedAt: Date.now() - index * MINUTE,
+  }));
+  const { run } = setup({ storage: { [LATER_KEY]: later } });
+  const result = await run('addLater', { items: [{ url: 'https://acme.com/jobs/new', title: 'New' }] });
+  assert.deepEqual([result.added, result.dropped, result.later.length], [1, 1, 200]);
+});
+
+test('a reminder Chrome refuses to show neither repeats nor stops the next one', async () => {
+  const shown = [];
+  const nudge = (id) => ({ id, url: `https://acme.com/jobs/${id}`, title: `Job ${id}`, at: Date.now() - MINUTE });
+  const { toolkit, storage } = setup({
+    storage: { linearJobNudgesV1: [nudge('a'), nudge('b')] },
+    api: {
+      notifications: {
+        create: async (_id, options) => {
+          shown.push(options.message);
+          if (shown.length === 1) throw new Error('refused');
+        },
+      },
+    },
+  });
+  await toolkit.ringNudges();
+  await toolkit.ringNudges();
+  assert.equal(shown.length, 2);
+  assert.ok(storage.linearJobNudgesV1.every((item) => item.fired));
+});
+
+test('a clicked reminder opens a window when the browser has none', async () => {
+  const opened = [];
+  const { toolkit } = setup({
+    storage: { linearJobNudgesV1: [{ id: 'a', url: 'https://acme.com/jobs/1', title: 'Job', at: Date.now() - 1 }] },
+    api: {
+      tabs: {
+        create: async () => {
+          throw new Error('No current window');
+        },
+        query: async () => [],
+      },
+      windows: { create: async ({ url }) => (opened.push(url), { tabs: [{ id: 1 }] }) },
+    },
+  });
+  const [item] = (await toolkit.handle({ action: 'tools:getState' })).nudges;
+  await toolkit.openNudge(`linear-job-nudge:${item.id}`);
+  assert.deepEqual(opened, ['https://acme.com/jobs/1']);
+});
+
+test('a snippet that could not be typed says why', async () => {
+  const stored = { [SNIPPETS_KEY]: [{ id: 'hi', name: 'Hi', text: 'Hello' }] };
+  const click = (result) =>
+    setup({ storage: stored, api: { scripting: { executeScript: async () => [{ result }] } } }).toolkit
+      .handleMenuClicked({ menuItemId: `${SNIPPET_MENU}:hi` }, { id: 5, url: 'https://acme.com/jobs/1' });
+  assert.match((await click('full')).notice, /box is full/);
+  assert.match((await click(false)).notice, /Click in the text box first/);
 });
 
 test('tools:keepCopy and dropCopy keep one copy of a posting', async (t) => {
@@ -1146,9 +1226,9 @@ test('handleMenuClicked types the chosen snippet at the cursor, filled in from t
   ]);
   const plain = setup({ storage: stored });
   const elsewhere = { id: 6, url: 'https://example.com/contact' };
-  assert.equal(
+  assert.deepEqual(
     await plain.toolkit.handleMenuClicked({ menuItemId: `${SNIPPET_MENU}:hi` }, elsewhere),
-    true,
+    { notice: 'Inserted. Fill in {recruiter}, {name}, {role}, {company} yourself.' },
   );
   assert.deepEqual(plain.calls.scripts[0].target, { tabId: 6 });
   assert.deepEqual(plain.calls.scripts[0].args, [text]);

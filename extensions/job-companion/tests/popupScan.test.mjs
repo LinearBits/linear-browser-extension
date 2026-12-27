@@ -234,3 +234,67 @@ test('an unanswered AI Apply state is asked for again', async (t) => {
   await wait(20);
   assert.equal(polls.size, 1);
 });
+
+test('an action pressed while another runs takes its turn, once', async (t) => {
+  const answer = Promise.withResolvers();
+  const ui = await mount(t, { inspect: () => answer.promise, fill: () => ({ count: 2 }) });
+  await wait(20);
+  ui.$('rescan').click();
+  await wait(5);
+  ui.$('smartFillAttachBtn').click();
+  ui.$('smartFillAttachBtn').click();
+  await wait(5);
+  assert.equal(ui.sent.includes('fill'), false);
+
+  answer.resolve({ job, status: 'untracked' });
+  await wait(60);
+  assert.equal(ui.sent.filter((action) => action === 'fill').length, 1);
+  assert.match(ui.$('status').textContent, /Filled 2 fields/);
+});
+
+test('an action pressed for one job is not carried out on the next', async (t) => {
+  const answer = Promise.withResolvers();
+  const ui = await mount(t, { inspect: () => answer.promise, fill: () => ({ count: 2 }) });
+  await wait(20);
+  ui.$('rescan').click();
+  await wait(5);
+  ui.$('smartFillAttachBtn').click();
+
+  answer.resolve({ job: { ...job, canonicalUrl: 'https://jobs.test/other' }, status: 'untracked' });
+  await wait(60);
+  assert.equal(ui.sent.includes('fill'), false);
+  assert.match(ui.$('status').textContent, /page changed to another job/);
+});
+
+test('the fill preview outlives a page that finishes loading, not a page that changed', async (t) => {
+  const page = { tabId: 5, tabUrl: 'https://jobs.test/role' };
+  const preview = [
+    { key: 'email', label: 'Email', strategy: 'autocomplete', nextValue: 'a@b.test', documentId: 'd1' },
+  ];
+  const { $, handlers, tabUpdated } = await mount(t, {
+    inspect: () => ({ job, status: 'untracked', ...page }),
+    previewAutofill: () => ({ preview, ...page }),
+  });
+  await wait(20);
+  $('previewFillBtn').click();
+  await wait(20);
+  assert.equal($('autofillPreviewDialog').open, true);
+
+  tabUpdated();
+  await wait(200);
+  assert.equal($('role').textContent, 'Product engineer');
+  assert.equal($('autofillPreviewDialog').open, true);
+
+  handlers.inspect = () => ({ job, status: 'untracked', tabId: 5, tabUrl: 'https://jobs.test/other' });
+  tabUpdated();
+  await wait(200);
+  assert.equal($('autofillPreviewDialog').open, false);
+
+  handlers.inspect = () => ({ job, status: 'untracked', ...page });
+  $('previewFillBtn').click();
+  await wait(20);
+  assert.equal($('autofillPreviewDialog').open, true);
+  tabUpdated({ loading: true });
+  await wait(20);
+  assert.equal($('autofillPreviewDialog').open, false);
+});

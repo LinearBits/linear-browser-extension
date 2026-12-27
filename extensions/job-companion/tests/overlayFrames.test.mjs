@@ -241,3 +241,132 @@ test('a job that appears after the first read is still found, with a bounded num
   assert.deepEqual(sent.filter((action) => action === 'overlay:getState').length, 2);
   assert.equal(shadow.querySelector('.lj-pill').hidden, false);
 });
+
+async function openOverlay(t, { url = 'https://board.example.com/jobs', body = '', reply = () => null } = {}) {
+  const window = new Window({ url });
+  window.document.body.innerHTML = body;
+  const sent = [];
+  let listener = null;
+  window.chrome = {
+    runtime: {
+      sendMessage: async (message) => {
+        sent.push(message);
+        return reply(message);
+      },
+      onMessage: { addListener: (fn) => (listener = fn), removeListener() {} },
+    },
+  };
+  const { controller, shadow } = loadOverlay(window, source);
+  t.after(async () => {
+    controller?.teardown();
+    await window.happyDOM.close();
+  });
+  const ask = (message) => {
+    let answer;
+    listener(message, {}, (value) => (answer = value));
+    return answer;
+  };
+  return { window, controller, shadow, sent, ask, toast: () => shadow.querySelector('.lj-toast span').textContent };
+}
+
+const focusField = (window, field) => {
+  field.getBoundingClientRect = () => ({ width: 320, height: 80, top: 120, right: 420, bottom: 200 });
+  field.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true, composed: true }));
+};
+const QUESTION = '<form><label for="why">Why do you want this role?</label><textarea id="why" maxlength="60"></textarea></form>';
+
+test('a draft is cut to what the field accepts, at the end of a sentence', async (t) => {
+  const answer = 'I have built payment systems for years. I would like to do it at Acme too.';
+  const { window, shadow, toast } = await openOverlay(t, { body: QUESTION, reply: () => ({ ok: true, answer }) });
+  const field = window.document.getElementById('why');
+  focusField(window, field);
+  trustedClick(window, shadow.querySelector('.lj-chip'));
+  await tick();
+  assert.equal(field.value, 'I have built payment systems for years.');
+  assert.match(toast(), /shortened to fit/);
+});
+
+test('a draft never replaces what the person typed while it was written, and is asked for once', async (t) => {
+  let finish;
+  const { window, shadow, sent, toast } = await openOverlay(t, {
+    body: QUESTION,
+    reply: ({ action }) => (action === 'overlay:suggestAnswer' ? new Promise((done) => (finish = done)) : null),
+  });
+  const field = window.document.getElementById('why');
+  focusField(window, field);
+  const chip = shadow.querySelector('.lj-chip');
+  trustedClick(window, chip);
+  trustedClick(window, chip);
+  field.value = 'Mine';
+  finish({ ok: true, answer: 'A draft.' });
+  await tick();
+  assert.equal(sent.filter(({ action }) => action === 'overlay:suggestAnswer').length, 1);
+  assert.equal(field.value, 'Mine');
+  assert.match(toast(), /started typing/);
+});
+
+test('after an update the page says to reload instead of failing without a reason', async (t) => {
+  const { window, shadow, toast } = await openOverlay(t, {
+    body: QUESTION,
+    reply: () => {
+      throw new Error('Extension context invalidated.');
+    },
+  });
+  focusField(window, window.document.getElementById('why'));
+  trustedClick(window, shadow.querySelector('.lj-chip'));
+  await tick();
+  assert.match(toast(), /updated\. Reload this page/);
+});
+
+test('an autofill counts the required fields that are still empty', async (t) => {
+  const { window, controller, shadow, toast } = await openOverlay(t, {
+    reply: ({ action }) =>
+      action === 'overlay:autofill'
+        ? { ok: true, filled: 4, remaining: 2 }
+        : action === 'overlay:undoAutofill'
+          ? { ok: true, restored: 0 }
+          : { ok: true, hasApplyForm: true },
+  });
+  await controller.refresh();
+  trustedClick(window, shadow.getElementById('ljFillBtn'));
+  await tick();
+  assert.match(toast(), /Filled 4 fields\. 2 required still empty/);
+  trustedClick(window, shadow.querySelector('.lj-toast button'));
+  await tick();
+  assert.match(toast(), /Nothing to undo/);
+});
+
+test('an AI Apply panel without a run id can be hidden', async (t) => {
+  const { window, shadow, ask } = await openOverlay(t);
+  ask({ action: 'overlay:aiApplyHud', hud: { state: 'running', stageIndex: 1 } });
+  const hud = shadow.querySelector('.lj-hud');
+  assert.equal(hud.hidden, false);
+  trustedClick(window, shadow.getElementById('ljHudDismissBtn'));
+  assert.equal(hud.hidden, true);
+});
+
+const cards = (from, to) =>
+  Array.from({ length: to - from }, (_, index) => `<li><a href="/jobs/view/${from + index}">Role number ${from + index}</a></li>`).join('');
+
+test('a job list is marked past its first 80 links, as it grows, and when a row is reused', async (t) => {
+  const asked = [];
+  const { window, controller } = await openOverlay(t, {
+    body: `<ul id="list">${cards(100, 190)}</ul>`,
+    reply: ({ action, urls }) => {
+      if (action !== 'overlay:batchStatus') return { ok: true };
+      asked.push(urls.length);
+      return { ok: true, statuses: Object.fromEntries(urls.map((url) => [url, { status: url.endsWith('/100') ? 'no_response' : 'untracked' }])) };
+    },
+  });
+  const { document } = window;
+  await controller.refresh();
+  assert.deepEqual(asked, [80]);
+  assert.deepEqual([...document.querySelectorAll('[data-lj-feed-badge]')].map((node) => node.textContent), ['Linear · No response']);
+  await tick(1600);
+  assert.deepEqual(asked, [80, 10]);
+  document.querySelector('a').setAttribute('href', '/jobs/view/500');
+  document.getElementById('list').insertAdjacentHTML('beforeend', cards(190, 191));
+  await tick(1700);
+  assert.deepEqual(asked, [80, 10, 2]);
+  assert.equal(document.querySelectorAll('[data-lj-feed-badge]').length, 0);
+});

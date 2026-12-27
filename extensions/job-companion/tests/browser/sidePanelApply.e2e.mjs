@@ -532,7 +532,7 @@ async function main() {
     assert.equal(inboxState.address, 'jordan.rivera@careers.linearbits.com');
     assert.equal(inboxState.unread, '1 unread');
     assert.equal(inboxState.code, '123456');
-    assert.deepEqual(inboxState.actions, ['Copy OTP', 'Verify']);
+    assert.deepEqual(inboxState.actions, ['Copy code', 'Verify']);
     assert.equal(inboxState.openInbox, 'Open inbox');
     console.log('7. Verified portal login card and Apply codes & address in Chrome!');
     console.log('LIVE_SIDEPANEL_APPLY_E2E_PASS');

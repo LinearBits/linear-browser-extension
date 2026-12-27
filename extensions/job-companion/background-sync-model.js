@@ -13,6 +13,11 @@ export const RETRY_PAYLOAD_MAX_BYTES = 60 * 1024;
 export const RETRY_DESCRIPTION_MAX_BYTES = 16 * 1024;
 export const RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000;
 export const PATCH_KIND = 'application-patch';
+// What Linear Jobs keeps of an application's notes. Earlier versions kept 5,000 characters.
+export const NOTES_MAX = 20_000;
+export const EARLIER_NOTES_MAX = 5_000;
+// No row has this version, so the server answers with its own copy instead of writing.
+const ASK_FIRST_VERSION = new Date(0).toISOString();
 const MERGE_FIELDS = new Set(['notes', 'tags', 'status', 'nextFollowUpAt', 'nextAction']);
 const MAX_AUTO_MERGES = 2;
 
@@ -101,7 +106,7 @@ export function samePatchTarget(left, right) {
   return Boolean(a.canonicalUrl) && a.canonicalUrl === b.canonicalUrl;
 }
 
-function normalizeNotes(value) {
+export function normalizeNotes(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
@@ -137,7 +142,7 @@ export function conflictView(application) {
     id: boundedText(application.id, 80),
     updatedAt: typeof application.updatedAt === 'string' ? application.updatedAt : '',
     status: validLifecycleStatus(application.status),
-    notes: boundedText(application.notes, 5000),
+    notes: boundedText(application.notes, NOTES_MAX),
     tags: boundedStringList(application.tags, 16, 40),
     nextFollowUpAt: application.nextFollowUpAt || null,
     nextAction: boundedText(application.nextAction, 240),
@@ -152,6 +157,12 @@ export function baseFromSnapshot(snapshot, fields) {
     else if (MERGE_FIELDS.has(field) && field in snapshot) base[field] = snapshot[field];
   }
   return base;
+}
+
+/** Turns a patch into a question: the person sees both texts and chooses. */
+export function askBeforeWritingNotes(payload) {
+  const { notesHash: _unknown, ...base } = payload.base;
+  return { ...payload, base, expectedUpdatedAt: ASK_FIRST_VERSION };
 }
 
 function hasBase(base, field) {
@@ -230,7 +241,10 @@ export function coalescePatchOperation(existing, incoming) {
     ...Object.fromEntries(Object.entries(after).filter(([, value]) => value !== '' && value != null)),
     patch: { ...(before.patch || {}), ...(after.patch || {}) },
     base: { ...(after.base || {}), ...(before.base || {}) },
-    expectedUpdatedAt: before.expectedUpdatedAt || after.expectedUpdatedAt || '',
+    expectedUpdatedAt:
+      after.expectedUpdatedAt === ASK_FIRST_VERSION
+        ? ASK_FIRST_VERSION
+        : before.expectedUpdatedAt || after.expectedUpdatedAt || '',
   };
   const authenticationPaused = existing?.paused && existing.pauseReason === 'authentication';
   const terminal = Boolean(existing?.terminal);
@@ -347,7 +361,10 @@ export function patchForConflictChoice(deadLetter, choice) {
   if (choice !== 'merge') return { ...mine };
   const combined = { ...mine };
   if ('notes' in mine) {
-    combined.notes = boundedText(combineNotes(normalizeNotes(theirs.notes), normalizeNotes(mine.notes)), 5000);
+    combined.notes = boundedText(
+      combineNotes(normalizeNotes(theirs.notes), normalizeNotes(mine.notes)),
+      NOTES_MAX,
+    );
   }
   if ('tags' in mine) combined.tags = boundedStringList([...(theirs.tags || []), ...(mine.tags || [])], 16, 40);
   return combined;

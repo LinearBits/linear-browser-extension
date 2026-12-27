@@ -110,7 +110,7 @@ Pass flags after `--`, as in `npm --prefix services/ai-apply-worker start -- --h
 
 ## Run and review
 
-Run one worker per profile. Stop it with Ctrl+C, `SIGTERM` or `SIGHUP`. The worker asks the runner to stop, waits up to 6 seconds, then closes Chromium. Wait for the process to exit before you start another one on the same profile.
+Run one worker per profile. Stop it with Ctrl+C, `SIGTERM` or `SIGHUP`. The worker asks the runner to stop, waits up to 6 seconds, then closes Chromium. If Chromium has not closed after 5 more seconds, the worker ends it. Wait for the process to exit before you start another one on the same profile.
 
 The worker prints one JSON line each time its status changes:
 
@@ -163,6 +163,10 @@ The worker names a setup problem it recognizes. Any other failure gets one gener
 | `Set AI_APPLY_…`, `Unknown worker option: …` or `Cannot read the connection token file …` | A variable, a flag or the token file is missing or wrong | Correct what the message names. See [Configuration](#configuration) |
 | `Playwright is not installed.` or `Chromium is not installed.` | The worker's dependencies are missing | Run the command in the message |
 | `Another worker is using this browser profile.` | A second worker, or one that is still stopping, has the same profile open | Wait for it to exit, or use another profile directory |
+| `Cannot use the profile directory …` | The path is a file, or this user cannot write to it | Set `AI_APPLY_PROFILE_DIR` to a writable directory |
+| `--headed needs a graphical session.` | No display is available | Start the worker without `--headed` |
+| `Other users on this machine can read the connection token.` | The token file's mode is too open. The worker still starts | Run the `chmod` command in the message |
+| `The worker browser closed unexpectedly.` | Chromium crashed or was closed. The worker exits at once so a supervisor can restart it | Start it again with the same profile |
 | `AI Apply worker stopped; …` | Chromium or the API failed in a way the worker does not recognize | Check that the API answers, then start again with `--headed` to watch the browser |
 | `This browser profile belongs to another connection; …` | The profile was created with another origin or token | Set `AI_APPLY_PROFILE_DIR` to a new directory |
 | `Invalid connection token file …` | The file is empty or holds anything besides one `ljx_` token | Save only the token in the file |
@@ -171,7 +175,7 @@ The worker names a setup problem it recognizes. Any other failure gets one gener
 | `pauseReason` is `reconnect` | The token expired or was revoked. The worker does not renew tokens | Create a new token, choose a new profile directory and restart |
 | `pauseReason` is `scope` | The token does not allow AI Apply | Create a token with AI Apply, choose a new profile directory and restart |
 | `pauseReason` is `update` | The API requires a newer runner than this worker's version | Update the checkout and restart |
-| Chromium does not start as root on Linux | The Chromium sandbox does not run as root | Run the worker as an ordinary user |
+| `The Chromium sandbox could not start.` | The Chromium sandbox does not run as root | Run the worker as an ordinary user |
 
 ## Update or remove the worker
 

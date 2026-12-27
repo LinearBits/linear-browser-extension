@@ -167,8 +167,8 @@ export function createTrackingAndAutofill(deps) {
     };
   }
 
-  async function runUndoAutofill() {
-    const tab = await getActiveTab();
+  async function runUndoAutofill({ tabId } = {}) {
+    const tab = await tabFor(tabId);
     let results = [];
     try {
       results = await extensionApi.scripting.executeScript({
@@ -181,11 +181,12 @@ export function createTrackingAndAutofill(deps) {
         func: undoLastAutofill,
       });
     }
-    const restored = (Array.isArray(results) ? results : []).reduce(
-      (sum, item) => sum + Number(item?.result || 0),
-      0,
-    );
-    return { restored };
+    const total = (key) =>
+      (Array.isArray(results) ? results : []).reduce(
+        (sum, item) => sum + Number(item?.result?.[key] || 0),
+        0,
+      );
+    return { restored: total('restored'), left: total('left') };
   }
 
   function trackingScriptId(rawUrls) {

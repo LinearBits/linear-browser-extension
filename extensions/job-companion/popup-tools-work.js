@@ -8,7 +8,9 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
 
   async function setPrefs(prefs) {
     const result = await run(() => send('tools:setPrefs', { prefs }));
-    if (result?.prefs) api.patch({ prefs: result.prefs });
+    if (!result?.prefs) return false;
+    api.patch({ prefs: result.prefs });
+    return true;
   }
 
   const stat = (value, label, on = false) =>
@@ -268,8 +270,10 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
                 iconButton('copy', 'Copy', {
                   onclick: async () => {
                     const { text, note } = spec.copy(item);
-                    await writeClipboard(text);
-                    setStatus(note || 'Copied.', note ? 'warn' : 'ok');
+                    await run(async () => {
+                      await writeClipboard(text);
+                      setStatus(note || 'Copied.', note ? 'warn' : 'ok');
+                    });
                   },
                 }),
                 iconButton('pencil', 'Edit', { onclick: () => edit(item) }),
@@ -305,8 +309,11 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
             onsubmit: async (event) => {
               event.preventDefault();
               const next = read();
-              if (!next[spec.title]) {
-                controls[spec.title].focus();
+              const blank = spec.needs.find((name) => !next[name]);
+              if (blank) {
+                const { label } = spec.fields.find(({ name }) => name === blank);
+                setStatus(`Fill in “${label}” first.`, 'warn');
+                controls[blank].focus();
                 return;
               }
               const rest = items().filter((other) => other.id !== next.id);
@@ -325,7 +332,18 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
               button('Delete', {
                 cls: 'btn btn-sm btn-danger',
                 onclick: async () => {
-                  if (await save(items().filter((other) => other.id !== item.id), 'Deleted.')) list();
+                  const before = items();
+                  if (!(await save(before.filter((other) => other.id !== item.id)))) return;
+                  list();
+                  setStatus('Deleted.', 'ok', {
+                    action: {
+                      label: 'Undo',
+                      run: async () => {
+                        const now = items().filter((other) => other.id !== item.id);
+                        if ((await save([item, ...now], 'Put back.')) && body.isConnected) list();
+                      },
+                    },
+                  });
                 },
               }),
           ),
@@ -345,6 +363,7 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
       key: 'snippets',
       action: 'tools:saveSnippets',
       title: 'name',
+      needs: ['name', 'text'],
       icon: 'text',
       add: 'New snippet',
       lead: 'Copy one here, or right-click any text box on a page.',
@@ -400,6 +419,7 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
       key: 'stories',
       action: 'tools:saveStories',
       title: 'title',
+      needs: ['title'],
       icon: 'star',
       add: 'New story',
       lead: 'Five or six good stories answer most interview questions.',
@@ -441,9 +461,10 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
           class: 'seg-btn',
           'aria-pressed': String(prefs.board.mode === value),
           text: label,
-          onclick: async () => {
-            await setBoard({ mode: value });
-            board(body);
+          onclick: async ({ currentTarget }) => {
+            if (!(await setBoard({ mode: value }))) return;
+            for (const mode of modes.children)
+              mode.setAttribute('aria-pressed', String(mode === currentTarget));
           },
         }),
       ),
@@ -472,7 +493,7 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
           h('span', { class: 't-note t-grow', text: 'Separate them with commas. Also flagged on each posting.' }),
           button('Save words', {
             onclick: async () => {
-              await setPrefs({ words: words.value.split(/[,\n]/) });
+              if (!(await setPrefs({ words: words.value.split(/[,\n]/) }))) return;
               setStatus('Saved.', 'ok');
               board(body);
             },
@@ -517,16 +538,27 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
   function scratch(body) {
     const pad = h('textarea', { rows: 10, maxLength: 6000, value: api.tools().scratch || '' });
     let timer;
-    const save = () => {
+    let unsaved = false;
+    const save = async () => {
       clearTimeout(timer);
-      return run(() => send('tools:saveScratch', { text: pad.value }));
+      if (!unsaved) return;
+      unsaved = false;
+      const text = pad.value;
+      // Opening the sheet again starts from what was typed, not from the last read.
+      api.patch({ scratch: text });
+      if (!(await run(() => send('tools:saveScratch', { text })))) unsaved = true;
     };
     pad.addEventListener('input', () => {
+      unsaved = true;
       clearTimeout(timer);
       timer = setTimeout(save, 250);
     });
     pad.addEventListener('blur', save);
-    put(body, field('Notes', pad, 'Saved in this browser'), button('Copy notes', { onclick: () => writeClipboard(pad.value) }));
+    // Closing the popup ends its timers, so the last words are sent on the way out.
+    globalThis.addEventListener?.('pagehide', save, { once: true });
+    put(body, field('Notes', pad, 'Saved in this browser'), button('Copy notes', {
+      onclick: () => run(() => writeClipboard(pad.value), 'Notes copied.'),
+    }));
   }
 
   async function insights(body) {

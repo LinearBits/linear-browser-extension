@@ -218,6 +218,7 @@ export function createAiApplyPageDriver({
     return page(ctx, 'inspect', {
       afterSubmit: ctx.submitClicked,
       successBaseline: ctx.successBaseline,
+      submitNavigated: ctx.submitNavigated === true,
       inApplication: ctx.inApplication,
     });
   }

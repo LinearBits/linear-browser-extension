@@ -52,3 +52,9 @@ test('a point counts as said in the creator’s own words', () => {
   expect(isHeard('Order matters', heard('the order is fixed'))).toBe(false);
   expect(isHeard('It is', heard('it is'))).toBe(false);
 });
+
+test('an accent in the script does not stop a point from being heard', () => {
+  expect(isHeard('Open the résumé café list', new Set(contentWords('open the resume cafe list')))).toBe(
+    true,
+  );
+});

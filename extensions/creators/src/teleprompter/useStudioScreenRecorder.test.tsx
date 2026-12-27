@@ -141,7 +141,7 @@ test.each([true, false])('F076: releases tracks and recovers after an error with
     getSettings: () => ({ displaySurface: 'browser' }),
   });
   const displayAudio = { readyState: 'live', stop: vi.fn() };
-  const micAudio = { readyState: 'live', stop: vi.fn() };
+  const micAudio = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
   const mixedAudio = { readyState: 'live', stop: vi.fn() };
   const mixedStream = {
     getTracks: () => [mixedAudio],
@@ -275,4 +275,57 @@ test.each([true, false])('F076: releases tracks and recovers after an error with
     revokeObjectURL.mockRestore();
     startDownload.mockRestore();
   }
+});
+
+test('a microphone that stops mid-take is reported, and closing the window asks first', async () => {
+  const track = () =>
+    Object.assign(new EventTarget(), {
+      readyState: 'live',
+      stop: vi.fn(),
+      getSettings: () => ({ displaySurface: 'browser' }),
+    });
+  const video = track();
+  const mic = track();
+  const display = { getTracks: () => [video], getVideoTracks: () => [video], getAudioTracks: () => [] };
+  const microphone = { getTracks: () => [mic], getAudioTracks: () => [mic] };
+  const recorder = Object.assign(new EventTarget(), {
+    mimeType: 'video/webm',
+    state: 'recording',
+    start: vi.fn(),
+    stop: vi.fn(),
+  });
+  vi.stubGlobal('MediaStream', class {});
+  vi.stubGlobal(
+    'MediaRecorder',
+    class {
+      static isTypeSupported() {
+        return true;
+      }
+      constructor() {
+        return recorder;
+      }
+    },
+  );
+  const captureWindow = {
+    navigator: {
+      mediaDevices: {
+        getDisplayMedia: async () => display,
+        getUserMedia: async () => microphone,
+      },
+    },
+  } as unknown as Window;
+  const { result, unmount } = renderHook(() => useStudioScreenRecorder('Demo'));
+  const leaving = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(leaving()).toBe(false);
+  await act(async () => void (await result.current.begin(captureWindow, true)));
+  expect(result.current.status).toBe('recording');
+  expect(leaving()).toBe(true);
+  act(() => void mic.dispatchEvent(new Event('ended')));
+  expect(result.current.error).toMatch(/microphone stopped/);
+  unmount();
+  expect(leaving()).toBe(false);
 });

@@ -20,6 +20,7 @@ test('profile switch blocks local edits, untracked notes stay local and reminder
       alarms: { create: (k) => events.push(['create', k]), clear: (k) => events.push(['clear', k]) },
     },
     applicationSync: {
+      isCutCopy: async () => false,
       enqueuePatchLocked: async (_, patch) => {
         assert.equal(locked, true);
         events.push(patch);

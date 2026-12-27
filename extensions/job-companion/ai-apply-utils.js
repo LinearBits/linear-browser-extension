@@ -420,7 +420,7 @@ export function aiApplyStageInfo(stepKind) {
   const s = String(stepKind || '').toLowerCase();
   if (s === 'confirm' || s === 'submitted') return { index: 5, label: 'Submitted' };
   if (s === 'submit' || s === 'review' || s === 'proof') return { index: 4, label: 'Review' };
-  if (s === 'fill' || s === 'resume' || s === 'answer' || s === 'questions' || s === 'next') {
+  if (['fill', 'upload', 'answers', 'next', 'resume', 'answer', 'questions'].includes(s)) {
     return { index: 3, label: 'Fill' };
   }
   if (

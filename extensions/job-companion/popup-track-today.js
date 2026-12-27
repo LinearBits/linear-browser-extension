@@ -175,8 +175,9 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     }
   }
 
+  /** False when Linear Jobs did not answer and the list shows this browser's follow-ups only. */
   async function renderToday(now = new Date()) {
-    if (!elements.todayCard) return;
+    if (!elements.todayCard) return true;
     const [storedActivity, reminders, followUpRes, counts] = await Promise.all([
       storageGet(ACTIVITY_KEY),
       readReminders(),
@@ -233,6 +234,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
         targetType: 'local_reminder',
         fingerprint: item.fingerprint,
         canonicalUrl: item.canonicalUrl,
+        applicationId: item.applicationId || '',
         jobTitle: item.title,
         company: item.company,
         dueAt: item.targetDate,
@@ -244,9 +246,22 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     const listed = new Set(
       serverDue.map((item) => followUpUrlKey(item.applyUrl || item.canonicalUrl)).filter(Boolean),
     );
+    // Once Linear Jobs answers, a tracked application's own date decides. The reply
+    // still lists the browser reminders whose date it has not received yet.
+    const answered = Array.isArray(followUpRes?.items) && !followUpRes.offline;
+    const unsentIds = new Set(
+      (answered ? followUpRes.items : [])
+        .filter((item) => item?.targetType === 'local_reminder')
+        .map((item) => item.applicationId)
+        .filter(Boolean),
+    );
     const due = [
       ...serverDue,
-      ...localDue.filter((item) => !listed.has(followUpUrlKey(item.canonicalUrl))),
+      ...localDue.filter(
+        (item) =>
+          !listed.has(followUpUrlKey(item.canonicalUrl)) &&
+          (!answered || !item.applicationId || unsentIds.has(item.applicationId)),
+      ),
     ];
 
     const unavailable = state.settings?.connected && (!followUpRes || followUpRes.offline);
@@ -316,7 +331,10 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
           updateReminder(
             [done],
             'clearFollowUpReminder',
-            { job: { fingerprint: item.fingerprint, canonicalUrl: item.canonicalUrl } },
+            {
+              job: { fingerprint: item.fingerprint, canonicalUrl: item.canonicalUrl },
+              ...(item.applicationId ? { applicationId: item.applicationId } : {}),
+            },
             'Follow-up cleared.',
           ),
         );
@@ -349,6 +367,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
           targetType: item.targetType,
           applicationId: item.applicationId || '',
           contactId: item.contactId || '',
+          applyUrl: item.applyUrl || '',
         };
         const buttons = [snoozeBtn, doneBtn];
         snoozeBtn.addEventListener('click', () =>
@@ -384,6 +403,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
       elements.trackTabBadge.title = `${due.length} follow-up${due.length === 1 ? '' : 's'} due`;
     }
     document?.dispatchEvent?.(new CustomEvent('companion:todayRendered'));
+    return !state.settings?.connected || Boolean(followUpRes);
   }
 
   // The service worker records the version an update came from (a fresh install
@@ -411,8 +431,12 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
   function bindTodayEvents() {
     elements.refreshFollowUpsBtn?.addEventListener('click', () =>
       renderToday()
-        .then(() => setStatus('Follow-ups synced.', 'ok'))
-        .catch(() => {}),
+        .then((synced) =>
+          synced
+            ? setStatus('Follow-ups synced.', 'ok')
+            : setStatus('Linear Jobs did not answer. Showing the follow-ups kept in this browser.', 'warn'),
+        )
+        .catch((error) => setStatus(error?.message || 'Could not load your follow-ups.', 'err')),
     );
 
     elements.remind1d?.addEventListener('click', () => setReminder(1));

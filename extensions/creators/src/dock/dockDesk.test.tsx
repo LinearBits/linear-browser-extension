@@ -483,10 +483,28 @@ test('a field that saves as you type keeps the text under the cursor and saves w
     rerender({ stored: 'Renamed in History' });
     expect(result.current[0]).toBe('Renamed in History');
 
+    act(() => result.current[1]('Typed just before the window closed'));
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(save).toHaveBeenLastCalledWith('Typed just before the window closed');
+
     act(() => result.current[1]('Typed just before the menu closed'));
     unmount();
     expect(save).toHaveBeenLastCalledWith('Typed just before the menu closed');
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('one saved session asks before it is deleted, and counts read as words', async () => {
+  const [row] = deskFixture.detail.history;
+  detail = { ...deskFixture.detail, history: [{ ...row, pages: 1 }] };
+  await openDock();
+  await press('E', { shiftKey: true });
+  await settle();
+  await press('4');
+  expect(tray().textContent).toMatch(/1 page · 3 chapters/);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Delete Earlier take' })));
+  expect(sentActions('history:remove')).toHaveLength(0);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /for good/ })));
+  expect(sentActions('history:remove')).toHaveLength(1);
 });

@@ -121,6 +121,13 @@ export function PrompterSurface({
   const empty = !selected?.transcript.trim();
   return (
     <>
+      {session.error && !empty && !composing
+        ? place(
+            <p className={`capture-error ${host ? 'is-floating' : ''}`} role="alert">
+              {session.error}
+            </p>,
+          )
+        : null}
       {selected && !empty ? (
         <ScriptPrompter
           key={selected.id}

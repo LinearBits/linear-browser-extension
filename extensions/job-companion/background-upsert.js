@@ -101,6 +101,9 @@ export function createUpsertAndSubmissionHandlers(deps) {
     const captureOptions = {
       ...(handoff || {}),
       ...options,
+      ...(options.notes && (await applicationSync.buildsOnCutNotes(identity, options.notes))
+        ? { notes: '' }
+        : {}),
       observedUpdatedAt: record.server?.updatedAt || '',
     };
     let operation;

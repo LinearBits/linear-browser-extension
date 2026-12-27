@@ -52,6 +52,8 @@ export interface AutofillVault {
   portfolioUrl?: string;
   salaryExpectation?: string;
   workAuthorized?: boolean | null;
+  /** Countries the candidate can work in; a question about another one is left blank. */
+  authorizedCountries?: string[];
   needsSponsorship?: boolean | null;
   willingToRelocate?: boolean | null;
   gender?: string;
@@ -194,7 +196,7 @@ export function fillFormFromVault(
  * Reverts all form fields modified by the most recent `fillFormFromVault` call
  * in the current frame and returns the number of restored fields.
  */
-export function undoLastAutofill(): number;
+export function undoLastAutofill(): Promise<{ restored: number; left: number }>;
 
 /** Convenience wrapper around `fillFormFromVault` accepting options. */
 export function autofillApplicationFields(

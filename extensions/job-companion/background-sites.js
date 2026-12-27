@@ -1,7 +1,7 @@
 // Job sites from the Home tab: opening them, today's rounds, the reminder, the
 // skip list, and saving jobs that are already open in tabs. The lists themselves
 // are read and checked by the pure helpers in companion-kit-search.js.
-import { boundedText, isRecord } from './background-helpers.js';
+import { boundedText, isRecord, openTabAnywhere } from './background-helpers.js';
 
 export const SITES_KEY = 'linearJobSitesV1';
 export const SITE_SEARCH_KEY = 'linearJobSiteSearchV1';
@@ -128,17 +128,6 @@ export function createSites(deps) {
       return { rounds };
     });
 
-  async function openTab(options) {
-    try {
-      return await extensionApi.tabs.create(options);
-    } catch (error) {
-      // A reminder can be clicked while the browser has no window.
-      const opened = await extensionApi.windows?.create?.({ url: options.url, focused: true });
-      if (!opened) throw error;
-      return opened.tabs?.[0];
-    }
-  }
-
   /** Opens sites with the search in place: one in front, or several behind this tab in a group. */
   async function openSites(ids, { search, focus = false } = {}) {
     const sites = await readSites();
@@ -151,7 +140,7 @@ export function createSites(deps) {
     const several = batch.length > 1;
     const opened = [];
     for (const site of batch) {
-      const tab = await openTab({ url: kit.siteLink(site, query).url, active: !several });
+      const tab = await openTabAnywhere(extensionApi, { url: kit.siteLink(site, query).url, active: !several });
       if (focus && Number.isInteger(tab?.windowId)) {
         await Promise.resolve(
           extensionApi.windows?.update?.(tab.windowId, { focused: true }),

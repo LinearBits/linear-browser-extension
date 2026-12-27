@@ -53,7 +53,12 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
     async function keep(visit) {
       const result = await run(
         () => send('tools:addLater', { items: [{ url: visit.url, title: visit.title, company: visit.company }] }),
-        (done) => (done.added ? 'Kept for later.' : 'Already on your later list.'),
+        (done) =>
+          !done.added
+            ? 'Already on your later list.'
+            : done.dropped
+              ? 'Kept for later. The list is full, so its oldest job was removed.'
+              : 'Kept for later.',
       );
       if (result?.later) api.patch({ later: result.later });
     }
@@ -148,7 +153,7 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
       ),
     );
     draw();
-    body.append(toggle('Discreet mode', api.tools()?.prefs.discreet, (discreet) => setPrefs({ discreet }), 'Blur job titles and employers until you point at them.'));
+    body.append(toggle('Discreet mode', api.tools()?.prefs.discreet, async (discreet) => Boolean(await setPrefs({ discreet })), 'Blur job titles and employers until you point at them.'));
     ({ history: visits } = await send('tools:getHistory'));
     draw();
   }
@@ -161,7 +166,13 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
     async function park() {
       const result = await run(
         () => send('tools:parkTabs', {}),
-        (done) => `Kept ${plural(done.closed, 'job')} and closed ${done.closed === 1 ? 'its tab' : 'their tabs'}.`,
+        (done) => {
+          const kept = `Kept ${plural(done.kept, 'job')}`;
+          if (!done.closed) return `${kept}. Chrome could not close every tab.`;
+          return `${kept} and closed ${done.closed === 1 ? 'its tab' : 'their tabs'}.${
+            done.dropped ? ` The list is full, so its ${plural(done.dropped, 'oldest job')} left it.` : ''
+          }`;
+        },
       );
       if (!result?.later) return;
       api.patch({ later: result.later });
@@ -177,21 +188,22 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
 
     const parkButton = button('Keep my open job tabs', {
       icon: 'layers',
+      dataset: { focusKey: 'park' },
       title: 'Adds every job page open in this browser, then closes those tabs',
       onclick: park,
     });
     if (!items.length) {
-      put(body, 
+      redrawKeepingFocus(body, [
         empty(
           'bookmark',
           'Nothing kept yet',
           'Press Later on a job to come back to it. Or keep every job tab you have open and close them.',
           parkButton,
         ),
-      );
+      ]);
       return;
     }
-    put(body, 
+    redrawKeepingFocus(body, [
       h(
         'div',
         { class: 't-bar' },
@@ -211,12 +223,17 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
             title: item.title || item.host,
             meta: [item.company, item.host, `added ${kit.agoText(item.addedAt)}`].filter(Boolean).join(' · '),
             href: item.url,
-            actions: [iconButton('check', 'Done with this one', { onclick: () => remove(item) })],
+            actions: [
+              iconButton('check', 'Done with this one', {
+                dataset: { focusKey: item.url, action: 'done' },
+                onclick: () => remove(item),
+              }),
+            ],
           }),
         ),
       ),
       h('p', { class: 't-note', text: 'Kept in this browser. Opening a job does not take it off the list.' }),
-    );
+    ]);
   }
 
   // ---------------------------------------------------------------- Quiet

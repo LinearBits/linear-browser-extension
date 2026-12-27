@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { createMessageAuthorizer } from '../background-auth.js';
 import '../popup-apply-studio.js';
+
+vm.runInThisContext(readFileSync(new URL('../popup-helpers.js', import.meta.url), 'utf8'));
 
 function makeEl(tag = 'div', id = '') {
   const listeners = {};
@@ -24,9 +28,94 @@ function makeEl(tag = 'div', id = '') {
     dispatch(type, ev = {}) { return Promise.all((listeners[type] || []).map((fn) => fn({ currentTarget: el, target: el, ...ev }))); },
     append(...nodes) { children.push(...nodes); },
     replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+    querySelectorAll: () => [],
   };
   return el;
 }
+
+/** As in Chrome: a select without a chosen option takes the first one it is given. */
+function makeSelect(id) {
+  const el = makeEl('select', id);
+  let value = '';
+  const { append, replaceChildren } = el;
+  Object.defineProperty(el, 'value', {
+    get: () => value,
+    set: (next) => {
+      value = el.children.some((option) => option.value === next) ? next : '';
+    },
+  });
+  el.append = (...options) => {
+    append(...options);
+    value ||= el.children[0]?.value || '';
+  };
+  el.replaceChildren = (...options) => {
+    value = '';
+    replaceChildren(...options);
+    value = el.children[0]?.value || '';
+  };
+  return el;
+}
+
+test('the résumé on the application comes first, then the main one, never the first in the list', async () => {
+  const prevDoc = globalThis.document;
+  const ids = {};
+  for (const id of ['applyResumeStudio', 'applyResumeChips', 'smartFillResumeHint', 'smartFillAttachBtn'])
+    ids[id] = makeEl('div', id);
+  ids.applyResumeSelect = makeSelect('applyResumeSelect');
+  try {
+    globalThis.document = {
+      getElementById: (id) => ids[id] || null,
+      createElement: (tag) => makeEl(tag),
+    };
+    const state = {
+      settings: { connected: true },
+      currentStatus: 'untracked',
+      job: { title: 'Nurse', url: 'https://jobs.test/1' },
+      application: null,
+      activeResumeId: 'main',
+      resumes: [
+        { id: 'newest', title: 'Newest' },
+        { id: 'main', title: 'Main', variants: [{ id: 'icu', label: 'ICU' }] },
+      ],
+    };
+    const studio = globalThis.LinearJobPopupApplyStudio({
+      extensionApi: {},
+      state,
+      elements: { applyResumeSelect: ids.applyResumeSelect },
+      send: async () => ({}),
+      setStatus: () => {},
+    });
+    const shown = () => [
+      ids.applyResumeSelect.value,
+      ids.smartFillResumeHint.textContent.replace(/^Will attach: | \(PDF.*$/g, ''),
+    ];
+    const defaults = () =>
+      ids.applyResumeSelect.children
+        .filter((option) => /\(Default\)$/.test(option.textContent))
+        .map((option) => option.value);
+    assert.deepEqual(shown(), ['main', 'Main']);
+    assert.deepEqual(defaults(), ['main']);
+
+    studio.setResumeRecommendation({ resumeId: 'newest', title: 'Newest' });
+    assert.deepEqual(shown(), ['main', 'Main'], 'the best fit waits for its button');
+
+    state.activeResumeVariantId = 'icu';
+    studio.syncResumes();
+    assert.deepEqual(shown(), ['main::icu', 'ICU (Main)']);
+    assert.deepEqual(defaults(), ['main::icu']);
+    assert.deepEqual(chosenResume(state), {}, 'nothing was picked, so nothing is recorded');
+
+    state.application = { id: 'app-1', resumeId: 'newest', resumeVariantId: null };
+    studio.renderAppliedState();
+    assert.deepEqual(shown(), ['newest', 'Newest']);
+
+    await ids.applyResumeChips.children[1].dispatch('click');
+    assert.deepEqual(shown(), ['main', 'Main']);
+    assert.deepEqual(chosenResume(state), { resumeId: 'main', resumeChosen: true });
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
 
 test('Apply Studio syncs all résumé versions + tailored variants, filters, recommends best fit, and logs attached state', async () => {
   const prevDoc = globalThis.document;
@@ -38,6 +127,7 @@ test('Apply Studio syncs all résumé versions + tailored variants, filters, rec
     'quickApplyFollowUpBar', 'quickApplyLogRow', 'quickAppliedCard', 'quickAppliedSummary',
     'quickOpenLinearJobBtn', 'quickFollowUpDate', 'markAppliedCustomBtn', 'sidePanelDefaultToggle',
   ]) ids[id] = makeEl('div', id);
+  ids.applyResumeSelect = makeSelect('applyResumeSelect');
 
   try {
     globalThis.document = {
@@ -175,6 +265,7 @@ test('Apply Studio handles upload from 0 résumés, selects new ID, shows AI-key
     'quickApplyFollowUpBar', 'quickApplyLogRow', 'quickApplyLogLabel', 'quickAppliedCard', 'quickAppliedSummary',
     'quickOpenLinearJobBtn', 'quickFollowUpDate', 'markAppliedCustomBtn', 'sidePanelDefaultToggle',
   ]) ids[id] = makeEl('div', id);
+  ids.applyResumeSelect = makeSelect('applyResumeSelect');
 
   try {
     globalThis.document = {

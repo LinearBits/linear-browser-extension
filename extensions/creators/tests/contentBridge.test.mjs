@@ -447,3 +447,28 @@ test('F077: third-party pages skip capture-hello and defer contextmenu layout qu
     await page.close();
   }
 });
+
+test('after an extension update, Studio is told to reload instead of waiting', async () => {
+  const studio = await bootBridge({
+    url: 'https://linearbits.com/interview?boardMode=video-creatives',
+  });
+  try {
+    const replies = [];
+    studio.window.addEventListener('message', (event) => {
+      if (event.data?.type === 'import-result') replies.push(event.data);
+    });
+    studio.window.chrome.runtime.id = undefined;
+    studio.post({
+      channel: 'linearbits-capture-transfer-v1',
+      type: 'import-script',
+      requestId: 'r9',
+      payload: {},
+    });
+    await settle(30);
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].ok, false);
+    assert.match(replies[0].error, /Reload this page/);
+  } finally {
+    await studio.close();
+  }
+});

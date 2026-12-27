@@ -2328,3 +2328,11 @@ test('readBackup turns away files that are not a Companion backup', () => {
     parts: 1,
   });
 });
+
+test('names in other alphabets keep their own checklist steps, history and search', () => {
+  const visit = (company, title, at) => ({ url: `https://jobs.test/${at}`, title, company, lastAt: at, firstAt: at, count: 1 });
+  const now = Date.now();
+  const history = kit.normalizeHistory([visit('楽天', '看護師', now), visit('ソニー', '料理人', now - 1000)]);
+  assert.equal(kit.searchHistory(history, { query: 'ソニー' }).length, 1);
+  assert.deepEqual(kit.postingRecord(history, { canonicalUrl: `https://jobs.test/${now}`, title: '看護師', company: '楽天' }).lines.filter((line) => /other/i.test(line)), []);
+});

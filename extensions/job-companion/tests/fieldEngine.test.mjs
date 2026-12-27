@@ -10,7 +10,8 @@ import { inlineSources, syncFieldEngine } from '../scripts/field-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const injectedFill = Function(`"use strict"; return (${fillFormFromVault.toString()});`)();
-const injectedUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const pageUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const injectedUndo = async () => (await pageUndo()).restored;
 const VAULT = {
   fullName: 'Sam Rivera',
   email: 's@example.com',
@@ -254,7 +255,7 @@ test('work history and education fill their repeating entries and add one when n
   assert.equal(byId('loc').value, 'Austin, TX, USA', 'the top-level location is not a section field');
   assert.ok(report.fields.some((item) => item.status === 'added' && item.clicks === 1));
 
-  assert.equal(injectedUndo() > 0, true);
+  assert.equal((await injectedUndo()) > 0, true);
   assert.equal(byId('company_0').value, '');
   assert.equal(byId('current_0').checked, false);
 });
@@ -366,7 +367,7 @@ test('approved answers fill only empty question fields of this document and undo
   assert.equal(focused.focused, true);
   assert.equal(win.document.activeElement, byId('gender'));
 
-  assert.equal(injectedUndo(), 2);
+  assert.equal(await injectedUndo(), 2);
   assert.equal(byId('why').value, '');
 });
 
@@ -392,7 +393,7 @@ test('attaching the résumé and cover letter uses DataTransfer on empty inputs 
   assert.ok(!result.remaining.some((item) => item.kind === 'file'));
   const again = await injectedFill({ attachFiles: files, expectedPageUrl: url });
   assert.deepEqual(again.attached, [], 'a filled file input is never replaced');
-  assert.equal(injectedUndo(), 2);
+  assert.equal(await injectedUndo(), 2);
   assert.equal(byId('resume').files.length, 0);
 });
 
@@ -517,7 +518,7 @@ test('checkbox-group answers fill single, comma, and semicolon/newline multi-sel
   assert.deepEqual(checkedValues('hubs'), ['atx', 'rem']);
   assert.deepEqual(checkedValues('shift'), []);
 
-  assert.equal(injectedUndo(), 4);
+  assert.equal(await injectedUndo(), 4);
   assert.deepEqual(checkedValues('langs'), []);
   assert.deepEqual(checkedValues('hubs'), []);
 
@@ -773,4 +774,120 @@ test('the résumé goes to the résumé upload, not to one that only autofills t
     inputs.map((item) => [item.el.id, item.role, item.label, item.required]),
     [['auto', 'autofill', inputs[0].label, false], ['cv', 'resume', 'Resume/CV', true]],
   );
+});
+
+test('a saved year without a month never becomes January', async (t) => {
+  const { byId } = mount(t, 'https://careers.example.com/jobs/1/apply', sectionsForm);
+  byId('start_0').setAttribute('placeholder', 'MM/YYYY');
+  await injectedFill({
+    ...VAULT,
+    workHistory: [{ company: 'Globex', title: 'Engineer', startDate: '2019', endDate: '2021' }],
+    education: [{ school: 'State University', degree: "Bachelor's Degree", endDate: '2018' }],
+  });
+  assert.equal(byId('company_0').value, 'Globex');
+  assert.equal(byId('start_0').value, '', 'the month is left for the person');
+  assert.equal(byId('end_month_0').value, '');
+  assert.equal(byId('end_year_0').value, '2018');
+});
+
+test('undo clicks a checkbox back, so a page that listens for clicks notices', async (t) => {
+  const { byId } = mount(t, 'https://careers.example.com/jobs/1/apply', sectionsForm);
+  await injectedFill({ ...VAULT, ...SECTIONS, workHistory: SECTIONS.workHistory.slice(0, 1) });
+  assert.equal(byId('current_0').checked, true);
+  let clicks = 0;
+  byId('current_0').addEventListener('click', () => (clicks += 1));
+  await injectedUndo();
+  assert.equal(clicks, 1);
+  assert.equal(byId('current_0').checked, false);
+});
+
+test('accents do not hide a résumé form or an option', async (t) => {
+  const { byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form><h2>Apply for Platform Engineer</h2> <p>Attach your résumé</p>
+      <label for="email">Email</label><input id="email" type="email">
+      <label for="city">Which office is nearest to your home city today?</label>
+      <select id="city"><option value="">Select</option><option value="mtl">Montréal</option><option value="tor">Toronto</option></select>
+    </form>`,
+  );
+  await injectedFill({
+    ...VAULT,
+    answers: [{ question: 'Which office is nearest to your home city today?', answer: 'Montreal' }],
+  });
+  assert.equal(byId('email').value, 's@example.com');
+  assert.equal(byId('city').value, 'mtl');
+});
+
+test('two fills in a row leave no outline behind', async (t) => {
+  const { byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <label for="email">Email</label><input id="email" type="email"></form>`,
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await injectedFill(VAULT);
+  await injectedUndo();
+  t.mock.timers.tick(700);
+  await injectedFill(VAULT);
+  t.mock.timers.tick(3000);
+  assert.equal(byId('email').style.outline, '');
+});
+
+test('the résumé goes only to an upload that asks for it', async (t) => {
+  const { win } = mount(t, 'https://careers.example.com/jobs/1/apply', '');
+  const uploads = (html, options) => {
+    win.document.body.innerHTML = `<form>${html}</form>`;
+    const items = createFieldEngine().fileInputs(win.document, options);
+    return Object.fromEntries(items.map((item) => [item.el.id, item.role]));
+  };
+  assert.deepEqual(
+    uploads(`<fieldset><legend>Attach your résumé and other documents</legend>
+      <label for="cv">Resume</label><input id="cv" type="file">
+      <label for="letter">Cover letter</label><input id="letter" type="file">
+      <label for="grades">Transcript</label><input id="grades" type="file"></fieldset>`),
+    { cv: 'resume', letter: 'cover', grades: 'other' },
+  );
+  assert.deepEqual(uploads('<label for="a">Resume / Cover letter</label><input id="a" type="file">'), {
+    a: 'resume',
+  });
+  assert.deepEqual(uploads('<label for="a">Transcript</label><input id="a" type="file">'), {
+    a: 'other',
+  });
+  const generic = '<label for="a">Upload file</label><input id="a" type="file">';
+  assert.deepEqual(uploads(generic), { a: 'resume' });
+  assert.deepEqual(uploads(generic, { resumeKey: 'id:cv' }), { a: 'other' });
+});
+
+test('an option is matched by its own text before punctuation is ignored', async (t) => {
+  mount(t, 'https://careers.example.com/jobs/1/apply', '');
+  const { pickOption } = createFieldEngine();
+  const languages = ['C', 'C++', 'C#'];
+  assert.equal(pickOption(languages, 'C++'), 1);
+  assert.equal(pickOption(languages, 'C#'), 2);
+  assert.equal(pickOption(['C++', 'C#'], 'C'), -1);
+});
+
+test('undo clears a dropdown choice, and says so when the page keeps it', async (t) => {
+  const { win, byId } = mount(
+    t,
+    'https://job-boards.greenhouse.io/acme/jobs/1',
+    `<form aria-label="Job application">${['q1', 'q2', 'q3'].map((id) => greenhouseSelect(id, id)).join('')}</form>`,
+  );
+  const choose = (id) =>
+    byId(id)
+      .closest('.select__control')
+      .querySelector('.select__value-container')
+      .insertAdjacentHTML('afterbegin', '<div class="select__single-value">No</div>');
+  for (const id of ['q1', 'q2', 'q3']) choose(id);
+  const drop = (id) => byId(id).closest('.select__control').querySelector('.select__single-value')?.remove();
+  byId('q1').addEventListener('keydown', (event) => event.key === 'Backspace' && drop('q1'));
+  byId('q2')
+    .closest('.select__control')
+    .insertAdjacentHTML('beforeend', '<div class="select__clear-indicator" aria-hidden="true"></div>');
+  win.document.querySelector('.select__clear-indicator').addEventListener('mousedown', () => drop('q2'));
+  globalThis.__linearJobAutofillUndo = ['q1', 'q2', 'q3'].map((id) => ({ kind: 'listbox', el: byId(id), prevValue: '' }));
+  assert.deepEqual(await pageUndo(), { restored: 2, left: 1 });
+  assert.equal(win.document.querySelectorAll('.select__single-value').length, 1);
 });

@@ -12,6 +12,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   let recommendedTop = null;
   let versionEntries = [];
   let uploadInFlight = false;
+  let shownResume = '';
 
   const clip = (v, n = 60) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
   const shortDate = (iso) => {
@@ -46,6 +47,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   function buildVersionEntries() {
     const items = Array.isArray(state.resumes) ? state.resumes : [];
     const activeId = state.activeResumeId || '';
+    const activeVariantId = state.activeResumeVariantId || '';
     const entries = [];
     for (const item of items) {
       if (!item?.id) continue;
@@ -61,7 +63,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
         chipLabel: clip(baseTitle, 26),
         role,
         isVariant: false,
-        isActive: item.id === activeId || item.isActive === true,
+        isActive: !activeVariantId && (item.id === activeId || item.isActive === true),
       });
       for (const v of Array.isArray(item.variants) ? item.variants : []) {
         if (!v?.id) continue;
@@ -77,7 +79,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
           chipLabel: clip(vTitle, 24),
           role: clip(v.targetRole || v.jobCompany || v.targetCompany || role, 40),
           isVariant: true,
-          isActive: false,
+          isActive: item.id === activeId && v.id === activeVariantId,
         });
       }
     }
@@ -85,20 +87,9 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
     return entries;
   }
 
-  function currentValue() {
-    return String(state.resumeChoice || elements.applyResumeSelect?.value || $('applyResumeSelect')?.value || state.activeResumeId || '').trim();
-  }
-
-  function currentEntry() {
-    const val = currentValue();
-    return versionEntries.find((e) => e.value === val) || versionEntries[0] || null;
-  }
-
   function selectResume(value) {
     if (!value) return;
     state.resumeChoice = value;
-    const quickSelect = elements.applyResumeSelect || $('applyResumeSelect');
-    if (quickSelect) quickSelect.value = value;
     if (state.lastAttachedResume && state.lastAttachedResume.value !== value) {
       state.lastAttachedResume = null;
     }
@@ -117,6 +108,8 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
     const uploadBtn = $('applyResumeUploadBtn');
     const hint = $('smartFillResumeHint');
     const fillBtn = $('smartFillAttachBtn');
+    const activeVal = resumeInUse(state);
+    shownResume = activeVal;
 
     if (uploadBtn) {
       uploadBtn.disabled = !state.settings?.connected || uploadInFlight;
@@ -144,13 +137,10 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
           opt.textContent = `${e.isVariant ? '↳ ' : ''}${e.label}${e.isActive ? ' (Default)' : ''}`;
           quickSelect.append(opt);
         }
-        const selected = currentValue();
-        if (entries.some((e) => e.value === selected)) quickSelect.value = selected;
-        else if (entries[0]) quickSelect.value = entries[0].value;
+        quickSelect.value = activeVal;
       }
     }
 
-    const activeVal = quickSelect?.value || currentValue();
     if (searchInput) searchInput.hidden = entries.length <= 4;
     const q = searchInput?.value?.trim().toLowerCase() || '';
     const filtered = q
@@ -158,13 +148,14 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
       : entries;
 
     if (chipsWrap) {
-      chipsWrap.replaceChildren();
+      const chips = [];
       chipsWrap.hidden = !state.settings?.connected || !entries.length;
       for (const e of filtered.slice(0, 12)) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'resume-chip';
         btn.dataset.value = e.value;
+        btn.dataset.focusKey = e.value;
         btn.dataset.active = String(e.value === activeVal);
         const isBest = Boolean(recommendedTop?.resumeId && e.value === recommendedTop.resumeId);
         if (isBest) btn.dataset.best = 'true';
@@ -172,20 +163,21 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
         btn.title = e.role ? `${e.label} · ${e.role}` : e.label;
         btn.textContent = `${e.isVariant ? '↳ ' : ''}${e.chipLabel}${isBest ? ' ★' : ''}`;
         btn.addEventListener('click', () => selectResume(e.value));
-        chipsWrap.append(btn);
+        chips.push(btn);
       }
       if (filtered.length > 12) {
         const more = document.createElement('span');
         more.className = 'resume-chip-more';
         more.textContent = `+${filtered.length - 12} more — use filter`;
-        chipsWrap.append(more);
+        chips.push(more);
       }
       if (q && !filtered.length) {
         const none = document.createElement('span');
         none.className = 'muted';
         none.textContent = 'No résumé versions match.';
-        chipsWrap.append(none);
+        chips.push(none);
       }
+      redrawKeepingFocus(chipsWrap, chips);
     }
 
     if (bestBtn) {
@@ -208,7 +200,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
       if (att?.label) attachedPill.textContent = `Attached: ${clip(att.label, 52)}`;
     }
 
-    const chosen = entries.find((e) => e.value === activeVal) || currentEntry();
+    const chosen = entries.find((e) => e.value === activeVal);
     if (hint) {
       if (!state.settings?.connected) {
         hint.textContent = 'Pair with Linear Jobs to autofill your profile and attach your résumé.';
@@ -233,9 +225,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   }
 
   function markAttached(selection = {}) {
-    const val = selection.resumeVariantId
-      ? `${selection.resumeId}::${selection.resumeVariantId}`
-      : selection.resumeId || currentValue();
+    const val = resumeKey(selection.resumeId, selection.resumeVariantId) || resumeInUse(state);
     const entry = versionEntries.find((e) => e.value === val);
     state.lastAttachedResume = {
       value: val,
@@ -272,6 +262,8 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
   }
 
   function renderAppliedState() {
+    // The stage lookup can bring the résumé already on this application.
+    if (resumeInUse(state) !== shownResume) renderResumeStudio();
     renderExternalApplyButton();
     const bar = $('quickApplyFollowUpBar');
     const logRow = $('quickApplyLogRow');
@@ -280,15 +272,18 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
     const openBtn = $('quickOpenLinearJobBtn');
     if (!bar) return;
     const hasJob = Boolean(state.job);
-    bar.hidden = !hasJob;
+    const followUpOnly = canSetFollowUp(state.currentStatus);
+    const canLog = followUpOnly || canMarkApplied(state.currentStatus);
+    const isApplied = followUpOnly || state.currentStatus === 'accepted';
+    bar.hidden = !hasJob || !(canLog || isApplied);
     if (!hasJob) return;
 
     const app = state.application || null;
-    const appliedStatuses = new Set(['applied', 'interviewing', 'offer', 'accepted']);
-    const isApplied = appliedStatuses.has(state.currentStatus);
     const logLabel = $('quickApplyLogLabel');
-    if (logLabel) logLabel.textContent = isApplied ? 'Update follow-up' : 'Submitted?';
-    if (logRow) logRow.hidden = false;
+    const threeDays = $('markAppliedFollow3dBtn');
+    if (logLabel) logLabel.textContent = followUpOnly ? 'Update follow-up' : 'Submitted?';
+    if (threeDays) threeDays.textContent = followUpOnly ? '+3d' : 'Applied +3d';
+    if (logRow) logRow.hidden = !canLog;
     if (card) card.hidden = !isApplied;
     if (!isApplied || !textEl) return;
 
@@ -422,7 +417,7 @@ globalThis.LinearJobPopupApplyStudio = function createPopupApplyStudio(ctx) {
       openApp('/settings#ai-keys').catch(() => {});
     });
     $('applyResumeManageBtn')?.addEventListener('click', () => {
-      const id = (currentValue() || '').split('::')[0];
+      const { resumeId: id } = resumeFields(resumeInUse(state));
       openApp(id ? `/resumes?view=editor&resume=${encodeURIComponent(id)}` : '/resumes').catch(() => {});
     });
     $('openApplyUrlBtn')?.addEventListener('click', (e) => openExternalApplyUrl(e.currentTarget));

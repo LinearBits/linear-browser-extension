@@ -20,6 +20,36 @@ export class ExtensionStateError extends Error {
   }
 }
 
+const PLAIN_ERRORS = [
+  [
+    /failed to fetch|networkerror|load failed|network request failed/i,
+    'Could not reach Linear Jobs. Check your internet connection and try again.',
+  ],
+  [
+    /quota_?bytes|quota ?exceeded|exceeded the quota/i,
+    'This browser’s storage for Job Companion is full. Clear history or saved copies under Tools, then try again.',
+  ],
+  [
+    /cannot access|cannot be scripted|must request permission|permission to access this host/i,
+    'Chrome doesn’t let extensions read this page. Open a job posting in this tab.',
+  ],
+  [/no tab with id|the tab was closed/i, 'That tab was closed. Open the page again and retry.'],
+  [
+    /frame with id .* (?:was removed|is showing error page)|no frame with id|receiving end does not exist|message (?:port|channel) closed/i,
+    'The page changed while Companion was working. Reload it and try again.',
+  ],
+];
+
+/** What went wrong in words a job seeker can act on: Chrome's own wording says nothing to them. */
+export function plainError(error) {
+  const message = String(error?.message || error || '');
+  return (
+    PLAIN_ERRORS.find(([pattern]) => pattern.test(message))?.[1] ||
+    message ||
+    'Job Companion could not complete that action. Try again.'
+  );
+}
+
 /** Actions that must only come from this extension's UI pages (popup/sidepanel), never foreign extensions or arbitrary page content scripts. */
 export const PRIVILEGED_ACTIONS = new Set([
   'inspectJob',

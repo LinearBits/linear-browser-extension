@@ -51,10 +51,29 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     }
   }
 
+  // Everything outside a modal dialog is covered and inert, so the toast (and its
+  // Undo) moves into the dialog on top.
+  const toastHome = elements.toast?.parentElement;
+  const openDialogs = [];
+
+  function placeToast() {
+    (openDialogs.at(-1) || toastHome)?.append(elements.toast);
+  }
+
+  function leaveDialog(dialogEl) {
+    const at = openDialogs.indexOf(dialogEl);
+    if (at < 0 || dialogEl.open) return;
+    openDialogs.splice(at, 1);
+    placeToast();
+  }
+
   function openModal(dialogEl) {
     if (!dialogEl) return;
     if (typeof dialogEl.showModal === 'function') {
-      if (!dialogEl.open) dialogEl.showModal();
+      if (dialogEl.open) return;
+      dialogEl.showModal();
+      if (!openDialogs.includes(dialogEl)) openDialogs.push(dialogEl);
+      placeToast();
     } else {
       dialogEl.open = true;
       dialogEl.hidden = false;
@@ -65,6 +84,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     if (!dialogEl) return;
     if (typeof dialogEl.close === 'function') {
       if (dialogEl.open) dialogEl.close();
+      leaveDialog(dialogEl);
     } else {
       dialogEl.open = false;
     }
@@ -191,7 +211,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       : tracked
         ? 'Update job details'
         : 'Save to pipeline';
-    elements.applied.disabled = stageLocked || (tracked && state.currentStatus !== 'saved');
+    elements.applied.disabled = stageLocked || !canMarkApplied(state.currentStatus);
     elements.applied.textContent = checking
       ? 'Checking…'
       : state.currentStatus === 'applied'
@@ -489,6 +509,8 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       });
     }
 
+    // Escape and a click outside close a dialog without closeModal.
+    document.addEventListener('close', (event) => leaveDialog(event.target), true);
     wireLightDismissDialog(elements.commandPalette);
     wireLightDismissDialog(elements.autofillPreviewDialog);
 

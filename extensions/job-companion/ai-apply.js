@@ -346,6 +346,8 @@ export function createAiApplyRunner(deps = {}) {
       inApplication: false,
       submitClicked: false,
       successBaseline: [],
+      submitNavigated: false,
+      resumeKey: '',
       filled: new Set(),
       answerCache: new Map(),
       fixed: new Set(),

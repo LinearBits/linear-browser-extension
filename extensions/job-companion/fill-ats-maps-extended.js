@@ -62,7 +62,7 @@ export function registerFillAtsMapsExtended() {
         },
         { selector: 'input[name="phone"], #phone', role: 'phone', strategy: 'text' },
         { selector: 'input[name="streetAddress"]', role: 'address', strategy: 'text' },
-        { selector: 'input[name="city"]', role: 'location', strategy: 'text' },
+        { selector: 'input[name="city"]', role: 'city', strategy: 'text' },
         { selector: 'input[name*="linkedin" i]', role: 'linkedin', strategy: 'text' },
         { selector: 'input[type="file"]', role: 'resumeFile', strategy: 'file' },
       ],

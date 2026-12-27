@@ -57,6 +57,19 @@ describe('LeetCode Extension Pattern Matcher', () => {
     expect(matchPatternRoom('path-sum').linearBitsSlug).toBe('binary-tree');
     expect(matchPatternRoom('minimum-path-sum').linearBitsSlug).toBe('dynamic-programming');
 
+    // Keywords match whole words, plurals included, never part of another word.
+    expect(matchPatternRoom('count-houses-in-a-circular-street').matched).toBe(false);
+    expect(matchPatternRoom('minimum-energy-consumed').matched).toBe(false);
+    expect(matchPatternRoom('count-endpoints').matched).toBe(false);
+    expect(matchPatternRoom('sum-of-all-odd-length-subarrays').linearBitsSlug).toBe('prefix-sum');
+    expect(matchPatternRoom('count-sub-islands').linearBitsSlug).toBe('graph-bfs');
+
+    // A keyword would have sent these to the wrong room.
+    expect(matchPatternRoom('graph-valid-tree').linearBitsSlug).toBe('graph-bfs');
+    expect(matchPatternRoom('minimum-size-subarray-sum').linearBitsSlug).toBe('sliding-window');
+    expect(matchPatternRoom('maximum-subarray').linearBitsSlug).toBe('dynamic-programming');
+    expect(matchPatternRoom('maximum-subarray').guessed).toBeUndefined();
+
     const fallback = matchPatternRoom('some-unknown-problem');
     expect(fallback.matched).toBe(false);
     expect(fallback.pattern).toBe('Unmatched Pattern');
@@ -121,6 +134,8 @@ describe('LeetCode Extension manifest and room links', () => {
       const packed = (file: string) => execFileSync('unzip', ['-p', archive, file], { encoding: 'utf8' });
       expect(JSON.parse(packed('manifest.json')).content_scripts[0].js).toEqual(['roomCatalog.js', 'roomOverlay.js', 'content.js']);
       expect(packed('roomOverlay.js')).toBe(read('roomOverlay.js'));
+      expect(packed('popup.html')).toContain(`${origin}/learn/rooms-studio?`);
+      expect(packed('popup.html')).not.toContain('https://linearbits.com');
       const sandbox = { URLSearchParams, LinearBitsRoomCatalog: {} as { matchPatternRoom: typeof matchPatternRoom } };
       runInNewContext(packed('roomCatalog.js'), sandbox);
       expect(sandbox.LinearBitsRoomCatalog.matchPatternRoom('two-sum').roomUrl).toBe(

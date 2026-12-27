@@ -13,8 +13,9 @@ const stem = (word: string) =>
 
 export function contentWords(text: string): string[] {
   return text
+    .normalize('NFD')
     .toLowerCase()
-    .replace(/['’]/g, '')
+    .replace(/['’\p{M}]/gu, '')
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => (word.length > 2 || /\d/.test(word)) && !STOP_WORDS.has(word))
     .map(stem);

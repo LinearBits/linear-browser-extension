@@ -52,6 +52,19 @@ export function createAiApplyFormSteps({
     resumeFile,
   } = transport;
 
+  // The reason names the whole question, so an answer saved from it matches next time;
+  // the step shows a short form of it.
+  function handOffField(ctx, label, step, detail) {
+    const field = aiApplyText(label, 200) || 'field';
+    return handOff(
+      ctx,
+      `unknown-field:${field}`,
+      step,
+      detail(aiApplyText(field, 80)),
+      step === 'upload' ? { missingFile: field } : {},
+    );
+  }
+
   async function uploadDocuments(ctx, scope) {
     const files = Array.isArray(scope.files) ? scope.files : [];
     const resumeInput = files.find((file) => file.role === 'resume' && file.empty);
@@ -74,11 +87,11 @@ export function createAiApplyFormSteps({
       } catch (error) {
         if (error instanceof AiApplyStop || aiApplyIsScopeError(error)) throw error;
         if (resumeInput.required) {
-          await handOff(
+          await handOffField(
             ctx,
-            `unknown-field:${aiApplyText(resumeInput.label, 80)}`,
+            resumeInput.label,
             'upload',
-            'Could not download your résumé',
+            () => 'Could not download your résumé',
           );
         }
       }
@@ -92,10 +105,13 @@ export function createAiApplyFormSteps({
       });
     }
     if (!uploads.length) return;
-    const result = await page(ctx, 'attach', { files: uploads });
+    const result = await page(ctx, 'attach', { files: uploads, resumeKey: ctx.resumeKey });
     const attached = Array.isArray(result.attached) ? result.attached : [];
     // Release large base64 attachment buffers from memory once uploaded.
-    if (attached.includes('resume')) ctx.resumeFile = null;
+    if (attached.includes('resume')) {
+      ctx.resumeFile = null;
+      ctx.resumeKey = result.resumeKey;
+    }
     if (attached.includes('photo')) ctx.photoFile = null;
     if (!attached.length) return;
     const names = { resume: 'résumé', cover: 'cover letter', photo: 'photo' };
@@ -137,12 +153,13 @@ export function createAiApplyFormSteps({
       ? await runRequest(ctx, '/answers', {
           method: 'POST',
           body: {
-            questions: missing.map(({ key, label, type, options, required }) => ({
+            questions: missing.map(({ key, label, type, options, required, multiple }) => ({
               key,
               label,
               type,
               options: Array.isArray(options) ? options : [],
               required: Boolean(required),
+              ...(multiple ? { multiple: true } : {}),
             })),
           },
         })
@@ -226,8 +243,12 @@ export function createAiApplyFormSteps({
     const blocker =
       unresolved[0] || list.find((question) => question.required && failedKeys.has(question.key));
     if (blocker) {
-      const label = aiApplyText(blocker.label, 80) || 'field';
-      await handOff(ctx, `unknown-field:${label}`, 'answers', `Needs your answer for "${label}"`);
+      await handOffField(
+        ctx,
+        blocker.label,
+        'answers',
+        (label) => `Needs your answer for "${label}"`,
+      );
     }
   }
 
@@ -270,13 +291,10 @@ export function createAiApplyFormSteps({
         await answerQuestions(ctx, errors.questions, true);
         return;
       }
-      const label = aiApplyText(errors.questions?.[0]?.label, 80);
-      await handOff(
-        ctx,
-        label ? `unknown-field:${label}` : 'stuck',
-        'error',
-        `"${aiApplyText(plan.label, 60)}" is disabled`,
-      );
+      const disabled = `"${aiApplyText(plan.label, 60)}" is disabled`;
+      const label = errors.questions?.[0]?.label;
+      if (label) await handOffField(ctx, label, 'error', () => disabled);
+      await handOff(ctx, 'stuck', 'error', disabled);
     }
     const submit = plan.kind === 'submit';
     await beginTransition(ctx);
@@ -305,6 +323,8 @@ export function createAiApplyFormSteps({
     if (submit) {
       ctx.submitClicked = true;
       ctx.lastStep = 'submit';
+      ctx.successBaseline = Array.isArray(plan.baseline) ? plan.baseline : [];
+      ctx.submitNavigated = false;
       await persistActive(ctx);
     }
     const result = await page(ctx, 'advance', {}, { navigation: true });
@@ -319,10 +339,10 @@ export function createAiApplyFormSteps({
       );
     }
     if (result.navigated) {
+      ctx.submitNavigated = submit;
       await waitForTab(ctx, result.previousHref || '');
       return;
     }
-    if (submit && Array.isArray(result.baseline)) ctx.successBaseline = result.baseline;
     if (result.changed) return;
     if (result.captcha)
       await handOff(ctx, 'captcha', 'captcha', 'A CAPTCHA appeared after clicking Submit');
@@ -338,8 +358,12 @@ export function createAiApplyFormSteps({
         await answerQuestions(ctx, errors, true);
         return;
       }
-      const label = aiApplyText(errors[0].label, 80) || 'form';
-      await handOff(ctx, `unknown-field:${label}`, 'error', `The form still rejects "${label}"`);
+      await handOffField(
+        ctx,
+        errors[0].label || 'form',
+        'error',
+        (label) => `The form still rejects "${label}"`,
+      );
     }
     await waitForProgress(ctx, result.fingerprint || state.fingerprint, plan.label);
   }
@@ -348,7 +372,9 @@ export function createAiApplyFormSteps({
     ctx.inApplication = true;
     const tab = await currentTab(ctx);
     if (tab?.url) ctx.lastApplicationUrl = tab.url;
-    const scope = state.reviewOnly ? { ok: false, files: [], fields: 0 } : await page(ctx, 'scope');
+    const scope = state.reviewOnly
+      ? { ok: false, files: [], fields: 0 }
+      : await page(ctx, 'scope', { resumeKey: ctx.resumeKey });
     let completion = null;
     if (scope.ok && scope.fields > 0) {
       if (!ctx.filled.has(state.fingerprint)) {
@@ -388,8 +414,12 @@ export function createAiApplyFormSteps({
         );
       }
       if (completion.fileBlockers?.length) {
-        const label = aiApplyText(completion.fileBlockers[0], 80);
-        await handOff(ctx, `unknown-field:${label}`, 'upload', `Needs a file for "${label}"`);
+        await handOffField(
+          ctx,
+          completion.fileBlockers[0],
+          'upload',
+          (label) => `Needs a file for "${label}"`,
+        );
       }
       await answerQuestions(ctx, completion.questions, false);
     }

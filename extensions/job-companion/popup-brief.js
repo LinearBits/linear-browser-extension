@@ -181,10 +181,7 @@ globalThis.LinearJobPopupBrief = function createPopupBrief(api) {
             meta: shape,
             actions: [
               iconButton('copy', `Copy ${address}`, {
-                onclick: async () => {
-                  await writeClipboard(address);
-                  setStatus('Copied.', 'ok');
-                },
+                onclick: () => run(() => writeClipboard(address), 'Copied.'),
               }),
             ],
           }),
@@ -267,10 +264,11 @@ globalThis.LinearJobPopupBrief = function createPopupBrief(api) {
                   id: `step-${step.id}`,
                   checked: step.done,
                   onchange: async (event) => {
-                    const result = await run(() =>
-                      send('tools:setStep', { job: job(), id: step.id, done: event.currentTarget.checked }),
-                    );
+                    const box = event.currentTarget;
+                    const done = box.checked;
+                    const result = await run(() => send('tools:setStep', { job: job(), id: step.id, done }));
                     if (result?.checklist) api.patch({ checklist: result.checklist });
+                    else box.checked = !done;
                   },
                 }),
                 h('span', { text: step.label }),
@@ -289,10 +287,7 @@ globalThis.LinearJobPopupBrief = function createPopupBrief(api) {
           { class: 't-bar' },
           button('Copy all', {
             icon: 'copy',
-            onclick: async () => {
-              await writeClipboard(kit.questionsSheet(job(), groups));
-              setStatus('Questions copied.', 'ok');
-            },
+            onclick: () => run(() => writeClipboard(kit.questionsSheet(job(), groups)), 'Questions copied.'),
           }),
           button(stories.length ? `Your stories (${stories.length})` : 'Write your stories', {
             icon: 'star',
@@ -312,6 +307,12 @@ globalThis.LinearJobPopupBrief = function createPopupBrief(api) {
             onclick: () => {
               const start = new Date(when.value);
               if (!when.value || Number.isNaN(start.getTime())) {
+                setStatus('Choose the date and time first.', 'warn');
+                when.focus();
+                return;
+              }
+              if (start.getTime() < Date.now()) {
+                setStatus('That time has passed. Choose a later one.', 'warn');
                 when.focus();
                 return;
               }

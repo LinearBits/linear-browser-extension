@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { plainError } from '../background-auth.js';
 import { fakeIndexedDb, storedToken } from './tokenVaultHarness.mjs';
 import { createTokenVault } from '../background-token-vault.js';
 import { looksLikeJobTab } from '../background-import.js';
@@ -539,4 +540,36 @@ test('only job tabs are listed for import: never developer consoles, feeds, or u
   ];
   for (const [url, title] of listed) assert.equal(looksLikeJobTab(url, title), true, url);
   for (const [url, title] of skipped) assert.equal(looksLikeJobTab(url, title), false, url);
+});
+
+test('a duplicate needs whole words in common, in any alphabet', async (t) => {
+  const listed = [];
+  const { fetch } = server({ 'GET /applications': () => [200, { items: listed }] });
+  const { send } = await startBackground(t, { storage: { linearJobSettings: settings() }, fetch });
+  const check = async (title, company, saved) => {
+    listed.splice(0, 1, application('app-9', { canonicalUrl: 'https://acme.com/careers/9', ...saved }));
+    const job = { title, company, canonicalUrl: 'https://www.linkedin.com/jobs/view/1' };
+    return (await send({ action: 'checkDuplicate', job })).duplicate;
+  };
+  assert.equal(await check('Engineer', 'Uber', { jobTitle: 'Engineer', jobCompany: 'Tuber' }), false);
+  assert.equal(await check('Engineer', 'Uber', { jobTitle: 'Senior Engineer', jobCompany: 'Uber Technologies' }), true);
+  assert.equal(await check('ソフトウェア', '楽天', { jobTitle: 'ソフトウェア', jobCompany: '楽天' }), true);
+});
+
+test('a lost connection is reported in words, not as Chrome says it', async (t) => {
+  const fetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const { send } = await startBackground(t, { storage: { linearJobSettings: settings() }, fetch });
+  const result = await send({ action: 'getInboxSummary' });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Could not reach Linear Jobs\. Check your internet connection/);
+});
+
+test('Chrome’s own errors are turned into something a person can act on', () => {
+  assert.match(plainError(new Error('Resource::kQuotaBytes quota exceeded')), /storage for Job Companion is full/);
+  assert.match(plainError(new Error('Cannot access a chrome:// URL')), /doesn’t let extensions read this page/);
+  assert.match(plainError(new Error('No tab with id: 12.')), /tab was closed/);
+  assert.match(plainError(new Error('Could not establish connection. Receiving end does not exist.')), /page changed/);
+  assert.equal(plainError(new Error('Select a job first.')), 'Select a job first.');
 });

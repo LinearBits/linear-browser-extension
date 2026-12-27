@@ -11,16 +11,6 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   let resumeLoadSequence = 0;
   let inboxLoadSequence = 0;
 
-  function selectedResumeSelection() {
-    const raw = String(state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId || '').trim();
-    if (!raw) return {};
-    const [resumeId, resumeVariantId] = raw.includes('::') ? raw.split('::', 2) : [raw, ''];
-    return {
-      ...(resumeId ? { resumeId } : {}),
-      ...(resumeVariantId ? { resumeVariantId } : {}),
-    };
-  }
-
   function populateFallbackResumeSelect(items, activeVariantId) {
     const select = elements.applyResumeSelect;
     if (!select) return;
@@ -72,7 +62,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     const items = Array.isArray(res.items) ? res.items : [];
     state.resumes = items;
     state.activeResumeId = res.activeResumeId || '';
-    const activeVariantId = res.activeResumeVariantId || '';
+    state.activeResumeVariantId = res.activeResumeVariantId || '';
     if (!items.length) {
       state.resumeChoice = '';
     } else if (state.resumeChoice) {
@@ -87,12 +77,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     if (globalThis.__applyStudio?.syncResumes) {
       globalThis.__applyStudio.syncResumes();
     } else {
-      populateFallbackResumeSelect(items, activeVariantId);
+      populateFallbackResumeSelect(items, state.activeResumeVariantId);
     }
   }
 
   async function triggerResumeDownload(format) {
-    const resumeId = state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId;
+    const resumeId = resumeInUse(state);
     if (!resumeId) {
       setStatus('Select or upload a résumé in Linear Jobs first.', 'warn');
       return;
@@ -103,6 +93,11 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       return { message: `Downloaded ${file.filename || 'résumé'}.`, kind: 'ok' };
     });
   }
+
+  const copy = (text, done) =>
+    writeClipboard(text)
+      .then(() => setStatus(done, 'ok'))
+      .catch((error) => setStatus(error?.message || 'Copy failed.', 'err'));
 
   async function loadInboxSummary() {
     if (!elements.inboxItemsList) return;
@@ -156,11 +151,8 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           const copyBtn = document.createElement('button');
           copyBtn.type = 'button';
           copyBtn.className = 'btn btn-sm';
-          copyBtn.textContent = 'Copy OTP';
-          copyBtn.addEventListener('click', async () => {
-            await writeClipboard(item.code);
-            setStatus(`Copied verification code ${item.code}.`, 'ok');
-          });
+          copyBtn.textContent = 'Copy code';
+          copyBtn.addEventListener('click', () => copy(item.code, 'Verification code copied.'));
           actions.append(codeChip, copyBtn);
         }
         if (item.verificationLink && !unverifiedSender) {
@@ -202,9 +194,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     runner.bindRunnerEvents();
     elements.setActiveResumeBtn?.addEventListener('click', () =>
       withBusy('Switching active résumé…', async () => {
-        const resumeId = state.resumeChoice || elements.applyResumeSelect?.value;
+        const resumeId = resumeInUse(state);
         if (!resumeId) throw new Error('Choose a résumé variant first.');
-        const res = await send('setActiveResume', { resumeId }); state.activeResumeId = res.activeResumeId || resumeId;
+        const res = await send('setActiveResume', { resumeId });
+        const main = resumeFields(resumeId);
+        state.activeResumeId = res.activeResumeId || main.resumeId;
+        state.activeResumeVariantId = res.activeResumeVariantId || main.resumeVariantId || '';
         if (res.mainResume && state.bootstrap) state.bootstrap.mainResume = res.mainResume;
         if (state.job && state.catalog) renderCatalogAndFit(state.catalog, state.job, { force: true });
         await loadResumes().catch(() => {});
@@ -216,7 +211,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.downloadResumeDocxBtn?.addEventListener('click', () => triggerResumeDownload('docx'));
 
     elements.tailorResumeBtn?.addEventListener('click', () => {
-      const resumeId = (state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId || '').split('::')[0];
+      const { resumeId } = resumeFields(resumeInUse(state));
       openApp(resumeId ? `/resumes?view=editor&resume=${encodeURIComponent(resumeId)}` : '/resumes');
     });
 
@@ -225,7 +220,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         if (!state.job) throw new Error('Inspect a job page first.');
         const res = await send('scoreAts', {
           job: state.job,
-          resumeId: state.resumeChoice || elements.applyResumeSelect?.value || state.activeResumeId,
+          resumeId: resumeInUse(state),
         });
         const raw = res.overallScore ?? res.score;
         if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
@@ -303,10 +298,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     });
     elements.copyInboxAddressBtn?.addEventListener('click', async () => {
       const addr = elements.inboxAddressText?.textContent?.trim();
-      if (addr && addr.includes('@')) {
-        await writeClipboard(addr);
-        setStatus('Apply-Inbox address copied.', 'ok');
-      }
+      if (addr && addr.includes('@')) await copy(addr, 'Apply-Inbox address copied.');
     });
 
     elements.previewFillBtn?.addEventListener('click', () =>
@@ -383,7 +375,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           fields,
         });
         finish?.render(res.report);
-        const message = `Filled ${res.count || 0} selected fields.`;
+        const message = `Filled ${res.count || 0} selected field${res.count === 1 ? '' : 's'}.`;
         return res.skipped
           ? { message: `${message} Open a new preview for forms that changed.`, kind: 'warn' }
           : { message, kind: 'ok' };
@@ -393,25 +385,31 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.undoFillBtn?.addEventListener('click', () =>
       withBusy('Reverting last autofill…', async () => {
         const res = await send('undoAutofill');
+        const kept = res.left
+          ? `${res.left} dropdown choice${res.left === 1 ? '' : 's'} could not be cleared. Change ${res.left === 1 ? 'it' : 'them'} on the page.`
+          : '';
+        const reverted =
+          res.restored > 0
+            ? `Reverted ${res.restored} autofilled field${res.restored === 1 ? '' : 's'}.`
+            : '';
         return {
-          message:
-            res.restored > 0
-              ? `Reverted ${res.restored} autofilled field${res.restored === 1 ? '' : 's'}.`
-              : 'Nothing to undo on this page.',
-          kind: res.restored > 0 ? 'ok' : 'warn',
+          message: [reverted, kept].filter(Boolean).join(' ') || 'Nothing to undo on this page.',
+          kind: reverted && !kept ? 'ok' : 'warn',
         };
       }),
     );
 
     elements.highlightJdBtn?.addEventListener('click', () =>
-      withBusy('Toggling in-page JD skill highlighter…', async () => {
+      withBusy('Looking for skills on the page…', async () => {
         if (state.job?.url) await requestOrigins([state.job.url]);
         const res = await send('toggleHighlightKeywords', { job: state.job });
         return {
           message: res.highlighted
-            ? `Highlighted ${res.count || 0} skill & policy terms on the page.`
-            : 'Cleared JD highlights.',
-          kind: 'ok',
+            ? `Highlighted ${res.count || 0} skill and policy term${res.count === 1 ? '' : 's'} on the page.`
+            : res.cleared
+              ? 'Highlights removed.'
+              : 'No skills to highlight on this page.',
+          kind: res.highlighted || res.cleared ? 'ok' : 'warn',
         };
       }),
     );
@@ -419,7 +417,6 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   }
 
   return {
-    selectedResumeSelection,
     loadResumes,
     triggerResumeDownload,
     loadInboxSummary,

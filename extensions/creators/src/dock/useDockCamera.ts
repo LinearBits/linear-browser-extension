@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DockActionResult } from './useCaptureLink';
 
-export type CameraState = 'off' | 'starting' | 'live' | 'blocked' | 'missing';
+export type CameraState = 'off' | 'starting' | 'live' | 'blocked' | 'missing' | 'busy' | 'lost';
 
 type Action = (name: string, extra?: Record<string, unknown>) => Promise<DockActionResult>;
 type Listen = (listener: (message: unknown) => void) => () => void;
@@ -126,12 +126,27 @@ export function useDockCamera({
         }
         stream = opened;
         setState('live');
+        // Unplugged, or taken away in Chrome: the bubble would stay on its last picture.
+        for (const track of opened.getTracks())
+          track.addEventListener(
+            'ended',
+            () => {
+              if (disposed || stream !== opened) return;
+              setState('lost');
+              void actionRef.current('kit:camera-fault', { fault: 'lost' });
+            },
+            { once: true },
+          );
       },
       (error: unknown) => {
         if (disposed) return;
         const name = (error as { name?: string })?.name;
         const fault =
-          name === 'NotAllowedError' || name === 'SecurityError' ? 'blocked' : 'missing';
+          name === 'NotAllowedError' || name === 'SecurityError'
+            ? 'blocked'
+            : name === 'NotReadableError' || name === 'AbortError'
+              ? 'busy'
+              : 'missing';
         setState(fault);
         void actionRef.current('kit:camera-fault', { fault });
       },

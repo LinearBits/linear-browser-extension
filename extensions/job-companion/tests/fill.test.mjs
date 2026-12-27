@@ -267,12 +267,27 @@ const PROVIDER_FIXTURES = {
   iCIMS: {
     href: 'https://careers-acme.icims.com/jobs/1/apply',
     support: 'core',
+    vault: { ...VAULT, location: 'Austin, TX, USA' },
+    expected: { city: 'Austin' },
     text: {
       firstName: () => el('input', { id: 'firstname' }),
       lastName: () => el('input', { id: 'lastname' }),
       email: () => el('input', { id: 'email', type: 'email' }),
       phone: () => el('input', { id: 'phone', type: 'tel' }),
-      location: () => el('input', { id: 'city' }),
+      city: () => el('input', { id: 'city' }),
+    },
+    file: () => el('input', { type: 'file' }),
+  },
+  BambooHR: {
+    href: 'https://acme.bamboohr.com/careers/1',
+    support: 'full',
+    vault: { ...VAULT, location: 'Austin, TX, USA' },
+    expected: { city: 'Austin' },
+    text: {
+      firstName: () => el('input', { name: 'firstName' }),
+      lastName: () => el('input', { name: 'lastName' }),
+      email: () => el('input', { name: 'email', type: 'email' }),
+      city: () => el('input', { name: 'city' }),
     },
     file: () => el('input', { type: 'file' }),
   },
@@ -535,12 +550,13 @@ test('autofill dryRun preview, selective fill, and 1-click undoLastAutofill (F13
   assert.equal(phone.value, '', 'unselected phone stays empty');
 
   // 3. 1-click undoLastAutofill reverts filled fields back to previous values & stays self-contained
-  const injectedUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
-  const restored = injectedUndo();
+  const pageUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+  const injectedUndo = async () => (await pageUndo()).restored;
+  const restored = await injectedUndo();
   assert.equal(restored, 2);
   assert.equal(firstName.value, '');
   assert.equal(email.value, '');
-  assert.equal(injectedUndo(), 0, 'second undo is a safe no-op');
+  assert.equal(await injectedUndo(), 0, 'second undo is a safe no-op');
 });
 
 test('autofill enterprise ATS maps: Rippling, Personio, Recruitee, and Pinpoint (F20)', async (t) => {

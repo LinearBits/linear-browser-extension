@@ -22,8 +22,15 @@ async function show(note = '') {
 }
 
 exportButton?.addEventListener('click', async () => {
+  let sessions;
+  try {
+    sessions = await read();
+  } catch {
+    summary.textContent = 'Could not read the saved sessions. Try again.';
+    return;
+  }
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(await read(), null, 2)], { type: 'application/json' }),
+    new Blob([JSON.stringify(sessions, null, 2)], { type: 'application/json' }),
   );
   const link = document.createElement('a');
   link.href = url;
@@ -46,11 +53,20 @@ clearButton?.addEventListener('click', async (event) => {
   }
   armed = 0;
   clearButton.textContent = 'Delete all sessions';
-  await chrome.storage.local.remove(HISTORY_KEY);
-  await show('All saved sessions were deleted.');
+  try {
+    await chrome.storage.local.remove(HISTORY_KEY);
+    await show('All saved sessions were deleted.');
+  } catch {
+    summary.textContent = 'Could not delete the saved sessions. Try again.';
+  }
 });
 
+const refresh = (note = '') =>
+  show(note).catch(() => {
+    summary.textContent = 'Could not read the saved sessions. Reload this page.';
+  });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes[HISTORY_KEY]) void show();
+  if (area === 'local' && changes[HISTORY_KEY])
+    void refresh(changes[HISTORY_KEY].newValue ? '' : 'All saved sessions were deleted.');
 });
-if (summary) void show();
+if (summary) void refresh();

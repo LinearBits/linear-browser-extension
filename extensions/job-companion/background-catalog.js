@@ -17,7 +17,7 @@ import {
   staleRecord,
   validLifecycleStatus,
 } from './background-helpers.js';
-import { fitPayloadBudget } from './background-sync-model.js';
+import { NOTES_MAX, fitPayloadBudget } from './background-sync-model.js';
 import { createSharedRequests } from './background-page-read.js';
 
 export function createCatalogAndStatusHelpers(deps) {
@@ -171,11 +171,12 @@ export function createCatalogAndStatusHelpers(deps) {
     const applyUrl = canonicalizeJobUrl(boundedText(normalizedJob.applyUrl, 2000));
     const companyUrl = canonicalizeJobUrl(boundedText(normalizedJob.companyUrl, 500));
     const post = postCapture(normalizedJob.post);
-    const notes = boundedText(options?.notes ?? job.notes, 5000);
+    const notes = boundedText(options?.notes ?? job.notes, NOTES_MAX);
     const tags = boundedStringList(options?.tags ?? job.tags, 16, 40);
     const snapshot = boundedText(options?.snapshot ?? normalizedJob.snapshotMarkdown, 24000);
-    const resumeId = boundedText(options?.resumeId ?? job.resumeId, 80);
-    const resumeVariantId = boundedText(options?.resumeVariantId ?? job.resumeVariantId, 80);
+    // The server lets only a résumé the person chose replace the one on the application.
+    const resumeId = options?.resumeChosen === true ? boundedText(options.resumeId, 80) : '';
+    const resumeVariantId = resumeId ? boundedText(options.resumeVariantId, 80) : '';
     const leadFields = sanitizeLeadFields(options);
     const observedUpdatedAt =
       typeof options?.observedUpdatedAt === 'string' ? options.observedUpdatedAt.slice(0, 64) : '';
@@ -195,7 +196,7 @@ export function createCatalogAndStatusHelpers(deps) {
       description: boundedText(normalizedJob.description, 20000),
       ...(snapshot ? { snapshot } : {}),
       ...(notes ? { notes } : {}),
-      ...(resumeId ? { resumeId } : {}),
+      ...(resumeId ? { resumeId, resumeChosen: true } : {}),
       ...(resumeVariantId ? { resumeVariantId } : {}),
       ...(tags.length ? { tags } : {}),
       ...leadFields,

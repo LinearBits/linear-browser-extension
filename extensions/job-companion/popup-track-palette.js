@@ -160,6 +160,15 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
     if (themeChoice === 'system') applyTheme('system');
   }
 
+  /** A click whose failure is shown instead of leaving the control as if nothing happened. */
+  const reported = (task) => async () => {
+    try {
+      await task();
+    } catch (error) {
+      setStatus(error?.message || String(error), 'err');
+    }
+  };
+
   function renderCustomRules(rules) {
     elements.customRulesList.replaceChildren();
     if (elements.customRulesCount)
@@ -181,11 +190,15 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
       del.className = 'btn-icon-del';
       del.textContent = '×';
       del.title = 'Delete rule';
-      del.addEventListener('click', async () => {
-        await send('deleteCustomFieldRule', { id: rule.id });
-        await loadCustomRules();
-        setStatus('Custom rule deleted.', 'ok');
-      });
+      del.setAttribute('aria-label', `Delete the rule for ${rule.selector}`);
+      del.addEventListener(
+        'click',
+        reported(async () => {
+          await send('deleteCustomFieldRule', { id: rule.id });
+          await loadCustomRules();
+          setStatus('Custom rule deleted.', 'ok');
+        }),
+      );
       row.append(info, del);
       elements.customRulesList.append(row);
     }
@@ -368,7 +381,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
       btn.append(span, kbd);
       btn.addEventListener('click', () => {
         closeModal(elements.commandPalette);
-        cmd.run();
+        void reported(() => cmd.run())();
       });
       li.append(btn);
       elements.commandPaletteList.append(li);
@@ -390,16 +403,13 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
       );
     }
 
-    elements.themeToggle.addEventListener('click', () => cycleTheme());
+    elements.themeToggle.addEventListener('click', reported(cycleTheme));
 
-    elements.pairFromWebBtn?.addEventListener('click', () =>
-      openApp('/apply/ai?view=setup#extension'),
-    );
-    elements.reconnectBtn?.addEventListener('click', () =>
-      openApp('/apply/ai?view=setup#extension'),
-    );
+    const openSetup = reported(() => openApp('/apply/ai?view=setup#extension'));
+    elements.pairFromWebBtn?.addEventListener('click', openSetup);
+    elements.reconnectBtn?.addEventListener('click', openSetup);
 
-    elements.overlayPillToggle?.addEventListener('click', async () => {
+    elements.overlayPillToggle?.addEventListener('click', reported(async () => {
       const next = !state.overlayPrefs.pillEnabled;
       const res = await send('setOverlayPrefs', { prefs: { pillEnabled: next } });
       if (res?.prefs) {
@@ -408,30 +418,38 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
         elements.overlayPillToggle.textContent = next ? 'On' : 'Off';
         setStatus(`Floating companion pill ${next ? 'enabled' : 'disabled'}.`, 'ok');
       }
-    });
+    }));
 
-    elements.clearSnoozedDomainsBtn?.addEventListener('click', async () => {
+    elements.clearSnoozedDomainsBtn?.addEventListener('click', reported(async () => {
       await send('setOverlayPrefs', { prefs: { snoozedDomains: [] } });
       await loadOverlayPrefs();
       setStatus('Reset snoozed domains.', 'ok');
-    });
+    }));
 
     elements.customRulesPanel.addEventListener('toggle', () => {
       if (elements.customRulesPanel.open) loadCustomRules();
     });
 
-    elements.addCustomRuleBtn.addEventListener('click', async () => {
+    elements.addCustomRuleBtn.addEventListener('click', reported(async () => {
       const selector = elements.customRuleSelector.value.trim();
       const role = elements.customRuleRole.value;
       if (!selector) {
         setStatus('Enter a CSS selector for the custom rule.', 'err');
+        elements.customRuleSelector.focus?.();
+        return;
+      }
+      try {
+        document.createDocumentFragment?.().querySelector(selector);
+      } catch {
+        setStatus('That is not a valid CSS selector, so no field would match it.', 'err');
+        elements.customRuleSelector.focus?.();
         return;
       }
       await send('saveCustomFieldRule', { rule: { selector, role } });
       elements.customRuleSelector.value = '';
       await loadCustomRules();
       setStatus('Custom rule added.', 'ok');
-    });
+    }));
 
     elements.openCommandPalette?.addEventListener('click', () => openCommandPaletteModal());
     elements.closeCommandPaletteBtn?.addEventListener('click', () =>
@@ -453,7 +471,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
         event.preventDefault();
         const picked = filteredCommands[commandActiveIndex];
         closeModal(elements.commandPalette);
-        picked.run();
+        void reported(() => picked.run())();
       }
     });
   }

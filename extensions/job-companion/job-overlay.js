@@ -46,7 +46,7 @@
     aiApplyHud: null,
     hudDismissedRunId: '',
     activeField: null,
-    feedProcessed: new WeakSet(),
+    feedProcessed: new WeakMap(),
     scanTimer: null,
     rafId: 0,
     auto: globalThis.__linearJobOverlayAuto === true, // Not opened by the user.
@@ -54,12 +54,18 @@
   };
   delete globalThis.__linearJobOverlayAuto;
 
+  // After an update Chrome cuts this page off from the extension until it is reloaded.
+  const messageFailed = (error) =>
+    /context invalidated/i.test(String(error?.message || error))
+      ? { ok: false, error: 'Job Companion was updated. Reload this page to keep using it.' }
+      : null;
+
   function sendRuntime(payload) {
     if (state.destroyed) return Promise.resolve(null);
     try {
-      return Promise.resolve(extApi.runtime.sendMessage(payload)).catch(() => null);
-    } catch {
-      return Promise.resolve(null);
+      return Promise.resolve(extApi.runtime.sendMessage(payload)).catch(messageFailed);
+    } catch (error) {
+      return Promise.resolve(messageFailed(error));
     }
   }
 
@@ -158,7 +164,7 @@
   extApi.storage?.onChanged?.addListener?.(onStorageChange);
   syncTheme();
 
-  const toast = toolsKit.createToast({
+  const toast = renderKit.createToast({
     toastEl,
     toastTextEl,
     toastUndoEl,
@@ -237,9 +243,7 @@
       const res = await runAction(fillBtn, 'Filling…', 'overlay:autofill');
       if (job !== state.jobState || state.destroyed) return;
       if (res?.ok) {
-        const remainingCount = Array.isArray(res.report?.remaining)
-          ? res.report.remaining.length
-          : 0;
+        const remainingCount = Number(res.remaining) || 0;
         const undoAutofill =
           res.filled > 0
             ? [
@@ -248,7 +252,13 @@
                   run: async () => {
                     const undone = await sendRuntime({ action: 'overlay:undoAutofill' });
                     showToast(
-                      undone?.ok ? 'Autofill undone.' : undone?.error || 'Could not undo autofill.',
+                      undone?.ok
+                        ? undone.left
+                          ? 'Some dropdown choices could not be cleared. Change them on the page.'
+                          : undone.restored > 0
+                          ? 'Autofill undone.'
+                          : 'Nothing to undo. The fields were changed since.'
+                        : undone?.error || 'Could not undo autofill.',
                     );
                   },
                 },
@@ -257,10 +267,10 @@
         showToast(
           res.filled > 0
             ? remainingCount > 0
-              ? `Filled ${res.filled} field${res.filled === 1 ? '' : 's'} · ${remainingCount} remaining. Open Side Panel to finish.`
+              ? `Filled ${res.filled} field${res.filled === 1 ? '' : 's'}. ${remainingCount} required still empty. Open the side panel to finish.`
               : `Filled ${res.filled} field${res.filled === 1 ? '' : 's'}. Review before submitting.`
             : remainingCount > 0
-              ? `${remainingCount} required field${remainingCount === 1 ? '' : 's'} need manual answers in Finish Form.`
+              ? `${remainingCount} required field${remainingCount === 1 ? ' needs' : 's need'} your answer. Open the side panel to finish.`
               : 'No empty matching application fields found on this page.',
           undoAutofill,
         );
@@ -356,7 +366,9 @@
         showToast(
           count > 0
             ? `Highlighted ${count} term${count === 1 ? '' : 's'} in the posting.`
-            : 'No matching terms on this page.',
+            : state.highlighted
+              ? 'Highlighting terms in the posting…'
+              : 'No matching terms on this page.',
         );
         renderPill();
       }
@@ -368,7 +380,7 @@
     userClick(async () => {
       const res = await sendRuntime({ action: 'overlay:openSidePanel' });
       if (res?.ok) setExpanded(false);
-      else showToast('Click the Job Companion toolbar icon to open the workspace.');
+      else showToast(res?.error || 'Click the Job Companion toolbar icon to open the side panel.');
     }),
   );
 
@@ -395,7 +407,7 @@
       if (message.force === false || (state.highlighted && message.force !== true)) {
         clearHighlights();
         renderPill();
-        sendResponse({ ok: true, highlighted: false, count: 0 });
+        sendResponse({ ok: true, highlighted: false, cleared: true, count: 0 });
         return false;
       }
       const count = applyHighlights({
@@ -425,7 +437,7 @@
     if (message.action === 'overlay:showToast') {
       showToast(
         String(message.text || 'Linear Jobs updated.'),
-        toolsKit.captureActions(message.actions, message.notice, runCaptureAction),
+        renderKit.captureActions(message.actions, message.notice, runCaptureAction),
       );
       refreshOverlayState({ recent: Boolean(message.url) }).catch(() => {});
       sendResponse({ ok: true });

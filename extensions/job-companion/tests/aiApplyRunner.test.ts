@@ -1625,6 +1625,77 @@ describe('AI Apply runner', () => {
     expect(browser.log.activated).toEqual([41]);
   });
 
+  it('never reports a rejected Submit as sent because the page thanked the person beforehand', async () => {
+    for (const reload of [false, true]) {
+      const claim = claimFor({ applyUrl: 'https://careers.acme.test/apply', ats: 'generic' });
+      claim.packet.resume.available = false;
+      const server = createServer({ claim });
+      const { runner } = harness(
+        (url) => ({
+          title: 'Apply',
+          html: `<h2>Thank you for your application interest</h2>
+            <form aria-label="Job application">
+              <label for="email">Email</label><input id="email" type="email" required>
+              <button type="submit">Submit application</button>
+            </form>`,
+          setup(doc, go) {
+            doc.querySelector('form').addEventListener('submit', (event: Event) => {
+              event.preventDefault();
+              if (reload && !url.search) go('/apply?error=1');
+            });
+          },
+        }),
+        server,
+      );
+      await runner.tick();
+      expect(server.find('/finish')[0].body, String(reload)).toMatchObject({
+        outcome: 'needs_user',
+        reason: 'uncertain-submit',
+      });
+    }
+  });
+
+  it('hands off with the whole question, and says which required file is missing', async () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const label =
+      'Describe a time you led a migration of a large payments system, what went wrong, and how you measured the result';
+    const finish = async (field: string) => {
+      const server = createServer({ claim: claimFor({ applyUrl, ats: 'generic' }) });
+      const { runner } = harness(
+        () => ({
+          title: 'Apply',
+          html: `<form aria-label="Job application">
+            <label for="email">Email</label><input id="email" type="email" required>
+            <label for="cv">Resume</label><input id="cv" name="resume" type="file">
+            ${field}<button type="submit">Submit application</button></form>`,
+        }),
+        server,
+      );
+      await runner.tick();
+      const steps = server.find('/events').map((call) => call.body.step);
+      return { body: server.find('/finish')[0].body, step: steps.at(-1) };
+    };
+    const question = await finish(
+      `<label for="q">${label}</label><textarea id="q" required></textarea>`,
+    );
+    expect(question.body).toMatchObject({
+      outcome: 'needs_user',
+      reason: `unknown-field:${label}`,
+    });
+    expect(question.body).not.toHaveProperty('missingFile');
+    const file = await finish(
+      '<label for="t">Transcript</label><input id="t" name="transcript" type="file" required>',
+    );
+    expect(file).toMatchObject({
+      step: 'upload',
+      body: {
+        outcome: 'needs_user',
+        reason: 'unknown-field:Transcript',
+        missingFile: 'Transcript',
+      },
+    });
+  });
+
   it('never signs a required employer form even when consent boxes are enabled', async () => {
     const applyUrl = 'https://careers.acme.test/apply';
     const site: Site = () => ({
@@ -1744,6 +1815,95 @@ describe('AI Apply runner', () => {
     expect(browser.doc(41).getElementById('privacy').checked).toBe(true);
     expect(browser.doc(41).getElementById('truth').checked).toBe(false);
     expect(browser.log.scripts).not.toContain('advance');
+  });
+
+  it('never answers a legal question by itself because it mentions privacy', async () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const questions = [
+      'Do you consent to a background check as described in our Privacy Policy?',
+      'Do you consent to the processing of your personal information for a criminal background check?',
+    ];
+    for (const acceptRequiredConsents of [true, false]) {
+      const site: Site = () => ({
+        html: `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+          <label for="email">Email</label><input id="email" type="email" required>
+          <fieldset><legend>${questions[0]} *</legend>
+            <label><input type="radio" name="bg" id="bg-yes" value="y" required> Yes</label>
+            <label><input type="radio" name="bg" value="n" required> No</label></fieldset>
+          <label for="crim">${questions[1]} *</label>
+          <select id="crim" required><option value="">Select</option><option>Yes</option><option>No</option></select>
+          <button type="submit">Submit application</button></form>`,
+      });
+      const server = createServer({
+        claim: claimFor({ applyUrl, ats: 'generic', policy: { acceptRequiredConsents } }),
+        answers: (body: any) => ({
+          answers: body.questions.map((q: any) => ({ key: q.key, answer: '', source: 'none' })),
+        }),
+      } as any);
+      const { browser, runner } = harness(site, server);
+      await runner.tick();
+      const asked = server.find('/answers')[0].body.questions.map((q: any) => q.label);
+      for (const question of questions)
+        expect(asked.some((label: string) => label.includes(question))).toBe(true);
+      expect(browser.doc(41).getElementById('bg-yes').checked).toBe(false);
+      expect(browser.doc(41).getElementById('crim').value).toBe('');
+      expect(server.find('/finish')[0].body.outcome).toBe('needs_user');
+      expect(browser.log.scripts).not.toContain('advance');
+    }
+  });
+
+  it('agrees only to privacy notices, never to another act that mentions privacy', async () => {
+    const applyUrl = 'https://careers.acme.test/apply';
+    const run = async (consents: string[], control: 'checkbox' | 'radio' | 'select') => {
+      const field = (text: string, i: number) => {
+        if (control === 'checkbox')
+          return `<div><label><input id="c${i}" type="checkbox" required> ${text}</label></div>`;
+        if (control === 'radio')
+          return `<fieldset><legend>${text} *</legend><label><input id="c${i}" type="radio" name="r${i}" value="y" required> Yes</label>
+            <label><input type="radio" name="r${i}" value="n" required> No</label></fieldset>`;
+        return `<div><label for="c${i}">${text} *</label><select id="c${i}" required><option value="">Select</option><option>Yes</option><option>No</option></select></div>`;
+      };
+      const site: Site = () => ({
+        html: `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+          <label for="email">Email</label><input id="email" type="email" required>
+          ${consents.map(field).join('')}<button type="submit">Submit application</button></form>`,
+      });
+      const server = createServer({
+        claim: claimFor({ applyUrl, ats: 'generic', policy: { acceptRequiredConsents: true } }),
+        answers: (body: any) => ({
+          answers: body.questions.map((q: any) => ({ key: q.key, answer: '', source: 'none' })),
+        }),
+      } as any);
+      const { browser, runner } = harness(site, server);
+      await runner.tick();
+      const given = consents.map((_, i) => {
+        const el = browser.doc(41).getElementById(`c${i}`) as any;
+        return control === 'select' ? el.value !== '' : el.checked;
+      });
+      return { given, finish: server.find('/finish')[0]?.body, scripts: browser.log.scripts };
+    };
+    const others = [
+      'Do you consent to a credit check as described in our Privacy Policy?',
+      'I authorize a consumer report under the Privacy Policy',
+      'I agree to receive text messages as set out in the Privacy Policy',
+      'I agree that you may contact my current employer. See our Privacy Policy',
+      'I consent to the recording of my interview, see the Privacy Policy',
+      'I consent to automated decisions about my personal data',
+      'I agree to the Privacy Policy and to receiving job alerts',
+      'Do you agree to a home visit in accordance with our Privacy Policy?',
+    ];
+    const notices = [
+      'I have read and agree to the Acme Privacy Policy',
+      'I consent to the processing of my personal data in accordance with the Privacy Notice',
+      'I acknowledge the data protection notice for applicants',
+    ];
+    for (const control of ['checkbox', 'radio', 'select'] as const) {
+      const other = await run(others, control);
+      expect(other.given, control).toEqual(others.map(() => false));
+      expect(other.finish.outcome, control).toBe('needs_user');
+      expect(other.scripts, control).not.toContain('advance');
+      expect((await run(notices, control)).given, control).toEqual(notices.map(() => true));
+    }
   });
 
   it('does not treat an arbitration agreement as privacy consent', async () => {
@@ -2040,8 +2200,7 @@ describe('AI Apply runner', () => {
 
   describe('after a Submit that shows nothing at once', () => {
     const applyUrl = 'https://careers.acme.test/apply';
-    const THANKS =
-      '<h1>Thank you for applying</h1><p>Your application has been submitted.</p>';
+    const THANKS = '<h1>Thank you for applying</h1><p>Your application has been submitted.</p>';
     const run = async (afterSubmit: (doc: any) => void) => {
       let submitCount = 0;
       let submittedAt = 0;
@@ -2258,7 +2417,9 @@ describe('AI Apply runner', () => {
   });
 
   it('keeps an ended run ended when a heartbeat answers late', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const timers = vi.spyOn(globalThis, 'setInterval');
     let release = () => {};
     let holding = false;
@@ -2297,7 +2458,9 @@ describe('AI Apply runner', () => {
   });
 
   it('starts again at once when turned back on during a pause', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const { browser, runner } = harness(greenhouseSite({}), server);
     Object.assign(browser.store[AI_APPLY_STATE_KEY], {
       pausedUntil: Date.now() + 60 * 60 * 1000,
@@ -2774,7 +2937,11 @@ describe('AI Apply page routine', () => {
       const { result } = await run('https://careers.acme.test/jobs/1', html, 'inspect');
       expect(result).toMatchObject({ kind: 'unknown', jobClosed: true });
     }
-    const open = await run('https://careers.acme.test/jobs/1', '<h1>Closing the loop</h1>', 'inspect');
+    const open = await run(
+      'https://careers.acme.test/jobs/1',
+      '<h1>Closing the loop</h1>',
+      'inspect',
+    );
     expect(open.result.jobClosed).toBe(false);
   });
 
@@ -2848,6 +3015,102 @@ describe('AI Apply page routine', () => {
       successBaseline: ['application has been received'],
     });
     expect(stale.result.kind).toBe('form');
+  });
+
+  it('does not take a thank-you note that was there before Submit for a confirmation', async () => {
+    const note =
+      '<h2>Thank you for your application interest</h2><p>Your application has been received once you press Submit.</p>';
+    const form = `<form aria-label="Job application"><label for="name">Full name</label><input id="name" name="name" required>
+      <button type="submit">Submit application</button></form>`;
+    const url = 'https://careers.acme.test/jobs/1/apply';
+    const before = await run(url, note + form, 'advance', { dryRun: true });
+    const { baseline } = before.result;
+    expect(baseline.length).toBeGreaterThan(0);
+    const inspect = async (html: string, input: any) =>
+      (await run(url, html, 'inspect', { afterSubmit: true, successBaseline: baseline, ...input }))
+        .result.confirmation;
+    expect(await inspect(note + form, {})).toBeFalsy();
+    expect(await inspect(note + form, { submitNavigated: true })).toBeFalsy();
+    expect(
+      await inspect('<h1>Thank you for applying</h1>', { submitNavigated: true }),
+    ).toBeTruthy();
+  });
+
+  it('asks the server for facts and leaves only a signed declaration to the candidate', async () => {
+    const radio = (name: string, label: string) =>
+      `<fieldset><legend>${label}</legend>
+        <label><input type="radio" name="${name}" value="y" required>Yes</label>
+        <label><input type="radio" name="${name}" value="n">No</label></fieldset>`;
+    const ask = async (field: string) => {
+      const win = newWindow('https://careers.acme.test/jobs/1/apply');
+      win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">${field}<button type="submit">Submit application</button></form>`;
+      const injected = injectPageAction(win);
+      await injected('scope', pageTiming(win));
+      const { questions } = await injected('complete', { ...pageTiming(win), profile: {} });
+      return questions.map((q: any) => q.label);
+    };
+    for (const label of [
+      'Are you at least 18 years of age?',
+      'Are you a U.S. citizen?',
+      'Do you hold an active security clearance?',
+      'Which AWS certifications do you have?',
+      'Are you bound by a non-compete agreement?',
+    ]) {
+      expect(await ask(radio('fact', label)), label).toEqual([label]);
+    }
+    for (const label of [
+      'Do you certify that the information above is true and complete?',
+      'Do you agree to the arbitration agreement?',
+    ]) {
+      expect(await ask(radio('signed', label)), label).toEqual([]);
+    }
+  });
+
+  it('answers a transgender question from its own saved answer, not the saved gender', async () => {
+    const win = newWindow('https://careers.acme.test/jobs/1/apply');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      <fieldset><legend>Do you identify as transgender?</legend>
+        <label><input id="yes" type="radio" name="t" value="y">Yes</label>
+        <label><input id="no" type="radio" name="t" value="n">No</label>
+        <label><input id="skip" type="radio" name="t" value="s">I don't wish to answer</label></fieldset>
+      <button type="submit">Submit application</button></form>`;
+    const injected = injectPageAction(win);
+    await injected('scope', pageTiming(win));
+    await injected('complete', {
+      ...pageTiming(win),
+      profile: { gender: 'Decline to self-identify', transgender: 'No' },
+    });
+    const checked = ['yes', 'no', 'skip'].filter((id) => win.document.getElementById(id).checked);
+    expect(checked).toEqual(['no']);
+  });
+
+  it('names a date, an amount, and a question with several answers, and fills each', async () => {
+    const win = newWindow('https://careers.acme.test/jobs/1/apply');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      <label for="start">When can you start?</label><input id="start" type="date" required>
+      <label for="pay">Expected yearly pay</label><input id="pay" type="number" required>
+      <fieldset><legend>Which offices suit you? *</legend>
+        <label><input id="a" type="checkbox" name="office" value="a" required>Austin, TX; downtown</label>
+        <label><input id="b" type="checkbox" name="office" value="b">Boston, MA</label>
+        <label><input id="c" type="checkbox" name="office" value="c">Chicago, IL</label></fieldset>
+      <button type="submit">Submit application</button></form>`;
+    const injected = injectPageAction(win);
+    const timing = pageTiming(win);
+    await injected('scope', timing);
+    const { questions } = await injected('complete', { ...timing, profile: {} });
+    expect(questions.map((q: any) => [q.type, q.multiple])).toEqual([
+      ['date', undefined],
+      ['number', undefined],
+      ['checkbox', true],
+    ]);
+    const texts = ['February 1, 2027', '$120,000 USD', 'Austin, TX; downtown\nBoston, MA'];
+    await injected('answer', {
+      ...timing,
+      answers: questions.map((q: any, i: number) => ({ key: q.key, answer: texts[i] })),
+    });
+    const at = (id: string) => win.document.getElementById(id);
+    expect([at('start').value, at('pay').value]).toEqual(['2027-02-01', '120000']);
+    expect(['a', 'b', 'c'].map((id) => at(id).checked)).toEqual([true, true, false]);
   });
 
   it('keeps its success phrases in sync with watcher.js', () => {
@@ -3182,6 +3445,34 @@ describe('AI Apply page routine', () => {
     expect(applied).toEqual({ applied: 2, unmatched: [] });
     expect(win.document.getElementById('s').value).toBe('n');
     expect(win.document.querySelector('input[value="r"]').checked).toBe(true);
+  });
+
+  it('ticks an option whose name holds "and", and still splits an answer that lists several', async () => {
+    const box = (name: string, value: string) =>
+      `<label><input type="checkbox" name="${name}" value="${value}"> ${value}</label>`;
+    const options = ['Software Development', 'Research and Development', 'Design'];
+    const win = newWindow('https://careers.acme.test/apply');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      <fieldset aria-required="true"><legend>Teams*</legend>${options.map((o) => box('team', o)).join('')}</fieldset>
+      <fieldset aria-required="true"><legend>Interests*</legend>${options.map((o) => box('interest', o)).join('')}</fieldset>
+      <button type="submit">Submit</button></form>`;
+    const injected = injectPageAction(win);
+    const timing = pageTiming(win);
+    await injected('scope', timing);
+    await injected('complete', { ...timing, profile: PROFILE });
+    await injected('answer', {
+      ...timing,
+      answers: [
+        { key: 'checkbox:team', answer: 'Research and Development' },
+        { key: 'checkbox:interest', answer: 'Research and Development, Design' },
+      ],
+    });
+    const ticked = (name: string) =>
+      [...win.document.querySelectorAll(`input[name="${name}"]`)]
+        .filter((el: any) => el.checked)
+        .map((el: any) => el.value);
+    expect(ticked('team')).toEqual(['Research and Development']);
+    expect(ticked('interest')).toEqual(['Research and Development', 'Design']);
   });
 
   it('produces sanitized page snapshots without leaking password or field values', async () => {
@@ -3523,6 +3814,25 @@ describe('AI Apply page routine', () => {
     };
     await runner.tick();
     expect(browser.log.removed).toContain(orphanTab.id);
+
+    // Third scenario: after a browser restart the saved id belongs to one of the person's tabs.
+    const ownTab = await browser.chrome.tabs.create({
+      url: 'https://mail.example.com/inbox',
+      active: true,
+    });
+    browser.store[AI_APPLY_STATE_KEY] = {
+      enabled: false,
+      runnerId: 'runner-test',
+      active: {
+        runId: RUN_ID,
+        tabId: ownTab.id,
+        stepKind: 'fill',
+        allowedOrigins: ['https://boards.greenhouse.io'],
+      },
+    };
+    await runner.tick();
+    expect(browser.log.removed).not.toContain(ownTab.id);
+    expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
   });
 
   it('F100: snapshotRun passes expectedUrl/allowedOrigins and case inspect surfaces auth errors for signup password-policy retry', async () => {
@@ -3586,12 +3896,13 @@ describe('AI Apply page routine', () => {
       }),
       queued: 1,
     });
-    const { browser, runner } = harness(site, server);
+    // The first page of a cold start can take longer than the usual test limit.
+    const { browser, runner } = harness(site, server, { timing: { tabLoadTimeoutMs: 5000 } });
     await runner.tick();
     // Even with a Sign In switch present, inspect.errors surfaces the password-policy message
     // so handleSignup retries with fallbackPassword instead of switching to sign-in.
     expect(seenPasswords).toEqual([PASSWORD, 'PlainPassword1234']);
-    expect(server.find('/finish')[0].body.outcome).toBe('submitted');
+    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'submitted' });
 
     // Verify snapshotRun passes expectedUrl + allowedOrigins to aiApplyPageAction('snapshot', ...)
     const formUrl = signupUrl.replace('/apply', '/form');
@@ -3683,7 +3994,10 @@ describe('AI Apply runner Phase 2 controls', () => {
       const site: Site = (url) => {
         const page = base(url) as any;
         return page?.html
-          ? { ...page, html: page.html.replace('<button type="submit"', `${field}<button type="submit"`) }
+          ? {
+              ...page,
+              html: page.html.replace('<button type="submit"', `${field}<button type="submit"`),
+            }
           : page;
       };
       const { runner } = harness(site, server);

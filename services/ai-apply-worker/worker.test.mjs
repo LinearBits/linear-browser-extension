@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import net from 'node:net';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1112,4 +1112,121 @@ test('names the setup problem in the terminal and keeps other error text out of 
   assert.match(failureMessage(new Error("Executable doesn't exist at /x")), /^Chromium is not installed/);
   assert.match(failureMessage(new Error('Failed to create a ProcessSingleton')), /^Another worker is using/);
   assert.match(failureMessage(new Error('page text: Jane Doe')), /^AI Apply worker stopped;/);
+});
+
+test('a restarted worker repairs a half-written binding, clears abandoned staging and names an unusable profile', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-restart-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const origin = 'https://linearbits.com';
+  const bindingFile = join(dir, 'account-binding');
+  await bindProfile(dir, origin, 'ljx_test');
+  const binding = await readFile(bindingFile, 'utf8');
+
+  for (const partial of ['', binding.slice(0, 20)]) {
+    await writeFile(bindingFile, partial);
+    await bindProfile(dir, origin, 'ljx_test');
+    assert.equal(await readFile(bindingFile, 'utf8'), binding);
+  }
+  await writeFile(bindingFile, binding.slice(0, 20));
+  await assert.rejects(bindProfile(dir, origin, 'ljx_other'), /another connection/);
+  await mkdir(join(dir, 'browser'));
+  await writeFile(bindingFile, '');
+  await assert.rejects(bindProfile(dir, origin, 'ljx_test'), /another connection/, 'a used profile without a hash stays closed');
+
+  await mkdir(join(dir, 'runner-extension.staging-1-1'));
+  await prepareExtension(join(dir, 'runner-extension'), origin);
+  assert.deepEqual((await readdir(dir)).filter((name) => name.includes('staging')), []);
+
+  await writeFile(join(dir, 'file'), '');
+  const error = await bindProfile(join(dir, 'file'), origin, 'ljx_test').catch((e) => e);
+  assert.match(failureMessage(error), /Cannot use the profile directory .*file \(EEXIST\)/);
+});
+
+test('blank paths are refused and stray spaces around paths are ignored', () => {
+  const env = { AI_APPLY_API_URL: 'https://a.test', AI_APPLY_TOKEN_FILE: ' /tmp/token ', AI_APPLY_PROFILE_DIR: '/tmp/profile\n' };
+  assert.equal(configuration(env, []).tokenFile, '/tmp/token');
+  assert.equal(configuration(env, []).profileDir, '/tmp/profile');
+  assert.throws(() => configuration({ ...env, AI_APPLY_PROFILE_DIR: '  ' }, []), /AI_APPLY_PROFILE_DIR/);
+});
+
+test('names a missing display and a sandbox that cannot start', () => {
+  const failure = (message) => failureMessage(new Error(`launch: ${message}`));
+  assert.match(failure('Looks like you launched a headed browser without having a XServer running.'), /without it/);
+  assert.match(failure('Chromium sandboxing failed!'), /ordinary user/);
+});
+
+test('a closed browser ends the worker at once, and a browser that will not close is reported', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-closed-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const tokenFile = join(dir, 'token');
+  await writeFile(tokenFile, 'ljx_test', { mode: 0o644 });
+  const context = Object.assign(new EventEmitter(), { serviceWorkers: () => [], async close() {} });
+  let launch;
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const worker = await startWorker(
+    { apiBase: 'https://learn.example.test', profileDir: join(dir, 'profile'), tokenFile },
+    { launchPersistentContext: async (_dir, options) => ((launch = options), context) },
+  );
+  assert.equal(launch.acceptDownloads, false);
+  if (process.platform !== 'win32') assert.match(warnings.mock.calls[0].arguments[0], /chmod 600/);
+  context.emit('close');
+  const error = await runWorkerLoop(worker, { once: false }, { log() {}, logError() {} }).catch((e) => e);
+  assert.match(failureMessage(error), /browser closed unexpectedly/);
+
+  const hung = { control: async () => ({}), context: {}, close: () => new Promise(() => {}) };
+  const result = await runWorkerLoop(hung, { once: true }, { closeTimeoutMs: 10, log() {}, logError() {} });
+  assert.equal(result.closeTimedOut, true);
+});
+
+test('egress proxy delivers the last bytes to a slow reader after the employer closes', async (t) => {
+  const body = Buffer.alloc(4 * 1024 * 1024, 7);
+  const employer = net.createServer((socket) => {
+    socket.on('error', () => {});
+    socket.end(body);
+  });
+  await new Promise((resolve) => employer.listen(0, '127.0.0.1', resolve));
+  t.after(() => employer.close());
+  const proxy = await createEgressProxy({
+    apiBase: 'https://learn.example.test',
+    lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    createConnection: () => net.connect(employer.address().port, '127.0.0.1'),
+  });
+  t.after(() => proxy.close());
+  const client = net.connect(proxy.port, '127.0.0.1');
+  client.write('CONNECT jobs.example.com:443 HTTP/1.1\r\nHost: jobs.example.com:443\r\n\r\n');
+  let received = 0;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  client.on('data', (chunk) => {
+    received += chunk.length;
+    client.pause();
+    setTimeout(() => client.resume(), 2);
+  });
+  await new Promise((resolve) => client.once('close', resolve));
+  assert.equal(received - 'HTTP/1.1 200 Connection Established\r\n\r\n'.length, body.length);
+});
+
+test('egress proxy ends the response when the local API drops the connection halfway, and blocks site-local IPv6', async (t) => {
+  assert.equal(isBlockedIpAddress('fec0::1'), true);
+  const api = net.createServer((socket) => {
+    socket.on('error', () => {});
+    socket.once('data', () => {
+      socket.write('HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial');
+      setTimeout(() => socket.destroy(), 50);
+    });
+  });
+  await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
+  t.after(() => api.close());
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const proxy = await createEgressProxy({ apiBase: origin });
+  t.after(() => proxy.close());
+  const outcome = await new Promise((resolve) => {
+    http.get({ host: '127.0.0.1', port: proxy.port, path: `${origin}/x` }, (res) => {
+      res.resume();
+      res.on('error', () => resolve('cut'));
+      res.on('end', () => resolve('end'));
+    });
+    setTimeout(() => resolve('hung'), 3_000).unref();
+  });
+  assert.equal(outcome, 'cut');
+  assert.equal(proxy.server.listenerCount('error') > 0, true);
 });

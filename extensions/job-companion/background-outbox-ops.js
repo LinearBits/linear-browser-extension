@@ -114,6 +114,7 @@ export function coalesceOperation(existing, incoming) {
   for (const key of ['title', 'company', 'location', 'description']) {
     if (!incomingPayload[key] && existingPayload[key]) payload[key] = existingPayload[key];
   }
+  if (incomingPayload.resumeChosen && !incomingPayload.resumeVariantId) delete payload.resumeVariantId;
   // The earliest queued edit decides which server version the capture builds on.
   if (existingPayload.observedUpdatedAt) payload.observedUpdatedAt = existingPayload.observedUpdatedAt;
   if (status === 'applied') {
