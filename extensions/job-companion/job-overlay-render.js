@@ -1,6 +1,68 @@
-// Pill, fact-row, and AI Apply HUD rendering helpers for job-overlay.js.
+// Toast, pill, fact-row, and AI Apply HUD rendering helpers for job-overlay.js.
 // Loaded after job-overlay-tools.js and before job-overlay.js.
 (() => {
+  // One line of feedback with up to two buttons, gone after a few seconds.
+  function createToast({ toastEl, toastTextEl, toastUndoEl, toastAltEl, userClick, beforeShow }) {
+    let timer = null;
+    let choices = [];
+    const buttons = [toastUndoEl, toastAltEl];
+
+    function clear() {
+      clearTimeout(timer);
+      choices = [];
+      toastEl.hidden = true;
+      for (const button of buttons) button.hidden = true;
+    }
+
+    function show(text, actions = []) {
+      if (!text) return;
+      beforeShow();
+      clear();
+      toastTextEl.textContent = String(text);
+      choices = actions.slice(0, buttons.length);
+      buttons.forEach((button, index) => {
+        button.hidden = !choices[index];
+        button.textContent = choices[index]?.label || '';
+      });
+      toastEl.hidden = false;
+      // Long messages stay up long enough to be read.
+      timer = setTimeout(
+        clear,
+        Math.max([2800, 8000, 20000][choices.length], Math.min(8000, toastTextEl.textContent.length * 60)),
+      );
+    }
+
+    buttons.forEach((button, index) =>
+      button.addEventListener(
+        'click',
+        userClick(() => {
+          const choice = choices[index];
+          clear();
+          choice?.run();
+        }),
+      ),
+    );
+    /** A question about the job the page showed before does not follow the user to the next. */
+    function leave() {
+      if (choices.some((choice) => choice.notice)) clear();
+    }
+    return { show, clear, leave };
+  }
+
+  const CAPTURE_ACTION_LABELS = {
+    addJob: 'Add',
+    undoCapture: 'Undo',
+    joinJob: 'Same job',
+    saveSeparate: 'Add as new',
+  };
+
+  /** The buttons Companion asks for in a notice, limited to the pipeline actions a page may trigger. */
+  function captureActions(ids, notice, run) {
+    return (Array.isArray(ids) ? ids : [])
+      .filter((id) => Object.hasOwn(CAPTURE_ACTION_LABELS, id))
+      .map((id) => ({ label: CAPTURE_ACTION_LABELS[id], notice, run: () => run(id, notice) }));
+  }
+
   function createOverlayRenderer({ state, childFrame, uiKit, dom, setExpanded }) {
     const {
       shadow,
@@ -35,7 +97,7 @@
           hud.state === 'needs_user' ||
           hud.state === 'failed' ||
           hud.state === 'submitted') &&
-        (!hud.runId || state.hudDismissedRunId !== hud.runId);
+        state.hudDismissedRunId !== (hud.runId || '__dismissed__');
       hudEl.hidden = !active;
       if (!active) return false;
       uiKit.paintHud(dom, hud);
@@ -144,5 +206,5 @@
     return { renderFact, renderHud, renderPill };
   }
 
-  globalThis.__linearJobOverlayRender = { createOverlayRenderer };
+  globalThis.__linearJobOverlayRender = { createOverlayRenderer, createToast, captureActions };
 })();

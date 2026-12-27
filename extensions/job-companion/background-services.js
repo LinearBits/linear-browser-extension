@@ -384,7 +384,7 @@ export function createCompanionServices(deps) {
     upsertFromPopup,
     importAndAiApply: (...args) => getFeatures().importAndAiApply(...args),
     runAutofill: (...args) => tracking.runAutofill(...args),
-    undoAutofill: () => tracking.runUndoAutofill(),
+    undoAutofill: (options) => tracking.runUndoAutofill(options),
     batchStatusLookup: (...args) => getFeatures().batchStatusLookup(...args),
     readFeedCards: (...args) => getFeatures().readFeedCards(...args),
     suggestFieldAnswer: (...args) => getFeatures().suggestFieldAnswer(...args),

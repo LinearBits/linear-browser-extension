@@ -133,6 +133,14 @@
       drawBar();
     }
 
+    /** The link now leads to another job: what was decided for the old one no longer holds. */
+    function forget(anchor) {
+      urlOf.delete(anchor);
+      const card = anchor.closest('[data-lj-board]');
+      card?.removeAttribute('data-lj-board');
+      card?.removeAttribute('data-lj-shown');
+    }
+
     function teardown() {
       for (const node of document.querySelectorAll('[data-lj-board]')) {
         node.removeAttribute('data-lj-board');
@@ -144,7 +152,7 @@
       bar = null;
     }
 
-    return { apply, teardown };
+    return { apply, forget, teardown };
   }
 
   globalThis.__linearJobOverlayFilter = { createBoardFilter };

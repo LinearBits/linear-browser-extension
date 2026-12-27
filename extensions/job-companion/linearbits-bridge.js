@@ -119,12 +119,15 @@
     // Read in this content script, never taken from the page: the background
     // requires a real click for pairing and for turning the runner on.
     const userActivation = globalThis.navigator?.userActivation?.isActive === true;
-    Promise.resolve(
-      extApi.runtime.sendMessage({
-        ...payload,
-        userActivation,
-        action: `bridge:${type}`,
-      }),
+    // Chrome throws here, rather than rejecting, once the extension was updated.
+    new Promise((resolve) =>
+      resolve(
+        extApi.runtime.sendMessage({
+          ...payload,
+          userActivation,
+          action: `bridge:${type}`,
+        }),
+      ),
     )
       .then((response) => {
         if (!response || response.ok === false) {
@@ -145,7 +148,11 @@
           type,
           false,
           null,
-          err?.message || 'Extension worker did not respond.',
+          /context invalidated/i.test(String(err?.message))
+            ? 'Job Companion was updated. Reload this page to keep using it.'
+            : /receiving end|message (?:port|channel) closed/i.test(String(err?.message))
+              ? 'Job Companion did not respond. Try again.'
+              : err?.message || 'Job Companion did not respond. Try again.',
         );
       });
   }

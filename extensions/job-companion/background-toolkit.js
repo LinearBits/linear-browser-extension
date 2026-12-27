@@ -2,7 +2,7 @@
 // later, copies of postings, checklists, stories, snippets, the sprint timer,
 // search numbers, quiet applications, board marks and the backup file. All of
 // it lives in this browser; only quiet applications ask Linear Jobs anything.
-import { boundedText, isRecord } from './background-helpers.js';
+import { boundedText, isRecord, openTabAnywhere } from './background-helpers.js';
 
 export const HISTORY_KEY = 'linearJobHistoryV1';
 export const LATER_KEY = 'linearJobLaterV1';
@@ -48,6 +48,11 @@ export function insertTextAtCursor(text) {
       field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const start = field.selectionStart ?? field.value.length;
     const end = field.selectionEnd ?? start;
+    if (field.maxLength > 0) {
+      // As a paste does: only what still fits goes in.
+      text = text.slice(0, Math.max(0, field.maxLength - field.value.length + (end - start)));
+      if (!text) return 'full';
+    }
     const next = field.value.slice(0, start) + text + field.value.slice(end);
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, next);
     try {
@@ -195,11 +200,12 @@ export function createToolkit(deps) {
       const nudges = kit.normalizeNudges(stored, now);
       for (const nudge of nudges) {
         if (nudge.fired || nudge.at > now) continue;
-        await extensionApi.notifications?.create?.(NUDGE_NOTICE + nudge.id, {
+        nudge.fired = true;
+        // One that Chrome refuses must not stop the others or ring again every time.
+        await Promise.resolve(extensionApi.notifications?.create?.(NUDGE_NOTICE + nudge.id, {
           type: 'basic', iconUrl: extensionApi.runtime.getURL('icons/icon128.png'),
           title: 'Back to this job', message: nudge.title,
-        });
-        nudge.fired = true;
+        })).catch(() => {});
       }
       return nudges;
     });
@@ -209,7 +215,7 @@ export function createToolkit(deps) {
   async function openNudge(id) {
     const nudge = kit.normalizeNudges(await read(NUDGES_KEY)).find((item) => NUDGE_NOTICE + item.id === id);
     if (!nudge) return;
-    await extensionApi.tabs.create({ url: nudge.url });
+    await openTabAnywhere(extensionApi, { url: nudge.url });
     await extensionApi.notifications?.clear?.(id);
     await setNudge({ job: nudge });
   }
@@ -235,12 +241,13 @@ export function createToolkit(deps) {
 
   async function addLater({ items }) {
     let added = 0;
+    let dropped = 0;
     const later = await change(LATER_KEY, (stored) => {
       const result = kit.addLater(stored, items);
-      ({ added } = result);
+      ({ added, dropped } = result);
       return result.later;
     });
-    return { later, added };
+    return { later, added, ...(dropped ? { dropped } : {}) };
   }
 
   const removeLater = async ({ url }) => ({
@@ -257,8 +264,20 @@ export function createToolkit(deps) {
     const result = await addLater({ items: tabs.map(({ url, title }) => ({ url, title })) });
     const kept = new Set(result.later.map((item) => item.url));
     const closing = tabs.filter(({ url }) => kept.has(kit.jobUrl({ url }))).map(({ id }) => id);
-    await Promise.resolve(extensionApi.tabs.remove(closing)).catch(() => {});
-    return { ...result, closed: closing.length };
+    await keepWindowsOpen(new Set(closing));
+    const failed = await Promise.resolve(extensionApi.tabs.remove(closing)).then(() => false, () => true);
+    return { ...result, kept: closing.length, closed: failed ? 0 : closing.length };
+  }
+
+  /** A window whose every tab is about to close gets an empty one, so it stays. */
+  async function keepWindowsOpen(closing) {
+    const tabs = (await Promise.resolve(extensionApi.tabs.query?.({})).catch(() => [])) || [];
+    const staying = new Set(tabs.filter((tab) => !closing.has(tab.id)).map((tab) => tab.windowId));
+    const emptied = new Set(
+      tabs.filter((tab) => closing.has(tab.id) && !staying.has(tab.windowId)).map((tab) => tab.windowId),
+    );
+    for (const windowId of emptied)
+      await Promise.resolve(extensionApi.tabs.create({ windowId, active: true })).catch(() => {});
   }
 
   async function openLater({ url, all = false }) {
@@ -442,12 +461,17 @@ export function createToolkit(deps) {
       readPageJob(tab.id, tab.url).catch(() => null),
       readBootstrapCache().catch(() => null),
     ]);
-    const { text } = kit.fillSnippet(snippet.text, kit.snippetValues(job, bootstrap?.profileSummary));
-    await extensionApi.scripting.executeScript({
+    const { text, missing } = kit.fillSnippet(snippet.text, kit.snippetValues(job, bootstrap?.profileSummary));
+    const [entry] = (await extensionApi.scripting.executeScript({
       target: { tabId: tab.id, ...(Number.isInteger(info.frameId) ? { frameIds: [info.frameId] } : {}) },
       func: insertTextAtCursor,
       args: [text],
-    });
+    })) || [];
+    if (entry?.result === 'full') return { notice: 'That box is full, so the snippet was not added.' };
+    if (entry?.result === false)
+      return { notice: 'Click in the text box first, then choose the snippet again.' };
+    if (missing.length)
+      return { notice: `Inserted. Fill in ${missing.map((word) => `{${word}}`).join(', ')} yourself.` };
     return true;
   }
 

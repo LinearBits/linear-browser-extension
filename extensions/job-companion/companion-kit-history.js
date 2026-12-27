@@ -385,7 +385,12 @@
       known.add(next.url);
       added.push(next);
     }
-    return { later: [...added, ...later].slice(0, MAX_LATER), added: added.length };
+    const all = [...added, ...later];
+    return {
+      later: all.slice(0, MAX_LATER),
+      added: added.length,
+      dropped: Math.max(0, all.length - MAX_LATER),
+    };
   }
 
   const removeLater = (raw, url) => normalizeLater(raw).filter((item) => item.url !== url);

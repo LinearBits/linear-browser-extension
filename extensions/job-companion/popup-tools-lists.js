@@ -53,7 +53,12 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
     async function keep(visit) {
       const result = await run(
         () => send('tools:addLater', { items: [{ url: visit.url, title: visit.title, company: visit.company }] }),
-        (done) => (done.added ? 'Kept for later.' : 'Already on your later list.'),
+        (done) =>
+          !done.added
+            ? 'Already on your later list.'
+            : done.dropped
+              ? 'Kept for later. The list is full, so its oldest job was removed.'
+              : 'Kept for later.',
       );
       if (result?.later) api.patch({ later: result.later });
     }
@@ -161,7 +166,13 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
     async function park() {
       const result = await run(
         () => send('tools:parkTabs', {}),
-        (done) => `Kept ${plural(done.closed, 'job')} and closed ${done.closed === 1 ? 'its tab' : 'their tabs'}.`,
+        (done) => {
+          const kept = `Kept ${plural(done.kept, 'job')}`;
+          if (!done.closed) return `${kept}. Chrome could not close every tab.`;
+          return `${kept} and closed ${done.closed === 1 ? 'its tab' : 'their tabs'}.${
+            done.dropped ? ` The list is full, so its ${plural(done.dropped, 'oldest job')} left it.` : ''
+          }`;
+        },
       );
       if (!result?.later) return;
       api.patch({ later: result.later });

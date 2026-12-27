@@ -167,8 +167,8 @@ export function createTrackingAndAutofill(deps) {
     };
   }
 
-  async function runUndoAutofill() {
-    const tab = await getActiveTab();
+  async function runUndoAutofill({ tabId } = {}) {
+    const tab = await tabFor(tabId);
     let results = [];
     try {
       results = await extensionApi.scripting.executeScript({

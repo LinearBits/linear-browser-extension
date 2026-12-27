@@ -347,14 +347,14 @@ export function createBackgroundLocalFeatures(deps) {
   const normDuplicateText = (s) =>
     String(s || '')
       .toLowerCase()
-      .replace(/[^a-z0-9]/g, ' ')
-      .replace(/\s+/g, ' ')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim();
 
+  /** One name holds the other as whole words: "Acme" and "Acme Inc", never "Uber" and "Tuber". */
   function looselyEqual(left, right) {
-    return Boolean(
-      left && right && (left === right || left.includes(right) || right.includes(left)),
-    );
+    if (!left || !right) return false;
+    const [a, b] = [` ${left} `, ` ${right} `];
+    return a.includes(b) || b.includes(a);
   }
 
   function findDuplicate(entries, targetTitle, targetCompany, targetUrl) {

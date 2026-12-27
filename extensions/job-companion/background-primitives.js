@@ -83,9 +83,20 @@ export function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
+/** A new tab; a notification can be clicked while the browser has no window, so one is opened then. */
+export async function openTabAnywhere(extensionApi, options) {
+  try {
+    return await extensionApi.tabs.create(options);
+  } catch (error) {
+    const opened = await extensionApi.windows?.create?.({ url: options.url, focused: true });
+    if (!opened) throw error;
+    return opened.tabs?.[0];
+  }
+}
+
 export function parseContentDispositionFilename(header, fallback = 'Resume.pdf') {
   const raw = String(header || '');
-  const star = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(raw);
+  const star = /filename\*\s*=\s*(?:[\w-]*'[\w-]*')?([^;]+)/i.exec(raw);
   if (star) {
     try {
       const clean = decodeURIComponent(star[1].trim()).replace(/["\\/:*?<>|]+/g, '_');

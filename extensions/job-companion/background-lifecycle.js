@@ -1,6 +1,6 @@
 // Service-worker lifecycle, alarm, tab, window, and notification listeners.
 import { canonicalizeJobUrl } from './extract.js';
-import { isRecord } from './background-helpers.js';
+import { isRecord, openTabAnywhere } from './background-helpers.js';
 import { SITES_ALARM } from './background-sites.js';
 import { NUDGE_ALARM, NUDGE_NOTICE, SPRINT_ALARM } from './background-toolkit.js';
 
@@ -110,7 +110,7 @@ export function registerBackgroundLifecycle(deps) {
     const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
     const item = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY][key] : null;
     const url = canonicalizeJobUrl(item?.canonicalUrl || '');
-    if (url && /^https?:/.test(url)) await extensionApi.tabs.create({ url });
+    if (url && /^https?:/.test(url)) await openTabAnywhere(extensionApi, { url });
     extensionApi.notifications?.clear?.(`${REMINDER_ALARM_PREFIX}${key}`);
   }
 

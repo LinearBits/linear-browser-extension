@@ -429,13 +429,22 @@ export function createBackgroundResumeFeatures(deps) {
         headers: { ...clientHeaders, Authorization: `Bearer ${settings.connectionToken}` },
         signal: AbortSignal.timeout(API_FETCH_TIMEOUT_MS),
       },
-    );
+    ).catch((error) => {
+      throw error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        ? new ApiError('Downloading your résumé took too long. Try again.', 408)
+        : error;
+    });
     if (!response.ok) {
       if (response.status === 401) {
         const body = await response.json().catch(() => null);
         await Promise.resolve(onAuthFailure(settings, boundedText(body?.code, 40))).catch(() => {});
       }
-      throw new ApiError(`Could not download résumé (HTTP ${response.status}).`, response.status);
+      throw new ApiError(
+        response.status === 404
+          ? 'That résumé is no longer in Linear Jobs. Refresh your résumés and pick another.'
+          : `Could not download résumé (HTTP ${response.status}).`,
+        response.status,
+      );
     }
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!(await connectionIsCurrent(settings))) {

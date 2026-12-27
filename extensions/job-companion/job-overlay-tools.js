@@ -10,6 +10,7 @@
   const FORM_SETTLE_MS = 650;
   const FORM_CHECK_GAP_MS = 3000;
   const LATE_JOB_READS = 2;
+  const FEED_SCAN_GAP_MS = 1500;
 
   function escapeRegex(str) {
     return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -140,62 +141,14 @@
     target.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // One line of feedback with up to two buttons, gone after a few seconds.
-  function createToast({ toastEl, toastTextEl, toastUndoEl, toastAltEl, userClick, beforeShow }) {
-    let timer = null;
-    let choices = [];
-    const buttons = [toastUndoEl, toastAltEl];
-
-    function clear() {
-      clearTimeout(timer);
-      choices = [];
-      toastEl.hidden = true;
-      for (const button of buttons) button.hidden = true;
-    }
-
-    function show(text, actions = []) {
-      if (!text) return;
-      beforeShow();
-      clear();
-      toastTextEl.textContent = String(text);
-      choices = actions.slice(0, buttons.length);
-      buttons.forEach((button, index) => {
-        button.hidden = !choices[index];
-        button.textContent = choices[index]?.label || '';
-      });
-      toastEl.hidden = false;
-      timer = setTimeout(clear, [2800, 8000, 20000][choices.length]);
-    }
-
-    buttons.forEach((button, index) =>
-      button.addEventListener(
-        'click',
-        userClick(() => {
-          const choice = choices[index];
-          clear();
-          choice?.run();
-        }),
-      ),
-    );
-    /** A question about the job the page showed before does not follow the user to the next. */
-    function leave() {
-      if (choices.some((choice) => choice.notice)) clear();
-    }
-    return { show, clear, leave };
-  }
-
-  const CAPTURE_ACTION_LABELS = {
-    addJob: 'Add',
-    undoCapture: 'Undo',
-    joinJob: 'Same job',
-    saveSeparate: 'Add as new',
-  };
-
-  /** The buttons Companion asks for in a notice, limited to the pipeline actions a page may trigger. */
-  function captureActions(ids, notice, run) {
-    return (Array.isArray(ids) ? ids : [])
-      .filter((id) => Object.hasOwn(CAPTURE_ACTION_LABELS, id))
-      .map((id) => ({ label: CAPTURE_ACTION_LABELS[id], notice, run: () => run(id, notice) }));
+  // Fits a draft in a field that takes only so many characters, ending on a sentence or a word.
+  function fitDraft(answer, target) {
+    const limit = Number(target.maxLength);
+    if (!(limit > 0) || answer.length <= limit) return answer;
+    const cut = answer.slice(0, limit);
+    const sentence = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    if (sentence > limit / 2) return cut.slice(0, sentence + 1);
+    return cut.replace(/\s+\S*$/, '') || cut;
   }
 
   function createOverlayTools({
@@ -210,6 +163,10 @@
     refreshOverlayState,
   }) {
     let highlightStyleEl = null;
+    let feedSeen = false;
+    let feedTimer = null;
+    let drafting = false;
+    let chipFrame = 0;
     const boardFilter = globalThis.__linearJobOverlayFilter?.createBoardFilter?.();
 
     function ensureHighlightStyles() {
@@ -350,8 +307,8 @@
     async function scanFeedDuplicates() {
       if (state.destroyed) return;
       const anchors = Array.from(document.querySelectorAll('a[href]')).filter((a) => {
-        if (state.feedProcessed.has(a)) return false;
         const href = a.getAttribute('href') || '';
+        if (state.feedProcessed.get(a) === href) return false;
         if (!href || href.startsWith('#') || href.startsWith('javascript:')) return false;
         const text = (a.textContent || '').trim();
         if (text.length < 4 || text.length > 140) return false;
@@ -360,12 +317,19 @@
           Boolean(a.closest('[data-job-id], [data-jk], [data-occludable-job-id]'))
         );
       });
-      if (anchors.length < 2) return;
+      if (anchors.length < (feedSeen ? 1 : 2)) return;
+      feedSeen = true;
 
       const batch = anchors.slice(0, 80);
       const urlMap = new Map();
       for (const a of batch) {
-        state.feedProcessed.add(a);
+        // A list that reuses its rows shows another job behind the same link.
+        if (state.feedProcessed.has(a)) {
+          for (const next of [a.nextElementSibling, a.nextElementSibling?.nextElementSibling])
+            if (next?.matches?.('[data-lj-feed-badge], [data-lj-board-why]')) next.remove();
+          boardFilter?.forget?.(a);
+        }
+        state.feedProcessed.set(a, a.getAttribute('href') || '');
         try {
           const abs = new URL(a.getAttribute('href'), location.href);
           abs.hash = '';
@@ -383,30 +347,50 @@
         auto: state.auto,
         urls: Array.from(urlMap.keys()),
       });
-      if (!res?.ok || !res.statuses || typeof res.statuses !== 'object') return;
+      if (!res?.ok || !res.statuses || typeof res.statuses !== 'object') {
+        // Not answered: these are asked about again with the next cards.
+        for (const list of urlMap.values()) for (const a of list) state.feedProcessed.delete(a);
+        return;
+      }
+      if (anchors.length > batch.length) queueFeedScan();
       boardFilter?.apply(urlMap, res.marks);
 
       ensureHighlightStyles();
       const labels = {
+        tentative: 'Tentative',
         saved: 'Saved',
+        in_progress: 'In progress',
         applied: 'Applied',
         interviewing: 'Interviewing',
         offer: 'Offer',
-        rejected: 'Archived',
+        accepted: 'Offer accepted',
+        rejected: 'Rejected',
+        withdrawn: 'Withdrawn',
+        no_response: 'No response',
       };
       for (const [url, list] of urlMap.entries()) {
         const canonKey = canonicalizeFeedHref(url);
         const hit = res.statuses[url] || res.statuses[canonKey];
-        if (!hit || !hit.status) continue;
+        if (!labels[hit?.status]) continue;
         for (const anchor of list) {
           if (!anchor.isConnected || anchor.parentElement?.querySelector('[data-lj-feed-badge]'))
             continue;
           const badge = document.createElement('span');
           badge.setAttribute('data-lj-feed-badge', hit.status);
-          badge.textContent = `Linear · ${labels[hit.status] || hit.status}`;
+          badge.textContent = `Linear · ${labels[hit.status]}`;
           anchor.insertAdjacentElement('afterend', badge);
         }
       }
+    }
+
+    // Lists that grow as they are scrolled: their new cards are asked about together, only
+    // while the page is in view and never twice.
+    function queueFeedScan() {
+      if (feedTimer || document.hidden || state.destroyed) return;
+      feedTimer = setTimeout(() => {
+        feedTimer = null;
+        if (!document.hidden) scanFeedDuplicates().catch(() => {});
+      }, FEED_SCAN_GAP_MS);
     }
 
     function positionAnswerChip(el) {
@@ -419,6 +403,8 @@
         answerChipEl.hidden = true;
         return;
       }
+      const away = rect.bottom < 0 || rect.top > window.innerHeight;
+      answerChipEl.style.visibility = away ? 'hidden' : '';
       answerChipEl.style.top = `${Math.max(8, rect.top - 28)}px`;
       answerChipEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 150, rect.right - 132))}px`;
       answerChipEl.hidden = false;
@@ -484,9 +470,15 @@
         await refreshOverlayState({ preserve: true, recent: true });
     }
 
+    const addsLinks = ({ addedNodes }) =>
+      Array.from(addedNodes || []).some(
+        (n) => n.nodeType === 1 && (n.matches?.('a[href]') || n.querySelector?.('a[href]')),
+      );
+
     function watchForms() {
       if (typeof MutationObserver !== 'function' || !document.documentElement) return;
       formObserver = new MutationObserver((mutations) => {
+        if (feedSeen && !feedTimer && mutations.some(addsLinks)) queueFeedScan();
         if (fieldsAdded || state.destroyed || state.jobState?.hasApplyForm) return;
         fieldsAdded = mutations.some((m) =>
           Array.from(m.addedNodes || []).some(
@@ -521,23 +513,33 @@
       'click',
       userClick(async () => {
         const target = state.activeField;
-        if (!target || !target.isConnected) return;
+        if (!target || !target.isConnected || drafting) return;
+        drafting = true;
         const question = fieldQuestionLabel(target);
+        const before = String(target.value || '');
         answerChipEl.textContent = 'Drafting…';
         const res = await sendRuntime({
           action: 'overlay:suggestAnswer',
           question,
         });
+        drafting = false;
         answerChipEl.textContent = 'Draft with Linear';
+        if (state.destroyed) return;
         if (!res?.ok || !res.answer) {
           showToast(res?.error || 'No grounded answer is available. Enter your own answer.');
           return;
         }
         const previous = String(target.value || '');
-        writeField(target, res.answer);
+        if (previous !== before) {
+          showToast('You started typing, so the draft was not added.');
+          return;
+        }
+        const answer = fitDraft(String(res.answer), target);
+        writeField(target, answer);
         const drafted = String(target.value || '');
         answerChipEl.hidden = true;
-        showToast(`Drafted answer (${res.source || 'vault'}) — review before submitting.`, [
+        const cut = answer.length < String(res.answer).length;
+        showToast(`Drafted an answer${cut ? ', shortened to fit' : ''}. Review it before submitting.`, [
           {
             label: 'Undo',
             run: () => undoDraft({ target, previous, drafted }),
@@ -557,11 +559,26 @@
       showToast('Draft removed.');
     }
 
+    // The chip follows its field while the page or a panel inside it scrolls.
+    function followField() {
+      if (chipFrame || answerChipEl.hidden || typeof requestAnimationFrame !== 'function') return;
+      chipFrame = requestAnimationFrame(() => {
+        chipFrame = 0;
+        if (!state.destroyed && !answerChipEl.hidden) positionAnswerChip(state.activeField);
+      });
+    }
+
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('focusout', onFocusOut, true);
+    document.addEventListener('scroll', followField, { capture: true, passive: true });
+    window.addEventListener('resize', followField, { passive: true });
 
     function teardown() {
+      if (chipFrame) cancelAnimationFrame(chipFrame);
+      document.removeEventListener('scroll', followField, { capture: true });
+      window.removeEventListener('resize', followField);
       clearTimeout(focusOutTimer);
+      clearTimeout(feedTimer);
       formObserver?.disconnect();
       clearTimeout(formCheckTimer);
       document.removeEventListener('visibilitychange', queueFormCheck);
@@ -578,5 +595,5 @@
     return { applyHighlights, clearHighlights, scanFeedDuplicates, watchForms, teardown };
   }
 
-  globalThis.__linearJobOverlayTools = { createOverlayTools, createToast, captureActions };
+  globalThis.__linearJobOverlayTools = { createOverlayTools };
 })();

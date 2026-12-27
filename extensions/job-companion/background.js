@@ -21,7 +21,7 @@ import {
   companionClientHeaders,
 } from './background-connection.js';
 import { isTrustedWorkspaceUrl } from './workspace-origins.js';
-import { ApiError, ExtensionStateError, createMessageAuthorizer } from './background-auth.js';
+import { ApiError, ExtensionStateError, createMessageAuthorizer, plainError } from './background-auth.js';
 import { createSettingsManager } from './background-settings.js';
 import { createCatalogAndStatusHelpers } from './background-catalog.js';
 import { changesApplications, createStatusLookup } from './background-lookup.js';
@@ -136,7 +136,7 @@ async function apiRequestWithSettings(settings, path, options = {}) {
     if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
       throw new ApiError('Linear Jobs API request timed out.', 408);
     }
-    throw new ApiError(error?.message || 'Linear Jobs API request failed.', 0);
+    throw new ApiError(plainError(error), 0);
   }
   if (response.status === 204) return {};
   let body;
@@ -558,7 +558,7 @@ extensionApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
     .catch((error) =>
       sendResponse({
         ok: false,
-        error: error?.message || String(error),
+        error: plainError(error),
         status: error?.status || 0,
         ...(error?.code ? { code: error.code } : {}),
       }),

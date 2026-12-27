@@ -6,6 +6,7 @@ import {
 import { AI_APPLY_RUN_ID, aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
 import { messageOverlay } from './background-overlay-state.js';
 import { createBridgeHandler } from './background-bridge.js';
+import { plainError } from './background-auth.js';
 
 export function createSurfaceHandlers(deps) {
   const {
@@ -53,10 +54,11 @@ export function createSurfaceHandlers(deps) {
       }
       case 'overlay:autofill': {
         const res = await runAutofill({ tabId });
-        return { ok: true, filled: res.count };
+        const left = (res.report?.remaining || []).filter((item) => item.required).length;
+        return { ok: true, filled: res.count, remaining: left };
       }
       case 'overlay:undoAutofill':
-        return { ok: true, ...(await undoAutofill()) };
+        return { ok: true, ...(await undoAutofill({ tabId })) };
       case 'overlay:batchStatus': {
         if (message.auto === true && !(await capture.covers(sender.tab))) return { ok: true, statuses: {} };
         const urls = samePageSiteUrls(message.urls, sender.url || sender.tab.url);
@@ -200,16 +202,18 @@ export function createSurfaceHandlers(deps) {
     }
   }
 
-  async function sendOverlayToast(tabId, text) {
+  async function sendOverlayToast(tabId, text, { done = true } = {}) {
     if (!tabId || !text) return;
-    if (extensionApi.action?.setBadgeText) {
+    if (done && extensionApi.action?.setBadgeText) {
       try {
+        // A tab that already shows its stage keeps it.
+        if (await extensionApi.action.getBadgeText?.({ tabId })) throw new Error('in use');
         await Promise.resolve(extensionApi.action.setBadgeText({ tabId, text: '✓' }));
         setTimeout(() => {
           Promise.resolve(extensionApi.action?.setBadgeText?.({ tabId, text: '' })).catch(() => {});
         }, 2200);
       } catch {
-        // Ignore badge update errors
+        // The toast below says it all.
       }
     }
     await messageOverlay(extensionApi, tabId, { action: 'overlay:showToast', text });
@@ -220,35 +224,51 @@ export function createSurfaceHandlers(deps) {
       extensionApi.contextMenus.onClicked.addListener(async (info, tab) => {
         if (!tab?.id) return;
         try {
-          if (await toolkit.handleMenuClicked(info, tab)) return;
           if (info.menuItemId === 'linear-job-sidepanel') {
+            // Opened first: Chrome accepts it only straight after the click.
             if (extensionApi.sidePanel?.open && tab.windowId) {
               await extensionApi.sidePanel.open({ windowId: tab.windowId });
             }
-          } else if (info.menuItemId === 'linear-job-save') {
+            return;
+          }
+          const inserted = await toolkit.handleMenuClicked(info, tab);
+          if (inserted?.notice) await sendOverlayToast(tab.id, inserted.notice, { done: false });
+          if (inserted) return;
+          if (info.menuItemId === 'linear-job-save') {
             const job = await extractFromTab(tab.id, tab.url);
             if (job) {
-              await upsertFromPopup(job, 'saved', 'context-menu', tab.id);
+              const saved = await upsertFromPopup(job, 'saved', 'context-menu', tab.id);
+              const title = boundedText(job.title || 'Job', 60);
               await sendOverlayToast(
                 tab.id,
-                `Saved "${boundedText(job.title || 'Job', 60)}" to Linear Jobs.`,
+                saved?.queued
+                  ? `Saved "${title}" in this browser. It syncs automatically.`
+                  : `Saved "${title}" to Linear Jobs.`,
               );
+            } else {
+              await sendOverlayToast(tab.id, 'No job posting was found on this page.', { done: false });
             }
           } else if (info.menuItemId === 'linear-job-fill') {
             const res = await runAutofill({ tabId: tab.id });
             await sendOverlayToast(
               tab.id,
               res?.count
-                ? `Autofilled ${res.count} field(s) from your vault.`
+                ? `Autofilled ${res.count} field${res.count === 1 ? '' : 's'} from your vault.`
                 : 'No empty matching fields found.',
+              { done: Boolean(res?.count) },
             );
           } else if (info.menuItemId === 'linear-job-highlight-jd') {
             const res = await toggleHighlightInActiveTab({ tabId: tab.id, tabUrl: tab.url });
             await sendOverlayToast(
               tab.id,
               res?.highlighted
-                ? `Highlighted ${res.count || 0} JD skill & policy signal(s).`
-                : 'Cleared JD skill highlights.',
+                ? res.count
+                  ? `Highlighted ${res.count} term${res.count === 1 ? '' : 's'} in the posting.`
+                  : 'Highlighting skills in the posting.'
+                : res?.cleared
+                  ? 'Cleared skill highlights.'
+                  : 'No skills to highlight on this page.',
+              { done: res?.highlighted === true },
             );
           } else if (info.menuItemId === 'linear-job-clip-contact' && info.selectionText) {
             const job = await extractFromTab(tab.id, tab.url).catch(() => ({}));
@@ -267,10 +287,7 @@ export function createSurfaceHandlers(deps) {
             );
           }
         } catch (error) {
-          await sendOverlayToast(
-            tab.id,
-            error?.message || 'Could not complete Linear Jobs action on this page.',
-          );
+          await sendOverlayToast(tab.id, plainError(error), { done: false });
         }
       });
     }
