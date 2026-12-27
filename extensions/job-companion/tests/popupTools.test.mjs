@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { companionKit as kit } from '../background-kit.js';
 import { job, mount, settle } from './popupToolsHarness.mjs';
 
 test('the Tools tab shows a tile for each tool with what it holds', async (t) => {
