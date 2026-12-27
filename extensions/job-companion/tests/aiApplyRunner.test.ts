@@ -2746,6 +2746,48 @@ describe('AI Apply page routine', () => {
     }
   });
 
+  it('asks and answers an Ashby question drawn as Yes and No buttons', async () => {
+    const question = (id: string, label: string, pressed = '') =>
+      `<div class="_fieldEntry_x ashby-application-form-field-entry"><label class="_heading_x _required_x ashby-application-form-question-title" for="${id}">${label}</label>
+        <div role="group" class="_yesno_x ashby-application-form-input-yesno">
+          <button type="button" aria-pressed="${pressed === 'yes'}" data-option="yes">Yes</button>
+          <button type="button" aria-pressed="${pressed === 'no'}" data-option="no">No</button>
+          <input type="checkbox" tabindex="-1" name="${id}">
+        </div></div>`;
+    const win = newWindow('https://jobs.ashbyhq.com/acme/1/application');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      ${question('relocate', 'Are you willing to relocate?')}
+      ${question('visa', 'Do you require visa sponsorship?')}
+      ${question('done', 'Have you worked here before?', 'no')}
+      <button type="submit">Submit Application</button></form>`;
+    for (const button of win.document.querySelectorAll('[data-option]')) {
+      button.addEventListener('click', () => {
+        for (const other of button.parentElement.querySelectorAll('button'))
+          other.setAttribute('aria-pressed', String(other === button));
+      });
+    }
+    const injected = injectPageAction(win);
+    const timing = pageTiming(win);
+    await injected('scope', timing);
+    const { questions } = await injected('complete', { ...timing, profile: {} });
+    expect(questions.map((q: any) => [q.label, q.type, q.options, q.required])).toEqual([
+      ['Are you willing to relocate?', 'radio', ['Yes', 'No'], true],
+      ['Do you require visa sponsorship?', 'radio', ['Yes', 'No'], true],
+    ]);
+    const applied = await injected('answer', {
+      ...timing,
+      answers: [
+        { key: questions[0].key, answer: 'Yes' },
+        { key: questions[1].key, answer: 'No' },
+      ],
+    });
+    expect(applied).toMatchObject({ applied: 2, unmatched: [] });
+    expect(
+      [...win.document.querySelectorAll('[aria-pressed="true"]')].map((b: any) => b.textContent),
+    ).toEqual(['Yes', 'No', 'No']);
+    expect((await injected('complete', { ...timing, profile: {} })).questions).toEqual([]);
+  });
+
   it('detects confirmations only after the runner submitted, by heading, new body text, or success URL', async () => {
     const heading = '<main><h1>Thank you for applying!</h1><p>We will be in touch.</p></main>';
     expect((await run(GREENHOUSE_URL, heading, 'inspect', { afterSubmit: true })).result.kind).toBe(

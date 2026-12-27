@@ -360,8 +360,13 @@ export function registerFillDomOps() {
       undoEntries.push({
         kind: 'radio',
         group,
-        states: group.map((item) => ({ el: item, checked: Boolean(item.checked) })),
+        states: group.map((item) => ({ el: item, checked: fe.isChecked(item) })),
       });
+      if (el.tagName === 'BUTTON') {
+        fe.setChecked(el, true);
+        highlight(el);
+        return true;
+      }
       nativeSet(el, 'checked', true);
       el.dispatchEvent(new Event('click', { bubbles: true }));
       el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -393,7 +398,7 @@ export function registerFillDomOps() {
             if (choices.length > 1) break;
           }
         }
-        own = own || el.value;
+        own = own || el.value || (el.tagName === 'BUTTON' ? el.textContent.trim() : '');
         if (!optionMatches(own, target) && !optionMatches(el.value, target)) continue;
         return commitRadio(group, el, own || target);
       }

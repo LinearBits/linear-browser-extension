@@ -342,6 +342,10 @@ export function undoLastAutofill() {
       } else if (entry.kind === 'radio' && Array.isArray(entry.states)) {
         for (const st of entry.states) {
           if (!st?.el || st.el.isConnected === false) continue;
+          if (st.el.tagName === 'BUTTON') {
+            if ((st.el.getAttribute('aria-pressed') === 'true') !== Boolean(st.checked)) st.el.click();
+            continue;
+          }
           setNative(st.el, 'checked', Boolean(st.checked));
           st.el.dispatchEvent(new Event('change', { bubbles: true }));
         }

@@ -438,7 +438,7 @@ Sent only for required fields that are still empty after the vault fill (and, on
 }
 ```
 
-`key` is derived from the field's `name`, then `id`, then Workday `data-automation-id` (`name:…`, `id:…`, `wd:…`, `radio:<name>`, `checkbox:<name>`). `type` is `text`, `textarea`, `select` (native selects and ARIA listboxes/comboboxes), `radio`, or `checkbox`; a single checkbox is sent with options `["Yes", "No"]`.
+`key` is derived from the field's `name`, then `id`, then Workday `data-automation-id` (`name:…`, `id:…`, `wd:…`, `radio:<name>`, `checkbox:<name>`). `type` is `text`, `textarea`, `select` (native selects and ARIA listboxes/comboboxes), `radio`, or `checkbox`; a single checkbox is sent with options `["Yes", "No"]`, and so is a question drawn as Yes and No buttons (type `radio`). At most 300 options are sent.
 
 ```json
 { "answers": [{ "key": "name:question_3", "answer": "LinkedIn", "source": "library" }] }

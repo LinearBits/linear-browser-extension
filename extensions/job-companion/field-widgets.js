@@ -17,11 +17,15 @@ export function registerFieldWidgets() {
       cleanLabel,
       markedRequired,
       requiredBox,
+      isChecked,
+      suggestionPanel,
+      groupQuestion,
+      sleep,
     } = core;
 
     // ---------------------------------------------------------------- values
     const nativeSet = (el, prop, value) => ns.setNativeElementProp(el, prop, value);
-    const typeInto = (el, value) => {
+    const typeInto = (el, value, { keepFocus = false } = {}) => {
       const text = String(value == null ? '' : value);
       try {
         el.focus?.();
@@ -43,6 +47,10 @@ export function registerFieldWidgets() {
         el.dispatchEvent(new Event('input', { bubbles: true }));
       }
       el.dispatchEvent(new Event('change', { bubbles: true }));
+      if (keepFocus) {
+        el.dispatchEvent(new KeyboardEvent('keyup', { key: text.slice(-1), bubbles: true }));
+        return;
+      }
       try {
         el.blur?.();
       } catch {
@@ -50,9 +58,9 @@ export function registerFieldWidgets() {
       }
     };
     const setChecked = (el, checked) => {
-      if (Boolean(el.checked) === checked) return;
+      if (isChecked(el) === checked) return;
       el.click();
-      if (Boolean(el.checked) !== checked) {
+      if (el.tagName !== 'BUTTON' && Boolean(el.checked) !== checked) {
         nativeSet(el, 'checked', checked);
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -91,10 +99,13 @@ export function registerFieldWidgets() {
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     };
+    // The box that shows a combobox's chosen value beside its input, never the input's own wrapper.
     const comboContainer = (el) =>
-      el.closest(
-        '[class*="select__container" i], [class*="select-container" i], [class*="combobox" i], [class*="select" i]',
-      ) || el.parentElement;
+      el.parentElement?.closest(
+        '[class*="select__control" i], [class*="select__container" i], [class*="select-container" i], [class*="combobox" i]',
+      ) ||
+      el.parentElement?.closest('[class*="select" i]') ||
+      el.parentElement;
     const listboxEmpty = (el) => {
       if (el.tagName === 'INPUT') {
         const box = comboContainer(el);
@@ -118,6 +129,8 @@ export function registerFieldWidgets() {
       return boxes[boxes.length - 1] || null;
     };
     const listedOptions = (el) => {
+      const panel = el.tagName === 'INPUT' ? suggestionPanel(el) : null;
+      if (panel) return [...panel.children].filter(visible);
       const box = listboxFor(el);
       return box ? queryAll('[role="option"]', box).filter(visible) : [];
     };
@@ -133,6 +146,13 @@ export function registerFieldWidgets() {
       } catch {
         // Unusual widget.
       }
+      await settle(Math.min(idleMs, 150), Math.min(maxMs, 1500));
+      const options = listedOptions(el);
+      if (options.length || el.tagName !== 'INPUT' || el.getAttribute('aria-expanded') === 'true')
+        return options;
+      // Greenhouse opens its dropdown only when the mouse button comes back up.
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      el.click();
       await settle(Math.min(idleMs, 150), Math.min(maxMs, 1500));
       return listedOptions(el);
     };
@@ -192,23 +212,62 @@ export function registerFieldWidgets() {
       }
       return -1;
     };
+    // One place written two ways: "Austin, TX" is "Austin, Texas, United States".
+    const REGIONS =
+      'al alabama|ak alaska|az arizona|ar arkansas|ca california|co colorado|ct connecticut|de delaware|dc district of columbia|fl florida|ga georgia|hi hawaii|id idaho|il illinois|in indiana|ia iowa|ks kansas|ky kentucky|la louisiana|me maine|md maryland|ma massachusetts|mi michigan|mn minnesota|ms mississippi|mo missouri|mt montana|ne nebraska|nv nevada|nh new hampshire|nj new jersey|nm new mexico|ny new york|nc north carolina|nd north dakota|oh ohio|ok oklahoma|or oregon|pa pennsylvania|ri rhode island|sc south carolina|sd south dakota|tn tennessee|tx texas|ut utah|vt vermont|va virginia|wa washington|wv west virginia|wi wisconsin|wy wyoming|ab alberta|bc british columbia|mb manitoba|nb new brunswick|nl newfoundland and labrador|ns nova scotia|on ontario|pe prince edward island|qc quebec|sk saskatchewan|us united states|usa united states|uk united kingdom';
+    const regionNames = new Map(
+      REGIONS.split('|').map((entry) => [entry.split(' ')[0], entry.slice(entry.indexOf(' ') + 1)]),
+    );
+    const placeParts = (value) =>
+      String(value || '')
+        .split(',')
+        .map((part, index) => (index ? regionNames.get(norm(part)) || norm(part) : norm(part)))
+        .filter(Boolean);
+    const pickPlace = (texts, answer) => {
+      const [city, ...rest] = placeParts(answer);
+      if (!city || !rest.length) return -1;
+      const matches = texts
+        .map((text, index) => ({ index, parts: placeParts(text) }))
+        .filter(({ parts }) => parts[0] === city && rest.every((part) => parts.includes(part)))
+        .sort((a, b) => a.parts.length - b.parts.length);
+      return matches.length ? matches[0].index : -1;
+    };
+    // Suggestions come from the page's server, so they get a few seconds to arrive.
+    const suggestionsFor = async (el, text) => {
+      typeInto(el, text, { keepFocus: true });
+      await settle(Math.min(idleMs, 300), Math.min(maxMs, 3000));
+      const until = Date.now() + Math.min(maxMs, 4 * idleMs);
+      let options = listedOptions(el);
+      while (!options.length && Date.now() < until) {
+        await sleep(Math.min(idleMs, 150));
+        options = listedOptions(el);
+      }
+      return options;
+    };
     // Opens a custom dropdown (or types into a typeahead until options appear)
     // and clicks the option `pick` names. Returns whether the widget now shows a value.
     const chooseListbox = async (el, answer, { pick = pickOption, clearOnMiss = false } = {}) => {
-      let options = await openListbox(el);
+      const choose = (listed) => {
+        const texts = listed.map((option) => textOf(option, 160));
+        // "Austin" does not say which of the suggested Austins: leave it for the person.
+        const starts = texts.filter((text) => norm(text).startsWith(`${norm(answer)} `));
+        const picked = typed && starts.length > 1 ? strictPick(texts, answer) : pick(texts, answer);
+        return picked < 0 ? pickPlace(texts, answer) : picked;
+      };
       let typed = false;
+      let options = await openListbox(el);
+      let index = choose(options);
       if (!options.length && el.tagName === 'INPUT') {
-        // Typeahead combobox: options only appear once something is typed.
-        typeInto(el, answer);
+        // Typeahead combobox: options only appear once something is typed. Place
+        // lookups often know the city but not "City, ST".
         typed = true;
-        el.focus?.();
-        await settle(Math.min(idleMs, 300), Math.min(maxMs, 3000));
-        options = listedOptions(el);
+        const [city, ...region] = String(answer).split(',');
+        for (const text of region.length ? [city.trim(), String(answer)] : [String(answer)]) {
+          options = await suggestionsFor(el, text);
+          index = choose(options);
+          if (index >= 0) break;
+        }
       }
-      const index = pick(
-        options.map((option) => textOf(option, 160)),
-        answer,
-      );
       if (index < 0) {
         if (typed && clearOnMiss) typeInto(el, '');
         await closeListbox(el);
@@ -233,6 +292,8 @@ export function registerFieldWidgets() {
     // A file input for the candidate's own photo; never a résumé fallback.
     const PHOTO_FIELD =
       /\bphoto(graph)?\b|headshot|\bpicture\b|profile (image|pic)|avatar|portrait/;
+    // Greenhouse names an upload, and marks it required, on the group around its button.
+    const uploadGroup = (el) => el.closest?.('[role="group"][aria-labelledby]') || null;
     // `fallback` lets the runner use the only unlabeled upload for the résumé.
     const fileInputs = (root, { fallback = true } = {}) => {
       const inputs = queryAll('input[type="file"]', root).filter(present);
@@ -240,11 +301,16 @@ export function registerFieldWidgets() {
         const box = el.closest(
           '.field, .form-group, [data-automation-id^="formField"], [class*="upload" i], [class*="attachment" i], fieldset, li',
         );
-        const label = rawLabel(el) || (box ? ownText(box, 200) : '');
+        const group = uploadGroup(el);
+        const label =
+          (group ? groupQuestion([el]) : rawLabel(el)) || (box ? ownText(box, 200) : '');
         const signature = norm(
           `${el.name} ${el.id} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('data-automation-id') || ''} ${label} ${box ? ownText(box, 200) : ''}`,
         );
-        const role = /cover/.test(signature)
+        // Ashby's "Autofill from resume" reads a file but does not attach it.
+        const role = /\bauto ?fill\b/.test(signature)
+          ? 'autofill'
+          : /cover/.test(signature)
           ? 'cover'
           : /resume|curriculum|\bcv\b/.test(signature)
             ? 'resume'
@@ -254,6 +320,7 @@ export function registerFieldWidgets() {
         const required =
           Boolean(el.required) ||
           el.getAttribute('aria-required') === 'true' ||
+          group?.getAttribute('aria-required') === 'true' ||
           markedRequired(label) ||
           requiredBox(el);
         return {
@@ -267,7 +334,9 @@ export function registerFieldWidgets() {
         };
       });
       if (fallback && !described.some((item) => item.role === 'resume')) {
-        const fallback = described.find((item) => item.role === 'other');
+        const fallback = 
+          described.find((item) => item.role === 'other') ||
+          described.find((item) => item.role === 'autofill');
         if (fallback) fallback.role = 'resume';
       }
       return described;
@@ -356,6 +425,7 @@ export function registerFieldWidgets() {
       strictPick,
       chooseListbox,
       PHOTO_FIELD,
+      uploadGroup,
       fileInputs,
       attachFiles,
       SUCCESS_TEXT,

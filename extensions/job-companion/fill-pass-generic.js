@@ -251,17 +251,19 @@ export function registerFillPassGeneric() {
 
     // Pass 4 — radio groups, keyed by name.
     const groupsByScope = new Map();
-    for (const el of scopedQuery('input[type="radio"]')) {
-      if (!el.name || el.disabled || el.readOnly || !visible(el)) continue;
+    for (const el of scopedQuery('input[type="radio"], button[aria-pressed]')) {
+      const buttons = el.tagName === 'BUTTON' ? fe.yesNoButtons(el) : null;
+      const name = buttons?.length ? fe.keyFor(buttons[0], 'radio') : el.name;
+      if (!name || el.disabled || el.readOnly || !visible(el)) continue;
       const scope = el.form || el.getRootNode?.() || document;
       if (!groupsByScope.has(scope)) groupsByScope.set(scope, new Map());
       const groups = groupsByScope.get(scope);
-      if (!groups.has(el.name)) groups.set(el.name, []);
-      groups.get(el.name).push(el);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(el);
     }
     for (const groups of groupsByScope.values()) {
       for (const [name, group] of groups) {
-        if (group.some((el) => el.checked || previewedElements.has(el))) continue;
+        if (group.some((el) => fe.isChecked(el) || previewedElements.has(el))) continue;
         const ownLabelledBy = String(group[0].getAttribute('aria-labelledby') || '')
           .split(/\s+/)
           .filter(Boolean)

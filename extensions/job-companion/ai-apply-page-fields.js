@@ -32,6 +32,9 @@ export function registerAiApplyPageFields() {
       fieldControls,
       scopeFields,
       keyFor,
+      yesNoButtons,
+      isChecked,
+      uploadGroup,
       typeInto,
       setChecked,
       selectOptions,
@@ -71,7 +74,7 @@ export function registerAiApplyPageFields() {
           ? (precomputedControls || fieldControls(scope)).filter(
               (other) => kindOf(other) === kind && other.name === name,
             )
-          : [];
+          : [...yesNoButtons(el)];
         if (!group.length && box) group = queryAll(`input[type="${kind}"]`, box).filter(present);
         if (!group.length) group = [el];
         const multiple = group.length > 1;
@@ -83,7 +86,7 @@ export function registerAiApplyPageFields() {
           requiredBox(group[0]);
         const type = kind === 'radio' ? 'radio' : 'checkbox';
         const key = keyFor(
-          el,
+          group[0],
           kind === 'radio' ? 'radio' : multiple ? 'checkbox-group' : 'checkbox',
         );
         return {
@@ -94,13 +97,15 @@ export function registerAiApplyPageFields() {
           type,
           options: multiple ? group.map(optionLabel) : ['Yes', 'No'],
           required,
-          empty: !group.some((item) => item.checked),
+          empty: !group.some(isChecked),
           multiple,
         };
       }
-      const label = rawLabel(el);
+      const upload = kind === 'file' ? uploadGroup(el) : null;
+      const label = upload ? groupQuestion([el]) : rawLabel(el);
       const required =
         Boolean(el.required) ||
+        upload?.getAttribute('aria-required') === 'true' ||
         el.getAttribute('aria-required') === 'true' ||
         markedRequired(label) ||
         requiredBox(el);
@@ -163,7 +168,7 @@ export function registerAiApplyPageFields() {
       key: field.key,
       label: field.label,
       type: field.type,
-      options: field.options.slice(0, 60),
+      options: field.options.slice(0, 300),
       required: Boolean(field.required),
       ...extra,
     });
@@ -179,7 +184,8 @@ export function registerAiApplyPageFields() {
           el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? el.value : el.textContent;
         if (String(current || '').trim() && !overwrite) return true;
         typeInto(el, answer);
-        return true;
+        // A field that empties itself wants something else than typed text.
+        return Boolean(String(el.value ?? el.textContent ?? '').trim());
       }
       if (kind === 'select') {
         const opts = selectOptions(el);
