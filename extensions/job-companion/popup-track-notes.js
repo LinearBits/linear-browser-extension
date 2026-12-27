@@ -22,6 +22,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     bumpNotesEditRevision,
   } = ctx;
 
+  const MAX_TAGS = 16;
   let notesLoadRevision = 0;
   let displayedNotesKey = '';
   const notesDrafts = new Map();
@@ -63,7 +64,9 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
         next.splice(idx, 1);
         setCurrentTags(next);
         renderTags();
-        queueSaveNotesTags();
+        queueSaveNotesTags('tags');
+        const left = elements.tagsList.children || [];
+        (left[Math.min(idx, left.length - 1)]?.querySelector?.('button') || elements.newTagInput)?.focus?.();
       });
       pill.append(del);
       elements.tagsList.append(pill);
@@ -186,7 +189,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     }
   }
 
-  function queueSaveNotesTags() {
+  // Only the edited field is sent, so the other one is never written from a stale copy.
+  function queueSaveNotesTags(field) {
     const revision = bumpNotesEditRevision();
     const key = noteKeyOf(state.job);
     if (!key) return;
@@ -198,7 +202,9 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     const notes = elements.candidateNotes.value.trim();
     const tags = [...getCurrentTags()];
     const applicationId = state.application?.id || '';
-    const draft = { notes, tags, failed: false };
+    const unsent = notesDrafts.get(key)?.edited || [];
+    const edited = field ? [...new Set([...unsent, field])] : ['notes', 'tags'];
+    const draft = { notes, tags, edited, failed: false };
     notesDrafts.set(key, draft);
     const save = async () => {
       pendingNotesSaves.delete(key);
@@ -206,8 +212,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       try {
         const res = await send('saveNotesTags', {
           key,
-          notes,
-          tags,
+          ...(edited.includes('notes') ? { notes } : {}),
+          ...(edited.includes('tags') ? { tags } : {}),
           applicationId,
         });
         outcome = notesSyncOutcome(res);
@@ -263,9 +269,10 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       open.type = 'button';
       open.className = 'recent-open';
       open.dataset.recentIndex = String(index);
+      const visited = relativeVisitTime(job.visitedAt);
       open.setAttribute(
         'aria-label',
-        `Open ${[job.title, job.company, job.location].filter(Boolean).join(' · ')}`,
+        `Open ${[job.title, job.company, job.location].filter(Boolean).join(' · ')}, visited ${visited === 'now' ? 'just now' : `${visited} ago`}`,
       );
       const title = document.createElement('strong');
       title.textContent = job.title;
@@ -283,8 +290,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       }
       const time = document.createElement('span');
       time.className = 'recent-time';
-      time.textContent = relativeVisitTime(job.visitedAt);
-      time.setAttribute('aria-label', `visited ${time.textContent} ago`);
+      time.textContent = visited;
       metaCol.append(time);
 
       item.append(open, metaCol);
@@ -324,6 +330,37 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     await storageSet({ [RECENT_JOBS_KEY]: state.recentJobs });
   }
 
+  /** Deleting an update that never reached Linear Jobs takes a second press. */
+  function deleteButton(what, remove) {
+    const del = document.createElement('button');
+    let armed = false;
+    const arm = (next) => {
+      armed = next;
+      del.textContent = next ? 'Confirm?' : 'Delete';
+      del.setAttribute('aria-label', next ? `Confirm: delete the ${what}` : `Delete the ${what}`);
+    };
+    del.type = 'button';
+    del.className = 'btn btn-sm';
+    arm(false);
+    del.addEventListener('click', async (event) => {
+      if (event.detail > 1) return;
+      if (!armed) {
+        arm(true);
+        setTimeout(() => arm(false), 4000);
+        return;
+      }
+      del.disabled = true;
+      try {
+        await remove();
+      } catch (error) {
+        setStatus(error?.message || 'Could not delete this update.', 'err');
+      } finally {
+        del.disabled = false;
+      }
+    });
+    return del;
+  }
+
   function renderOutboxDetails(items) {
     elements.outboxItemsList.replaceChildren();
     if (elements.outboxSummary)
@@ -339,60 +376,39 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       const row = document.createElement('div');
       row.className = 'outbox-item-row';
       const text = document.createElement('span');
-      const title = item.title || item.payload?.job?.title || item.kind || 'Job update';
+      const title = item.title || item.payload?.job?.title || 'Job update';
+      const attempts = item.attempts || item.retryCount || 0;
       const reason = item.pauseReason
-        ? ` · paused (${cleanText(item.pauseReason, 40)})`
+        ? ' · Waiting for you to reconnect Linear Jobs'
         : item.lastError
           ? ` · ${cleanText(item.lastError, 72)}`
           : '';
-      text.textContent = `${title} (${item.attempts || item.retryCount || 0} attempts)${reason}`;
+      text.textContent = `${title} · ${
+        attempts ? `${attempts} ${attempts === 1 ? 'try' : 'tries'}` : 'Not sent yet'
+      }${reason}`;
       const actions = document.createElement('div');
       actions.className = 'btn-row';
       const retryBtn = document.createElement('button');
       retryBtn.type = 'button';
       retryBtn.className = 'btn btn-sm';
       retryBtn.textContent = 'Retry';
+      retryBtn.setAttribute('aria-label', `Retry ${cleanText(title, 60)}`);
       retryBtn.addEventListener('click', async () => {
         retryBtn.disabled = true;
         try {
           await send('retryOutboxItem', { id: item.id });
           await loadOutboxDetails();
-          setStatus('Queued item for immediate retry.', 'ok');
+          setStatus('Trying again now.', 'ok');
         } catch (error) {
           setStatus(error?.message || 'Could not retry this queued update.', 'err');
         } finally {
           retryBtn.disabled = false;
         }
       });
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'btn btn-sm';
-      del.textContent = 'Delete';
-      let armed = false;
-      del.addEventListener('click', async (event) => {
-        if (event.detail > 1) return;
-        if (!armed) {
-          armed = true;
-          del.textContent = 'Confirm?';
-          del.title = 'Click again to permanently delete this unsynced update';
-          setTimeout(() => {
-            if (!armed) return;
-            armed = false;
-            del.textContent = 'Delete';
-            del.title = '';
-          }, 4000);
-          return;
-        }
-        del.disabled = true;
-        try {
-          await send('deleteOutboxItem', { id: item.id });
-          await loadOutboxDetails();
-          setStatus('Outbox item removed.', 'ok');
-        } catch (error) {
-          setStatus(error?.message || 'Could not delete this queued update.', 'err');
-        } finally {
-          del.disabled = false;
-        }
+      const del = deleteButton(`queued update for ${cleanText(title, 60)}`, async () => {
+        await send('deleteOutboxItem', { id: item.id });
+        await loadOutboxDetails();
+        setStatus('Queued update deleted.', 'ok');
       });
       actions.append(retryBtn, del);
       row.append(text, actions);
@@ -420,26 +436,18 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       const row = document.createElement('div');
       row.className = 'outbox-item-row';
       const text = document.createElement('span');
-      const what = item.fields?.length ? item.fields.join(', ') : item.status || 'update';
+      const what = item.fields?.length
+        ? item.fields.map((field) => CONFLICT_FIELD_LABELS[field] || field).join(', ')
+        : item.status
+          ? statusLabel(item.status, false)
+          : 'update';
       text.textContent = `${cleanText(item.title || item.url || 'Job update', 60)} · ${what} · ${
         DEAD_LETTER_REASONS[item.reason] || 'Failed'
       }${item.lastError ? ` (${cleanText(item.lastError, 80)})` : ''}`;
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'btn btn-sm';
-      del.textContent = 'Delete';
-      del.setAttribute(
-        'aria-label',
-        `Delete failed update for ${cleanText(item.title || 'this job', 60)}`,
-      );
-      del.addEventListener('click', async () => {
-        try {
-          await send('deleteDeadLetter', { id: item.id });
-          await loadDeadLetters();
-          setStatus('Failed update deleted.', 'ok');
-        } catch (err) {
-          setStatus(err?.message || 'Could not delete failed update.', 'err');
-        }
+      const del = deleteButton(`failed update for ${cleanText(item.title || 'this job', 60)}`, async () => {
+        await send('deleteDeadLetter', { id: item.id });
+        await loadDeadLetters();
+        setStatus('Failed update deleted.', 'ok');
       });
       row.append(text, del);
       elements.deadLettersList.append(row);
@@ -466,16 +474,23 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     await loadDeadLetters();
   }
 
+  function tooManyTags(tags, tag) {
+    if (!tag || tags.includes(tag) || tags.length < MAX_TAGS) return false;
+    setStatus(`A job can have ${MAX_TAGS} tags. Remove one first.`, 'warn');
+    return true;
+  }
+
   function bindNotesAndOutboxEvents() {
-    elements.candidateNotes.addEventListener('input', () => queueSaveNotesTags());
+    elements.candidateNotes.addEventListener('input', () => queueSaveNotesTags('notes'));
 
     elements.addTagBtn.addEventListener('click', () => {
       const currentTags = getCurrentTags();
-      const val = cleanText(elements.newTagInput.value, 30).replace(/^#/, '');
+      const val = cleanText(elements.newTagInput.value, 30).replace(/^#+\s*/, '');
+      if (tooManyTags(currentTags, val)) return;
       if (val && !currentTags.includes(val)) {
         setCurrentTags([...currentTags, val]);
         renderTags();
-        queueSaveNotesTags();
+        queueSaveNotesTags('tags');
       }
       elements.newTagInput.value = '';
     });
@@ -492,10 +507,11 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       if (!target) return;
       const tag = target.dataset.tag;
       const currentTags = getCurrentTags();
+      if (tooManyTags(currentTags, tag)) return;
       if (tag && !currentTags.includes(tag)) {
         setCurrentTags([...currentTags, tag]);
         renderTags();
-        queueSaveNotesTags();
+        queueSaveNotesTags('tags');
       }
     });
 

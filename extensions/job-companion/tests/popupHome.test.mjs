@@ -492,6 +492,44 @@ test('open job pages are reviewed before any is saved', async (t) => {
   assert.match($('status').textContent, /1 saved/);
 });
 
+test('a message, and its button, moves into the dialog on top and back out', async (t) => {
+  const { $, document } = await mount(t, {
+    home: { openJobCount: 1 },
+    replies: {
+      getSettings: () => ({
+        settings: {
+          connected: false,
+          appBase: 'https://custom.test/jobs',
+          apiBase: 'https://custom.test',
+        },
+      }),
+      'sites:getOpenJobs': () => ({
+        jobs: [
+          {
+            id: 4,
+            title: 'Nurse',
+            host: 'a.test',
+            url: 'https://a.test/jobs/1',
+            status: 'untracked',
+          },
+        ],
+      }),
+    },
+  });
+  const home = $('toast').parentElement;
+  $('homeOpenJobs').click();
+  await tick();
+  $('saveOpenJobs').click();
+  assert.match($('status').textContent, /^Connect Linear Jobs first/);
+  assert.ok($('openJobsDialog').contains($('toast')), 'the reason shows over the open dialog');
+  $('openCommandPalette').click();
+  assert.ok($('commandPalette').contains($('toast')), 'the dialog on top holds it');
+  document.getElementById('commandPalette').close();
+  assert.ok($('openJobsDialog').contains($('toast')), 'Escape gives it back to the one below');
+  $('closeOpenJobs').click();
+  assert.ok($('toast').parentElement === home);
+});
+
 test('Linear Jobs opens in the tab that already shows it', async (t) => {
   const { $, tabs, opened, updated } = await mount(t);
   tabs.push({ id: 7, windowId: 1, url: 'https://custom.test/jobs/' });

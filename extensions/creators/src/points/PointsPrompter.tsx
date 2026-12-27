@@ -50,6 +50,8 @@ const VOICE_TITLE = {
   off: 'Tick points off as you say them. Chrome may send the audio to a speech service · V',
   listening: 'Listening. Points tick off as you say them · V',
   paused: 'Listening stopped. Turn it off and on to try again · V',
+  blocked:
+    'Chrome blocked the microphone. Allow it for LinearBits Creators, then turn this off and on · V',
   unavailable: 'This browser has no speech recognition',
 } as const;
 

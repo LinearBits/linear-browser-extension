@@ -301,6 +301,25 @@ test('26-platform enterprise ATS hosts detect and fingerprint deterministically 
   }
 });
 
+test('a word in the address is never a job id, so two jobs stay two jobs', () => {
+  const identity = (rawUrl) => deriveAtsIdentity(canonicalizeJobUrl(rawUrl)).externalId;
+  const successFactors = 'https://career4.successfactors.com/career?career_ns=job_listing';
+  assert.equal(identity(`${successFactors}&company=acme&career_job_req_id=111`), 'acme:111');
+  assert.equal(identity(`${successFactors}&company=beta&career_job_req_id=111`), 'beta:111');
+  assert.equal(identity(`${successFactors}&company=acme`), '');
+
+  const zipRecruiter = 'https://www.ziprecruiter.com';
+  assert.equal(identity(`${zipRecruiter}/jobs-search?search=nurse&location=Austin`), '');
+  const posting = canonicalizeJobUrl(`${zipRecruiter}/c/Acme/Job/Nurse/-in-Austin,TX?jid=7d1f0a2b&lvk=1`);
+  assert.equal(new URL(posting).search, '?jid=7d1f0a2b');
+  assert.equal(identity(posting), '7d1f0a2b');
+  assert.equal(identity(`${zipRecruiter}/c/Acme/Job/Nurse/-in-Austin,TX`), '');
+
+  assert.equal(identity('https://acme.recruitee.com/o/staff-engineer/c/new'), 'staff-engineer');
+  assert.equal(identity('https://acme.eightfold.ai/careers?pid=89101112&domain=acme.com'), '89101112');
+  assert.equal(identity('https://acme.eightfold.ai/careers'), '');
+});
+
 test('posting health (F6), policy radar (F10), contacts (F9), and Markdown snapshot (F16) extract cleanly', () => {
   const staleDate = new Date(Date.now() - 95 * 86_400_000).toISOString().slice(0, 10);
   const posting = {

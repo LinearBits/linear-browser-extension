@@ -93,3 +93,25 @@ test('a full-page redirect to a generic thank-you page is reported for the pendi
   spa.flushTimers();
   assert.equal(successes(spa).length, 1);
 });
+
+test('the Lever confirmation page is recognized by its address', () => {
+  const harness = createHarness('https://jobs.lever.co/acme/1f2e/thanks', 'See you soon');
+  harness.run();
+  harness.flushTimers();
+  assert.equal(successes(harness).length, 1);
+});
+
+test('a field inside a web component reports the application as started', () => {
+  const harness = createHarness('https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/job/1');
+  harness.run();
+  const form = harness.makeForm({ text: 'Apply for this job. Resume. Email.' });
+  const inner = {
+    type: 'text',
+    matches: () => true,
+    closest: () => null,
+    getRootNode: () => ({ host: { closest: () => form } }),
+  };
+  harness.emit('input', { type: 'input', target: {}, composedPath: () => [inner] });
+  harness.flushTimers();
+  assert.equal(harness.messages.filter(({ action }) => action === 'watcher:inProgress').length, 1);
+});

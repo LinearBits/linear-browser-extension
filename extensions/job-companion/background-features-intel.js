@@ -1,6 +1,7 @@
 // Screening Q&A suggestions, context-menu contact clip, overlay preferences,
 // feed scanning (used by tab-import bridge), and JD skill highlighter.
 import { executeScriptWithDeps } from './page-deps.js';
+import { companionKit } from './background-kit.js';
 import { canonicalizeJobUrl, deriveAtsIdentity } from './extract.js';
 import {
   batchLookupUrls,
@@ -41,14 +42,13 @@ export function createBackgroundIntelFeatures(deps) {
       boundedText(payload.company || job.company, 80);
     const qKey = String(question || '')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim();
-    const optsKey = Array.isArray(payload.options) ? payload.options.slice(0, 12).join('|') : '';
+    const optsKey = Array.isArray(payload.options) ? payload.options.join('|').slice(0, 2000) : '';
     return `${tokenKey}::${jobKey}::${boundedText(payload.type, 24)}::${qKey}::${optsKey}`;
   }
 
   async function suggestFieldAnswer(payload = {}) {
-    const unfinishedTemplateField = /\[\[|\]\]|\{\{|\}\}/;
     const question = boundedText(payload.question, 2000);
     if (!question) throw new Error('Enter or focus a screening question first.');
     const requiresPersonalResponse =
@@ -96,7 +96,7 @@ export function createBackgroundIntelFeatures(deps) {
         );
         if (res && Object.hasOwn(res, 'answer')) {
           const answer = String(res.answer || '');
-          const unfinished = unfinishedTemplateField.test(answer);
+          const unfinished = Boolean(companionKit.unfinishedField(answer));
           const result = {
             answer: unfinished ? '' : answer,
             source: unfinished ? 'none' : res.source || 'none',
@@ -124,13 +124,13 @@ export function createBackgroundIntelFeatures(deps) {
     const normalizeQuestion = (value) =>
       String(value || '')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
         .trim();
     const normalizedQuestion = normalizeQuestion(question);
     const saved = savedAnswers.find(
       (a) => a.question && normalizeQuestion(a.question) === normalizedQuestion,
     );
-    if (saved?.answer && !unfinishedTemplateField.test(saved.answer)) {
+    if (saved?.answer && !companionKit.unfinishedField(saved.answer)) {
       return { answer: saved.answer, source: 'vault-cache', matchedQuestion: saved.question };
     }
     if (requiresPersonalResponse) return { answer: '', source: 'none' };
@@ -155,8 +155,23 @@ export function createBackgroundIntelFeatures(deps) {
 
   async function saveLibraryAnswer(payload = {}) {
     const question = boundedText(payload.question, 2000);
-    const answer = boundedText(payload.answer, 4000);
+    const answer = String(payload.answer || '').trim();
     if (!question || !answer) throw new Error('Both question and answer are required.');
+    // Linear Jobs refuses both of these. Cutting an answer short would lose its ending unseen.
+    const { max } = companionKit.TEMPLATE_LIMITS.answer;
+    const over = companionKit.charCount(answer) - max;
+    if (over > 0) {
+      throw Object.assign(
+        new Error(`Keep the answer under ${max.toLocaleString('en-US')} characters (${over.toLocaleString('en-US')} over).`),
+        { code: 'answer_too_long' },
+      );
+    }
+    const left = companionKit.unfinishedField(answer);
+    if (left) {
+      throw Object.assign(new Error(`Replace ${left} with your own words before saving.`), {
+        code: 'answer_unfinished',
+      });
+    }
     const res = await apiRequest('/answers', {
       method: 'POST',
       body: {
@@ -235,7 +250,9 @@ export function createBackgroundIntelFeatures(deps) {
           typeof patch.pillEnabled === 'boolean' ? patch.pillEnabled : current.pillEnabled,
         snoozedDomains: Array.isArray(patch.snoozedDomains)
           ? boundedStringList(patch.snoozedDomains, 100, 120)
-          : current.snoozedDomains,
+          : patch.snoozeDomain
+            ? [...new Set([...current.snoozedDomains, patch.snoozeDomain])].slice(-100)
+            : current.snoozedDomains,
       };
       await extensionApi.storage.local.set({ [OVERLAY_PREFS_KEY]: next });
       return next;

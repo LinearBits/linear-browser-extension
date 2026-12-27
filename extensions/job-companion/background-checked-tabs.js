@@ -5,7 +5,13 @@ import { isRecord } from './background-helpers.js';
 
 const CHECKED_TABS_KEY = 'linearJobCheckedTabsV1';
 
-export function createCheckedTabs(extensionApi) {
+const NOTICE_MARKS_KEY = 'linearJobNoticeMarksV1';
+
+export const createCheckedTabs = (extensionApi) => createTabMarks(extensionApi, CHECKED_TABS_KEY);
+/** What a tab's latest notice was about, so its buttons outlive the worker. */
+export const createNoticeMarks = (extensionApi) => createTabMarks(extensionApi, NOTICE_MARKS_KEY);
+
+function createTabMarks(extensionApi, storageKey) {
   let loading = null;
 
   function area() {
@@ -13,13 +19,17 @@ export function createCheckedTabs(extensionApi) {
   }
 
   function load() {
-    loading ??= Promise.resolve(area()?.get(CHECKED_TABS_KEY))
+    loading ??= Promise.resolve(area()?.get(storageKey))
       .catch(() => null)
       .then((stored) => {
-        const tabs = stored?.[CHECKED_TABS_KEY];
+        const tabs = stored?.[storageKey];
         return new Map(Object.entries(isRecord(tabs) ? tabs : {}));
       });
     return loading;
+  }
+
+  async function save(tabs) {
+    await Promise.resolve(area()?.set({ [storageKey]: Object.fromEntries(tabs) })).catch(() => {});
   }
 
   async function get(tabId) {
@@ -30,10 +40,18 @@ export function createCheckedTabs(extensionApi) {
     const tabs = await load();
     if (record) tabs.set(String(tabId), record);
     else if (!tabs.delete(String(tabId))) return;
-    await Promise.resolve(
-      area()?.set({ [CHECKED_TABS_KEY]: Object.fromEntries(tabs) }),
-    ).catch(() => {});
+    await save(tabs);
   }
 
-  return { get, set };
+  /** The tab's record if it is the one named, handed out only once. */
+  async function take(tabId, id) {
+    const tabs = await load();
+    const record = tabs.get(String(tabId));
+    if (!record || record.id !== id) return null;
+    tabs.delete(String(tabId));
+    await save(tabs);
+    return record;
+  }
+
+  return { get, set, take };
 }

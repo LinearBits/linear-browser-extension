@@ -9,15 +9,13 @@ import {
   COPIES_KEY,
   HISTORY_KEY,
   LATER_KEY,
-  SNIPPETS_KEY,
-  SNIPPET_MENU,
   SPRINT_ALARM,
   SPRINT_KEY,
   STORIES_KEY,
   TOOL_PREFS_KEY,
   createToolkit,
-  insertTextAtCursor,
 } from '../background-toolkit.js';
+import { SNIPPETS_KEY, SNIPPET_MENU } from '../background-templates.js';
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -186,6 +184,9 @@ const ACTIONS = [
   'setStep',
   'saveStories',
   'saveSnippets',
+  'setShelf',
+  'readField',
+  'insertText',
   'startSprint',
   'stopSprint',
   'getStats',
@@ -318,6 +319,7 @@ test('tools:getState gives the popup what it shows about the job on the page', a
     'snippets',
     'sprint',
     'stories',
+    'templates',
     'week',
   ]);
   assert.equal(state.ok, true);
@@ -361,6 +363,7 @@ test('tools:getState on a fresh install has the usual choices and nothing kept',
     later: [],
     stories: [],
     snippets: [...companionKit.DEFAULT_SNIPPETS],
+    templates: { starred: [], recent: [], remembered: {} },
     sprint: SPRINT_OFF,
     week: 0,
     counts: { history: 0, copies: 0 },
@@ -547,6 +550,86 @@ test('tools:parkTabs takes forty tabs at a time and keeps them when a tab will n
   const stuck = setup({ pages: pages.slice(0, 2), failClose: true });
   const kept = await stuck.run('parkTabs');
   assert.deepEqual([kept.added, stuck.storage[LATER_KEY].length], [2, 2]);
+  assert.deepEqual([kept.kept, kept.closed], [2, 0]);
+});
+
+test('tools:parkTabs leaves a window open when it holds nothing but the closed jobs', async () => {
+  const page = (id) => ({ id, url: `https://acme.com/jobs/${id}`, title: `Job ${id}` });
+  const { run, calls } = setup({ pages: [page(1), page(2), page(3)] , api: {
+    tabs: {
+      query: async () => [
+        { id: 1, windowId: 10 },
+        { id: 2, windowId: 10 },
+        { id: 3, windowId: 20 },
+        { id: 4, windowId: 20 },
+      ],
+      create: async (options) => void order.push(['create', options.windowId]),
+      remove: async (ids) => void order.push(['remove', ...ids]),
+    },
+  } });
+  const order = [];
+  void calls;
+  await run('parkTabs');
+  assert.deepEqual(order, [['create', 10], ['remove', 1, 2, 3]]);
+});
+
+test('a full later list says that its oldest job was removed', async () => {
+  const later = Array.from({ length: 200 }, (_, index) => ({
+    url: `https://acme.com/jobs/${index}`,
+    title: `Job ${index}`,
+    addedAt: Date.now() - index * MINUTE,
+  }));
+  const { run } = setup({ storage: { [LATER_KEY]: later } });
+  const result = await run('addLater', { items: [{ url: 'https://acme.com/jobs/new', title: 'New' }] });
+  assert.deepEqual([result.added, result.dropped, result.later.length], [1, 1, 200]);
+});
+
+test('a reminder Chrome refuses to show neither repeats nor stops the next one', async () => {
+  const shown = [];
+  const nudge = (id) => ({ id, url: `https://acme.com/jobs/${id}`, title: `Job ${id}`, at: Date.now() - MINUTE });
+  const { toolkit, storage } = setup({
+    storage: { linearJobNudgesV1: [nudge('a'), nudge('b')] },
+    api: {
+      notifications: {
+        create: async (_id, options) => {
+          shown.push(options.message);
+          if (shown.length === 1) throw new Error('refused');
+        },
+      },
+    },
+  });
+  await toolkit.ringNudges();
+  await toolkit.ringNudges();
+  assert.equal(shown.length, 2);
+  assert.ok(storage.linearJobNudgesV1.every((item) => item.fired));
+});
+
+test('a clicked reminder opens a window when the browser has none', async () => {
+  const opened = [];
+  const { toolkit } = setup({
+    storage: { linearJobNudgesV1: [{ id: 'a', url: 'https://acme.com/jobs/1', title: 'Job', at: Date.now() - 1 }] },
+    api: {
+      tabs: {
+        create: async () => {
+          throw new Error('No current window');
+        },
+        query: async () => [],
+      },
+      windows: { create: async ({ url }) => (opened.push(url), { tabs: [{ id: 1 }] }) },
+    },
+  });
+  const [item] = (await toolkit.handle({ action: 'tools:getState' })).nudges;
+  await toolkit.openNudge(`linear-job-nudge:${item.id}`);
+  assert.deepEqual(opened, ['https://acme.com/jobs/1']);
+});
+
+test('a snippet that could not be typed says why', async () => {
+  const stored = { [SNIPPETS_KEY]: [{ id: 'hi', name: 'Hi', text: 'Hello' }] };
+  const click = (result) =>
+    setup({ storage: stored, api: { scripting: { executeScript: async () => [{ result }] } } }).toolkit
+      .handleMenuClicked({ menuItemId: `${SNIPPET_MENU}:hi` }, { id: 5, url: 'https://acme.com/jobs/1' });
+  assert.match(await click({ max: 3, length: 5 }), /takes 3 characters.*Nothing was typed/);
+  assert.match(await click(false), /Click into a text box/);
 });
 
 test('tools:keepCopy and dropCopy keep one copy of a posting', async (t) => {
@@ -670,7 +753,7 @@ test('tools:saveSnippets saves the snippets and rebuilds the right-click menu', 
   assert.deepEqual(storage[SNIPPETS_KEY], saved.snippets);
   await flush();
   assert.deepEqual(calls.menus, [
-    { id: SNIPPET_MENU, title: 'Insert a snippet', contexts: ['editable'] },
+    { id: SNIPPET_MENU, title: 'Insert a template', contexts: ['editable'] },
     { id: `${SNIPPET_MENU}:hi`, parentId: SNIPPET_MENU, title: 'Say hi', contexts: ['editable'] },
     { id: `${SNIPPET_MENU}:bye`, parentId: SNIPPET_MENU, title: 'Bye', contexts: ['editable'] },
   ]);
@@ -1106,54 +1189,4 @@ test('boardVerdicts knows a posting was opened when its link carries a ref', asy
   assert.deepEqual(await toolkit.boardVerdicts([link], new Map(), {}), {
     [link]: { mode: 'dim', why: 'Opened before' },
   });
-});
-
-test('handleMenuClicked leaves menu entries that are not snippets to others', async () => {
-  const { toolkit, calls } = setup({ pageJob: job() });
-  const tab = { id: 5, url: 'https://acme.com/jobs/1' };
-  const snippet = { menuItemId: `${SNIPPET_MENU}:follow-up` };
-  for (const menuItemId of ['linear-job-sidepanel', SNIPPET_MENU, 'snippet:follow-up', '', 42]) {
-    assert.equal(await toolkit.handleMenuClicked({ menuItemId }, tab), false, String(menuItemId));
-  }
-  assert.equal(await toolkit.handleMenuClicked({}, tab), false);
-  assert.equal(await toolkit.handleMenuClicked(null, tab), false);
-  assert.equal(await toolkit.handleMenuClicked(snippet, null), false);
-  assert.equal(await toolkit.handleMenuClicked(snippet, {}), false);
-  const deleted = { menuItemId: `${SNIPPET_MENU}:deleted` };
-  assert.equal(await toolkit.handleMenuClicked(deleted, tab), true);
-  assert.deepEqual([calls.scripts, calls.pageReads], [[], []]);
-});
-
-test('handleMenuClicked types the chosen snippet at the cursor, filled in from the job', async () => {
-  const text = 'Hi {recruiter}, {name} here about {role} at {company}.';
-  const stored = { [SNIPPETS_KEY]: [{ id: 'hi', name: 'Say hi', text }] };
-  const profile = { profileSummary: { fullName: 'Jane Doe' } };
-  const { toolkit, calls } = setup({
-    storage: stored,
-    pageJob: job({ contacts: [{ name: 'Sam Smith' }] }),
-    bootstrap: profile,
-  });
-  const tab = { id: 5, url: 'https://acme.com/jobs/1' };
-  const clicked = { menuItemId: `${SNIPPET_MENU}:hi`, frameId: 3 };
-  assert.equal(await toolkit.handleMenuClicked(clicked, tab), true);
-  assert.deepEqual(calls.pageReads, [[5, 'https://acme.com/jobs/1']]);
-  assert.deepEqual(calls.scripts, [
-    {
-      target: { tabId: 5, frameIds: [3] },
-      func: insertTextAtCursor,
-      args: ['Hi Sam, Jane Doe here about Staff Nurse at Acme Health.'],
-    },
-  ]);
-  const plain = setup({ storage: stored });
-  const elsewhere = { id: 6, url: 'https://example.com/contact' };
-  assert.equal(
-    await plain.toolkit.handleMenuClicked({ menuItemId: `${SNIPPET_MENU}:hi` }, elsewhere),
-    true,
-  );
-  assert.deepEqual(plain.calls.scripts[0].target, { tabId: 6 });
-  assert.deepEqual(plain.calls.scripts[0].args, [text]);
-  const usual = setup({ pageJob: job(), bootstrap: profile });
-  await usual.toolkit.handleMenuClicked({ menuItemId: `${SNIPPET_MENU}:pay`, frameId: 0 }, tab);
-  assert.deepEqual(usual.calls.scripts[0].target, { tabId: 5, frameIds: [0] });
-  assert.match(usual.calls.scripts[0].args[0], /the range budgeted for the Staff Nurse role\?/);
 });

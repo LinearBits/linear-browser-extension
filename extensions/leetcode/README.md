@@ -65,8 +65,8 @@ The button and drawer live in a shadow root, so LeetCode's styles and the extens
 
 [`src/roomCatalog.js`](src/roomCatalog.js) decides which room to show:
 
-1. **Exact match.** `SLUG_MAP` lists 52 problem slugs with their rooms.
-2. **Keyword match.** Otherwise the first keyword found in the slug wins, in this order:
+1. **Exact match.** `SLUG_MAP` lists 92 problem slugs with their rooms.
+2. **Keyword match.** Otherwise the first keyword found as a whole word in the slug wins, in this order. A plural counts:
 
    | Slug contains | Room |
    | --- | --- |
@@ -82,7 +82,7 @@ The button and drawer live in a shadow root, so LeetCode's styles and the extens
 A keyword match is a guess, and the drawer says so. To correct one, or to add a problem, add its slug to `SLUG_MAP`:
 
 ```js
-'valid-palindrome-ii': 'two-pointers',
+'valid-palindrome-iii': 'dynamic-programming',
 ```
 
 The value must be a key of `ROOMS` in the same file. Add an assertion to [`tests/patternMatcher.test.ts`](tests/patternMatcher.test.ts) and run the tests.
@@ -104,7 +104,7 @@ From the repository root, use `npm run typecheck:leetcode`, `npm run test:leetco
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LEETCODE_PACKAGE_OUT` | `dist/extension-leetcode.zip` | Archive path, relative to this directory |
-| `LEETCODE_LEARN_ORIGIN` | `https://linearbits.com` | Site that the drawer's room links open. It must be an HTTPS origin or a loopback HTTP origin. The popup's links do not change |
+| `LEETCODE_LEARN_ORIGIN` | `https://linearbits.com` | Site that the drawer's room links and the popup's Rooms Studio link open. It must be an HTTPS origin or a loopback HTTP origin |
 
 | Path | Role |
 | --- | --- |

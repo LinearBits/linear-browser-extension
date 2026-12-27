@@ -200,16 +200,18 @@ export function createSessionHandlers({
   }
 
   async function setPrefs(message) {
-    const current = await readPrefs();
-    const next = normalizePrefs({
-      ...current,
-      ...Object.fromEntries(
-        ['logPages', 'usePages', 'planned', 'intro', 'outro']
-          .filter((key) => key in message)
-          .map((key) => [key, message[key]]),
-      ),
+    const next = await serial(async () => {
+      const merged = normalizePrefs({
+        ...(await readPrefs()),
+        ...Object.fromEntries(
+          ['logPages', 'usePages', 'planned', 'intro', 'outro']
+            .filter((key) => key in message)
+            .map((key) => [key, message[key]]),
+        ),
+      });
+      await chrome.storage.local.set({ [PREFS_KEY]: merged });
+      return merged;
     });
-    await chrome.storage.local.set({ [PREFS_KEY]: next });
     await change((session) => ({
       ...session,
       planned: next.planned,
@@ -223,8 +225,8 @@ export function createSessionHandlers({
 
   async function saveRun(items) {
     const next = normalizeRunSheet(items);
-    runCache = next;
     await chrome.storage.local.set({ [RUN_KEY]: next });
+    runCache = next;
     rev += 1;
     broadcast();
     return next;
@@ -327,8 +329,9 @@ export function createSessionHandlers({
 
   async function sessionAction(message) {
     const action = String(message.action);
-    if (action.startsWith('run:')) return runAction(message);
-    if (action.startsWith('history:')) return historyAction(message);
+    // Each of these reads a list and writes it back, so two at once would lose one change.
+    if (action.startsWith('run:')) return serial(() => runAction(message));
+    if (action.startsWith('history:')) return serial(() => historyAction(message));
     switch (action) {
       case 'session:read':
         return read();

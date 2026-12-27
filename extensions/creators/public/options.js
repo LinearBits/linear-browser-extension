@@ -39,7 +39,10 @@ const status = document.getElementById('status');
 chrome.storage.local.get('studioUrl').then(({ studioUrl: saved }) => {
   input.value = studioUrl(saved) ?? '';
   input.placeholder = LOCAL_VIDEO_STUDIO_URL;
+}, () => {
+  status.textContent = 'Could not read the saved settings. Reload this page.';
 });
+input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -53,6 +56,8 @@ form.addEventListener('submit', async (event) => {
     const next = studioUrl(value);
     if (!next) {
       status.textContent = `Use your Linear Video Studio (${LOCAL_VIDEO_STUDIO_URL}) or a LinearBits studio address.`;
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
       return;
     }
     await chrome.storage.local.set({ studioUrl: next });

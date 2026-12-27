@@ -12,15 +12,24 @@ export function useScreenAwake(awake: boolean) {
     if (!wakeLock) return;
     let sentinel: { release(): Promise<void> } | null = null;
     let cancelled = false;
-    wakeLock
-      .request('screen')
-      .then((lock) => {
-        if (cancelled) void lock.release().catch(() => undefined);
-        else sentinel = lock;
-      })
-      .catch(() => undefined);
+    const hold = () => {
+      wakeLock
+        .request('screen')
+        .then((lock) => {
+          if (cancelled) void lock.release().catch(() => undefined);
+          else sentinel = lock;
+        })
+        .catch(() => undefined);
+    };
+    // Chrome drops the lock whenever the window is hidden or minimized and never takes it back.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') hold();
+    };
+    hold();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
       void sentinel?.release().catch(() => undefined);
     };
   }, [awake]);

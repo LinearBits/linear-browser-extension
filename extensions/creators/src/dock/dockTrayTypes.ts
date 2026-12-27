@@ -7,6 +7,7 @@ import type { Desk } from './useDesk';
 import type { CameraState } from './useDockCamera';
 import type { CaptionsState } from './useDockCaptions';
 import type { useDockMicrophone } from './useDockMicrophone';
+import type { Setups } from './useSetups';
 
 export type MicController = ReturnType<typeof useDockMicrophone>;
 
@@ -46,6 +47,7 @@ export interface DockTrayProps {
   setRemovedRetakes: (items: RetakeMarker[] | null) => void;
   mic: MicController;
   desk: Desk;
+  setups: Setups;
   captions: CaptionsState;
   camera: CameraState;
   flash: (message: string, hint?: boolean) => void;

@@ -348,6 +348,11 @@
               overflow: visible;
             }
           }
+          @media print {
+            :is(.lb-trigger-wrap, .lb-drawer, .lb-drawer-backdrop) {
+              display: none;
+            }
+          }
           @media (prefers-reduced-motion: reduce) {
             :is(.lb-drawer, .lb-drawer-backdrop) {
               transition: none;

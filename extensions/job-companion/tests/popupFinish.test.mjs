@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 
 const html = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
-const source = readFileSync(new URL('../popup-finish.js', import.meta.url), 'utf8');
+const source = ['popup-helpers.js', 'popup-finish.js']
+  .map((name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8'))
+  .join('\n');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -29,10 +31,9 @@ function mount(t, handlers = {}) {
   const statuses = [];
   const ctx = {
     extensionApi: { runtime: { onMessage: { addListener: (listener) => (onMessage = listener) } } },
-    elements: {
-      applyResumeSelect: { value: 'resume-7' },
-    },
+    elements: {},
     state: {
+      activeResumeId: 'resume-7',
       settings: { apiBase: 'https://api.example.com' },
       job: {
         title: 'Engineer',
@@ -209,4 +210,23 @@ test('Save N answers to library appears only after the page confirms the applica
   await tick();
   assert.equal(sent.at(-1).op, 'saveAnswers');
   assert.equal($('finishSaveAnswersBtn').hidden, true);
+});
+
+test('answers the library cannot take are counted, not lost in silence', async (t) => {
+  const answered = { ...REPORT, remaining: [], answered: [{ question: 'Why Acme?', answer: 'Mission', source: 'ai' }] };
+  const { $, statuses, finish } = mount(t, {
+    report: () => ({ report: answered }),
+    success: () => ({ success: true, savable: 3 }),
+    saveAnswers: () => ({ saved: 1, refused: { tooLong: 1, unfinished: 1 }, report: answered }),
+  });
+  finish.bind();
+  await tick();
+  await tick();
+  $('finishSaveAnswersBtn').click();
+  await tick();
+  assert.deepEqual(statuses.at(-1), {
+    message:
+      'Saved 1 answer to your library. 1 is over 2,000 characters, so not saved. 1 still has words to fill in, so not saved.',
+    kind: 'warn',
+  });
 });

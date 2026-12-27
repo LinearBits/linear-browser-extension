@@ -1,6 +1,7 @@
 // The Tools tab: one tile for each tool, one sheet they all open in, and the
-// few numbers Home shows. The sheets themselves live in popup-tools-lists.js
-// and popup-tools-work.js; the Role tab's own sections in popup-brief.js.
+// few numbers Home shows. The sheets themselves live in popup-tools-lists.js,
+// popup-tools-work.js, popup-templates.js and popup-starters.js; the Role tab's
+// own sections in popup-brief.js.
 globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
   const { extensionApi, kit, state, send, setStatus, openModal, closeModal, onChange = () => {} } = ctx;
   const ui = globalThis.LinearJobPopupUi;
@@ -8,7 +9,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
   if (!$('panel-tools') || !ui || typeof kit?.postingBrief !== 'function') return null;
   const { h, icon } = ui;
   const KEYS =
-    /^linearJob(?:History|Scratch|Nudges|Later|Copies|Checklists|Stories|Snippets|ToolPrefs|Sprint|Activity)V1$/;
+    /^linearJob(?:History|Scratch|Nudges|Later|Copies|Checklists|Stories|Snippets|Templates|ToolPrefs|Sprint|Activity)V1$/;
   let tools = null;
   let jobKey = null;
   let reading = null;
@@ -72,6 +73,8 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
   };
   const lists = globalThis.LinearJobPopupToolLists(api);
   const work = globalThis.LinearJobPopupToolWork(api);
+  const templates = globalThis.LinearJobPopupTemplates(api);
+  const starters = globalThis.LinearJobPopupStarters(api);
   const role = globalThis.LinearJobPopupBrief(api);
 
   const count = (number) => (number ? String(number) : '');
@@ -126,10 +129,10 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
       id: 'snippets',
       icon: 'text',
       tone: 'teal',
-      title: 'Snippets',
-      about: 'Answers you reuse. Right-click a text box to insert',
-      stat: (t) => count(t.snippets.length),
-      draw: work.snippets,
+      title: 'Templates',
+      about: 'Messages and answers, filled in from the job',
+      stat: (t) => count(kit.templateLibrary().length + t.snippets.length),
+      draw: templates.gallery,
     },
     {
       id: 'pay',
@@ -179,7 +182,16 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
       title: 'Interview stories',
       about: 'Your best examples, ready to tell',
       stat: (t) => count(t.stories.length),
-      draw: work.stories,
+      draw: starters.stories,
+    },
+    {
+      id: 'checklist',
+      icon: 'steps',
+      tone: 'green',
+      title: 'Checklists',
+      about: 'The steps you follow for each job',
+      stat: (t) => t.checklist?.label?.replace(' done', '') || '',
+      draw: starters.checklist,
     },
     {
       id: 'board',
@@ -207,9 +219,24 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   }
 
+  /** Changes the buttons that are there, so the keyboard keeps its place, also after a sheet closes. */
+  function redrawInPlace(box, nodes) {
+    if (box.children.length !== nodes.length) {
+      box.replaceChildren(...nodes);
+      return;
+    }
+    nodes.forEach((node, index) => {
+      const shown = box.children[index];
+      if (shown.outerHTML === node.outerHTML) return;
+      for (const { name, value } of [...node.attributes]) shown.setAttribute(name, value);
+      shown.replaceChildren(...node.childNodes);
+    });
+  }
+
   function renderTiles() {
-    $('toolGrid').replaceChildren(
-      ...TILES.map((tile) => {
+    redrawInPlace(
+      $('toolGrid'),
+      TILES.map((tile) => {
         const [lead, ...more] = String((tools && tile.stat?.(tools)) || '').split(' ');
         return h(
           'button',
@@ -247,8 +274,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
       [String(tools.counts.history), 'Opened', 'Jobs you opened', 'history'],
       [running ? clock() : '25m', 'Sprint', running ? 'Sprint time left' : 'Start a focus sprint', 'sprint', running],
     ];
-    box.replaceChildren(
-      ...tiles.map(([value, label, about, open, on]) =>
+    redrawInPlace(
+      box,
+      tiles.map(([value, label, about, open, on]) =>
         h(
           'button',
           {
@@ -284,7 +312,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     for (const node of document.querySelectorAll('[data-clock]')) node.textContent = text;
     if (Date.now() >= (tools?.sprint?.endsAt || 0)) {
       clearInterval(ticking);
-      refresh().catch(() => {});
+      refresh()
+        .then(() => sheet?.id === 'sprint' && redraw())
+        .catch(() => {});
     }
   }
 
@@ -314,13 +344,17 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
 
   /** Called whenever the popup redraws the job: reads again only for another job. */
   function syncJob() {
+    templates.jobChanged();
     const key = JSON.stringify([keyOf(state.job), state.currentStatus, state.missingSkills]);
     if (key === jobKey && tools) {
       renderJobBits();
       return;
     }
     jobKey = key;
-    refresh().catch(() => {});
+    refresh().catch(() => {
+      // Asked again the next time the popup draws this job.
+      if (jobKey === key) jobKey = '';
+    });
   }
 
   /** Up to two extra chips for Home: how long the posting has been open, and what to check. */
@@ -347,16 +381,26 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
         kept
           ? send('tools:removeLater', { url })
           : send('tools:addLater', { items: [{ url, title: job.title, company: job.company }] }),
-      kept ? 'Removed from your later list.' : 'Kept for later.',
+      ({ dropped }) =>
+        kept
+          ? 'Removed from your later list.'
+          : dropped
+            ? 'Kept for later. Your list was full, so its oldest job was removed.'
+            : 'Kept for later.',
     );
     if (result?.later) api.patch({ later: result.later });
   }
 
   function redraw() {
     if (!sheet) return;
-    const body = $('toolSheetBody');
+    const { id, arg } = sheet;
+    // Its own page: a slow answer for one tool must not land in the next one.
+    const body = h('div', { class: 'sheet-page' });
+    $('toolSheetBody').replaceChildren(body);
     Promise.resolve()
-      .then(() => byId[sheet.id].draw(body, sheet.arg))
+      // Drawn before the first read, saved work would look lost, and a save would then lose it.
+      .then(() => tools || refresh())
+      .then(() => sheet && byId[id].draw(body, arg))
       .catch((error) => {
         body.replaceChildren(ui.empty('x', 'This could not be opened', error?.message || String(error)));
       });
@@ -406,6 +450,7 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     openTool: openSheet,
     commands: () => [
       ...TILES.map((tile) => ({ label: `Tools: ${tile.title}`, kbd: 'Tools', run: () => openSheet(tile.id) })),
+      ...templates.commands(),
       ...(state.job
         ? [{ label: 'Keep this job for later', kbd: 'Later', run: toggleLater }]
         : []),

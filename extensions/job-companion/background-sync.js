@@ -1,10 +1,14 @@
 import { queueOperation } from './background-outbox-ops.js';
 import { canonicalizeJobUrl, fingerprintJob } from './extract.js';
-import { boundedStringList, boundedText, isRecord, uniqueId } from './background-helpers.js';
+import { boundedStringList, boundedText, isRecord, shortHash, uniqueId } from './background-helpers.js';
 import {
+  EARLIER_NOTES_MAX,
+  NOTES_MAX,
   PATCH_KIND,
+  askBeforeWritingNotes,
   baseFromSnapshot,
   conflictView,
+  normalizeNotes,
   patchForConflictChoice,
   rebasePendingPatches,
   samePatchTarget,
@@ -33,6 +37,7 @@ export function createApplicationSync(deps) {
     requireCurrentConnection,
     flushOutbox,
     isFlushing,
+    alignReminder = async () => {},
   } = deps;
   const deliveredApplications = new Map();
 
@@ -65,6 +70,32 @@ export function createApplicationSync(deps) {
     return findRecord(await readStatusCache(), target);
   }
 
+  function knownRecord(job) {
+    return recordFor(targetOf(job));
+  }
+
+  async function storedNotes(target) {
+    const entry = (await readNotesTags())[target.canonicalUrl];
+    return isRecord(entry) ? boundedText(entry.notes, NOTES_MAX) : '';
+  }
+
+  // An earlier version could cut the server's notes to 5,000 characters. Such a copy
+  // is not the server's text, so nothing built on it may replace the server's text.
+  async function isCutCopy(job, text) {
+    const notes = boundedText(text, NOTES_MAX);
+    if (Array.from(notes).length !== EARLIER_NOTES_MAX) return false;
+    const target = targetOf(job);
+    const stored = await storedNotes(target);
+    if (stored !== notes) return stored.startsWith(notes);
+    const record = await recordFor(target);
+    if (!record?.server) return Boolean(target.applicationId || record?.applicationId);
+    return record.server.notesHash !== shortHash(normalizeNotes(notes));
+  }
+
+  async function buildsOnCutNotes(job, text) {
+    return (await isCutCopy(job, text)) || isCutCopy(job, await storedNotes(targetOf(job)));
+  }
+
   async function enqueuePatchLocked(job, fields, options = {}) {
     const target = targetOf(job);
     const record = await recordFor(target);
@@ -85,7 +116,11 @@ export function createApplicationSync(deps) {
       base: isRecord(options.base) ? options.base : baseFromSnapshot(snapshot, fields),
     };
     const outbox = await readOutbox();
-    const queued = queueOperation(outbox, { kind: PATCH_KIND, payload }, deps);
+    const queued = queueOperation(
+      outbox,
+      { kind: PATCH_KIND, payload: options.askBeforeNotes ? askBeforeWritingNotes(payload) : payload },
+      deps,
+    );
     await writeOutbox(outbox);
     if (fields.status && (payload.canonicalUrl || payload.fingerprint)) {
       await cacheStatus(
@@ -172,9 +207,25 @@ export function createApplicationSync(deps) {
     return fields;
   }
 
+  /** Whether an edit of this field still waits for, or was refused by, the server. */
+  async function isUnsynced(job, field) {
+    const [outbox, deadLetters] = await Promise.all([readOutbox(), readDeadLetters()]);
+    return unsyncedFields(outbox, deadLetters, targetOf(job)).has(field);
+  }
+
+  // The day the follow-up is next due, null for none, undefined when the answer does not say.
+  function followUpDate(application, delivered) {
+    const whole = 'nextFollowUpAt' in application || typeof application.notes === 'string';
+    const next = whole ? application.nextFollowUpAt || null : delivered?.nextFollowUpAt;
+    if (!next) return next;
+    const days = [next, application.snoozedUntil].map((value) => Date.parse(value || ''));
+    return new Date(Math.max(...days.filter(Number.isFinite))).toISOString();
+  }
+
   /**
    * Records the server's view of an application (call inside the outbox lock).
-   * Local notes and tags follow the server unless a local edit is still unsynced.
+   * Local notes, tags and the follow-up reminder follow the server unless a local
+   * edit is still unsynced.
    */
   async function rememberServerApplication(job, application, { outbox = [], delivered = null } = {}) {
     const snapshot = serverSnapshot(application);
@@ -182,12 +233,19 @@ export function createApplicationSync(deps) {
     const target = { applicationId: snapshot.id, canonicalUrl: job?.canonicalUrl || '' };
     const unsynced = unsyncedFields(outbox, await readDeadLetters(), target);
     const key = job?.canonicalUrl;
+    const known = (await recordFor(target))?.server;
+    const outdated =
+      known?.id === snapshot.id && Date.parse(snapshot.updatedAt) < Date.parse(known.updatedAt);
+    const followUp = followUpDate(application, delivered);
+    if (followUp !== undefined && !outdated && !unsynced.has('nextFollowUpAt')) {
+      await alignReminder(target, followUp, { adopt: Boolean(followUp) });
+    }
     if (key && !(unsynced.has('notes') && unsynced.has('tags'))) {
       const complete = typeof application.notes === 'string';
       await withStorageKeyLock(NOTES_TAGS_KEY, async () => {
         const all = await readNotesTags();
         const existing = isRecord(all[key]) ? all[key] : null;
-        const localNotes = boundedText(existing?.notes, 5000);
+        const localNotes = boundedText(existing?.notes, NOTES_MAX);
         const localTags = boundedStringList(existing?.tags, 16, 40);
         const pick = (field, server, fallback) => {
           if (unsynced.has(field)) return fallback;
@@ -197,7 +255,7 @@ export function createApplicationSync(deps) {
         };
         const notes = boundedText(
           pick('notes', complete ? application.notes : undefined, localNotes),
-          5000,
+          NOTES_MAX,
         );
         const tags = boundedStringList(
           pick(
@@ -265,7 +323,7 @@ export function createApplicationSync(deps) {
     if (!isRecord(entry)) return;
     const mine = {};
     if (fields.includes('notes') && !sameField('notes', entry.notes, view.notes)) {
-      mine.notes = boundedText(entry.notes, 5000);
+      mine.notes = boundedText(entry.notes, NOTES_MAX);
     }
     if (fields.includes('tags') && !sameField('tags', entry.tags, view.tags)) {
       mine.tags = boundedStringList(entry.tags, 16, 40);
@@ -413,7 +471,7 @@ export function createApplicationSync(deps) {
           if (!key) return;
           const existing = isRecord(all[key]) ? all[key] : {};
           all[key] = {
-            notes: 'notes' in patch ? boundedText(patch.notes, 5000) : boundedText(existing.notes, 5000),
+            notes: boundedText('notes' in patch ? patch.notes : existing.notes, NOTES_MAX),
             tags: 'tags' in patch ? boundedStringList(patch.tags, 16, 40) : boundedStringList(existing.tags, 16, 40),
             updatedAt: new Date().toISOString(),
           };
@@ -430,7 +488,7 @@ export function createApplicationSync(deps) {
     if (!job?.canonicalUrl) return {};
     const entry = (await readNotesTags())[job.canonicalUrl];
     return isRecord(entry)
-      ? { notes: boundedText(entry.notes, 5000), tags: boundedStringList(entry.tags, 16, 40) }
+      ? { notes: boundedText(entry.notes, NOTES_MAX), tags: boundedStringList(entry.tags, 16, 40) }
       : { notes: '', tags: [] };
   }
 
@@ -487,6 +545,10 @@ export function createApplicationSync(deps) {
 
   return {
     targetOf,
+    knownRecord,
+    isCutCopy,
+    buildsOnCutNotes,
+    isUnsynced,
     deliveredApplication,
     enqueuePatch,
     enqueuePatchLocked,

@@ -31,6 +31,7 @@
     '[role="form"]',
     '[data-automation-id="applyFlowPage"]',
     '[data-automation-id="applyFlowContainer"]',
+    '[class*="ashby-application-form-container"]',
     '.jobs-easy-apply-modal',
     '[data-test-modal-id="easy-apply-modal"]',
   ].join(',');
@@ -125,7 +126,7 @@
       const url = new URL(location.href);
       const path = decodeURIComponent(url.pathname);
       if (
-        /(^|\/)(thank-?you|confirmation|application-(complete|submitted)|submitted)(\/|$)/i.test(path) ||
+        /(^|\/)(thank-?you|thanks|confirmation|application-(complete|submitted)|submitted)(\/|$)/i.test(path) ||
         /(^|\/)application\/(complete|submitted)(\/|$)/i.test(path)
       ) {
         return true;
@@ -243,7 +244,7 @@
     }
     if (
       knownAtsPage() &&
-      /(^|\/)(job|jobs|apply|application|candidate|thank-?you|confirmation|submitted|complete)(\/|$)/i.test(path)
+      /(^|\/)(job|jobs|apply|application|candidate|thank-?you|thanks|confirmation|submitted|complete)(\/|$)/i.test(path)
     ) {
       return true;
     }
@@ -393,20 +394,21 @@
   };
 
   const findApplicationScope = (node) => {
-    let scope = node?.form || node?.closest?.('form') || null;
-    if (!scope) {
+    for (let at = node; at; at = at.getRootNode?.()?.host) {
       try {
-        scope = node?.closest?.(applicationScopeSelector) || null;
+        const scope = at.form || at.closest?.('form') || at.closest?.(applicationScopeSelector);
+        if (scope) return scope;
       } catch {
-        scope = null;
+        return null;
       }
     }
-    return scope;
+    return null;
   };
 
   const onFormInteraction = (event) => {
     if (!active) return;
-    const target = event.target;
+    // Fields inside web components (SmartRecruiters) report their host as the target.
+    const target = event.composedPath?.()[0] || event.target;
     if (!isEligibleFormControl(target)) return;
     const scope = findApplicationScope(target);
     if (!scope || !likelyApplicationForm(scope)) return;
@@ -422,7 +424,8 @@
   };
 
   const onClick = (event) => {
-    const control = event.target?.closest?.('button, input[type="button"], input[type="submit"], [role="button"]');
+    const pressed = event.composedPath?.()[0] || event.target;
+    const control = pressed?.closest?.('button, input[type="button"], input[type="submit"], [role="button"]');
     if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
     const label = [...new Set([control.textContent, control.value, control.getAttribute('aria-label')].map((part) => String(part || '').trim()))]
       .filter((part) => part)

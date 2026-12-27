@@ -54,6 +54,7 @@ const scripts = [
   'background-portal.js',
   'background-services.js',
   'background-sites.js',
+  'background-templates.js',
   'background-toolkit.js',
   'background-settings.js',
   'background-surfaces.js',
@@ -79,6 +80,12 @@ const scripts = [
   'companion-kit-prep.js',
   'companion-kit-zones.js',
   'companion-kit-tools.js',
+  'companion-kit-templates.js',
+  'companion-kit-template-values.js',
+  'companion-kit-template-messages.js',
+  'companion-kit-template-answers.js',
+  'companion-kit-template-replies.js',
+  'companion-kit-template-library.js',
   'companion-kit.js',
   'extract-url.js',
   'extract-policy.js',
@@ -125,6 +132,10 @@ const scripts = [
   'popup-ui.js',
   'popup-tools-lists.js',
   'popup-tools-work.js',
+  'popup-template-editor.js',
+  'popup-template-fields.js',
+  'popup-templates.js',
+  'popup-starters.js',
   'popup-brief.js',
   'popup-tools.js',
   'popup-finish.js',
@@ -213,7 +224,7 @@ if (staleEngine.length) {
 const fill = await readFile(path.join(root, 'fill.js'), 'utf8');
 if (
   !fill.includes('export async function fillFormFromVault') ||
-  !fill.includes('export function undoLastAutofill')
+  !fill.includes('export async function undoLastAutofill')
 ) {
   throw new Error(
     'fill.js must keep its named exports for fillFormFromVault and undoLastAutofill.',

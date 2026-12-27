@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../linearbits-bridge.js', import.meta.url), 'utf8');
 const channel = 'linear-job-companion';
 
-function installation(id) {
+function installation(id, reply = async () => ({ ok: true })) {
   const calls = [];
   const replies = [];
   let listener;
@@ -20,7 +20,7 @@ function installation(id) {
     window, document: { documentElement: { dataset: {} } },
     CustomEvent: class {},
     chrome: { runtime: { id, getManifest: () => ({ version: '0.8.3' }),
-      sendMessage: async (message) => { calls.push(message); return { ok: true }; },
+      sendMessage: (message) => { calls.push(message); return reply(message); },
     } },
   });
   return { calls, replies, send(message) {
@@ -42,4 +42,14 @@ test('discovery identifies each installation and addressed commands reach only t
   assert.equal(first.calls.length, 1);
   assert.equal(second.calls.length, 2);
   assert.equal(second.calls[1].action, 'bridge:runAiApplyNow');
+});
+
+test('a page still gets an answer after the extension was updated underneath it', async () => {
+  const stale = installation('stale', () => {
+    throw new Error('Extension context invalidated.');
+  });
+  stale.send({ channel, type: 'ping' });
+  await new Promise(setImmediate);
+  assert.equal(stale.replies[0].ok, false);
+  assert.match(stale.replies[0].error, /was updated\. Reload this page/);
 });

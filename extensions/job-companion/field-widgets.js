@@ -13,6 +13,8 @@ export function registerFieldWidgets() {
       byId,
       textOf,
       ownText,
+      FIELD_BOX,
+      labelText,
       rawLabel,
       cleanLabel,
       markedRequired,
@@ -20,6 +22,7 @@ export function registerFieldWidgets() {
       isChecked,
       suggestionPanel,
       groupQuestion,
+      keyFor,
       sleep,
     } = core;
 
@@ -175,6 +178,10 @@ export function registerFieldWidgets() {
       if (target === 'true') target = 'yes';
       if (target === 'false') target = 'no';
       if (!target) return -1;
+      // "C", "C++" and "C#" differ only in what norm() removes.
+      const written = String(answer).trim().toLowerCase();
+      const exact = texts.findIndex((text) => String(text).trim().toLowerCase() === written);
+      if (exact >= 0) return exact;
       const items = texts.map((text) => norm(text));
       const tiers = [
         (option) => option === target,
@@ -188,6 +195,7 @@ export function registerFieldWidgets() {
           .map((option, index) => (option && tiers[tier](option) ? index : -1))
           .filter((index) => index >= 0);
         if (matches.length === 1) return matches[0];
+        if (matches.length > 1 && tier === 0) return -1;
         if (matches.length > 1 && tier < 4) {
           return matches.sort((a, b) => items[a].length - items[b].length)[0];
         }
@@ -223,6 +231,20 @@ export function registerFieldWidgets() {
         .split(',')
         .map((part, index) => (index ? regionNames.get(norm(part)) || norm(part) : norm(part)))
         .filter(Boolean);
+    // Cities whose country code reads like a state's: "Berlin, DE", "Toronto, CA".
+    const NOT_A_STATE =
+      /berlin|munich|hamburg|toronto|vancouver|montreal|calgary|ottawa|bangalore|bengaluru|hyderabad|mumbai|delhi|pune|chennai|tel aviv|jerusalem|haifa|herzliya|bogota|jakarta|buenos aires/;
+    // The country of a saved place: "Austin, TX" is in the United States.
+    const countryOf = (place) => {
+      const parts = placeParts(place);
+      const last = parts.at(-1) || '';
+      const names = [...regionNames.values()];
+      const at = parts.length > 1 ? names.indexOf(last) : -1;
+      if (at < 0 || at >= names.indexOf('united states')) return last;
+      if (at >= names.indexOf('alberta')) return 'canada';
+      const spelledGeorgia = /georgia\s*$/i.test(String(place));
+      return spelledGeorgia || NOT_A_STATE.test(parts[0]) ? '' : 'united states';
+    };
     const pickPlace = (texts, answer) => {
       const [city, ...rest] = placeParts(answer);
       if (!city || !rest.length) return -1;
@@ -294,9 +316,23 @@ export function registerFieldWidgets() {
       /\bphoto(graph)?\b|headshot|\bpicture\b|profile (image|pic)|avatar|portrait/;
     // Greenhouse names an upload, and marks it required, on the group around its button.
     const uploadGroup = (el) => el.closest?.('[role="group"][aria-labelledby]') || null;
-    // `fallback` lets the runner use the only unlabeled upload for the résumé.
-    const fileInputs = (root, { fallback = true } = {}) => {
+    const GENERIC_UPLOAD =
+      /^(?:(?:uploads?|attach(?:ments?)?|attached|choose|select|browse|add|drag|drop|click|tap|files?|documents?|docs?|docx|pdf|rtf|txt|no|chosen|selected|supported|accepted|allowed|formats?|types?|application|max(?:imum)?|size|\d+|mb|optional|required|computer|device|a|an|any|the|your|our|here|to|from|or|and|of|in|is|are|up|please)(?: |$))*$/;
+    const OTHER_DOCUMENT =
+      /transcript|portfolio|sample|certificat|diploma|degree|reference|recommend|licen[cs]e|passport|letter/;
+    const uploadRole = (value) => {
+      const text = norm(value);
+      const cover = /cover/.test(text);
+      if (/resume|curriculum|\bcv\b|lebenslauf/.test(text)) return cover ? 'both' : 'resume';
+      if (cover) return 'cover';
+      return PHOTO_FIELD.test(text) ? 'photo' : '';
+    };
+    // `fallback` lets the runner use the only upload without a name of its own for the
+    // résumé; once `resumeKey` took it, no other upload does.
+    const fileInputs = (root, { fallback = true, resumeKey = '' } = {}) => {
       const inputs = queryAll('input[type="file"]', root).filter(present);
+      const alone = (box) =>
+        Boolean(box) && inputs.filter((input) => box.contains(input)).length === 1;
       const described = inputs.map((el) => {
         const box = el.closest(
           '.field, .form-group, [data-automation-id^="formField"], [class*="upload" i], [class*="attachment" i], fieldset, li',
@@ -304,19 +340,20 @@ export function registerFieldWidgets() {
         const group = uploadGroup(el);
         const label =
           (group ? groupQuestion([el]) : rawLabel(el)) || (box ? ownText(box, 200) : '');
-        const signature = norm(
-          `${el.name} ${el.id} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('data-automation-id') || ''} ${label} ${box ? ownText(box, 200) : ''}`,
-        );
-        // Ashby's "Autofill from resume" reads a file but does not attach it.
-        const role = /\bauto ?fill\b/.test(signature)
-          ? 'autofill'
-          : /cover/.test(signature)
-            ? 'cover'
-            : /resume|curriculum|\bcv\b/.test(signature)
-              ? 'resume'
-              : PHOTO_FIELD.test(signature)
-                ? 'photo'
-                : 'other';
+        const own = `${labelText(el)} ${el.getAttribute('aria-label') || ''}`;
+        const ids = `${el.name} ${el.id} ${el.getAttribute('data-automation-id') || ''}`;
+        // Text around several uploads says nothing about which one this is.
+        const fieldBox = el.closest(FIELD_BOX);
+        const near = [
+          alone(group) ? groupQuestion([el]) : '',
+          !fieldBox || alone(fieldBox) ? rawLabel(el) : '',
+          ...[fieldBox, box].map((around) => (alone(around) ? ownText(around, 200) : '')),
+        ];
+        const role =
+          // Ashby's "Autofill from resume" reads a file but does not attach it.
+          (/\bauto ?fill\b/.test(norm([own, ids, ...near].join(' '))) && 'autofill') ||
+          [own, ids, ...near].map(uploadRole).find(Boolean) ||
+          'other';
         const required =
           Boolean(el.required) ||
           el.getAttribute('aria-required') === 'true' ||
@@ -331,13 +368,27 @@ export function registerFieldWidgets() {
             cleanLabel(label) ||
             (role === 'cover' ? 'Cover letter' : role === 'photo' ? 'Photo' : 'Resume/CV'),
           required,
+          unnamed: GENERIC_UPLOAD.test(norm(label)) && !OTHER_DOCUMENT.test(norm(ids)),
         };
       });
-      if (fallback && !described.some((item) => item.role === 'resume')) {
-        const fallback =
-          described.find((item) => item.role === 'other') ||
-          described.find((item) => item.role === 'autofill');
-        if (fallback) fallback.role = 'resume';
+      const hasResume = () => described.some((item) => item.role === 'resume');
+      // One upload for both takes the résumé, unless the résumé has its own.
+      for (const item of described) {
+        if (item.role === 'both') item.role = hasResume() ? 'cover' : 'resume';
+      }
+      if (fallback && !hasResume()) {
+        const others = described.filter((item) => item.role === 'other');
+        const [only, ...more] = others.length
+          ? others
+          : described.filter((item) => item.role === 'autofill');
+        if (
+          only &&
+          !more.length &&
+          (only.unnamed || only.role === 'autofill') &&
+          (!resumeKey || keyFor(only.el, 'file') === resumeKey)
+        ) {
+          only.role = 'resume';
+        }
       }
       return described;
     };
@@ -423,6 +474,7 @@ export function registerFieldWidgets() {
       closeListbox,
       pickOption,
       strictPick,
+      countryOf,
       chooseListbox,
       PHOTO_FIELD,
       uploadGroup,

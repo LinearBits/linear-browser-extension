@@ -145,7 +145,7 @@
     .lj-toast {
       z-index: 2147483641;
       bottom: calc(34px + var(--lj-control-size));
-      bottom: calc(anchor(--lj-pill top, 8px) + 8px);
+      bottom: calc(anchor(--lj-pill top, anchor(--lj-hud top, 8px)) + 8px);
       max-width: min(328px, var(--lj-available));
       padding: 8px 12px;
       font-size: 12px;
@@ -161,6 +161,7 @@
       font-size: 12px;
     }
     .lj-hud {
+      anchor-name: --lj-hud;
       position: fixed;
       right: 16px;
       bottom: 16px;

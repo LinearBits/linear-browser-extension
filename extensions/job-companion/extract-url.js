@@ -58,7 +58,7 @@ export function registerExtractUrl() {
     'src',
     'ao',
   ]);
-  const ZIPRECRUITER_TRACKING = new Set(['lvk', 'tsid', 'mid', 'jid', 'campaign', 'ref', 'source']);
+  const ZIPRECRUITER_TRACKING = new Set(['lvk', 'tsid', 'mid', 'campaign', 'ref', 'source']);
   const APPLY_STEP_SEGMENT =
     /^(?:apply|application|applymanually|autofillwithresume|usemylastapplication)$/i;
   const JOB_BOARDS = new Set([
@@ -294,19 +294,29 @@ export function registerExtractUrl() {
         'pinpoint',
         'dover',
         'breezy',
-        'successfactors',
         'eightfold',
         'oraclecloud',
       ].includes(ats)
     ) {
       const cleanParts = parts.filter(
-        (part) => !/^(apply|c|o|j|jobs|job|positions|openings|postings|careers)$/i.test(part),
+        (part) => !/^(apply|new|c|o|j|jobs|job|positions|openings|postings|careers)$/i.test(part),
       );
       externalId =
         url.searchParams.get('jobReqId') ||
         url.searchParams.get('jobId') ||
+        (ats === 'eightfold' && url.searchParams.get('pid')) ||
         cleanParts.at(-1) ||
-        slug;
+        '';
+    } else if (ats === 'successfactors') {
+      // Employers share these hosts and number their jobs alike.
+      const requisition = url.searchParams.get('career_job_req_id');
+      const employer = url.searchParams.get('company');
+      externalId = requisition
+        ? [employer, requisition].filter(Boolean).join(':')
+        : url.searchParams.get('jobReqId') ||
+          url.searchParams.get('jobId') ||
+          parts.findLast?.((part) => /^\d+$/.test(part)) ||
+          '';
     } else if (ats === 'linkedin') {
       externalId = url.searchParams.get('currentJobId') || '';
       if (!externalId) {
@@ -325,7 +335,11 @@ export function registerExtractUrl() {
         slug.match(/(\d{6,})/)?.[1] ||
         '';
     } else if (ats === 'ziprecruiter') {
-      externalId = url.searchParams.get('job_id') || slug.match(/([a-zA-Z0-9_-]{8,})/)?.[1] || '';
+      externalId =
+        url.searchParams.get('job_id') ||
+        url.searchParams.get('jid') ||
+        (/\d/.test(slug) && slug.match(/([a-zA-Z0-9_-]{8,})/)?.[1]) ||
+        '';
     } else if (ats === 'dice') {
       externalId = slug.match(/([a-zA-Z0-9-]{8,})/)?.[1] || slug || '';
     } else if (ats === 'wellfound') {

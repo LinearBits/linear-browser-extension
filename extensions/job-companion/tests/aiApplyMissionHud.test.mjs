@@ -19,6 +19,8 @@ test('aiApplyStageInfo maps runner steps onto the 5-stage progress model', () =>
   assert.deepEqual(aiApplyStageInfo('open'), { index: 1, label: 'Open' });
   assert.deepEqual(aiApplyStageInfo('verify'), { index: 2, label: 'Sign in' });
   assert.deepEqual(aiApplyStageInfo('fill'), { index: 3, label: 'Fill' });
+  assert.deepEqual(aiApplyStageInfo('upload'), { index: 3, label: 'Fill' });
+  assert.deepEqual(aiApplyStageInfo('answers'), { index: 3, label: 'Fill' });
   assert.deepEqual(aiApplyStageInfo('review'), { index: 4, label: 'Review' });
   assert.deepEqual(aiApplyStageInfo('confirm'), { index: 5, label: 'Submitted' });
 });

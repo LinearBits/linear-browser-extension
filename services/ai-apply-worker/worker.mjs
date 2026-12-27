@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -17,6 +17,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** A setup problem the operator can fix, worded for the terminal. */
 class WorkerSetupError extends Error {}
+
+/** Chromium exited: no retry can bring this context back. */
+class BrowserClosedError extends Error {
+  constructor() {
+    super('The worker browser closed.');
+    this.name = 'BrowserClosedError';
+  }
+}
 
 // The API reads it as X-Companion-Version: the runner's minimum is enforced on every AI Apply route.
 export async function workerVersion() {
@@ -34,7 +42,9 @@ export function configuration(env = process.env, args = process.argv.slice(2)) {
   if (api.protocol !== 'https:' && !(api.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(api.hostname))) {
     throw new WorkerSetupError('The API requires HTTPS (loopback HTTP is allowed for local tests).');
   }
-  if (!env.AI_APPLY_TOKEN_FILE || !env.AI_APPLY_PROFILE_DIR) {
+  const tokenFile = env.AI_APPLY_TOKEN_FILE?.trim();
+  const profileDir = env.AI_APPLY_PROFILE_DIR?.trim();
+  if (!tokenFile || !profileDir) {
     throw new WorkerSetupError('Set AI_APPLY_TOKEN_FILE and AI_APPLY_PROFILE_DIR for this account.');
   }
   for (const arg of args) {
@@ -45,8 +55,8 @@ export function configuration(env = process.env, args = process.argv.slice(2)) {
   return {
     apiBase: api.origin,
     appBase: `${api.origin}/jobs`,
-    tokenFile: resolve(env.AI_APPLY_TOKEN_FILE),
-    profileDir: resolve(env.AI_APPLY_PROFILE_DIR),
+    tokenFile: resolve(tokenFile),
+    profileDir: resolve(profileDir),
     headed: args.includes('--headed'),
     resume: args.includes('--resume'),
     once: args.includes('--once'),
@@ -105,6 +115,11 @@ export function resolveJobCompanionDir(env = process.env) {
 export async function prepareExtension(directory, apiBase, env = process.env) {
   const parent = dirname(directory);
   await mkdir(parent, { recursive: true, mode: 0o700 });
+  // A worker killed while staging leaves its copy behind; only one worker owns this profile.
+  const stagingPrefix = `${basename(directory)}.staging-`;
+  for (const name of await readdir(parent)) {
+    if (name.startsWith(stagingPrefix)) await rm(join(parent, name), { recursive: true, force: true });
+  }
   const staging = `${directory}.staging-${process.pid}-${Date.now()}`;
   await mkdir(staging, { recursive: true, mode: 0o700 });
   try {
@@ -134,17 +149,27 @@ const PROFILE_BOUND_MESSAGE =
   'This browser profile belongs to another connection; set AI_APPLY_PROFILE_DIR to a new directory for this token.';
 
 export async function bindProfile(profileDir, apiBase, token) {
-  await mkdir(profileDir, { recursive: true, mode: 0o700 });
-  await chmod(profileDir, 0o700);
+  try {
+    await mkdir(profileDir, { recursive: true, mode: 0o700 });
+    await chmod(profileDir, 0o700);
+  } catch (error) {
+    throw new WorkerSetupError(
+      `Cannot use the profile directory ${profileDir} (${error.code}). Set AI_APPLY_PROFILE_DIR to a directory this user can write to.`,
+    );
+  }
   const binding = createHash('sha256').update(`${apiBase}\n${token}`).digest('hex');
   const file = join(profileDir, 'account-binding');
   try {
     await writeFile(file, binding, { flag: 'wx', mode: 0o600 });
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    if (await readFile(file, 'utf8') !== binding) {
-      throw new WorkerSetupError(PROFILE_BOUND_MESSAGE);
-    }
+    const saved = await readFile(file, 'utf8');
+    if (saved === binding) return;
+    // A crash or a full disk mid-write leaves the start of this same hash, not another account's.
+    if (!binding.startsWith(saved)) throw new WorkerSetupError(PROFILE_BOUND_MESSAGE);
+    // Without a saved hash, only a profile no browser has used yet is safe to claim.
+    if (!saved && existsSync(join(profileDir, 'browser'))) throw new WorkerSetupError(PROFILE_BOUND_MESSAGE);
+    await writeFile(file, binding, { mode: 0o600 });
   }
 }
 
@@ -186,6 +211,9 @@ async function readToken(file) {
   let text;
   try {
     text = await readFile(file, 'utf8');
+    if (process.platform !== 'win32' && (await stat(file)).mode & 0o077) {
+      console.warn(`Other users on this machine can read the connection token. Run: chmod 600 ${file}`);
+    }
   } catch (error) {
     throw new WorkerSetupError(`Cannot read the connection token file ${file} (${error.code}).`);
   }
@@ -216,6 +244,8 @@ export async function startWorker(config, chromium) {
     context = await chromium.launchPersistentContext(join(config.profileDir, 'browser'), {
       channel: 'chromium',
       headless: !config.headed,
+      // Playwright keeps every accepted download on disk until the browser closes.
+      acceptDownloads: false,
       chromiumSandbox: true,
       // Playwright would close Chromium before the runner can stop cleanly.
       handleSIGINT: false,
@@ -260,6 +290,11 @@ export async function startWorker(config, chromium) {
     throw error;
   }
 
+  let browserClosed = false;
+  context.on?.('close', () => {
+    browserClosed = true;
+  });
+
   const rawClose = typeof context.close === 'function' ? context.close.bind(context) : null;
   let closePromise = null;
   const close = () => {
@@ -294,6 +329,7 @@ export async function startWorker(config, chromium) {
       err.name = 'AbortError';
       throw err;
     }
+    if (browserClosed) throw new BrowserClosedError();
     let worker = context.serviceWorkers().find(isRunnerWorker);
     if (!worker) {
       const deadline = new AbortController();
@@ -388,6 +424,7 @@ export async function runWorkerLoop(
   let lastRunId = null;
   let consecutiveErrors = 0;
   let exitCode = 0;
+  let closeTimedOut = false;
   const isStopped = () => Boolean(stopSignal?.aborted);
   try {
     let command = config.resume ? 'resume' : 'tick';
@@ -398,6 +435,7 @@ export async function runWorkerLoop(
         consecutiveErrors = 0;
       } catch (error) {
         if (isStopped() || error?.name === 'AbortError') break;
+        if (error?.name === 'BrowserClosedError') throw error;
         consecutiveErrors += 1;
         logError(`AI Apply worker transient disconnect (${consecutiveErrors}/${maxConsecutiveErrors}); retrying.`);
         if (config.once) {
@@ -459,19 +497,12 @@ export async function runWorkerLoop(
               await worker.context?.close?.().catch(() => {});
             })();
       const outcome = await Promise.race([closeTarget.catch(() => {}), closeTimer.promise]);
-      if (outcome === 'timeout') {
-        const proc = worker.context?.browser?.()?.process?.();
-        try {
-          proc?.kill?.('SIGKILL');
-        } catch {
-          // Ignore force-kill errors.
-        }
-      }
+      closeTimedOut = outcome === 'timeout';
     } finally {
       closeTimer.cancel();
     }
   }
-  return { exitCode };
+  return { exitCode, closeTimedOut };
 }
 
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
@@ -492,19 +523,30 @@ export async function runUntilSignal(config, chromium, { signals = process, ...l
 async function main() {
   const config = configuration();
   const { chromium } = await import('playwright');
-  const { exitCode } = await runUntilSignal(config, chromium);
+  const { exitCode, closeTimedOut } = await runUntilSignal(config, chromium);
   if (exitCode) process.exitCode = exitCode;
+  // A hung Chromium keeps this process alive. Playwright kills its browser when the process exits.
+  if (closeTimedOut) process.exit();
 }
 
 // Only messages written here reach the terminal: a browser error can carry page or form text.
 export function failureMessage(error) {
   if (error instanceof WorkerSetupError) return error.message;
+  if (error instanceof BrowserClosedError) {
+    return 'The worker browser closed unexpectedly. Start the worker again with the same profile.';
+  }
   const text = String(error?.message || '');
   if (error?.code === 'ERR_MODULE_NOT_FOUND') {
     return 'Playwright is not installed. Run `npm ci --prefix services/ai-apply-worker`.';
   }
   if (text.includes("Executable doesn't exist")) {
     return 'Chromium is not installed. Run `npm --prefix services/ai-apply-worker run browser:install`.';
+  }
+  if (/missing X server|headed browser without having a XServer/i.test(text)) {
+    return '--headed needs a graphical session. Start the worker without it.';
+  }
+  if (text.includes('Chromium sandboxing failed')) {
+    return 'The Chromium sandbox could not start. Run the worker as an ordinary user, not as root.';
   }
   if (text.includes('ProcessSingleton')) {
     return 'Another worker is using this browser profile. Stop it, or set AI_APPLY_PROFILE_DIR to another directory.';
@@ -516,5 +558,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   main().catch((error) => {
     console.error(failureMessage(error));
     process.exitCode = 1;
+    // A browser that never closed would keep the failed worker running.
+    setTimeout(() => process.exit(), 1_000).unref();
   });
 }

@@ -224,7 +224,8 @@ test('an emptied outline stays empty while it is rewritten, and Done brings the 
 });
 
 test('one recorder outlives a change of script', async () => {
-  const mounted = vi.spyOn(window, 'removeEventListener');
+  const added = vi.spyOn(window, 'addEventListener');
+  const removed = vi.spyOn(window, 'removeEventListener');
   await open(OUTLINE, /Speak from points/);
   fireEvent.change(screen.getByRole('combobox', { name: 'Prompter script' }), {
     target: { value: 'action:new' },
@@ -233,6 +234,21 @@ test('one recorder outlives a change of script', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Speak from points/ }));
   await settle();
   expect(lead()).toBe('Second script');
-  // The recorder lets go of pagehide only when it unmounts, which ends a recording.
-  expect(mounted.mock.calls.filter(([type]) => type === 'pagehide')).toEqual([]);
+  // The recorder mounts before any script, so the first pagehide listener is its own. It lets go
+  // of it only when it unmounts, which ends a recording.
+  const recorder = added.mock.calls.find(([type]) => type === 'pagehide')?.[1];
+  expect(recorder).toBeTypeOf('function');
+  expect(removed.mock.calls.filter(([, listener]) => listener === recorder)).toEqual([]);
+});
+
+test('a save that fails is shown in the prompter itself, pinned or not', async () => {
+  await open('# Trick\n- Solve it in one pass\n- Order matters', /Speak from points/);
+  vi.mocked(chrome.runtime.sendMessage).mockResolvedValue({ ok: false } as never);
+  await press('a');
+  const input = screen.getByRole('textbox', { name: 'Add your take' });
+  fireEvent.change(input, { target: { value: 'One more thing' } });
+  await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }));
+  await press('n');
+  await settle();
+  expect(screen.getByRole('alert').textContent).toMatch(/could not save/);
 });

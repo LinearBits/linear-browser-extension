@@ -9,7 +9,6 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
     requestOrigins,
     isTrackedStatus,
     getCurrentTags,
-    selectedResumeSelection,
     rescanIfStale,
     render,
     recordRecentJob,
@@ -37,14 +36,13 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
   const importAiApply = ({ confirmNotSubmitted = false } = {}) =>
     withBusy('Importing & queuing AI Apply…', async () => {
       await requestOrigins([state.settings.apiBase]);
-      const resumeSel = selectedResumeSelection();
       const notes = elements.candidateNotes?.value?.trim() || '';
       const currentTags = getCurrentTags();
       const result = await send('importAndAiApply', {
         job: state.job,
         notes: notes || undefined,
         tags: currentTags.length ? currentTags : undefined,
-        ...resumeSel,
+        ...chosenResume(state),
         ...(confirmNotSubmitted ? { confirmNotSubmitted: true } : {}),
       });
       if (notes || currentTags.length) {
@@ -98,7 +96,7 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
           job: state.job,
           verifyActiveTab: true,
           refreshOnly: refreshing,
-          ...selectedResumeSelection(),
+          ...chosenResume(state),
           ...(!refreshing && (notes || currentTags.length) ? { notes, tags: currentTags } : {}),
         }).catch(rescanIfStale);
         render({ ...result, job: state.job, settings: state.settings });
@@ -126,7 +124,7 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
         const currentTags = getCurrentTags();
         const details = {
           verifyActiveTab: true,
-          ...selectedResumeSelection(),
+          ...chosenResume(state),
           ...(notes || currentTags.length ? { notes, tags: currentTags } : {}),
         };
         const result = await send('markApplied', { job: state.job, ...details }).catch(

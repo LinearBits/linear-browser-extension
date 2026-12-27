@@ -81,13 +81,17 @@ globalThis.LinearJobPopupUi = (() => {
       'aria-checked': String(Boolean(on)),
       'aria-labelledby': id,
       text: on ? 'On' : 'Off',
-      onclick: () => {
+      onclick: async () => {
         const next = control.getAttribute('aria-checked') !== 'true';
-        control.setAttribute('aria-checked', String(next));
-        control.textContent = next ? 'On' : 'Off';
-        onChange(next);
+        show(next);
+        // The switch goes back when the change could not be saved.
+        if ((await onChange(next)) === false) show(!next);
       },
     });
+    const show = (value) => {
+      control.setAttribute('aria-checked', String(value));
+      control.textContent = value ? 'On' : 'Off';
+    };
     return h(
       'div',
       { class: 'setting-row' },

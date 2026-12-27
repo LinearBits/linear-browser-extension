@@ -141,7 +141,8 @@ export function createStudioHandlers({ showPrompter, lastNormalWindowId }) {
         await chrome.storage.local.set({ [`${SCRIPT_PREFIX}${id}`]: script, [SELECTED_KEY]: id });
         return existing ? 'updated' : 'imported';
       });
-      if (message.openPrompter === true) await showPrompter();
+      // The script is saved by now; a prompter window that fails to open does not undo that.
+      if (message.openPrompter === true) await showPrompter().catch(() => {});
       return { ok: true, action };
     } catch {
       return { ok: false, error: 'Chrome could not import this script. Check extension storage.' };

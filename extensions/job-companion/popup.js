@@ -95,7 +95,13 @@ function currentJobKey() {
 }
 
 async function send(action, payload = {}) {
-  const response = await extensionApi.runtime.sendMessage({ ...payload, action });
+  let response;
+  try {
+    response = await extensionApi.runtime.sendMessage({ ...payload, action });
+  } catch (error) {
+    if (!/context invalidated|receiving end|message port|message channel/i.test(error?.message || '')) throw error;
+    throw new Error('Job Companion did not answer. Close this panel and open it again.', { cause: error });
+  }
   if (!response?.ok) {
     const error = new Error(response?.error || 'The extension could not complete that action.');
     if (response?.code) error.code = response.code;
@@ -111,9 +117,37 @@ function rescanIfStale(error) {
   throw error;
 }
 
+const shownJob = () => state.job?.canonicalUrl || state.job?.url || '';
+let runningAction = '';
+let waitingAction = null;
+
+// A different action pressed while one runs waits for its turn; the same one
+// pressed twice runs once.
+function waitForTurn(message, task) {
+  if (message === runningAction || message === waitingAction?.message) return null;
+  waitingAction?.resolve(null);
+  return new Promise((resolve) => {
+    waitingAction = { message, task, resolve, job: shownJob() };
+  });
+}
+
+function runWaitingAction() {
+  const next = waitingAction;
+  waitingAction = null;
+  if (!next) return false;
+  if (next.job && next.job !== shownJob()) {
+    setStatus('The page changed to another job, so that was not done. Try again.', 'warn');
+    next.resolve(null);
+    return false;
+  }
+  void withBusy(next.message, next.task).then(next.resolve);
+  return true;
+}
+
 async function withBusy(message, task) {
-  if (state.busy) return null;
+  if (state.busy) return waitForTurn(message, task);
   state.busy = true;
+  runningAction = message;
   elements.popupMain.setAttribute('aria-busy', 'true');
   setStatus(message);
   for (const id of busyControlIds) {
@@ -135,14 +169,13 @@ async function withBusy(message, task) {
     elements.retry.disabled = false;
     elements.applyEdits.disabled = false;
     syncControls();
-    tabScan.refreshIfPending();
+    if (!runWaitingAction()) tabScan.refreshIfPending();
   }
 }
 
 const { loadLearnFlags, loadBestResumeRecommendation, resetResumeRecommendation } =
   createPopupLoaders({
     state,
-    elements,
     send: (...args) => send(...args),
     serviceBase: (...args) => serviceBase(...args),
     storageGet,
@@ -269,7 +302,6 @@ const {
 });
 
 const {
-  selectedResumeSelection,
   loadResumes,
   loadInboxSummary,
   renderAiApply,
@@ -310,6 +342,7 @@ const {
   recordRecentJob,
   loadCustomRules,
   loadOutboxDetails,
+  loadDeadLetters,
   initTheme,
   applyTheme,
   applyAccent,
@@ -471,7 +504,6 @@ const { bindPrimaryActions } = globalThis.LinearJobPopupActions({
   requestOrigins,
   isTrackedStatus,
   getCurrentTags: () => currentTags,
-  selectedResumeSelection,
   rescanIfStale,
   render,
   recordRecentJob,
@@ -523,6 +555,7 @@ async function initialize() {
     controllers.loadHome?.().catch(() => {});
     await loadRecentJobs().catch(() => renderRecentJobs());
     maybeShowWhatsNew().catch(() => {});
+    loadDeadLetters();
     refreshTelemetry().catch(() => {});
     loadWeeklyGoal()
       .then(() => renderToday())

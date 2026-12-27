@@ -330,8 +330,9 @@ export function createAiApplyTransport({
     const confirmationSnippet = aiApplyText(meta?.snippet || confirmation, 500);
     const body = {
       outcome,
-      reason: aiApplyText(reason, 200),
+      reason: aiApplyText(reason, 300),
       confirmation: aiApplyText(confirmation, 500),
+      ...(meta?.missingFile && !uncertain ? { missingFile: meta.missingFile } : {}),
       ...(outcome === 'submitted' && confirmationUrl ? { confirmationUrl } : {}),
       ...(outcome === 'submitted' && confirmationSnippet ? { confirmationSnippet } : {}),
     };
@@ -358,9 +359,9 @@ export function createAiApplyTransport({
     return answer;
   }
 
-  async function handOff(ctx, reason, step, detail) {
+  async function handOff(ctx, reason, step, detail, meta = {}) {
     await sendEvent(ctx, step, detail);
-    await finish(ctx, 'needs_user', reason, '');
+    await finish(ctx, 'needs_user', reason, '', meta);
     await tabs.focusTab(ctx);
     await tabs.notifyNeedsUser(ctx, '', reason);
     throw new AiApplyStop('handoff');

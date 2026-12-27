@@ -4,7 +4,7 @@ import { isRecord } from './background-helpers.js';
 import { isSealedToken } from './background-token-vault.js';
 import { ADOPTED_KEYS, DEVICE_SITE_KEYS } from './background-constants.js';
 import { SITES_ALARM } from './background-sites.js';
-import { NUDGE_ALARM, SPRINT_ALARM } from './background-toolkit.js';
+import { NUDGES_KEY, NUDGE_ALARM, SPRINT_ALARM, SPRINT_KEY } from './background-toolkit.js';
 
 function captureModeOf(value) {
   return value === 'automatic' || value === 'ask' ? value : 'manual';
@@ -485,10 +485,20 @@ export function createSettingsManager(deps) {
         }
         for (const [key, reminder] of Object.entries(scoped.linearJobReminders || {})) {
           const when = Date.parse(reminder?.targetDate || '');
-          if (when > Date.now()) {
-            extensionApi.alarms?.create?.(`${REMINDER_ALARM_PREFIX}${key}`, { when });
+          if (when > Date.now() || reminder?.ring) {
+            extensionApi.alarms?.create?.(`${REMINDER_ALARM_PREFIX}${key}`, {
+              when: Math.max(when, Date.now() + 1000),
+            });
           }
         }
+        // The other timers follow the account too: ringing once sets the next time.
+        if (scoped[NUDGES_KEY]?.length)
+          extensionApi.alarms?.create?.(NUDGE_ALARM, { when: Date.now() + 1000 });
+        else await extensionApi.alarms?.clear?.(NUDGE_ALARM);
+        const sprintEnds = Number(scoped[SPRINT_KEY]?.endsAt) || 0;
+        if (sprintEnds > Date.now())
+          extensionApi.alarms?.create?.(SPRINT_ALARM, { when: sprintEnds });
+        else await extensionApi.alarms?.clear?.(SPRINT_ALARM);
       } else {
         const tokenChanged = next.connectionToken !== current.connectionToken;
         if (tokenChanged && current.connectionToken && aiApplyRunBusy(stored[AI_APPLY_STATE_KEY])) {

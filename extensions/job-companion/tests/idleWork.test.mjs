@@ -43,7 +43,7 @@ function lifecycle(storage = {}) {
     registerSurfaceListeners() {},
     aiApplyRunner: { resume: noop },
     telemetry: { resume: noop },
-    liveSync: {},
+    liveSync: { connectOpenPages: noop },
     pairing: {},
     capture: {},
     sites: { remind: noop },

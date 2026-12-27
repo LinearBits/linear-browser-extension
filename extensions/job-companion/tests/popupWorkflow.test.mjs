@@ -242,3 +242,50 @@ test('inline pairing banner confirms pending connection when confirmation window
   assert.deepEqual(confirmed, [{ id: 'pair-inline-1', accept: true }]);
   assert.equal($('pendingPairingBanner').hidden, true);
 });
+
+test('a job in progress can be marked applied from Role and from Home', async (t) => {
+  const { $, actions } = await mount(t, {
+    inspect: () => ({ job, status: { status: 'in_progress', application: { id: 'app-1' } } }),
+    markApplied: () => ({ status: 'applied' }),
+  });
+  assert.equal($('applied').hidden, false);
+  assert.equal($('applied').disabled, false);
+  assert.equal($('homeJobAction').textContent, 'Mark applied');
+  assert.equal($('homeJobAction').disabled, false);
+  $('homeJobAction').click();
+  await tick();
+  assert.equal(actions.includes('markApplied'), true);
+  await tick();
+  assert.equal($('applied').hidden, true);
+});
+
+test('updates that failed to sync show as soon as the panel opens, and when one fails later', async (t) => {
+  const { $, changed } = await mount(t, { getDeadLetters: () => ({ items: [{ id: 'op-1', title: 'Role' }] }) });
+  assert.equal($('tab-home').getAttribute('aria-selected'), 'true');
+  assert.equal($('deadLetterBanner').hidden, false);
+  assert.match($('deadLetterBannerText').textContent, /^1 update failed to sync/);
+  changed({ linearJobOutbox: { newValue: [] } }, 'local');
+  changed({ linearJobDeadLetters: { newValue: [{ id: 'op-1' }, { id: 'op-2' }] } }, 'local');
+  assert.match($('deadLetterBannerText').textContent, /^2 updates failed to sync/);
+  assert.match($('outbox').className, /chip-danger/);
+  changed({ linearJobDeadLetters: {} }, 'local');
+  assert.equal($('deadLetterBanner').hidden, true);
+});
+
+test('a clearance posting says what it asks for and claims no conflict with the profile', async (t) => {
+  const { $ } = await mount(t, {
+    getCompanionBootstrap: () => ({ profileSummary: { requiresSponsorship: false } }),
+    inspect: () => ({
+      job: {
+        ...job,
+        insights: { policySignals: { sponsorship: 'no', clearance: 'secret', citizenshipRequired: true } },
+      },
+      status: 'untracked',
+    }),
+  });
+  assert.equal($('policyRadarBadge').textContent, 'Check');
+  assert.equal($('policyRadarAlert').hidden, false);
+  assert.equal($('policyRadarAlert').textContent, 'This posting asks for citizenship and a security clearance.');
+  assert.doesNotMatch($('policyRadarAlert').className, /danger/);
+  assert.equal($('policyRadarCard').nextElementSibling === $('insightsPanel'), false);
+});

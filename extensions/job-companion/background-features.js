@@ -203,6 +203,8 @@ export function createBackgroundFeatures(deps) {
     exportApplicationData,
     setFollowUpReminder: local.setFollowUpReminder,
     clearFollowUpReminder: local.clearFollowUpReminder,
+    alignReminder: local.alignReminder,
+    trackedAppIdIn: local.trackedAppIdIn,
     readBootstrapCache: resume.readBootstrapCache,
   });
 

@@ -1057,6 +1057,21 @@ test('Studio can open the prompter with the sent script', async () => {
   assert.equal(prompterTab.url, 'chrome-extension://test/prompter.html?surface=compact');
 });
 
+test('a script that was saved is reported as saved even when the prompter cannot open', async () => {
+  await chrome.windows.remove(session.capturePrompterWindowId).catch(() => {});
+  await flush();
+  const { create } = chrome.windows;
+  chrome.windows.create = async () => {
+    throw new Error('No window');
+  };
+  try {
+    const result = await fromStudio({ type: 'import-studio-script', payload, openPrompter: true });
+    assert.equal(result.ok, true);
+  } finally {
+    chrome.windows.create = create;
+  }
+});
+
 test("a script sent from the Video Studio's root page keeps a path the prompter accepts", async () => {
   const selected = local.captureSelectedScriptV2;
   local.studioUrl = 'http://localhost:4410/creatives';

@@ -9,6 +9,7 @@ import {
 import { createPortal } from 'react-dom';
 import { HIGHLIGHT_COLORS } from '@linearbits/recording-tools';
 import { loadTeleprompterSettings, persistTeleprompterSettings } from './teleprompterSettings';
+import { useSharedCountIn } from './useSharedCountIn';
 import type {
   TeleprompterSettings,
   YouTubeScriptItem,
@@ -101,6 +102,7 @@ export function TeleprompterModal({
     const loaded = loadTeleprompterSettings();
     return initialWindowMode ? { ...loaded, windowMode: initialWindowMode } : loaded;
   });
+  useSharedCountIn(setSettings);
   const opaqueThemeRef = useRef<TeleprompterSettings['theme']>(
     settings.theme === 'transparent' ? 'studio-dark' : settings.theme,
   );

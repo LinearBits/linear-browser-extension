@@ -1,10 +1,10 @@
 import { createSpeechSession, type Recognizer } from '@linearbits/recording-tools/browser-media';
 import { useEffect, useRef, useState } from 'react';
-import { speechRecognitionCtor } from '../teleprompter/teleprompterModalHelpers';
+import { speechBlocked, speechRecognitionCtor } from '../teleprompter/teleprompterModalHelpers';
 import { contentWords, isHeard } from './heard';
 import type { PointGroup } from './outline';
 
-export type PointsVoiceState = 'off' | 'listening' | 'paused' | 'unavailable';
+export type PointsVoiceState = 'off' | 'listening' | 'paused' | 'blocked' | 'unavailable';
 
 const HEARD_WORDS = 120;
 
@@ -49,8 +49,8 @@ export function usePointsVoice({
     const session = createSpeechSession({
       create: () => new SpeechRecognition() as Recognizer,
       onStart: () => setState('listening'),
-      onPause: () => setState('paused'),
-      onError: () => setState('paused'),
+      onPause: () => setState((current) => (current === 'blocked' ? current : 'paused')),
+      onError: (error) => setState(speechBlocked(error) ? 'blocked' : 'paused'),
       restartDelay: (attempt) => (attempt > 5 ? null : Math.min(4000, 250 * 2 ** (attempt - 1))),
       onResult({ spoken, finals }) {
         const now = latest.current;

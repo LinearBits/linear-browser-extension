@@ -326,7 +326,7 @@ export function TeleprompterReviewDrawers({
                   .filter(Boolean)
                   .slice(0, 28)
                   .map((word, idx) => {
-                    const cleanWord = word.replace(/^[^\w]+|[^\w]+$/g, '') || word;
+                    const cleanWord = word.replace(/^[^\p{L}\p{N}_]+|[^\p{L}\p{M}\p{N}_]+$/gu, '') || word;
                     return (
                       <button
                         key={`${idx}-${word}`}

@@ -208,17 +208,22 @@ export function registerSectionFiller() {
     const parts = (value) => {
       const match = /^(\d{4})(?:-(\d{1,2}))?/.exec(String(value || ''));
       if (!match) return null;
-      const month = match[2] ? Math.min(12, Math.max(1, Number(match[2]))) : 1;
-      return { year: match[1], month, mm: String(month).padStart(2, '0') };
+      // A saved year alone has no month, and "January" would be a made-up answer.
+      const month = match[2] ? Math.min(12, Math.max(1, Number(match[2]))) : 0;
+      return { year: match[1], month, mm: month ? String(month).padStart(2, '0') : '' };
     };
     const dateText = (el, date) => {
       const type = String(el.type || '').toLowerCase();
       const sig = sigOf(el);
+      const hint = String(el.getAttribute('placeholder') || '').toLowerCase();
+      if (!date.month)
+        return /^(month|date)$/.test(type) || /\bmonth\b/.test(sig) || hint.includes('mm')
+          ? ''
+          : date.year;
       if (type === 'month') return `${date.year}-${date.mm}`;
       if (type === 'date') return `${date.year}-${date.mm}-01`;
       if (/\bmonth\b/.test(sig) && !/\byear\b/.test(sig)) return date.mm;
       if (/\byear\b/.test(sig) && !/\bmonth\b/.test(sig)) return date.year;
-      const hint = String(el.getAttribute('placeholder') || '').toLowerCase();
       if (/yyyy\s*-\s*mm/.test(hint)) return `${date.year}-${date.mm}`;
       if (/mm\s*\/\s*dd\s*\/\s*yyyy/.test(hint)) return `${date.mm}/01/${date.year}`;
       return `${date.mm}/${date.year}`;
@@ -227,7 +232,7 @@ export function registerSectionFiller() {
       const options = fe.selectOptions(el);
       if (date) {
         const monthName = MONTHS[date.month - 1];
-        const month = options.find(({ text, value }) => {
+        const month = monthName && options.find(({ text, value }) => {
           const label = fe.norm(text);
           return (
             label === monthName ||
@@ -271,6 +276,8 @@ export function registerSectionFiller() {
           }
           const date = role === 'start' || role === 'end' ? parts(entry[`${role}Date`]) : null;
           if ((role === 'start' || role === 'end') && !date) continue;
+          const text = date && kind !== 'select' ? dateText(el, date) : '';
+          if (date && kind !== 'select' && !text) continue;
           const wanted = date ? '' : String(value[role] || '').trim();
           if (!date && !wanted) continue;
           let done = false;
@@ -278,9 +285,9 @@ export function registerSectionFiller() {
             const option = optionFor(el, wanted, date);
             done = Boolean(option) && (await ctx.select(el, option, meta));
           } else if (kind === 'listbox') {
-            done = await ctx.listbox(el, date ? dateText(el, date) : wanted, meta);
+            done = await ctx.listbox(el, text || wanted, meta);
           } else if (kind === 'text' || kind === 'textarea') {
-            done = await ctx.text(el, date ? dateText(el, date) : wanted, meta);
+            done = await ctx.text(el, text || wanted, meta);
           }
           if (done) count += 1;
         }

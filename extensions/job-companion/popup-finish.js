@@ -98,7 +98,7 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     const answer = document.createElement('textarea');
     answer.rows = 2;
     answer.dataset.role = 'answer';
-    answer.value = suggestion.answer;
+    answer.value = suggestion.typed ?? suggestion.answer;
     answer.placeholder = 'No draft. Type an answer to fill it.';
     answer.setAttribute('aria-label', `Answer for ${title.textContent}`);
     const meta = document.createElement('div');
@@ -107,8 +107,9 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.dataset.role = 'use';
-    box.checked = Boolean(suggestion.answer);
-    use.append(box, ' Fill this answer');
+    box.checked = suggestion.use ?? Boolean(suggestion.answer);
+    use.className = 'inline-check';
+    use.append(box, 'Fill this answer');
     meta.append(use);
     if (suggestion.answer) meta.append(pill(SOURCE_LABELS[suggestion.source] || suggestion.source || 'Draft'));
     li.append(answer, meta);
@@ -195,22 +196,6 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(at);
   };
 
-  function selectedResumeBody() {
-    const raw = String(
-      state.resumeChoice ||
-        elements.applyResumeSelect?.value ||
-        state.activeResumeId ||
-        state.bootstrap?.activeResumeId ||
-        '',
-    ).trim();
-    if (!raw) return {};
-    const [resumeId, resumeVariantId] = raw.includes('::') ? raw.split('::', 2) : [raw, ''];
-    return {
-      ...(resumeId ? { resumeId } : {}),
-      ...(resumeVariantId ? { resumeVariantId } : {}),
-    };
-  }
-
   const smartFillAndAttach = () =>
     withBusy('Running Smart Fill & Attach…', async () => {
       await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
@@ -221,19 +206,18 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       });
       const filled = Number(fillRes?.count || 0);
 
-      const { resumeId = '', resumeVariantId = '' } = selectedResumeBody();
-      const combinedResume = resumeVariantId ? `${resumeId}::${resumeVariantId}` : resumeId;
+      const resumeId = resumeInUse(state);
       let attachErr = '';
       const attachRes = await send('formAssist', {
         op: 'attach',
-        resumeId: combinedResume,
+        resumeId,
       }).catch((err) => {
         attachErr = err?.message || '';
         return { fields: [], report: null };
       });
       const attached = Array.isArray(attachRes?.fields) ? attachRes.fields : [];
       if (attached.some((f) => f.role === 'resume') && resumeId) {
-        globalThis.__applyStudio?.markAttached?.({ resumeId, resumeVariantId });
+        globalThis.__applyStudio?.markAttached?.(resumeFields(resumeId));
       }
 
       let nextReport = attachRes?.report || (await send('formAssist', { op: 'report', refresh: true }).catch(() => null))?.report || report;
@@ -264,27 +248,57 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       };
     });
 
-  const markAppliedWithFollowUp = (days, customIso = '') =>
-    withBusy(days ? `Marking applied & scheduling +${days}d follow-up…` : 'Marking applied & scheduling follow-up…', async () => {
+  function followUpTime(days, customIso) {
+    if (customIso) return new Date(customIso).toISOString();
+    const at = new Date(Date.now() + days * 86_400_000);
+    at.setHours(9, 0, 0, 0);
+    return at.toISOString();
+  }
+
+  // The application is already sent: only the date changes, never its stage,
+  // its applied date or the résumé on record.
+  async function moveFollowUp(nextFollowUpAt) {
+    const result = await send('setFollowUpReminder', {
+      job: state.job,
+      targetDate: nextFollowUpAt,
+      applicationId: state.application?.id || '',
+    });
+    state.application = { ...(state.application || {}), nextFollowUpAt };
+    syncFollowUpDateUi(nextFollowUpAt);
+    globalThis.__applyStudio?.renderAppliedState?.();
+    const message = `Follow-up set for ${formatShort(nextFollowUpAt)}.`;
+    const caveat = result?.conflict
+      ? ' Linear Jobs has newer changes to this role. Review them under Notes.'
+      : result?.rejected
+        ? ' Linear Jobs did not accept it. Review it under Failed updates.'
+        : result?.queued
+          ? ' Saved locally · will sync.'
+          : '';
+    return { message: `${message}${caveat}`, kind: caveat ? 'warn' : 'ok' };
+  }
+
+  const markAppliedWithFollowUp = (days, customIso = '') => {
+    const alreadySent = canSetFollowUp(state.currentStatus);
+    const busy = alreadySent
+      ? 'Setting your follow-up…'
+      : days
+        ? `Marking applied & scheduling +${days}d follow-up…`
+        : 'Marking applied & scheduling follow-up…';
+    return withBusy(busy, async () => {
       if (!state.job) throw new Error('Inspect a role page first.');
       if (state.checkingStatus) throw new Error('Still checking your pipeline. Try again in a moment.');
       await requestOrigins([state.settings.apiBase]);
-      const targetAt = customIso ? new Date(customIso) : new Date(Date.now() + (days || 3) * 86_400_000);
-      if (!customIso) targetAt.setHours(9, 0, 0, 0);
-      const nextFollowUpAt = targetAt.toISOString();
+      const nextFollowUpAt = followUpTime(days || 3, customIso);
+      if (alreadySent) return moveFollowUp(nextFollowUpAt);
       const nextAction = days
         ? `Follow up ${days} days after applying`
         : `Follow up on ${formatShort(nextFollowUpAt)}`;
       const notes = elements.candidateNotes?.value?.trim() || '';
-      const chosen = selectedResumeBody();
-      const attached = state.lastAttachedResume;
-      const resumeSelection = attached?.resumeId
-        ? { resumeId: attached.resumeId, ...(attached.resumeVariantId ? { resumeVariantId: attached.resumeVariantId } : {}) }
-        : chosen;
+      const chosen = chosenResume(state);
       const result = await send('markApplied', {
         job: state.job,
         verifyActiveTab: true,
-        ...resumeSelection,
+        ...chosen,
         ...(notes ? { notes } : {}),
         nextFollowUpAt,
         nextAction,
@@ -300,10 +314,13 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         ...(result?.application || {}),
         id: result?.application?.id || result?.applicationId || state.application?.id || '',
         status: result?.status || 'applied',
-        appliedAt: result?.application?.appliedAt || new Date().toISOString(),
+        appliedAt:
+          result?.application?.appliedAt || state.application?.appliedAt || new Date().toISOString(),
         nextFollowUpAt,
         nextAction,
-        ...resumeSelection,
+        ...(chosen.resumeId
+          ? { resumeId: chosen.resumeId, resumeVariantId: chosen.resumeVariantId || '' }
+          : {}),
       };
       ctx.render?.({
         ...result,
@@ -314,28 +331,33 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
       });
       syncFollowUpDateUi(nextFollowUpAt);
       globalThis.__applyStudio?.renderAppliedState?.();
+      const date = formatShort(nextFollowUpAt);
+      const stage = mergedApp.status;
       return {
-        message: `Marked Applied · follow-up set for ${formatShort(nextFollowUpAt)}.`,
+        message:
+          stage === 'applied'
+            ? `Marked Applied · follow-up set for ${date}.`
+            : `Follow-up set for ${date}. The stage is still ${POPUP_STATUS_LABELS[stage] || stage}.`,
         kind: result?.queued ? 'warn' : 'ok',
       };
     });
+  };
 
   // The résumé goes to the upload slot of the document the person is working
   // in, or to an upload they picked.
   const attach = (target = null) =>
     withBusy('Attaching your résumé…', async () => {
       await requestOrigins([state.settings.apiBase, ...(state.job?.embeddedAtsOrigins || [])]);
-      const sel = selectedResumeBody();
-      const combinedResume = sel.resumeVariantId ? `${sel.resumeId}::${sel.resumeVariantId}` : sel.resumeId || '';
+      const resumeId = resumeInUse(state);
       const res = await send('formAssist', {
         op: 'attach',
-        resumeId: combinedResume,
+        resumeId,
         ...(target ? { key: target.key, documentId: target.documentId, pageUrl: target.pageUrl } : {}),
       });
       render(res.report);
       const attachedResume = (res.fields || []).some((field) => field.role === 'resume');
-      if (attachedResume && sel.resumeId) {
-        globalThis.__applyStudio?.markAttached?.(sel);
+      if (attachedResume && resumeId) {
+        globalThis.__applyStudio?.markAttached?.(resumeFields(resumeId));
       }
       const names = { resume: 'résumé', cover: 'cover letter' };
       const parts = (res.fields || []).map(
@@ -394,10 +416,10 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         const res = await send('formAssist', { op: 'answer', answers });
         for (const item of answers) suggestions.delete(`${item.documentId}|${item.key}`);
         render(res.report);
-        return {
-          message: `Filled ${res.count || 0} of ${answers.length} answer${answers.length === 1 ? '' : 's'}.`,
-          kind: res.count === answers.length ? 'ok' : 'warn',
-        };
+        const filled = `Filled ${res.count || 0} of ${answers.length} answer${answers.length === 1 ? '' : 's'}.`;
+        const left = answers.map(({ answer }) => globalThis.LinearJobKit?.unfinishedField?.(answer)).find(Boolean);
+        if (left) return { message: `${filled} Replace ${clip(left, 60)} before you submit.`, kind: 'warn' };
+        return { message: filled, kind: res.count === answers.length ? 'ok' : 'warn' };
       }),
     );
     ui.save?.addEventListener('click', () =>
@@ -405,9 +427,25 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         const res = await send('formAssist', { op: 'saveAnswers' });
         savable = 0;
         render(res.report || report);
-        return { message: `Saved ${res.saved || 0} answers to your library.`, kind: 'ok' };
+        const { tooLong = 0, unfinished = 0 } = res.refused || {};
+        const notes = [
+          `Saved ${res.saved || 0} answer${res.saved === 1 ? '' : 's'} to your library.`,
+          tooLong && `${tooLong} ${tooLong === 1 ? 'is' : 'are'} over 2,000 characters, so not saved.`,
+          unfinished && `${unfinished} still ${unfinished === 1 ? 'has' : 'have'} words to fill in, so not saved.`,
+        ].filter(Boolean);
+        return { message: notes.join(' '), kind: notes.length > 1 ? 'warn' : 'ok' };
       }),
     );
+    // The list is drawn again after every fill and check: what the person typed
+    // or unchecked has to come back with it.
+    ui.list?.addEventListener('input', (event) => {
+      const item = itemFor(event.target);
+      const draft = item ? suggestions.get(idOf(item)) : null;
+      if (!draft) return;
+      const { role } = event.target.dataset;
+      if (role === 'answer') draft.typed = event.target.value;
+      else if (role === 'use') draft.use = event.target.checked;
+    });
     ui.list?.addEventListener('click', (event) => {
       const button = event.target.closest?.('[data-action]');
       const item = button ? itemFor(button) : null;

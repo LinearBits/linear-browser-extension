@@ -22,6 +22,7 @@ export function registerAiApplyPageActions() {
       queryAll,
       controlText,
       signatureOf,
+      keyFor,
       typeInto,
       setChecked,
       findScope,
@@ -32,7 +33,7 @@ export function registerAiApplyPageActions() {
     const {
       SIGNATURE_RE,
       VERIFY_EMAIL,
-      successMatches,
+      successPhrases,
       detectConfirmation,
       detectCaptcha,
       detectBlocked,
@@ -311,6 +312,7 @@ export function registerAiApplyPageActions() {
       return { ok: true, clicked: Boolean(button) };
     };
 
+    const uploads = (root) => fileInputs(root, { resumeKey: String(options.resumeKey || '') });
     const runScopeCommand = () => {
       for (const old of queryAll(`[${SCOPE_ATTR}]`)) old.removeAttribute(SCOPE_ATTR);
       const scope = findScope();
@@ -320,7 +322,7 @@ export function registerAiApplyPageActions() {
         ok: true,
         scopeSelector: `[${SCOPE_ATTR}]`,
         fields: scope.fields.length,
-        files: fileInputs(scope.el).map(({ el, role, label, required }) => ({
+        files: uploads(scope.el).map(({ el, role, label, required }) => ({
           role,
           label,
           required,
@@ -332,9 +334,11 @@ export function registerAiApplyPageActions() {
 
     const runAttachCommand = async () => {
       const root = markedScope() || document.body;
-      const attached = attachFiles(fileInputs(root), options.files).map((item) => item.role);
+      const attached = attachFiles(uploads(root), options.files);
+      const resume = attached.find((item) => item.role === 'resume');
+      const resumeKey = resume ? keyFor(resume.el, 'file') : '';
       if (attached.length) await settle();
-      return { attached };
+      return { attached: attached.map((item) => item.role), resumeKey };
     };
 
     const runAdvanceCommand = async () => {
@@ -344,10 +348,11 @@ export function registerAiApplyPageActions() {
         controls.find((item) => item.kind === 'next') ||
         controls.find((item) => item.kind === 'submit');
       if (!pick) return { kind: '', clicked: '' };
-      if (options.dryRun) return { kind: pick.kind, label: pick.label, disabled: pick.disabled };
+      const baseline = successPhrases(getBodyText()).map(({ phrase }) => phrase);
+      if (options.dryRun)
+        return { kind: pick.kind, label: pick.label, disabled: pick.disabled, baseline };
       if (pick.disabled) return { kind: pick.kind, label: pick.label, disabled: true, clicked: '' };
       const fingerprintBefore = fingerprint();
-      const baseline = successMatches();
       pick.el.click();
       await settle();
       const fingerprintAfter = fingerprint();

@@ -87,11 +87,13 @@ export function createAiApplySurface({
     ]);
     let status = aiApplyIsRecord(state.lastStatus) ? state.lastStatus : null;
     let error = '';
+    let needsReconnect = false;
     if (refresh && settings?.connectionToken) {
       try {
         status = await fetchStatus();
       } catch (failure) {
         error = aiApplyText(failure?.message, 160);
+        needsReconnect = Number(failure?.status) === 401;
       }
       state = await readState();
     }
@@ -140,6 +142,7 @@ export function createAiApplySurface({
         : {}),
       appUrl: `${settings?.appBase || 'https://linearbits.com/jobs'}/apply/ai`,
       ...(error ? { error } : {}),
+      ...(needsReconnect ? { needsReconnect } : {}),
     };
   }
 
@@ -156,7 +159,9 @@ export function createAiApplySurface({
       await writeState({ pausedUntil: 0 });
     }
     tick().catch(() => {});
-    return getState({ refresh: true });
+    const started = await getState({ refresh: true });
+    if (started.needsReconnect) throw new Error(aiApplyHandOffText('reconnect', { surface }));
+    return started;
   }
 
   /** The opt-in proof screenshots switch; on needs Chrome's <all_urls> grant first. */
@@ -186,6 +191,9 @@ export function createAiApplySurface({
       } catch (error) {
         if (aiApplyIsScopeError(error)) throw new Error(AI_APPLY_SCOPE_MESSAGE);
         if (aiApplyIsUpgradeError(error)) throw new Error(AI_APPLY_UPDATE_MESSAGE);
+        if (Number(error?.status) === 401) {
+          throw new Error(aiApplyHandOffText('reconnect', { surface }));
+        }
       }
       if (status?.entitled === false) {
         await writeState({ enabled: false, pauseReason: 'pro' });
@@ -205,10 +213,12 @@ export function createAiApplySurface({
       if (runImmediately) tick().catch(() => {});
     } else {
       await writeState({ enabled: false, resumeAfterUpdate: false });
-      // An unsent finish keeps its alarm while AI Apply is off: until it reaches
-      // the server it holds the run, and with it Disconnect and account changes.
+      // A run being stopped, or an unsent finish, keeps the alarm while AI Apply is
+      // off: until its finish reaches the server it holds the run, and with it
+      // Disconnect and account changes. The next tick clears the alarm.
       const current = getCurrent();
-      if ((await readState()).pendingFinish) {
+      const state = await readState();
+      if (state.pendingFinish || state.active || current) {
         api.alarms?.create?.(AI_APPLY_ALARM_NAME, { periodInMinutes: 1 });
         if (runImmediately && !current) tick().catch(() => {});
       } else {
@@ -229,7 +239,7 @@ export function createAiApplySurface({
   async function resume({ updated = false } = {}) {
     await releaseUpdatePause({ updated }).catch(() => false);
     const state = await readState();
-    if (state.enabled === true || state.pendingFinish) {
+    if (state.enabled === true || state.pendingFinish || state.active) {
       api.alarms?.create?.(AI_APPLY_ALARM_NAME, { periodInMinutes: 1 });
       void tick().catch(() => {});
     }
