@@ -2146,8 +2146,7 @@ describe('AI Apply runner', () => {
 
   describe('after a Submit that shows nothing at once', () => {
     const applyUrl = 'https://careers.acme.test/apply';
-    const THANKS =
-      '<h1>Thank you for applying</h1><p>Your application has been submitted.</p>';
+    const THANKS = '<h1>Thank you for applying</h1><p>Your application has been submitted.</p>';
     const run = async (afterSubmit: (doc: any) => void) => {
       let submitCount = 0;
       let submittedAt = 0;
@@ -2364,7 +2363,9 @@ describe('AI Apply runner', () => {
   });
 
   it('keeps an ended run ended when a heartbeat answers late', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const timers = vi.spyOn(globalThis, 'setInterval');
     let release = () => {};
     let holding = false;
@@ -2403,7 +2404,9 @@ describe('AI Apply runner', () => {
   });
 
   it('starts again at once when turned back on during a pause', async () => {
-    const server = createServer({ claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }) });
+    const server = createServer({
+      claim: claimFor({ applyUrl: GREENHOUSE_URL, ats: 'greenhouse' }),
+    });
     const { browser, runner } = harness(greenhouseSite({}), server);
     Object.assign(browser.store[AI_APPLY_STATE_KEY], {
       pausedUntil: Date.now() + 60 * 60 * 1000,
@@ -2880,7 +2883,11 @@ describe('AI Apply page routine', () => {
       const { result } = await run('https://careers.acme.test/jobs/1', html, 'inspect');
       expect(result).toMatchObject({ kind: 'unknown', jobClosed: true });
     }
-    const open = await run('https://careers.acme.test/jobs/1', '<h1>Closing the loop</h1>', 'inspect');
+    const open = await run(
+      'https://careers.acme.test/jobs/1',
+      '<h1>Closing the loop</h1>',
+      'inspect',
+    );
     expect(open.result.jobClosed).toBe(false);
   });
 
@@ -2957,7 +2964,8 @@ describe('AI Apply page routine', () => {
   });
 
   it('does not take a thank-you note that was there before Submit for a confirmation', async () => {
-    const note = '<h2>Thank you for your application interest</h2><p>Your application has been received once you press Submit.</p>';
+    const note =
+      '<h2>Thank you for your application interest</h2><p>Your application has been received once you press Submit.</p>';
     const form = `<form aria-label="Job application"><label for="name">Full name</label><input id="name" name="name" required>
       <button type="submit">Submit application</button></form>`;
     const url = 'https://careers.acme.test/jobs/1/apply';
@@ -2965,9 +2973,8 @@ describe('AI Apply page routine', () => {
     const { baseline } = before.result;
     expect(baseline.length).toBeGreaterThan(0);
     const inspect = async (html: string, input: any) =>
-      (
-        await run(url, html, 'inspect', { afterSubmit: true, successBaseline: baseline, ...input })
-      ).result.confirmation;
+      (await run(url, html, 'inspect', { afterSubmit: true, successBaseline: baseline, ...input }))
+        .result.confirmation;
     expect(await inspect(note + form, {})).toBeFalsy();
     expect(await inspect(note + form, { submitNavigated: true })).toBeFalsy();
     expect(
@@ -3933,7 +3940,10 @@ describe('AI Apply runner Phase 2 controls', () => {
       const site: Site = (url) => {
         const page = base(url) as any;
         return page?.html
-          ? { ...page, html: page.html.replace('<button type="submit"', `${field}<button type="submit"`) }
+          ? {
+              ...page,
+              html: page.html.replace('<button type="submit"', `${field}<button type="submit"`),
+            }
           : page;
       };
       const { runner } = harness(site, server);
