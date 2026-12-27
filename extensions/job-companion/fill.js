@@ -347,6 +347,11 @@ export function undoLastAutofill() {
               st.el.click();
             continue;
           }
+          // React hears a checkbox only through its click; a radio cannot be clicked off.
+          if (st.el.type === 'checkbox') {
+            if (st.el.checked !== Boolean(st.checked)) st.el.click();
+            if (st.el.checked === Boolean(st.checked)) continue;
+          }
           setNative(st.el, 'checked', Boolean(st.checked));
           st.el.dispatchEvent(new Event('change', { bubbles: true }));
         }

@@ -774,3 +774,62 @@ test('the résumé goes to the résumé upload, not to one that only autofills t
     [['auto', 'autofill', inputs[0].label, false], ['cv', 'resume', 'Resume/CV', true]],
   );
 });
+
+test('a saved year without a month never becomes January', async (t) => {
+  const { byId } = mount(t, 'https://careers.example.com/jobs/1/apply', sectionsForm);
+  byId('start_0').setAttribute('placeholder', 'MM/YYYY');
+  await injectedFill({
+    ...VAULT,
+    workHistory: [{ company: 'Globex', title: 'Engineer', startDate: '2019', endDate: '2021' }],
+    education: [{ school: 'State University', degree: "Bachelor's Degree", endDate: '2018' }],
+  });
+  assert.equal(byId('company_0').value, 'Globex');
+  assert.equal(byId('start_0').value, '', 'the month is left for the person');
+  assert.equal(byId('end_month_0').value, '');
+  assert.equal(byId('end_year_0').value, '2018');
+});
+
+test('undo clicks a checkbox back, so a page that listens for clicks notices', async (t) => {
+  const { byId } = mount(t, 'https://careers.example.com/jobs/1/apply', sectionsForm);
+  await injectedFill({ ...VAULT, ...SECTIONS, workHistory: SECTIONS.workHistory.slice(0, 1) });
+  assert.equal(byId('current_0').checked, true);
+  let clicks = 0;
+  byId('current_0').addEventListener('click', () => (clicks += 1));
+  injectedUndo();
+  assert.equal(clicks, 1);
+  assert.equal(byId('current_0').checked, false);
+});
+
+test('accents do not hide a résumé form or an option', async (t) => {
+  const { byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form><h2>Apply for Platform Engineer</h2> <p>Attach your résumé</p>
+      <label for="email">Email</label><input id="email" type="email">
+      <label for="city">Which office is nearest to your home city today?</label>
+      <select id="city"><option value="">Select</option><option value="mtl">Montréal</option><option value="tor">Toronto</option></select>
+    </form>`,
+  );
+  await injectedFill({
+    ...VAULT,
+    answers: [{ question: 'Which office is nearest to your home city today?', answer: 'Montreal' }],
+  });
+  assert.equal(byId('email').value, 's@example.com');
+  assert.equal(byId('city').value, 'mtl');
+});
+
+test('two fills in a row leave no outline behind', async (t) => {
+  const { byId } = mount(
+    t,
+    'https://careers.example.com/jobs/1/apply',
+    `<form aria-label="Job application"><input type="file" name="resume" aria-label="Resume">
+      <label for="email">Email</label><input id="email" type="email"></form>`,
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await injectedFill(VAULT);
+  injectedUndo();
+  t.mock.timers.tick(700);
+  await injectedFill(VAULT);
+  t.mock.timers.tick(3000);
+  assert.equal(byId('email').style.outline, '');
+});

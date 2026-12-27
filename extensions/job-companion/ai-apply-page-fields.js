@@ -211,11 +211,18 @@ export function registerAiApplyPageFields() {
           if (yesish(answer)) setChecked(el, true);
           return true;
         }
-        const wanted = String(answer)
-          .split(/\s*(?:[;,\n]|\band\b)\s*/i)
+        const labels = field.els.map(optionLabel);
+        const named = new Set(labels.map(norm));
+        // "Research and Development" may be one option: only an answer that names none is split.
+        const partsOf = (text, breaks) =>
+          named.has(norm(text))
+            ? [text]
+            : breaks.length
+              ? text.split(breaks[0]).flatMap((part) => partsOf(part, breaks.slice(1)))
+              : [text];
+        const wanted = partsOf(String(answer), [/[;\n]/, /,/, /\band\b/i])
           .map((part) => part.trim())
           .filter(Boolean);
-        const labels = field.els.map(optionLabel);
         let hits = 0;
         for (const part of wanted) {
           const index = pickOption(labels, part);

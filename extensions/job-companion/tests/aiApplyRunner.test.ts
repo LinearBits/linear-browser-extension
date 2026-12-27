@@ -3184,6 +3184,34 @@ describe('AI Apply page routine', () => {
     expect(win.document.querySelector('input[value="r"]').checked).toBe(true);
   });
 
+  it('ticks an option whose name holds "and", and still splits an answer that lists several', async () => {
+    const box = (name: string, value: string) =>
+      `<label><input type="checkbox" name="${name}" value="${value}"> ${value}</label>`;
+    const options = ['Software Development', 'Research and Development', 'Design'];
+    const win = newWindow('https://careers.acme.test/apply');
+    win.document.body.innerHTML = `<form aria-label="Job application"><input type="file" name="resume">
+      <fieldset aria-required="true"><legend>Teams*</legend>${options.map((o) => box('team', o)).join('')}</fieldset>
+      <fieldset aria-required="true"><legend>Interests*</legend>${options.map((o) => box('interest', o)).join('')}</fieldset>
+      <button type="submit">Submit</button></form>`;
+    const injected = injectPageAction(win);
+    const timing = pageTiming(win);
+    await injected('scope', timing);
+    await injected('complete', { ...timing, profile: PROFILE });
+    await injected('answer', {
+      ...timing,
+      answers: [
+        { key: 'checkbox:team', answer: 'Research and Development' },
+        { key: 'checkbox:interest', answer: 'Research and Development, Design' },
+      ],
+    });
+    const ticked = (name: string) =>
+      [...win.document.querySelectorAll(`input[name="${name}"]`)]
+        .filter((el: any) => el.checked)
+        .map((el: any) => el.value);
+    expect(ticked('team')).toEqual(['Research and Development']);
+    expect(ticked('interest')).toEqual(['Research and Development', 'Design']);
+  });
+
   it('produces sanitized page snapshots without leaking password or field values', async () => {
     const html = `<form aria-label="Job application">
       <label for="email">Email*</label><input id="email" type="email" value="sam@careers.linearbits.com" required>
@@ -3523,6 +3551,25 @@ describe('AI Apply page routine', () => {
     };
     await runner.tick();
     expect(browser.log.removed).toContain(orphanTab.id);
+
+    // Third scenario: after a browser restart the saved id belongs to one of the person's tabs.
+    const ownTab = await browser.chrome.tabs.create({
+      url: 'https://mail.example.com/inbox',
+      active: true,
+    });
+    browser.store[AI_APPLY_STATE_KEY] = {
+      enabled: false,
+      runnerId: 'runner-test',
+      active: {
+        runId: RUN_ID,
+        tabId: ownTab.id,
+        stepKind: 'fill',
+        allowedOrigins: ['https://boards.greenhouse.io'],
+      },
+    };
+    await runner.tick();
+    expect(browser.log.removed).not.toContain(ownTab.id);
+    expect(browser.store[AI_APPLY_STATE_KEY].active).toBeNull();
   });
 
   it('F100: snapshotRun passes expectedUrl/allowedOrigins and case inspect surfaces auth errors for signup password-policy retry', async () => {

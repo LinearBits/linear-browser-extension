@@ -7,6 +7,7 @@ import {
   aiApplyIsRecord,
   aiApplyIsScopeError,
   aiApplySafeMessage,
+  aiApplySameRegistrableDomain,
   aiApplyStageInfo,
   aiApplyText,
 } from './ai-apply-helpers.js';
@@ -156,6 +157,19 @@ export function createAiApplyRecovery({
     }
   }
 
+  // After a browser restart Chrome can hand the saved tab id to one of the person's own tabs:
+  // close it only while it still shows the site this run was on.
+  async function closeLeftTab(active) {
+    const origins = Array.isArray(active.allowedOrigins) ? active.allowedOrigins : [];
+    try {
+      const { url } = await api.tabs.get(active.tabId);
+      if (origins.length && !aiApplySameRegistrableDomain(new URL(url).hostname, origins)) return;
+      await api.tabs.remove(active.tabId);
+    } catch {
+      // Already closed, or no page to tell it by.
+    }
+  }
+
   async function recoverInterrupted() {
     const state = await readState();
     if (state.pendingFinish?.runId && aiApplyIsRecord(state.pendingFinish.body)) {
@@ -166,7 +180,7 @@ export function createAiApplyRecovery({
           state.pendingFinish.body.outcome !== 'needs_user' &&
           state.active.submitClicked !== true
         ) {
-          await api.tabs.remove(state.active.tabId).catch(() => {});
+          await closeLeftTab(state.active);
         }
         await writeState({ active: null });
         return true;
@@ -233,7 +247,7 @@ export function createAiApplyRecovery({
           },
         );
       }
-      if (active.tabId) await api.tabs.remove(active.tabId).catch(() => {});
+      if (active.tabId) await closeLeftTab(active);
       const answer = await postFinish(String(active.runId), {
         outcome: 'failed',
         reason: 'interrupted',
