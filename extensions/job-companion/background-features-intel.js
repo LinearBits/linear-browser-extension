@@ -1,6 +1,7 @@
 // Screening Q&A suggestions, context-menu contact clip, overlay preferences,
 // feed scanning (used by tab-import bridge), and JD skill highlighter.
 import { executeScriptWithDeps } from './page-deps.js';
+import { companionKit } from './background-kit.js';
 import { canonicalizeJobUrl, deriveAtsIdentity } from './extract.js';
 import {
   batchLookupUrls,
@@ -48,7 +49,6 @@ export function createBackgroundIntelFeatures(deps) {
   }
 
   async function suggestFieldAnswer(payload = {}) {
-    const unfinishedTemplateField = /\[\[|\]\]|\{\{|\}\}/;
     const question = boundedText(payload.question, 2000);
     if (!question) throw new Error('Enter or focus a screening question first.');
     const requiresPersonalResponse =
@@ -96,7 +96,7 @@ export function createBackgroundIntelFeatures(deps) {
         );
         if (res && Object.hasOwn(res, 'answer')) {
           const answer = String(res.answer || '');
-          const unfinished = unfinishedTemplateField.test(answer);
+          const unfinished = Boolean(companionKit.unfinishedField(answer));
           const result = {
             answer: unfinished ? '' : answer,
             source: unfinished ? 'none' : res.source || 'none',
@@ -130,7 +130,7 @@ export function createBackgroundIntelFeatures(deps) {
     const saved = savedAnswers.find(
       (a) => a.question && normalizeQuestion(a.question) === normalizedQuestion,
     );
-    if (saved?.answer && !unfinishedTemplateField.test(saved.answer)) {
+    if (saved?.answer && !companionKit.unfinishedField(saved.answer)) {
       return { answer: saved.answer, source: 'vault-cache', matchedQuestion: saved.question };
     }
     if (requiresPersonalResponse) return { answer: '', source: 'none' };
@@ -155,8 +155,23 @@ export function createBackgroundIntelFeatures(deps) {
 
   async function saveLibraryAnswer(payload = {}) {
     const question = boundedText(payload.question, 2000);
-    const answer = boundedText(payload.answer, 4000);
+    const answer = String(payload.answer || '').trim();
     if (!question || !answer) throw new Error('Both question and answer are required.');
+    // Linear Jobs refuses both of these. Cutting an answer short would lose its ending unseen.
+    const { max } = companionKit.TEMPLATE_LIMITS.answer;
+    const over = companionKit.charCount(answer) - max;
+    if (over > 0) {
+      throw Object.assign(
+        new Error(`Keep the answer under ${max.toLocaleString('en-US')} characters (${over.toLocaleString('en-US')} over).`),
+        { code: 'answer_too_long' },
+      );
+    }
+    const left = companionKit.unfinishedField(answer);
+    if (left) {
+      throw Object.assign(new Error(`Replace ${left} with your own words before saving.`), {
+        code: 'answer_unfinished',
+      });
+    }
     const res = await apiRequest('/answers', {
       method: 'POST',
       body: {

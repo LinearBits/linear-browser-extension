@@ -509,6 +509,18 @@ test('background preserves lifecycle statuses across coalescing/dead-letters and
   assert.ok((ansRes.answer || '').length > 20);
   assert.equal(ansRes.source, 'template-fallback');
 
+  // A saved answer with a blank left in square brackets is not offered as finished.
+  storage.linearJobBootstrapCache = {
+    answers: [{ question: 'Why do you want to work at Acme Corp?', answer: 'I admire [Company Name] a lot.' }],
+  };
+  const blankRes = await send({
+    action: 'suggestAnswer',
+    question: 'Why do you want to work at Acme Corp?',
+    job: { title: 'Senior Backend Engineer', company: 'Acme Corp' },
+  });
+  assert.equal(blankRes.source, 'template-fallback');
+  assert.doesNotMatch(blankRes.answer, /\[/);
+
   for (const question of [
     'Why do you want to work at Acme Corp? Please do not use AI.',
     'Why this role? Don’t use ChatGPT.',

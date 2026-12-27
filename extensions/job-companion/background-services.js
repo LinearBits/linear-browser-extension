@@ -303,6 +303,7 @@ export function createCompanionServices(deps) {
     isValidatedJob: deps.isValidatedJob,
     openJobPages: tabImport.openJobPages,
     readPageJob,
+    getActiveTab,
     readSkipped: sites.readSkipped,
     readBootstrapCache: () => getFeatures().readBootstrapCache(),
     listPipelineItems: (...args) => getFeatures().listPipelineItems(...args),

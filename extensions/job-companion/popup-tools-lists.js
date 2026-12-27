@@ -325,7 +325,7 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
         'Save',
         h('p', {
           class: 't-note',
-          text: 'One file with your job sites, searches, history, later list, saved copies, checklists, stories, snippets and these tools’ settings.',
+          text: 'One file with your job sites, searches, history, later list, saved copies, checklists, stories, templates and these tools’ settings.',
         }),
         button('Download a backup', {
           icon: 'download',

@@ -5,6 +5,7 @@ import {
 } from './background-helpers.js';
 import { AI_APPLY_RUN_ID, aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
 import { messageOverlay } from './background-overlay-state.js';
+import { SAVE_TEMPLATE_MENU } from './background-templates.js';
 import { createBridgeHandler } from './background-bridge.js';
 
 export function createSurfaceHandlers(deps) {
@@ -193,6 +194,11 @@ export function createSurfaceHandlers(deps) {
           title: 'Open Linear Jobs Side Panel',
           contexts: ['action', 'page'],
         });
+        extensionApi.contextMenus.create({
+          id: SAVE_TEMPLATE_MENU,
+          title: 'Save Selection as a Template',
+          contexts: ['selection'],
+        });
         toolkit.setupMenus();
       });
     } catch {
@@ -220,7 +226,9 @@ export function createSurfaceHandlers(deps) {
       extensionApi.contextMenus.onClicked.addListener(async (info, tab) => {
         if (!tab?.id) return;
         try {
-          if (await toolkit.handleMenuClicked(info, tab)) return;
+          const handled = await toolkit.handleMenuClicked(info, tab);
+          if (typeof handled === 'string') await sendOverlayToast(tab.id, handled);
+          if (handled) return;
           if (info.menuItemId === 'linear-job-sidepanel') {
             if (extensionApi.sidePanel?.open && tab.windowId) {
               await extensionApi.sidePanel.open({ windowId: tab.windowId });

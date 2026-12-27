@@ -1,10 +1,9 @@
-// The working sheets of the Tools tab: numbers, sprint, pay, snippets, stories
+// The working sheets of the Tools tab: numbers, sprint, pay, time zones, notes
 // and what to tidy away on job boards.
 globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
   const { kit, state, send, ui, run, setStatus, statusLabel, writeClipboard } = api;
   const { h, button, iconButton, empty, row, field, group, toggle, section, plural, put, submit } = ui;
   const PAY_NAMES = { hour: 'An hour', day: 'A day', week: 'A week', month: 'A month', year: 'A year' };
-  const SNIPPET_WORDS = ['company', 'role', 'recruiter', 'name', 'firstName', 'skills', 'site', 'today'];
 
   async function setPrefs(prefs) {
     const result = await run(() => send('tools:setPrefs', { prefs }));
@@ -235,188 +234,6 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
     draw();
   }
 
-  // ---------------------------------------------------------------- Lists you write
-
-  /** A list with one editor: the same for snippets and for stories. */
-  function library(body, spec) {
-    const items = () => api.tools()?.[spec.key] || [];
-
-    async function save(next, done) {
-      const result = await run(() => send(spec.action, { [spec.key]: next }), done);
-      if (!result?.[spec.key]) return false;
-      api.patch({ [spec.key]: result[spec.key] });
-      return true;
-    }
-
-    function list() {
-      const add = button(spec.add, { icon: 'plus', cls: 'btn btn-sm btn-primary', onclick: () => edit(null) });
-      if (!items().length) {
-        put(body, empty(spec.icon, spec.emptyTitle, spec.emptyText, add));
-        return;
-      }
-      put(body, 
-        h('div', { class: 't-bar' }, h('span', { class: 't-note t-grow', text: spec.lead }), add),
-        h(
-          'ul',
-          { class: 't-list' },
-          items().map((item) =>
-            row({
-              title: item[spec.title],
-              meta: spec.meta(item),
-              onOpen: () => edit(item),
-              actions: [
-                iconButton('copy', 'Copy', {
-                  onclick: async () => {
-                    const { text, note } = spec.copy(item);
-                    await writeClipboard(text);
-                    setStatus(note || 'Copied.', note ? 'warn' : 'ok');
-                  },
-                }),
-                iconButton('pencil', 'Edit', { onclick: () => edit(item) }),
-              ],
-            }),
-          ),
-        ),
-        spec.foot && h('p', { class: 't-note', text: spec.foot }),
-      );
-    }
-
-    function edit(item) {
-      const controls = Object.fromEntries(
-        spec.fields.map(({ name, kind, hint, max, rows }) => [
-          name,
-          h(kind === 'area' ? 'textarea' : 'input', {
-            ...(kind === 'area' ? { rows: rows || 3 } : { type: 'text' }),
-            maxLength: max,
-            placeholder: hint,
-            value: item?.[name] || '',
-          }),
-        ]),
-      );
-      const read = () => ({
-        id: item?.id || `${spec.key}-${Date.now().toString(36)}`,
-        ...Object.fromEntries(Object.entries(controls).map(([name, node]) => [name, node.value.trim()])),
-      });
-      put(body, 
-        h(
-          'form',
-          {
-            class: 't-form',
-            onsubmit: async (event) => {
-              event.preventDefault();
-              const next = read();
-              if (!next[spec.title]) {
-                controls[spec.title].focus();
-                return;
-              }
-              const rest = items().filter((other) => other.id !== next.id);
-              if (await save([next, ...rest], 'Saved.')) list();
-            },
-          },
-          spec.fields.map(({ name, label }) => field(label, controls[name])),
-          spec.extra?.(controls),
-          h(
-            'div',
-            { class: 't-bar' },
-            submit('Save', 'btn btn-primary btn-sm'),
-            button('Cancel', { onclick: list }),
-            h('span', { class: 't-grow' }),
-            item &&
-              button('Delete', {
-                cls: 'btn btn-sm btn-danger',
-                onclick: async () => {
-                  if (await save(items().filter((other) => other.id !== item.id), 'Deleted.')) list();
-                },
-              }),
-          ),
-        ),
-      );
-      controls[spec.title].focus();
-    }
-
-    list();
-  }
-
-  const filled = (text) =>
-    kit.fillSnippet(text, kit.snippetValues(api.job(), state.bootstrap?.profileSummary));
-
-  function snippets(body) {
-    library(body, {
-      key: 'snippets',
-      action: 'tools:saveSnippets',
-      title: 'name',
-      icon: 'text',
-      add: 'New snippet',
-      lead: 'Copy one here, or right-click any text box on a page.',
-      emptyTitle: 'No snippets yet',
-      emptyText: 'Write an answer once. Reuse it everywhere, with the company and role filled in.',
-      foot: 'Words in {braces} are filled from the job on the page and your profile.',
-      fields: [
-        { name: 'name', label: 'Name', hint: 'Why this company', max: 60 },
-        { name: 'text', label: 'Text', kind: 'area', rows: 7, max: 2000, hint: 'Hi {recruiter}, I applied for the {role} role at {company}…' },
-      ],
-      meta: (item) => item.text.replace(/\s+/g, ' ').slice(0, 90),
-      copy: (item) => {
-        const { text, missing } = filled(item.text);
-        return {
-          text,
-          note: missing.length ? `Copied. Fill in ${missing.map((word) => `{${word}}`).join(', ')} yourself.` : '',
-        };
-      },
-      extra: (controls) => {
-        const preview = h('pre', { class: 't-preview', 'aria-label': 'How it reads for this job' });
-        const draw = () => {
-          preview.textContent = filled(controls.text.value).text || 'Your snippet shows here as it will be pasted.';
-        };
-        controls.text.addEventListener('input', draw);
-        draw();
-        return [
-          h(
-            'div',
-            { class: 't-chips', role: 'group', 'aria-label': 'Words you can use' },
-            SNIPPET_WORDS.map((word) =>
-              h('button', {
-                type: 'button',
-                class: 't-chip',
-                text: `{${word}}`,
-                onclick: () => {
-                  const node = controls.text;
-                  const at = node.selectionStart ?? node.value.length;
-                  node.setRangeText?.(`{${word}}`, at, node.selectionEnd ?? at, 'end');
-                  node.focus();
-                  draw();
-                },
-              }),
-            ),
-          ),
-          preview,
-        ];
-      },
-    });
-  }
-
-  function stories(body) {
-    library(body, {
-      key: 'stories',
-      action: 'tools:saveStories',
-      title: 'title',
-      icon: 'star',
-      add: 'New story',
-      lead: 'Five or six good stories answer most interview questions.',
-      emptyTitle: 'No stories yet',
-      emptyText: 'Write down a time you solved something hard. Situation, task, action, result. Then it is ready for any interview.',
-      fields: [
-        { name: 'title', label: 'What it shows', hint: 'Turned around a late project', max: 100 },
-        { name: 'situation', label: 'Situation', kind: 'area', max: 600, hint: 'Where were you, and what was going on?' },
-        { name: 'task', label: 'Task', kind: 'area', max: 600, hint: 'What was yours to do?' },
-        { name: 'action', label: 'Action', kind: 'area', rows: 4, max: 900, hint: 'What did you do, step by step?' },
-        { name: 'result', label: 'Result', kind: 'area', max: 600, hint: 'What changed? Use a number if you can.' },
-      ],
-      meta: (item) => item.result || item.situation,
-      copy: (item) => ({ text: kit.storyText(item) }),
-    });
-  }
-
   // ---------------------------------------------------------------- Job boards
 
   function board(body) {
@@ -526,7 +343,12 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
       timer = setTimeout(save, 250);
     });
     pad.addEventListener('blur', save);
-    put(body, field('Notes', pad, 'Saved in this browser'), button('Copy notes', { onclick: () => writeClipboard(pad.value) }));
+    put(body, field('Notes', pad, 'Saved in this browser'), h('div', { class: 't-bar' },
+      button('Copy notes', { onclick: () => writeClipboard(pad.value) }),
+      button('Save as a template', { icon: 'text', onclick: async () => {
+        await save();
+        api.openSheet('snippets', { text: (pad.value.slice(pad.selectionStart, pad.selectionEnd) || pad.value).trim() });
+      } })));
   }
 
   async function insights(body) {
@@ -555,5 +377,5 @@ globalThis.LinearJobPopupToolWork = function createPopupToolWork(api) {
     );
   }
 
-  return { stats, sprint, pay, snippets, stories, board, zones, scratch, insights };
+  return { stats, sprint, pay, board, zones, scratch, insights };
 };

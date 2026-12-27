@@ -7,6 +7,12 @@ import '../companion-kit-people.js';
 import '../companion-kit-prep.js';
 import '../companion-kit-zones.js';
 import '../companion-kit-tools.js';
+import '../companion-kit-templates.js';
+import '../companion-kit-template-values.js';
+import '../companion-kit-template-messages.js';
+import '../companion-kit-template-answers.js';
+import '../companion-kit-template-replies.js';
+import '../companion-kit-template-library.js';
 import '../companion-kit.js';
 
 const kit = globalThis.LinearJobKit;
@@ -70,7 +76,7 @@ test('the toolkit helpers are published on the frozen kit', () => {
     'calendarFile',
     'searchStats',
     'payTable',
-    'fillSnippet',
+    'fillTemplate',
     'boardVerdict',
     'readBackup',
   ]) {
@@ -2059,112 +2065,6 @@ test('payFromJob starts from the posting’s lowest figure and its period', () =
   assert.equal(kit.payFromJob(null), null);
 });
 
-test('normalizeSnippets keeps named snippets with text, once each', () => {
-  assert.deepEqual(
-    kit.normalizeSnippets([
-      { name: ' Say   hi ', text: '  Hello {name}\n\nBye  ' },
-      { id: 'empty', name: 'No text', text: '   ' },
-      { id: 'unnamed', name: '', text: 'Text' },
-      'snippet',
-      { id: 'pay', name: 'Pay', text: 'Range?' },
-      { id: 'pay', name: 'Pay again', text: 'Range again?' },
-    ]),
-    [
-      { id: 'snippet-1', name: 'Say hi', text: 'Hello {name}\n\nBye' },
-      { id: 'pay', name: 'Pay', text: 'Range?' },
-    ],
-  );
-  const many = Array.from({ length: 35 }, (_, index) => ({
-    id: `s${index}`,
-    name: 'N',
-    text: 'T',
-  }));
-  assert.equal(kit.normalizeSnippets(many).length, 30);
-  assert.equal(
-    kit.normalizeSnippets([{ name: 'Long', text: 'x'.repeat(2500) }])[0].text.length,
-    2000,
-  );
-  assert.deepEqual(kit.normalizeSnippets(null), []);
-  const defaults = kit.normalizeSnippets(kit.DEFAULT_SNIPPETS);
-  assert.deepEqual(defaults, [...kit.DEFAULT_SNIPPETS]);
-  assert.deepEqual(
-    defaults.map(({ id }) => id),
-    ['follow-up', 'thank-you', 'referral', 'pay'],
-  );
-});
-
-test('snippetValues takes its words from the job on the page and the member’s profile', () => {
-  const now = new Date(2031, 5, 12, 12);
-  const job = {
-    company: 'Acme Health',
-    title: 'Staff Nurse',
-    source: 'linkedin',
-    contacts: [{ name: 'Sam  Smith' }, { name: 'Lee Jones' }],
-    insights: { skills: ['Triage', 'IV therapy', 'Charting', 'Rostering'] },
-  };
-  assert.deepEqual(kit.snippetValues(job, { fullName: 'Jane Mary Doe' }, now), {
-    company: 'Acme Health',
-    role: 'Staff Nurse',
-    recruiter: 'Sam',
-    name: 'Jane Mary Doe',
-    firstName: 'Jane',
-    skills: 'Triage, IV therapy, Charting',
-    site: 'linkedin',
-    today: now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }),
-  });
-  assert.equal(
-    kit.snippetValues(job, { name: 'J. Doe', fullName: 'Jane Doe' }, now).name,
-    'J. Doe',
-  );
-  const bare = kit.snippetValues(null, null, now);
-  assert.deepEqual(
-    { ...bare, today: '' },
-    {
-      company: '',
-      role: '',
-      recruiter: '',
-      name: '',
-      firstName: '',
-      skills: '',
-      site: '',
-      today: '',
-    },
-  );
-});
-
-test('snippetValues does not greet the page’s stand-in contact name', () => {
-  const job = { contacts: [{ name: 'Hiring Team', role: 'Recruiting / Hiring Team' }] };
-  assert.equal(kit.snippetValues(job, null, new Date(2031, 5, 12, 12)).recruiter, '');
-});
-
-test('fillSnippet fills the words it has and names the ones it is missing', () => {
-  const values = { recruiter: '', name: 'Jane', role: 'Staff Nurse', company: '' };
-  assert.deepEqual(
-    kit.fillSnippet(
-      'Hi {recruiter}, I am {name}. {unknown} {role} at {company}. {recruiter}',
-      values,
-    ),
-    {
-      text: 'Hi {recruiter}, I am Jane. {unknown} Staff Nurse at {company}. {recruiter}',
-      missing: ['recruiter', 'company'],
-    },
-  );
-  assert.deepEqual(kit.fillSnippet('{name} {name} { name } {NAME} {toString}', values), {
-    text: 'Jane Jane { name } {NAME} {toString}',
-    missing: [],
-  });
-  assert.deepEqual(kit.fillSnippet('{name}', null), { text: '{name}', missing: [] });
-  assert.deepEqual(kit.fillSnippet(null, values), { text: '', missing: [] });
-  const job = { title: 'Staff Nurse', company: 'Acme Health', contacts: [{ name: 'Sam Smith' }] };
-  const filled = kit.fillSnippet(
-    kit.DEFAULT_SNIPPETS[0].text,
-    kit.snippetValues(job, { fullName: 'Jane Doe' }, new Date(2031, 5, 12, 12)),
-  );
-  assert.deepEqual(filled.missing, []);
-  assert.match(filled.text, /^Hi Sam,\n\nI applied for the Staff Nurse role at Acme Health and /);
-  assert.match(filled.text, /\n\nThank you,\nJane Doe$/);
-});
-
 test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () => {
   const usual = {
     history: true,
@@ -2174,6 +2074,7 @@ test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () =>
     dayEnd: 17,
     words: [],
     steps: [...kit.DEFAULT_STEPS],
+    checklists: [],
     school: '',
     quietDays: 21,
     hoursPerWeek: 40,
@@ -2205,6 +2106,7 @@ test('normalizeToolPrefs fills in the usual choices and keeps valid ones', () =>
       dayEnd: 17,
       words: ['clearance', 'night shift'],
       steps: ['One', 'Two'],
+      checklists: [],
       school: 'University of Leeds',
       quietDays: 30,
       hoursPerWeek: 30,

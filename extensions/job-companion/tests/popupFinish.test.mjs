@@ -210,3 +210,22 @@ test('Save N answers to library appears only after the page confirms the applica
   assert.equal(sent.at(-1).op, 'saveAnswers');
   assert.equal($('finishSaveAnswersBtn').hidden, true);
 });
+
+test('answers the library cannot take are counted, not lost in silence', async (t) => {
+  const answered = { ...REPORT, remaining: [], answered: [{ question: 'Why Acme?', answer: 'Mission', source: 'ai' }] };
+  const { $, statuses, finish } = mount(t, {
+    report: () => ({ report: answered }),
+    success: () => ({ success: true, savable: 3 }),
+    saveAnswers: () => ({ saved: 1, refused: { tooLong: 1, unfinished: 1 }, report: answered }),
+  });
+  finish.bind();
+  await tick();
+  await tick();
+  $('finishSaveAnswersBtn').click();
+  await tick();
+  assert.deepEqual(statuses.at(-1), {
+    message:
+      'Saved 1 answer to your library. 1 is over 2,000 characters, so not saved. 1 still has words to fill in, so not saved.',
+    kind: 'warn',
+  });
+});

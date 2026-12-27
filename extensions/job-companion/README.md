@@ -25,7 +25,7 @@ An optional **AI Apply** runner can submit applications you queued in Linear Job
 | --- | --- |
 | Find | Open [97 job sites](#home-and-job-sites), or your own, with one search. Drag them into any order, as a grid or a list |
 | Understand | Read each posting [in brief](#tools-and-the-newer-role-sections), with what to check, how long it has been open and a copy you can keep |
-| Organize | Use the [Tools tab](#tools-and-the-newer-role-sections): history, a later list, your numbers, snippets, a pay converter, a focus sprint, reminders, time zones, a scratchpad, history insights and backup |
+| Organize | Use the [Tools tab](#tools-and-the-newer-role-sections): history, a later list, your numbers, templates for messages and answers, checklists, a pay converter, a focus sprint, reminders, time zones, a scratchpad, history insights and backup |
 | Capture | Read a job posting or a LinkedIn hiring post, edit the details and save it to your pipeline. Choose [Ask me or Automatic](#ask-me-or-automatic) to have Companion check the jobs you open |
 | Recognize | See when a job is already in your pipeline, even when you saved it from another website |
 | Review | Check the résumé match, your must-haves, posting credibility, visa and work eligibility wording, pay and closing date. Compare up to four jobs, and skip companies |
@@ -118,7 +118,7 @@ Nothing goes to any other server, with two exceptions that you control: autofill
 | Job status cache (500 jobs, 14 days), notes, tags, reminders, recent jobs | Extension storage | Erased or expired |
 | Job sites, their order and today's ticks, the reminder, searches, jobs to compare, and skipped companies that Linear Jobs has not received | Extension storage | Erased |
 | Activity log for the weekly goal (180 days) | Extension storage | Erased or expired |
-| History of job postings you opened (600), jobs kept for later (200), saved copies of postings (25), checklists, stories, snippets, the sprint timer and the Tools settings | Extension storage | You clear them, or erased |
+| History of job postings you opened (600), jobs kept for later (200), saved copies of postings (25), checklists, stories, your own templates with the ones you starred or used, the sprint timer and the Tools settings | Extension storage | You clear them, or erased |
 | Jobs added or undone by Automatic (600) | Extension storage | Erased |
 | Data for up to five accounts you switched away from | Extension storage | Erased |
 
@@ -188,12 +188,27 @@ All of these are free and work without a connection, except Quiet applications. 
 | Tools | Your numbers | Built from the activity log: applications each week, stages reached, reply rate, typical wait and best day |
 | Tools | Quiet applications | Lists applications in Linear Jobs with no change for 14 to 60 days and moves the ones you tick to **No response** |
 | Tools | Focus sprint | A timer and a target. Jobs you mark applied count, and a notification says when time is up |
-| Tools | Snippets | Text with `{company}`, `{role}`, `{recruiter}`, `{name}`, `{firstName}`, `{skills}`, `{site}` and `{today}`. Copy one, or right-click a text box and choose **Insert a snippet** |
-| Tools | Interview stories | Your examples as situation, task, action and result |
+| Tools | Templates | 60 ready messages and answers in nine groups (recruiters, referrals, connection notes, follow up, thank you, application answers, pay and offers, scheduling, saying no), five drafts written for the open job, and up to 100 of your own. Search, star, and see what you used last. Opening one fills the fields from the job page and your profile, offers ready answers, shows how it reads with each gap marked, counts characters against the limit of the place it goes, and copies it or types it into the text box you clicked on the page. See [Template language](#template-language) |
+| Tools | Your own templates | Write one, make a ready one yours, or select text on any page, right-click and choose **Save Selection as a Template**. The editor offers to turn the company, role, names, dates and amounts it finds into fields. Right-click a text box and choose **Insert a template** to use a starred one or your own |
+| Tools | Checklists | 12 ready sets of steps, your own steps, and checklists you name and keep. `{{company}}` becomes the company in the posting |
+| Tools | Interview stories | Your examples as situation, task, action and result, with 13 starters by the question asked and each detail marked to fill in |
 | Tools | Tidy job boards | Where the on-page companion marks a list, jobs you applied to, opened, skip or that hold a deal-breaker word are dimmed or hidden. A bar on the page shows them again. Off until you turn it on |
 | Tools | Backup | Downloads one JSON file with the job sites, searches and everything above, and restores it. It never holds the connection |
 
 The helpers are in `companion-kit-history.js`, `companion-kit-brief.js`, `companion-kit-people.js`, `companion-kit-prep.js` and `companion-kit-tools.js`. Storage and the `tools:*` messages are in [`background-toolkit.js`](background-toolkit.js).
+
+#### Template language
+
+| Write | To get |
+| --- | --- |
+| `{{company}}` | The value from the page, your profile or the form. With nothing to put there, the text shows `[[Company]]` and says so before you copy it |
+| `{{contact \| default: "there"}}` | A word to use when nothing is known |
+| `{{#if notice}}…{{else}}…{{/if}}`, `{{#unless notice}}…{{/unless}}` | A part that depends on a value. `{{#if tone is "formal"}}` compares it |
+| `{{myName \| first}}` | One change to the value: `first`, `last`, `upper`, `lower`, `capitalize`, `trim`, `list`, `label`, or `date: "short"` |
+
+The fields known from the page and profile are `company`, `role`, `contact`, `contactName`, `location`, `jobLink`, `postedPay`, `myName`, `myTitle`, `myEmail`, `myCity` and `mySkills` (up to three skills from your profile, the ones the posting asks for first). Any other name becomes a field to fill in. Text written before templates keeps working: `{company}`, `{role}`, `{recruiter}`, `{name}`, `{firstName}`, `{skills}`, `{site}` and `{today}`.
+
+The language is a subset of the one in `linear-bits/packages/shared/src/templates`, so a template gives the same text in both places. A saved answer in Linear Jobs may be up to 2,000 characters and may not hold an unfinished part such as `[Company Name]`; Companion refuses the same two things before it sends one.
 
 ### Ask me, or automatic
 
@@ -406,7 +421,11 @@ The package has no runtime dependencies. Source modules sit in this directory an
 | `background-capture.js`, `background-checked-tabs.js`, `background-lookup.js`, `background-overlay-state.js` | Ask me and Automatic modes, what Linear Jobs knows about a page, and the on-page companion's state. `capture-mode.html` asks for site access |
 | `background-catalog.js`, `background-features*.js`, `background-daily-plan.js`, `background-portal.js`, `background-fill-report.js` | Catalog and fit lookups, résumés, notes, follow-ups, goals, portal logins and the Finish this form actions |
 | `background-surfaces.js`, `background-live-sync.js`, `background-import.js`, `background-tracking.js` | Bridge, overlay, menus and address-bar search, live updates, bulk import, submit detection and autofill |
-| `background-toolkit.js` | The Tools tab: history, later list, saved copies, checklists, stories, snippets, sprint, numbers, board marks and backup |
+| `background-toolkit.js` | The Tools tab: history, later list, saved copies, checklists, stories, sprint, numbers, board marks and backup |
+| `background-templates.js` | Your templates, stars and recent ones, the right-click menus, and typing a template into the page |
+| `companion-kit-templates.js` | The template language: fields, defaults, conditions, dates, and finding what is unfinished |
+| `companion-kit-template-*.js` | The ready templates, what fills them in, story starters and checklists |
+| `popup-templates.js`, `popup-template-fields.js`, `popup-template-editor.js`, `popup-starters.js` | The Templates sheet, its form and editor, and the story and checklist sheets |
 | `background-telemetry.js` | Optional reliability counts |
 | `extract.js`, `extract-*.js` | Reads postings, feeds, hiring posts, pay, policy wording and contacts |
 | `fill.js`, `fill-*.js`, `field-engine.js`, `field-widgets.js` | Autofill, preview, undo and form detection. The field engine is shared with AI Apply |
