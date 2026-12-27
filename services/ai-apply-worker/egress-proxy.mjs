@@ -89,6 +89,7 @@ export function isBlockedIpAddress(ip, { allowLoopback = false } = {}) {
   }
   if ((expanded[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
   if ((expanded[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+  if ((expanded[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local (deprecated, still private)
   if ((expanded[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
   if (
@@ -388,6 +389,10 @@ export async function createEgressProxy({
             ...upstreamRes.headers,
             connection: 'close',
           });
+          // pipe() leaves the client waiting when the API drops the connection mid-response.
+          upstreamRes.once('close', () => {
+            if (!upstreamRes.complete) res.destroy();
+          });
           upstreamRes.pipe(res);
         },
       );
@@ -445,7 +450,8 @@ export async function createEgressProxy({
     };
     upstream.on('error', tearDown);
     clientSocket.on('close', tearDown);
-    upstream.on('close', tearDown);
+    // The employer's last bytes may still be queued for a slow reader.
+    upstream.on('close', (hadError) => (hadError ? tearDown() : clientSocket.destroySoon()));
     clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head && head.length) upstream.write(head);
     upstream.pipe(clientSocket);
@@ -459,6 +465,8 @@ export async function createEgressProxy({
       resolveListen();
     });
   });
+  // An accept failure (for example no free file descriptors) must not end the worker process.
+  server.on('error', () => {});
   server.unref();
   const addr = server.address();
   const serverUrl = `http://${host}:${addr.port}`;
