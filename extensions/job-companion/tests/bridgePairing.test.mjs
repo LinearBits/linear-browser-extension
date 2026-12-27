@@ -126,6 +126,51 @@ test('pairing verifies once, replies at once, and caches the verified scopes (X6
   assert.equal(storage.linearJobBootstrapCache.profileSummary.fullName, 'p1');
 });
 
+const madeBeforePairing = () => ({
+  linearJobHistoryV1: [{ url: 'https://jobs.test/a', title: 'Nurse', firstAt: 1, lastAt: 2, count: 1 }],
+  linearJobLaterV1: [{ url: 'https://jobs.test/a', title: 'Nurse', addedAt: 1 }],
+  linearJobStoriesV1: [{ id: 's1', title: 'My best story' }],
+  linearJobSnippetsV1: [{ id: 'n1', name: 'Hello', text: 'Hi {recruiter}' }],
+  linearJobScratchV1: 'Call Dana on Monday',
+  linearJobNudgesV1: [{ id: 'g1', url: 'https://jobs.test/a', title: 'Nurse', at: 9e12 }],
+  linearJobToolPrefsV1: { quietDays: 45 },
+  linearJobRecentJobsV1: [{ title: 'Nurse', url: 'https://jobs.test/a' }],
+  linearJobNotesTags: { a: { notes: 'Asked about nights' } },
+  linearJobCustomRules: [{ selector: '#portfolio', value: 'website' }],
+  linearJobSiteSearchV1: { current: { role: 'Nurse' } },
+});
+
+test('what was made in the browser before the first pairing stays after it', async (t) => {
+  const made = madeBeforePairing();
+  const storage = structuredClone(made);
+  const { fetch } = server((_token, path) =>
+    path === '/bootstrap' ? [200, bootstrap('p1', [])] : [404, { error: 'Not found' }],
+  );
+  const send = await startBackground(t, { storage, fetch });
+  await send({ action: 'bridge:pair', connectionToken: 'ljx_p1', userActivation: true });
+  const { result } = await confirmPending(send);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(storage.linearJobAccountIdV1, ACCOUNT_P1);
+  for (const [key, value] of Object.entries(made)) assert.deepEqual(storage[key], value, key);
+});
+
+test('what an unnamed earlier account left behind is not handed to the next one', async (t) => {
+  const storage = { ...madeBeforePairing(), linearJobSettings: settings('ljx_gone') };
+  const { fetch } = server((token, path) => {
+    if (token === 'ljx_gone') return [401, { error: 'Revoked' }];
+    return path === '/bootstrap' ? [200, bootstrap('p2', [])] : [404, { error: 'Not found' }];
+  });
+  const send = await startBackground(t, { storage, fetch });
+  await send({ action: 'bridge:pair', connectionToken: 'ljx_p2', userActivation: true });
+  const { result } = await confirmPending(send);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(storage.linearJobAccountIdV1, 'https://linearbits.com|p2');
+  for (const key of ['linearJobHistoryV1', 'linearJobStoriesV1', 'linearJobScratchV1', 'linearJobNudgesV1']) {
+    assert.equal(storage[key], null, key);
+    assert.ok(storage.linearJobAccountDataV1['legacy:unidentified'][key], `${key} is kept aside`);
+  }
+});
+
 test('skipping a company keeps saved answers off the disk', async (t) => {
   const storage = { linearJobSettings: settings('ljx_a'), linearJobAccountIdV1: ACCOUNT_P1 };
   const { fetch, calls } = server((token, path) => {

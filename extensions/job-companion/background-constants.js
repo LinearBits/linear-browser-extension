@@ -55,7 +55,19 @@ export const ACCOUNT_SCOPED_KEYS = [
   ...TOOLKIT_KEYS,
 ];
 // Can be filled in before the first connection, and then belongs to that account.
-export const ADOPTED_KEYS = [SITE_SEARCH_KEY, SKIPPED_KEY, COMPARE_KEY];
+export const ADOPTED_KEYS = [
+  SITE_SEARCH_KEY,
+  SKIPPED_KEY,
+  COMPARE_KEY,
+  SNAPSHOTS_KEY,
+  ACTIVITY_KEY,
+  'linearJobNotesTags',
+  'linearJobCustomRules',
+  'linearJobReminders',
+  'linearJobRecentJobsV1',
+  'linearJobSnippetsV1',
+  ...TOOLKIT_KEYS,
+];
 // This browser's own layout, whichever account is connected.
 export const DEVICE_SITE_KEYS = [SITES_KEY, SITE_ROUNDS_KEY, SITE_REMINDER_KEY, SITE_REMINDED_KEY];
 export const ARCHIVE_SCOPED_KEYS = ACCOUNT_SCOPED_KEYS.filter(
