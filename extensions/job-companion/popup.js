@@ -117,9 +117,37 @@ function rescanIfStale(error) {
   throw error;
 }
 
+const shownJob = () => state.job?.canonicalUrl || state.job?.url || '';
+let runningAction = '';
+let waitingAction = null;
+
+// A different action pressed while one runs waits for its turn; the same one
+// pressed twice runs once.
+function waitForTurn(message, task) {
+  if (message === runningAction || message === waitingAction?.message) return null;
+  waitingAction?.resolve(null);
+  return new Promise((resolve) => {
+    waitingAction = { message, task, resolve, job: shownJob() };
+  });
+}
+
+function runWaitingAction() {
+  const next = waitingAction;
+  waitingAction = null;
+  if (!next) return false;
+  if (next.job && next.job !== shownJob()) {
+    setStatus('The page changed to another job, so that was not done. Try again.', 'warn');
+    next.resolve(null);
+    return false;
+  }
+  void withBusy(next.message, next.task).then(next.resolve);
+  return true;
+}
+
 async function withBusy(message, task) {
-  if (state.busy) return null;
+  if (state.busy) return waitForTurn(message, task);
   state.busy = true;
+  runningAction = message;
   elements.popupMain.setAttribute('aria-busy', 'true');
   setStatus(message);
   for (const id of busyControlIds) {
@@ -141,7 +169,7 @@ async function withBusy(message, task) {
     elements.retry.disabled = false;
     elements.applyEdits.disabled = false;
     syncControls();
-    tabScan.refreshIfPending();
+    if (!runWaitingAction()) tabScan.refreshIfPending();
   }
 }
 

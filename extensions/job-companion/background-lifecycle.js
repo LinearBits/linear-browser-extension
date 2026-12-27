@@ -200,7 +200,8 @@ export function registerBackgroundLifecycle(deps) {
       liveSync.connectPage(tab).catch(() => {});
     }
     if (tab?.active === false) return;
-    if (!complete && !changeInfo?.url) return;
+    // A reload says only "loading": its address did not change.
+    if (!complete && !changeInfo?.url && changeInfo?.status !== 'loading') return;
     broadcastTabUpdated(tabId, {
       windowId: tab?.windowId,
       loading: !complete && (changeInfo.status || tab?.status) === 'loading',

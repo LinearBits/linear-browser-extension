@@ -1258,6 +1258,14 @@ async function runE2E(testDir) {
 
     // Now click 1-Click Undo Autofill!
     await cdp.send('Target.activateTarget', { targetId: jobTabTargetId });
+    await waitFor(
+      () =>
+        cdp.evalInSession(
+          popupSession,
+          `document.getElementById('popupMain').getAttribute('aria-busy') === 'false'`,
+        ),
+      { label: 'the fill to finish' },
+    );
     await cdp.evalInSession(popupSession, `document.getElementById('undoFillBtn').click()`);
     await waitFor(
       async () => {
