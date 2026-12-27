@@ -137,3 +137,25 @@ export function persistTeleprompterSettings(
   }
   return merged;
 }
+
+const COUNT_IN_EVENT = 'linearbits:count-in';
+
+/** Sets the count-in from outside the prompter, and tells one that is open. */
+export function setCountIn(countInSeconds: TeleprompterSettings['countInSeconds']) {
+  persistTeleprompterSettings({ countInSeconds });
+  window.dispatchEvent(new Event(COUNT_IN_EVENT));
+}
+
+/** The pinned prompter shares the dock's window; one in its own window hears it from storage. */
+export function onCountIn(listener: (seconds: TeleprompterSettings['countInSeconds']) => void) {
+  const tell = () => listener(loadTeleprompterSettings().countInSeconds);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PROMPTER_SETTINGS_KEY) tell();
+  };
+  window.addEventListener(COUNT_IN_EVENT, tell);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(COUNT_IN_EVENT, tell);
+    window.removeEventListener('storage', onStorage);
+  };
+}

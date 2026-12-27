@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { LayoutTemplate } from 'lucide-react';
 import {
   looksLikeOutline,
   parsePoints,
@@ -8,12 +9,19 @@ import {
 } from './points/outline';
 import { openStudio, quickScript, type PrompterScripts } from './prompterSession';
 import type { PrompterView } from './prompterView';
+import { SCRIPT_TEMPLATES } from './templates/library';
+import { ScriptTemplates } from './templates/ScriptTemplates';
+import type { StartScript } from './templates/types';
+import { SaveAsTemplate } from './templates/SaveAsTemplate';
+import type { ShelfTools } from './templates/shelf';
 
 /** Paste or write a script or an outline, and choose how to read it. */
 export function PasteScript({
   session,
   studioConfigured,
   compact = false,
+  templates,
+  fromTemplate = false,
   onReady,
   onCancel,
 }: {
@@ -21,15 +29,26 @@ export function PasteScript({
   studioConfigured: boolean;
   /** In the small always-on-top window: drop the explainer so the text box gets the room. */
   compact?: boolean;
+  templates: ShelfTools;
+  /** Open on the templates, with the text box behind them. */
+  fromTemplate?: boolean;
   onReady: (view: PrompterView) => void;
   /** Back to the script already open, when there is one. */
   onCancel?: (() => void) | undefined;
 }) {
   const { error, saveScript, selectScript } = session;
   const [draft, setDraft] = useState('');
+  // The template open in the gallery, '' for the gallery itself, or null for the text box.
+  const [browsing, setBrowsing] = useState<string | null>(fromTemplate ? '' : null);
+  const [saving, setSaving] = useState(false);
+  const [savedAs, setSavedAs] = useState(false);
+  // Text a template took the place of, one click away.
+  const [setAside, setSetAside] = useState('');
   const outline = looksLikeOutline(draft);
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    if (browsing === null && !saving) field.current?.focus();
+  }, [browsing, saving]);
 
   const start = (view: PrompterView) => {
     if (!draft.trim()) return;
@@ -42,6 +61,66 @@ export function PasteScript({
     setDraft('');
     onReady(view);
   };
+
+  const startMade = ({ script, points, title }: StartScript, view: PrompterView) => {
+    const made = { ...quickScript(script, points), title };
+    saveScript(made);
+    selectScript(made.id);
+    onReady(view);
+  };
+
+  if (saving) {
+    const nodes = outline ? parsePoints(draft) : null;
+    const script = nodes ? pointsToTranscript(nodes) : draft.trim();
+    return (
+      <SaveAsTemplate
+        title={quickScript(script).title}
+        script={script}
+        points={nodes ? serializePoints(nodes) : undefined}
+        tools={templates}
+        compact={compact}
+        onDone={(saved) => {
+          setSaving(false);
+          setSavedAs(saved);
+        }}
+      />
+    );
+  }
+
+  if (browsing !== null)
+    return (
+      <ScriptTemplates
+        tools={templates}
+        openFirst={browsing}
+        compact={compact}
+        onStart={startMade}
+        onEdit={(text) => {
+          if (draft.trim() && draft !== text) setSetAside(draft);
+          setDraft(text);
+          setBrowsing(null);
+        }}
+        onBack={() => {
+          if (fromTemplate && !draft.trim() && onCancel) onCancel();
+          else setBrowsing(null);
+        }}
+      />
+    );
+
+  const usual = [
+    ...new Set([
+      ...templates.shelf.starred,
+      ...templates.shelf.recent,
+      'tutorial',
+      'problem',
+      'demo',
+    ]),
+  ]
+    .map((id) => {
+      const own = templates.shelf.own.find((item) => item.id === id);
+      return { id, title: own?.name ?? SCRIPT_TEMPLATES.find((item) => item.id === id)?.title };
+    })
+    .filter(({ title }) => title)
+    .slice(0, 3);
 
   // Tab makes a sub-point, as it would in any outline.
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -87,9 +166,27 @@ export function PasteScript({
           placeholder={
             '# Why hash maps win\n- One pass, no double loop\n  - Ask before you store\n  = 100,000 numbers: 5 billion checks down to 100,000\n\nor paste a full script'
           }
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setSavedAs(false);
+          }}
           onKeyDown={onKeyDown}
         />
+        {setAside ? (
+          <p className="tpl-note" role="status">
+            What you typed was set aside.{' '}
+            <button
+              type="button"
+              className="tpl-link"
+              onClick={() => {
+                setSetAside(draft);
+                setDraft(setAside);
+              }}
+            >
+              Bring it back
+            </button>
+          </p>
+        ) : null}
         <div className="capture-paste-actions">
           <button type="submit" className="capture-primary" disabled={!draft.trim()}>
             {draft.trim() && !outline ? 'Turn into points' : 'Speak from points'}
@@ -114,6 +211,31 @@ export function PasteScript({
             </button>
           ) : null}
         </div>
+        <div className="tpl-start">
+          {compact ? null : <span aria-hidden="true">Or start from a template</span>}
+          <div className="tpl-views" role="group" aria-label="Start from a template">
+            {compact
+              ? null
+              : usual.map(({ id, title }) => (
+                  <button key={id} type="button" onClick={() => setBrowsing(id)}>
+                    {title}
+                  </button>
+                ))}
+            <button type="button" onClick={() => setBrowsing('')}>
+              <LayoutTemplate size={13} aria-hidden="true" /> All templates
+            </button>
+            {draft.trim() ? (
+              <button type="button" onClick={() => setSaving(true)}>
+                Save this as a template
+              </button>
+            ) : null}
+          </div>
+        </div>
+        {savedAs ? (
+          <p className="tpl-note" role="status">
+            Saved. You will find it under Yours.
+          </p>
+        ) : null}
       </form>
       {error ? (
         <p className="capture-error" role="alert">

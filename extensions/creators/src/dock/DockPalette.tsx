@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { DOCK_EDGES, MENU_TITLES, TOOLS, type MenuId } from './catalog';
 import { DOCK_KEYS, MENU_KEYS, PAGE_MENUS, keycap } from './shortcuts';
+import { READY_SETUPS, describeLook } from './setups';
 import type { DockTrayProps } from './dockTrayTypes';
 
 export interface PaletteCommand {
@@ -348,6 +349,14 @@ export function paletteCommands(props: DockTrayProps): PaletteCommand[] {
       words: 'microphone level audio',
       run: () => (mic.active ? mic.stopMic() : void mic.startMic()),
     },
+    ...[...props.setups.own, ...READY_SETUPS].map((setup): PaletteCommand => ({
+      id: `setup-${setup.id}`,
+      label: `Use setup: ${setup.name}`,
+      group: 'Window',
+      words: `layout preset ${describeLook(setup.look)}`,
+      disabled: page,
+      run: () => void props.setups.apply(setup),
+    })),
     ...DOCK_EDGES.map(([edge, label, keys]): PaletteCommand => ({
       id: `edge-${edge}`,
       label: `Dock on the ${label.toLowerCase()}`,

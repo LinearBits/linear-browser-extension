@@ -12,6 +12,8 @@ import {
   type PrompterScripts,
 } from './prompterSession';
 import { usePrompterView, type PrompterView } from './prompterView';
+import { SaveAsTemplate } from './templates/SaveAsTemplate';
+import { useTemplateShelf } from './templates/shelf';
 import { formatSecondsToTimestamp, parseTranscriptLines } from './teleprompter/promptTranscript';
 import { transcriptToEditorBlocks } from './teleprompter/scriptSerialization';
 import { TeleprompterModal } from './teleprompter/TeleprompterModal';
@@ -23,6 +25,11 @@ import './prompter.css';
 
 const NEW = 'action:new';
 const STUDIO = 'action:studio';
+const TEMPLATE = 'action:template';
+const SAVE = 'action:save-template';
+
+/** What has the window instead of the prompter: a new script, the templates, or saving one. */
+type Composing = 'new' | 'template' | 'save';
 
 /** Which view and which script: the first thing in the bar of either view. */
 function BarLead({
@@ -30,13 +37,13 @@ function BarLead({
   view,
   studioConfigured,
   onView,
-  onNew,
+  onCompose,
 }: {
   session: PrompterScripts;
   view: PrompterView;
   studioConfigured: boolean;
   onView: (view: PrompterView) => void;
-  onNew: () => void;
+  onCompose: (what: Composing) => void;
 }) {
   return (
     <div className="prompter-lead">
@@ -58,7 +65,9 @@ function BarLead({
         value={session.selected?.id}
         onChange={(event) => {
           const { value } = event.target;
-          if (value === NEW) onNew();
+          if (value === NEW) onCompose('new');
+          else if (value === TEMPLATE) onCompose('template');
+          else if (value === SAVE) onCompose('save');
           else if (value === STUDIO) openStudio();
           else session.selectScript(value);
           event.target.blur();
@@ -71,6 +80,8 @@ function BarLead({
         ))}
         <hr />
         <option value={NEW}>New script or points…</option>
+        <option value={TEMPLATE}>New from a template…</option>
+        <option value={SAVE}>Save as a template…</option>
         {studioConfigured ? <option value={STUDIO}>Open script studio…</option> : null}
       </select>
     </div>
@@ -111,7 +122,8 @@ export function PrompterSurface({
   const { view, ready, choose } = usePrompterView();
   const studioConfigured = useStudioConfigured();
   const { selected } = session;
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState<Composing | null>(null);
+  const templates = useTemplateShelf();
   // Owned here, so a recording keeps going while the view or the script changes.
   const capture = useStudioScreenRecorder(selected?.title ?? 'recording');
   const place = (node: ReactNode) => (host ? createPortal(node, host.mount) : node);
@@ -129,27 +141,41 @@ export function PrompterSurface({
           capture={capture}
           host={host}
           view={view}
-          hidden={composing}
+          hidden={composing !== null}
           studioConfigured={studioConfigured}
           onView={choose}
-          onNew={() => setComposing(true)}
+          onCompose={setComposing}
           onClose={onClose}
         />
       ) : null}
-      {empty || composing
+      {selected && composing === 'save'
         ? place(
-            <PasteScript
-              session={session}
-              studioConfigured={studioConfigured}
+            <SaveAsTemplate
+              title={selected.title}
+              script={selected.transcript}
+              points={selected.points}
+              tools={templates}
               compact={Boolean(host)}
-              onReady={(next) => {
-                choose(next);
-                setComposing(false);
-              }}
-              onCancel={empty ? undefined : () => setComposing(false)}
+              onDone={() => setComposing(null)}
             />,
           )
-        : null}
+        : empty || composing
+          ? place(
+              <PasteScript
+                key={composing ?? 'empty'}
+                session={session}
+                studioConfigured={studioConfigured}
+                compact={Boolean(host)}
+                templates={templates}
+                fromTemplate={composing === 'template'}
+                onReady={(next) => {
+                  choose(next);
+                  setComposing(null);
+                }}
+                onCancel={empty ? undefined : () => setComposing(null)}
+              />,
+            )
+          : null}
     </>
   );
 }
@@ -163,7 +189,7 @@ function ScriptPrompter({
   hidden,
   studioConfigured,
   onView,
-  onNew,
+  onCompose,
   onClose,
 }: {
   script: CaptureScript;
@@ -174,7 +200,7 @@ function ScriptPrompter({
   hidden: boolean;
   studioConfigured: boolean;
   onView: (view: PrompterView) => void;
-  onNew: () => void;
+  onCompose: (what: Composing) => void;
   onClose: () => void;
 }) {
   const { studio } = session;
@@ -201,7 +227,7 @@ function ScriptPrompter({
       view={view}
       studioConfigured={studioConfigured}
       onView={onView}
-      onNew={onNew}
+      onCompose={onCompose}
     />
   );
 

@@ -7,6 +7,8 @@ A Chrome extension for people who record their screen to teach. A small floating
 - [First recording](#first-recording)
 - [Time a take and publish it](#time-a-take-and-publish-it)
 - [Studio: what viewers see on the page](#studio-what-viewers-see-on-the-page)
+- [Start from a script template](#start-from-a-script-template)
+- [Setups](#setups)
 - [Speak from points](#speak-from-points)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Supported sites](#supported-sites)
@@ -24,9 +26,11 @@ A Chrome extension for people who record their screen to teach. A small floating
 - **Draw on any web page.** 20 tools in four groups: Mark (highlight, pen, vanishing ink, laser), Shapes (arrow, box, circle, line, step badge, callout, stamp), Focus (spotlight, zoom, magnifier, ruler) and Privacy (blur, hide element, inspect), plus erase and the plain pointer.
 - **Dress the stage.** Whiteboard, blackboard, blueprint, dot-grid and split boards, composition grids, 16:9, 9:16 and 4:3 safe frames, letterbox ratios, page filters, a countdown, a timer and saved scenes.
 - **Speak from points.** The prompter shows one point at a time with its sub-points and facts, instead of every word. Paste an outline, or let it turn a script into points. See [Speak from points](#speak-from-points).
+- **Start from a template.** 20 script structures, from a tutorial to a 60-second clip, ask for the few details that change and write both the script and the points. Save your own script as a template. See [Start from a script template](#start-from-a-script-template).
 - **Read a script.** The teleprompter plays pasted or written text at a set pace, stays above other windows by default, and exports SRT or VTT captions.
 - **Put the dock where you want it.** It floats along the bottom by default. Move it to the top, left or right in **Layout**, or drag it anywhere. Each menu is one compact grid, and every cell shows its shortcut.
 - **Arrange the screen.** **Layout → Arrange windows** gives the page an exact 16:9 size, places the prompter under the camera and keeps the dock clear of the page. It then shows the crop to enter in OBS.
+- **Set up in one press.** A setup holds the page size, dock position, camera, captions and count-in for a kind of video. See [Setups](#setups).
 - **Time the take.** A take clock on the dock notes each page you show and each chapter you mark. When you finish, it writes the YouTube chapters, the links and a description. See [Time a take and publish it](#time-a-take-and-publish-it).
 - **Put yourself and your words on the page.** The **Studio** menu draws a camera bubble, live captions, title and end cards, Subscribe and Like pop-ups, reactions and a progress bar on the recorded page. It also enlarges the pointer, hides cookie banners and chat bubbles, zooms on each click and types text for you. See [Studio](#studio-what-viewers-see-on-the-page).
 - **Find any command.** Press <kbd>/</kbd> in the dock and type a few letters, such as `cam` or `chapter`.
@@ -51,7 +55,7 @@ The extension requires Chrome 116 or later.
 2. In the dock, open **Layout** and choose **Arrange windows**.
 3. In OBS, add a window capture of the page window. A display capture also records the dock and the prompter.
 4. Apply the crop the dock shows.
-5. Open the prompter and paste a script or an outline. Choose **Speak from points** (**Turn into points** for a script) or **Read every word**, then press <kbd>Space</kbd>.
+5. Open the prompter and paste a script or an outline, or [start from a template](#start-from-a-script-template). Choose **Speak from points** (**Turn into points** for a script) or **Read every word**, then press <kbd>Space</kbd>.
 6. Pick a tool and draw. Press <kbd>Esc</kbd> to use the page normally again.
 
 ## Time a take and publish it
@@ -86,7 +90,7 @@ Open **Studio** with <kbd>Shift</kbd>+<kbd>D</kbd>. Everything here is drawn on 
 
 | Tab | What it does |
 | --- | --- |
-| On camera | A **camera bubble** in a circle, rounded square or wide frame, in three sizes. Drag it anywhere on the page. **Live captions** show what you say at the bottom of the page |
+| On camera | A **camera bubble** in a circle, rounded square, tall or wide frame, in three sizes. Drag it anywhere on the page. **Live captions** show what you say at the bottom of the page |
 | Cards & pop-ups | A title card, a chapter card and an end card. **Subscribe**, **Like**, **Link below** and your own text as a pop-up. Six reactions and confetti |
 | Pointer & page | A larger pointer that can hide when it is still. **Zoom on click**. **Tidy page** hides cookie banners, chat bubbles and newsletter pop-ups. Page text size from 100% to 200%. Mute the page's sound. Pick an ink color from anywhere on screen |
 | Type & steps | The **typewriter** types saved text into the field you clicked, at a steady pace. The **step guide** writes one line for each click and each field you fill in, such as `Click “Create project”` |
@@ -99,6 +103,54 @@ Things to know:
 - Zoom on click skips clicks inside dialogs and inside anything pinned to the window, such as a sticky header. While the page is zoomed, bars pinned elsewhere scroll with the page.
 - Page text size and mute are separate, and each goes back to normal when you close the dock or record another tab. A tab you muted yourself stays muted.
 - Anything that cannot be undone asks once more: **Start over**, **Clear** on the run sheet, **Clear steps**, **Clear text**, and **Make run sheet** when a run sheet exists.
+
+## Start from a script template
+
+The prompter's start screen offers three templates and **All templates**. With a script open, choose **New from a template…** in the script menu at the top.
+
+| Group | Structures |
+| --- | --- |
+| Teach | Step-by-step tutorial, course lesson, problem walk-through, system design, book or paper summary, compare two options |
+| Show | Product demo, live coding, bug fix, before and after, release notes, project tour |
+| Talk | Talking-head opinion, interview, channel introduction, a lesson from a mistake, answers to questions |
+| Short clips | One tip, one myth, three steps |
+
+Fill in the form, and the preview follows as you type:
+
+- **Length** changes how much each part gets, and leaves out parts a short video has no room for. The line under the preview says how long the script takes to read aloud at 145 words a minute, and how many words of your own still fit.
+- **Opening line** suggests lines made from your topic. Any field with ready answers shows them under it.
+- **Word for word** and **Points** show the same script as the two views of the prompter do.
+- A detail you leave empty stays marked in the script as `[[Name of the detail]]`, so nothing half-written is read out by accident. Select the mark in the preview to go to its field.
+- The audience, channel name and call to action you type are remembered for the next script.
+
+Then choose **Speak from points**, **Read every word**, or **Edit it first**. If you had text on the start screen, **Bring it back** returns it.
+
+**Save your own.** Choose **Save as a template…** in the script menu. Type a word from the script, such as the topic, and choose **Make a field** to be asked for it next time. You can also write fields by hand:
+
+| Write | Result |
+| --- | --- |
+| `{{topic}}` | Asks for the topic |
+| `{{tone \| default: "calm"}}` | Uses `calm` when the field is empty |
+| `{{#if sponsor}}Thanks to {{sponsor}}.{{/if}}` | Leaves the line out when there is no sponsor |
+
+Your templates sit beside the ready ones, where you can star, edit or delete them. **Undo** brings a deleted one back.
+
+## Setups
+
+Open **Layout** with <kbd>Shift</kbd>+<kbd>L</kbd> and pick a setup. It sets the page size, the safe frame, the camera, the captions, the pointer size, the prompter's count-in and the dock position, then arranges the windows. Each setup says what it does when you point at it. **Back to how it was** undoes it.
+
+| Setup | Key | What it does |
+| --- | --- | --- |
+| Code lesson | <kbd>Shift</kbd>+<kbd>1</kbd> | 1920×1080, small round camera, slightly larger pointer, 3-second count-in, dock on the left |
+| Product demo | <kbd>Shift</kbd>+<kbd>2</kbd> | 1920×1080, no camera, large pointer, 3-second count-in |
+| Talking head | <kbd>Shift</kbd>+<kbd>3</kbd> | 1920×1080, large camera, captions, 5-second count-in |
+| Vertical clip | <kbd>Shift</kbd>+<kbd>4</kbd> | 1920×1080 with the 9:16 guide, captions, large pointer, 3-second count-in, dock on the right |
+| Small screen | <kbd>Shift</kbd>+<kbd>5</kbd> | 1280×720, slightly larger pointer, 3-second count-in |
+| Plain page | <kbd>Shift</kbd>+<kbd>6</kbd> | Fits the screen and keeps the tabs. Camera, captions, guide and count-in are off |
+
+To keep your own, set things the way you like, type a name and choose **Save setup**. Saving under the same name replaces it. You can keep 12, and rename or delete each one.
+
+A setup with captions uses Chrome's speech recognition, as **Live captions** in Studio does. Nothing switches the camera or the captions on until you pick the setup.
 
 ## Speak from points
 
@@ -208,7 +260,7 @@ The take clock reads the address and title of the recorded tab through the host 
 
 | What | Where it goes |
 | --- | --- |
-| Scripts, talking points, bookmarks, retake notes and settings | `chrome.storage.local` in this profile |
+| Scripts, script templates, setups, talking points, bookmarks, retake notes and settings | `chrome.storage.local` in this profile |
 | Current dock, prompter and tab state, and the take in progress | `chrome.storage.session`, cleared when Chrome closes |
 | Finished sessions (pages shown, chapters, take flags, steps), the run sheet, Studio text and saved typewriter text | `chrome.storage.local` in this profile. 30 sessions at most. Delete them in **Session → History** or in settings |
 | Pages shown during a take | Noted only while the take clock runs, only for the recorded tab, and never in a private window |
@@ -329,6 +381,8 @@ flowchart LR
 | [`src/dock/shortcuts.ts`](src/dock/shortcuts.ts) | Menu and dock shortcuts. A menu cell declares its own key, which both labels it and runs it |
 | [`src/dock/useDockWindow.ts`](src/dock/useDockWindow.ts) | Sizes the dock window and keeps the bar in place on each edge |
 | [`src/PrompterSurface.tsx`](src/PrompterSurface.tsx) | The prompter in either window: view and script picker, and the recorder both views share |
+| [`src/templates/library.ts`](src/templates/library.ts) | The ready script structures. [`fill.ts`](src/templates/fill.ts) fills in fields, [`build.ts`](src/templates/build.ts) writes the script and points for a length, and [`ScriptTemplates.tsx`](src/templates/ScriptTemplates.tsx) is the gallery. [`shelf.ts`](src/templates/shelf.ts) keeps your own under `captureScriptTemplatesV1` |
+| [`src/dock/setups.ts`](src/dock/setups.ts) | Ready and saved setups (`captureDockSetupsV1`). [`useSetups.ts`](src/dock/useSetups.ts) puts one in place through the same actions as the menus |
 | [`src/points/outline.ts`](src/points/outline.ts) | Points text format. [`pointsFromScript.ts`](src/points/pointsFromScript.ts) makes points from a script, and [`PointsPrompter.tsx`](src/points/PointsPrompter.tsx) shows them |
 | [`src/teleprompter/TeleprompterModal.tsx`](src/teleprompter/TeleprompterModal.tsx) | Playback, script edits and window lifecycle. [`TeleprompterHeaderBar.tsx`](src/teleprompter/TeleprompterHeaderBar.tsx) holds the transport controls and [`TeleprompterViewport.tsx`](src/teleprompter/TeleprompterViewport.tsx) the script |
 | [`src/teleprompter/useTeleprompterVoiceFollow.ts`](src/teleprompter/useTeleprompterVoiceFollow.ts) | Speech recognition startup, result matching, restart limits and cleanup |

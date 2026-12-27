@@ -29,6 +29,7 @@ import { useDockCaptions } from './useDockCaptions';
 import { useDockActionsAndShortcuts } from './useDockActionsAndShortcuts';
 import { useDockMicrophone } from './useDockMicrophone';
 import { useDockWindow } from './useDockWindow';
+import { useSetups } from './useSetups';
 
 export type { RetakeMarker } from './dockPrimitives';
 
@@ -283,6 +284,30 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
     resetAll,
   });
 
+  const changeSize = useCallback((id: RecordingSize) => {
+    setSize(id);
+    void chrome.storage.local.set({ captureRecordingSize: id }).catch(() => {});
+  }, []);
+  const changeCleanDefault = useCallback((clean: boolean) => {
+    setCleanDefault(clean);
+    void chrome.storage.local.set({ captureCleanDefault: clean }).catch(() => {});
+  }, []);
+  const setups = useSetups({
+    desk,
+    frame: snapshot?.safeFrame ?? 'off',
+    dockEdge,
+    size,
+    cleanDefault,
+    cleanWindow,
+    changeSize,
+    changeCleanDefault,
+    snapEdge: actions.handleSnapEdge,
+    arrange: actions.arrangeAs,
+    action,
+    send,
+    flash,
+  });
+
   const currentColor = snapshot?.color ?? HIGHLIGHT_COLORS[0];
 
   const tray = menu ? (
@@ -335,17 +360,9 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
           }}
           dockEdge={dockEdge}
           size={size}
-          onChangeSize={(id) => {
-            setSize(id);
-            void chrome.storage.local.set({ captureRecordingSize: id }).catch(() => {});
-          }}
+          onChangeSize={changeSize}
           cleanDefault={cleanDefault}
-          onToggleCleanDefault={() => {
-            setCleanDefault((value) => {
-              void chrome.storage.local.set({ captureCleanDefault: !value }).catch(() => {});
-              return !value;
-            });
-          }}
+          onToggleCleanDefault={() => changeCleanDefault(!cleanDefault)}
           arranging={arranging}
           layoutInfo={layoutInfo}
           onClearLayoutInfo={() => setLayoutInfo(null)}
@@ -355,6 +372,7 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
           setRemovedRetakes={setRemovedRetakes}
           mic={mic}
           desk={desk}
+          setups={setups}
           captions={captions}
           camera={camera}
           flash={flash}
