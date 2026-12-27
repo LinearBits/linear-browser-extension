@@ -206,6 +206,9 @@ export function createAiApplyPageDriver({
       await sleep(attempt === 0 ? timing.retryShortMs : timing.retryLongMs);
       await waitForTab(ctx);
     }
+    if (/showing error page/i.test(lastError?.message ?? '')) {
+      throw new Error('The job page did not load. The site may be down; try again later.');
+    }
     throw new Error(
       `The page could not be read (${command})${lastError?.message ? `: ${aiApplySafeMessage(lastError.message)}` : ''}.`,
     );

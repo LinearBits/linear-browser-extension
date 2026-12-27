@@ -1823,6 +1823,24 @@ describe('AI Apply runner', () => {
     expect(browser.log.activated).toEqual([41]);
   });
 
+  it('says in plain words when the job site does not load', async () => {
+    const server = createServer({
+      claim: claimFor({ applyUrl: 'https://careers.acme.test/apply', ats: 'generic' }),
+    });
+    const { browser, runner } = harness(() => ({ html: '<p>Down</p>' }), server);
+    browser.chrome.scripting.executeScript = async () => {
+      throw new Error('Frame with ID 0 is showing error page');
+    };
+
+    await runner.tick();
+
+    const [finish] = server.find('/finish');
+    expect(finish.body.outcome).toBe('failed');
+    const said = JSON.stringify(server.find('/events').map((call: any) => call.body));
+    expect(said).toContain('The job page did not load');
+    expect(said).not.toContain('Frame with ID');
+  });
+
   it('hands off when the first inspected page is an unrecognized redirect', async () => {
     const applyUrl = 'https://careers.acme.test/apply';
     const site: Site = () => ({
