@@ -132,13 +132,14 @@ export function TrayList({
 
 /**
  * Something that cannot be undone asks once more: the first press arms it for a few seconds,
- * the second one does it.
+ * the second one does it. A double-click counts as the first press only.
  */
 export function useArmed(run: () => void, wait = 4000) {
   const [armed, setArmed] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const press = () => {
+  const press = (event?: { detail: number }) => {
+    if (event && event.detail > 1) return;
     window.clearTimeout(timer.current);
     if (armed) {
       setArmed(false);

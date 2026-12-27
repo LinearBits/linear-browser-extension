@@ -263,6 +263,17 @@ test('History lists what was opened, finds a job, and forgets one', async (t) =>
   await settle();
   assert.match(last('tools:clearHistory').url, /data-analyst/);
   assert.match(text(body), /Nothing matches/);
+
+  const clear = [...body.querySelectorAll('button')].find((node) => node.textContent === 'Clear history');
+  clear.click();
+  fire(clear, 'click', { detail: 2 });
+  await settle();
+  assert.equal(clear.textContent, 'Clear everything?', 'a double-click only asks');
+  assert.ok(last('tools:clearHistory').url);
+  clear.click();
+  await settle();
+  assert.equal(last('tools:clearHistory').url, undefined);
+  assert.match(text(body), /No jobs opened yet/);
 });
 
 test('the Role tab reads the posting in brief and saves deal-breaker words', async (t) => {

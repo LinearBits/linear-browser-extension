@@ -358,8 +358,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
           await send('retryOutboxItem', { id: item.id });
           await loadOutboxDetails();
           setStatus('Queued item for immediate retry.', 'ok');
-        } catch {
-          setStatus('Could not retry this queued update.', 'bad');
+        } catch (error) {
+          setStatus(error?.message || 'Could not retry this queued update.', 'err');
         } finally {
           retryBtn.disabled = false;
         }
@@ -369,7 +369,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       del.className = 'btn btn-sm';
       del.textContent = 'Delete';
       let armed = false;
-      del.addEventListener('click', async () => {
+      del.addEventListener('click', async (event) => {
+        if (event.detail > 1) return;
         if (!armed) {
           armed = true;
           del.textContent = 'Confirm?';
@@ -387,8 +388,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
           await send('deleteOutboxItem', { id: item.id });
           await loadOutboxDetails();
           setStatus('Outbox item removed.', 'ok');
-        } catch {
-          setStatus('Could not delete this queued update.', 'bad');
+        } catch (error) {
+          setStatus(error?.message || 'Could not delete this queued update.', 'err');
         } finally {
           del.disabled = false;
         }

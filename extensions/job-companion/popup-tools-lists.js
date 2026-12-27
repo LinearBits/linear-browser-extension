@@ -4,12 +4,13 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
   const { h, icon, button, iconButton, empty, row, toggle, download, plural, put } = ui;
   const initial = (text) => String(text || '?').trim().charAt(0) || '?';
 
-  /** A button that asks once more before it does something that cannot be undone. */
+  /** A button that asks once more before it does something that cannot be undone; a double-click only asks. */
   function sureButton(label, sure, onSure) {
     let armed = 0;
     const node = button(label, {
       cls: 'btn btn-sm btn-danger',
-      onclick: () => {
+      onclick: (event) => {
+        if (event.detail > 1) return;
         if (armed) {
           clearTimeout(armed);
           armed = 0;
