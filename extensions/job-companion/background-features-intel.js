@@ -235,7 +235,9 @@ export function createBackgroundIntelFeatures(deps) {
           typeof patch.pillEnabled === 'boolean' ? patch.pillEnabled : current.pillEnabled,
         snoozedDomains: Array.isArray(patch.snoozedDomains)
           ? boundedStringList(patch.snoozedDomains, 100, 120)
-          : current.snoozedDomains,
+          : patch.snoozeDomain
+            ? [...new Set([...current.snoozedDomains, patch.snoozeDomain])].slice(-100)
+            : current.snoozedDomains,
       };
       await extensionApi.storage.local.set({ [OVERLAY_PREFS_KEY]: next });
       return next;

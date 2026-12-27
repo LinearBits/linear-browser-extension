@@ -550,12 +550,13 @@ test('autofill dryRun preview, selective fill, and 1-click undoLastAutofill (F13
   assert.equal(phone.value, '', 'unselected phone stays empty');
 
   // 3. 1-click undoLastAutofill reverts filled fields back to previous values & stays self-contained
-  const injectedUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
-  const restored = injectedUndo();
+  const pageUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+  const injectedUndo = async () => (await pageUndo()).restored;
+  const restored = await injectedUndo();
   assert.equal(restored, 2);
   assert.equal(firstName.value, '');
   assert.equal(email.value, '');
-  assert.equal(injectedUndo(), 0, 'second undo is a safe no-op');
+  assert.equal(await injectedUndo(), 0, 'second undo is a safe no-op');
 });
 
 test('autofill enterprise ATS maps: Rippling, Personio, Recruitee, and Pinpoint (F20)', async (t) => {

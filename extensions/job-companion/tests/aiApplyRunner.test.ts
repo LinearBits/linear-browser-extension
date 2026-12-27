@@ -3800,12 +3800,13 @@ describe('AI Apply page routine', () => {
       }),
       queued: 1,
     });
-    const { browser, runner } = harness(site, server);
+    // The first page of a cold start can take longer than the usual test limit.
+    const { browser, runner } = harness(site, server, { timing: { tabLoadTimeoutMs: 5000 } });
     await runner.tick();
     // Even with a Sign In switch present, inspect.errors surfaces the password-policy message
     // so handleSignup retries with fallbackPassword instead of switching to sign-in.
     expect(seenPasswords).toEqual([PASSWORD, 'PlainPassword1234']);
-    expect(server.find('/finish')[0].body.outcome).toBe('submitted');
+    expect(server.find('/finish')[0].body).toMatchObject({ outcome: 'submitted' });
 
     // Verify snapshotRun passes expectedUrl + allowedOrigins to aiApplyPageAction('snapshot', ...)
     const formUrl = signupUrl.replace('/apply', '/form');

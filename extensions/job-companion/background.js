@@ -592,5 +592,5 @@ registerBackgroundLifecycle({
   capture,
   sites,
   toolkit,
-  withPendingSubmissionLock,
+  withPendingSubmissionLock, withStorageKeyLock,
 });

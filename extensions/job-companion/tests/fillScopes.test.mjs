@@ -16,7 +16,8 @@ const VAULT = {
 
 // Injected exactly as chrome.scripting does: no module bindings.
 const injectedFill = Function(`"use strict"; return (${fillFormFromVault.toString()});`)();
-const injectedUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const pageUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const injectedUndo = async () => (await pageUndo()).restored;
 
 function mount(t, url, html) {
   const win = new Window({ url });
@@ -160,7 +161,7 @@ test('preview, selected fill and undo stay tied to the Workday document', async 
   assert.equal(await injectedFill({ ...VAULT, selectedFieldKeys: keys, expectedPageUrl: WORKDAY_APPLY }), 1);
   assert.equal(byId('wd-mail').value, VAULT.email);
   assert.equal(byId('wd-fn').value, '');
-  assert.equal(injectedUndo(), 1);
+  assert.equal(await injectedUndo(), 1);
   assert.equal(byId('wd-mail').value, '');
 });
 

@@ -385,12 +385,16 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     elements.undoFillBtn?.addEventListener('click', () =>
       withBusy('Reverting last autofill…', async () => {
         const res = await send('undoAutofill');
+        const kept = res.left
+          ? `${res.left} dropdown choice${res.left === 1 ? '' : 's'} could not be cleared. Change ${res.left === 1 ? 'it' : 'them'} on the page.`
+          : '';
+        const reverted =
+          res.restored > 0
+            ? `Reverted ${res.restored} autofilled field${res.restored === 1 ? '' : 's'}.`
+            : '';
         return {
-          message:
-            res.restored > 0
-              ? `Reverted ${res.restored} autofilled field${res.restored === 1 ? '' : 's'}.`
-              : 'Nothing to undo on this page.',
-          kind: res.restored > 0 ? 'ok' : 'warn',
+          message: [reverted, kept].filter(Boolean).join(' ') || 'Nothing to undo on this page.',
+          kind: reverted && !kept ? 'ok' : 'warn',
         };
       }),
     );

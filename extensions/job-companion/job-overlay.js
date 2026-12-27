@@ -253,7 +253,9 @@
                     const undone = await sendRuntime({ action: 'overlay:undoAutofill' });
                     showToast(
                       undone?.ok
-                        ? undone.restored > 0
+                        ? undone.left
+                          ? 'Some dropdown choices could not be cleared. Change them on the page.'
+                          : undone.restored > 0
                           ? 'Autofill undone.'
                           : 'Nothing to undo. The fields were changed since.'
                         : undone?.error || 'Could not undo autofill.',

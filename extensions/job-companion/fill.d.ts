@@ -196,7 +196,7 @@ export function fillFormFromVault(
  * Reverts all form fields modified by the most recent `fillFormFromVault` call
  * in the current frame and returns the number of restored fields.
  */
-export function undoLastAutofill(): number;
+export function undoLastAutofill(): Promise<{ restored: number; left: number }>;
 
 /** Convenience wrapper around `fillFormFromVault` accepting options. */
 export function autofillApplicationFields(

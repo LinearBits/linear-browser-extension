@@ -181,11 +181,12 @@ export function createTrackingAndAutofill(deps) {
         func: undoLastAutofill,
       });
     }
-    const restored = (Array.isArray(results) ? results : []).reduce(
-      (sum, item) => sum + Number(item?.result || 0),
-      0,
-    );
-    return { restored };
+    const total = (key) =>
+      (Array.isArray(results) ? results : []).reduce(
+        (sum, item) => sum + Number(item?.result?.[key] || 0),
+        0,
+      );
+    return { restored: total('restored'), left: total('left') };
   }
 
   function trackingScriptId(rawUrls) {

@@ -259,6 +259,32 @@ test('undo removes the job and keeps automatic mode from adding it again', async
   );
 });
 
+test('a notice still works after Chrome stopped the extension, once and only on its own page', async () => {
+  const auto = capture();
+  await auto.review(9, JOB_URL);
+  const id = auto.notice();
+  assert.equal(JSON.stringify(auto.session).includes('greenhouse'), false, 'only marks are kept');
+  const asleep = () => capture({ session: structuredClone(auto.session), storage: auto.storage });
+
+  const elsewhere = asleep();
+  await assert.rejects(elsewhere.handleOverlayAction('overlay:undoCapture', 9, OTHER_URL, id), /out of date/);
+  const replaced = asleep();
+  Object.assign(replaced.page.job, OTHER);
+  await assert.rejects(replaced.handleOverlayAction('overlay:undoCapture', 9, JOB_URL, id), /out of date/);
+  const moved = asleep();
+  moved.page.token = 'ljx_other';
+  await assert.rejects(moved.handleOverlayAction('overlay:undoCapture', 9, JOB_URL, id), /out of date/);
+
+  const woken = asleep();
+  const [first, second] = await Promise.allSettled([
+    woken.handleOverlayAction('overlay:undoCapture', 9, JOB_URL, id),
+    woken.handleOverlayAction('overlay:undoCapture', 9, JOB_URL, id),
+  ]);
+  assert.equal(first.status, 'fulfilled');
+  assert.equal(second.status, 'rejected');
+  assert.deepEqual(woken.log.requests.map((request) => request.path), ['/applications/app-1']);
+});
+
 test('Ask me offers a new job with its match and adds it only when told to', async () => {
   const ask = capture({ mode: 'ask' });
   assert.equal(await ask.review(9, JOB_URL), 'asked');

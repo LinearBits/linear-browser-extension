@@ -10,7 +10,8 @@ import { inlineSources, syncFieldEngine } from '../scripts/field-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const injectedFill = Function(`"use strict"; return (${fillFormFromVault.toString()});`)();
-const injectedUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const pageUndo = Function(`"use strict"; return (${undoLastAutofill.toString()});`)();
+const injectedUndo = async () => (await pageUndo()).restored;
 const VAULT = {
   fullName: 'Sam Rivera',
   email: 's@example.com',
@@ -254,7 +255,7 @@ test('work history and education fill their repeating entries and add one when n
   assert.equal(byId('loc').value, 'Austin, TX, USA', 'the top-level location is not a section field');
   assert.ok(report.fields.some((item) => item.status === 'added' && item.clicks === 1));
 
-  assert.equal(injectedUndo() > 0, true);
+  assert.equal((await injectedUndo()) > 0, true);
   assert.equal(byId('company_0').value, '');
   assert.equal(byId('current_0').checked, false);
 });
@@ -366,7 +367,7 @@ test('approved answers fill only empty question fields of this document and undo
   assert.equal(focused.focused, true);
   assert.equal(win.document.activeElement, byId('gender'));
 
-  assert.equal(injectedUndo(), 2);
+  assert.equal(await injectedUndo(), 2);
   assert.equal(byId('why').value, '');
 });
 
@@ -392,7 +393,7 @@ test('attaching the résumé and cover letter uses DataTransfer on empty inputs 
   assert.ok(!result.remaining.some((item) => item.kind === 'file'));
   const again = await injectedFill({ attachFiles: files, expectedPageUrl: url });
   assert.deepEqual(again.attached, [], 'a filled file input is never replaced');
-  assert.equal(injectedUndo(), 2);
+  assert.equal(await injectedUndo(), 2);
   assert.equal(byId('resume').files.length, 0);
 });
 
@@ -517,7 +518,7 @@ test('checkbox-group answers fill single, comma, and semicolon/newline multi-sel
   assert.deepEqual(checkedValues('hubs'), ['atx', 'rem']);
   assert.deepEqual(checkedValues('shift'), []);
 
-  assert.equal(injectedUndo(), 4);
+  assert.equal(await injectedUndo(), 4);
   assert.deepEqual(checkedValues('langs'), []);
   assert.deepEqual(checkedValues('hubs'), []);
 
@@ -795,7 +796,7 @@ test('undo clicks a checkbox back, so a page that listens for clicks notices', a
   assert.equal(byId('current_0').checked, true);
   let clicks = 0;
   byId('current_0').addEventListener('click', () => (clicks += 1));
-  injectedUndo();
+  await injectedUndo();
   assert.equal(clicks, 1);
   assert.equal(byId('current_0').checked, false);
 });
@@ -827,7 +828,7 @@ test('two fills in a row leave no outline behind', async (t) => {
   );
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await injectedFill(VAULT);
-  injectedUndo();
+  await injectedUndo();
   t.mock.timers.tick(700);
   await injectedFill(VAULT);
   t.mock.timers.tick(3000);
@@ -866,4 +867,27 @@ test('an option is matched by its own text before punctuation is ignored', async
   assert.equal(pickOption(languages, 'C++'), 1);
   assert.equal(pickOption(languages, 'C#'), 2);
   assert.equal(pickOption(['C++', 'C#'], 'C'), -1);
+});
+
+test('undo clears a dropdown choice, and says so when the page keeps it', async (t) => {
+  const { win, byId } = mount(
+    t,
+    'https://job-boards.greenhouse.io/acme/jobs/1',
+    `<form aria-label="Job application">${['q1', 'q2', 'q3'].map((id) => greenhouseSelect(id, id)).join('')}</form>`,
+  );
+  const choose = (id) =>
+    byId(id)
+      .closest('.select__control')
+      .querySelector('.select__value-container')
+      .insertAdjacentHTML('afterbegin', '<div class="select__single-value">No</div>');
+  for (const id of ['q1', 'q2', 'q3']) choose(id);
+  const drop = (id) => byId(id).closest('.select__control').querySelector('.select__single-value')?.remove();
+  byId('q1').addEventListener('keydown', (event) => event.key === 'Backspace' && drop('q1'));
+  byId('q2')
+    .closest('.select__control')
+    .insertAdjacentHTML('beforeend', '<div class="select__clear-indicator" aria-hidden="true"></div>');
+  win.document.querySelector('.select__clear-indicator').addEventListener('mousedown', () => drop('q2'));
+  globalThis.__linearJobAutofillUndo = ['q1', 'q2', 'q3'].map((id) => ({ kind: 'listbox', el: byId(id), prevValue: '' }));
+  assert.deepEqual(await pageUndo(), { restored: 2, left: 1 });
+  assert.equal(win.document.querySelectorAll('.select__single-value').length, 1);
 });

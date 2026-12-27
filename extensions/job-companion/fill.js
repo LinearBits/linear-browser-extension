@@ -295,12 +295,12 @@ bootstrapPageDeps(fillFormFromVault.pageDeps);
  * context. Self-contained so `chrome.scripting.executeScript({ func: undoLastAutofill })`
  * works without external module bindings.
  */
-export function undoLastAutofill() {
+export async function undoLastAutofill() {
   const entries = Array.isArray(globalThis.__linearJobAutofillUndo)
     ? globalThis.__linearJobAutofillUndo.slice().reverse()
     : [];
   globalThis.__linearJobAutofillUndo = [];
-  if (!entries.length) return 0;
+  if (!entries.length) return { restored: 0, left: 0 };
 
   const setNative = (el, prop, value) => {
     const proto =
@@ -314,7 +314,55 @@ export function undoLastAutofill() {
     else el[prop] = value;
   };
 
+  // The box a combobox shows its choice in, beside the input that only holds typed text.
+  const shownChoice = (el) => {
+    const box =
+      el.parentElement?.closest(
+        '[class*="select__control" i], [class*="select__container" i], [class*="select-container" i], [class*="combobox" i]',
+      ) ||
+      el.parentElement?.closest('[class*="select" i]') ||
+      el.parentElement;
+    return {
+      box,
+      shown: Boolean(
+        box?.querySelector(
+          '[class*="single-value" i], [class*="multi-value" i], [class*="singleValue" i]',
+        ),
+      ),
+    };
+  };
+  const press = (el, type, init) =>
+    el.dispatchEvent(
+      new (type.startsWith('key') ? KeyboardEvent : MouseEvent)(type, {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  const clearChoice = async (el) => {
+    for (const how of ['button', 'key']) {
+      const { box, shown } = shownChoice(el);
+      if (!shown) return true;
+      const button = box.querySelector(
+        '[class*="clear-indicator" i], [class*="clearIndicator" i], button[aria-label*="clear" i]',
+      );
+      if (how === 'button' && button) {
+        press(button, 'mousedown', { button: 0 });
+        press(button, 'mouseup', { button: 0 });
+        button.click?.();
+      } else if (how === 'key') {
+        el.focus?.();
+        press(el, 'keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8 });
+        press(el, 'keyup', { key: 'Backspace', code: 'Backspace', keyCode: 8 });
+        el.blur?.();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    return !shownChoice(el).shown;
+  };
+
   let restored = 0;
+  let left = 0;
   for (const entry of entries) {
     try {
       if (entry.kind === 'value' && entry.el?.isConnected !== false) {
@@ -322,6 +370,12 @@ export function undoLastAutofill() {
         entry.el.dispatchEvent(new Event('input', { bubbles: true }));
         entry.el.dispatchEvent(new Event('change', { bubbles: true }));
         restored += 1;
+      } else if (entry.kind === 'listbox' && entry.el?.isConnected !== false) {
+        setNative(entry.el, 'value', entry.prevValue ?? '');
+        entry.el.dispatchEvent(new Event('input', { bubbles: true }));
+        entry.el.dispatchEvent(new Event('change', { bubbles: true }));
+        if (await clearChoice(entry.el)) restored += 1;
+        else left += 1;
       } else if (entry.kind === 'contenteditable' && entry.el?.isConnected !== false) {
         entry.el.textContent = entry.prevValue ?? '';
         entry.el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -361,5 +415,5 @@ export function undoLastAutofill() {
       // Ignore detached or protected nodes while restoring remaining fields.
     }
   }
-  return restored;
+  return { restored, left };
 }

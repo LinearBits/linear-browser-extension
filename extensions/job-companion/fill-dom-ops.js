@@ -462,7 +462,7 @@ export function registerFillDomOps() {
       const prevValue = el.tagName === 'INPUT' ? String(el.value || '') : null;
       if (!(await fe.chooseListbox(el, value, { pick, clearOnMiss: true }))) return false;
       previewItems.push(item);
-      if (prevValue !== null) undoEntries.push({ kind: 'value', el, prevValue });
+      if (prevValue !== null) undoEntries.push({ kind: 'listbox', el, prevValue });
       highlight(el);
       return true;
     };

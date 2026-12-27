@@ -213,7 +213,7 @@ if (staleEngine.length) {
 const fill = await readFile(path.join(root, 'fill.js'), 'utf8');
 if (
   !fill.includes('export async function fillFormFromVault') ||
-  !fill.includes('export function undoLastAutofill')
+  !fill.includes('export async function undoLastAutofill')
 ) {
   throw new Error(
     'fill.js must keep its named exports for fillFormFromVault and undoLastAutofill.',

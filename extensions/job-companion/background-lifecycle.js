@@ -35,6 +35,7 @@ export function registerBackgroundLifecycle(deps) {
     sites,
     toolkit,
     withPendingSubmissionLock,
+    withStorageKeyLock,
   } = deps;
 
   let retryAlarmOn = null;
@@ -66,16 +67,51 @@ export function registerBackgroundLifecycle(deps) {
   async function restoreReminderAlarms(now = Date.now()) {
     if (!extensionApi.alarms?.create) return;
     await toolkit?.ringNudges?.();
-    const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
-    const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
-    for (const [key, item] of Object.entries(reminders)) {
-      const when = Date.parse(item?.targetDate || '');
-      if (!Number.isFinite(when)) continue;
-      const name = `${REMINDER_ALARM_PREFIX}${key}`;
-      const existing = await extensionApi.alarms.get?.(name).catch?.(() => null);
-      if (existing) continue;
-      if (when > now) extensionApi.alarms.create(name, { when });
-    }
+    await editReminders(async (reminders) => {
+      let changed = false;
+      for (const [key, item] of Object.entries(reminders)) {
+        const when = Date.parse(item?.targetDate || '');
+        if (!Number.isFinite(when) || (when <= now && !item.ring)) continue;
+        if (!item.ring) {
+          reminders[key] = { ...item, ring: true };
+          changed = true;
+        }
+        const name = `${REMINDER_ALARM_PREFIX}${key}`;
+        const existing = await extensionApi.alarms.get?.(name).catch?.(() => null);
+        if (!existing) extensionApi.alarms.create(name, { when: Math.max(when, now + 1000) });
+      }
+      return changed;
+    });
+  }
+
+  function editReminders(change) {
+    return withStorageKeyLock(REMINDERS_KEY, async () => {
+      const stored = await extensionApi.storage.local.get(REMINDERS_KEY);
+      const reminders = isRecord(stored?.[REMINDERS_KEY]) ? stored[REMINDERS_KEY] : {};
+      if (await change(reminders))
+        await extensionApi.storage.local.set({ [REMINDERS_KEY]: reminders });
+    });
+  }
+
+  /** `ring` stays on a reminder until it was shown, so a lost alarm is made up for once. */
+  function ringReminder(name) {
+    const key = name.slice(REMINDER_ALARM_PREFIX.length);
+    return editReminders((reminders) => {
+      const item = reminders[key];
+      if (!item || !extensionApi.notifications?.create) return false;
+      extensionApi.notifications.create(name, {
+        type: 'basic',
+        iconUrl: extensionApi.runtime?.getURL?.('icons/icon128.png') || '',
+        title: `Linear Jobs Follow-up: ${item.company || 'Job Application'}`,
+        message: `Time to follow up on ${item.title || 'your application'}.`,
+        priority: 1,
+      });
+      extensionApi.alarms?.clear?.(name);
+      if (!item.ring) return false;
+      const { ring: _shown, ...rest } = item;
+      reminders[key] = rest;
+      return true;
+    });
   }
 
   async function rememberInstallVersion(details) {
@@ -189,23 +225,7 @@ export function registerBackgroundLifecycle(deps) {
     } else if (alarm.name === SPRINT_ALARM) {
       toolkit.finishSprint().catch(() => {});
     } else if (alarm.name.startsWith(REMINDER_ALARM_PREFIX)) {
-      const key = alarm.name.slice(REMINDER_ALARM_PREFIX.length);
-      extensionApi.storage.local
-        .get(REMINDERS_KEY)
-        .then((stored) => {
-          const reminders = stored?.[REMINDERS_KEY] || {};
-          const item = reminders[key];
-          if (item && extensionApi.notifications?.create) {
-            extensionApi.notifications.create(alarm.name, {
-              type: 'basic',
-              iconUrl: extensionApi.runtime?.getURL?.('icons/icon128.png') || '',
-              title: `Linear Jobs Follow-up: ${item.company || 'Job Application'}`,
-              message: `Time to follow up on ${item.title || 'your application'}.`,
-              priority: 1,
-            });
-          }
-        })
-        .catch(() => {});
+      ringReminder(alarm.name).catch(() => {});
     }
   });
 

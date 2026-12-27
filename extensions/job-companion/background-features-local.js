@@ -343,7 +343,10 @@ export function createBackgroundLocalFeatures(deps) {
         const alarm = `${REMINDER_ALARM_PREFIX}${key}`;
         if (!Number.isFinite(at)) delete reminders[key];
         else if (linked && Date.parse(item.targetDate) === at) continue;
-        else reminders[key] = { ...item, applicationId, targetDate: new Date(at).toISOString() };
+        else {
+          const targetDate = new Date(at).toISOString();
+          reminders[key] = { ...item, applicationId, targetDate, ring: at > Date.now() };
+        }
         changed = true;
         if (at > Date.now()) extensionApi.alarms?.create?.(alarm, { when: at });
         else extensionApi.alarms?.clear?.(alarm);
@@ -379,6 +382,7 @@ export function createBackgroundLocalFeatures(deps) {
           canonicalUrl: job.canonicalUrl || job.url,
           targetDate: isoTarget,
           createdAt: new Date().toISOString(),
+          ring: true,
           ...(applicationId ? { applicationId } : {}),
         };
         await extensionApi.storage.local.set({ [REMINDERS_KEY]: reminders });

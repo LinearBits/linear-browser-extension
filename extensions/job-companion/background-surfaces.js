@@ -88,10 +88,8 @@ export function createSurfaceHandlers(deps) {
       case 'overlay:snoozeDomain': {
         const domain = boundedText(message.domain, 120).toLowerCase();
         if (!domain) return { ok: false };
-        const prefs = await readOverlayPrefs();
-        const next = [...new Set([...prefs.snoozedDomains, domain])];
-        await writeOverlayPrefs({ snoozedDomains: next });
-        return { ok: true, snoozedDomains: next };
+        const { snoozedDomains } = await writeOverlayPrefs({ snoozeDomain: domain });
+        return { ok: true, snoozedDomains };
       }
       case 'overlay:queueAiApply': {
         if (typeof importAndAiApply !== 'function') {

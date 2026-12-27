@@ -6,7 +6,7 @@
 import { canonicalizeJobUrl } from './extract.js';
 import { boundedText, isRecord, originPattern, shortHash, uniqueId } from './background-helpers.js';
 import { ExtensionStateError } from './background-auth.js';
-import { createCheckedTabs } from './background-checked-tabs.js';
+import { createCheckedTabs, createNoticeMarks } from './background-checked-tabs.js';
 import { USAGE_LIMIT } from './background-outbox-ops.js';
 import { looksLikeJobTab } from './background-import.js';
 import { isCertainPosting, messageOverlay, siteSnoozed } from './background-overlay-state.js';
@@ -86,6 +86,7 @@ export function createCapture(deps) {
   const checked = createCheckedTabs(extensionApi);
   /** The job each tab's latest notice is about, so its buttons never act on another one. */
   const notices = new Map();
+  const noticeMarks = createNoticeMarks(extensionApi);
   /** The connection whose plan has no room for more jobs, and when to try it again. */
   let jobLimit = null;
 
@@ -155,14 +156,34 @@ export function createCapture(deps) {
     );
   }
 
+  const jobMark = (job) => shortHash([job?.title, job?.company].join('|'));
+
+  /** The notice a button belongs to, once. */
+  async function takeNotice(tabId, id, pageUrl) {
+    const held = notices.get(tabId);
+    if (!id || (held && held.id !== id)) return null;
+    notices.delete(tabId);
+    const mark = await noticeMarks.take(tabId, id);
+    if (held || !mark) return held || null;
+    // Chrome stopped the worker since, and only marks were kept: the page says which job it is.
+    if (mark.page !== shortHash(pageUrl)) return null;
+    const job = await extractFromTab(tabId, pageUrl).catch(() => null);
+    return job && jobMark(job) === mark.named ? { ...mark, job, pageUrl } : null;
+  }
+
   /** Shows a notice about `job` on the page it was read from, and nowhere else. */
   async function notify(tabId, pageUrl, text, { actions = [], ...about } = {}) {
     const tab = await Promise.resolve(extensionApi.tabs.get(tabId)).catch(() => null);
     if (tab?.url !== pageUrl) return;
-    const { connectionToken } = await getSettings();
+    const owner = shortHash((await getSettings()).connectionToken);
     const id = uniqueId();
     notices.delete(tabId);
-    if (actions.length) notices.set(tabId, { ...about, id, pageUrl, connectionToken });
+    if (actions.length) notices.set(tabId, { ...about, id, pageUrl, owner });
+    const { job, ...rest } = about;
+    await noticeMarks.set(
+      tabId,
+      actions.length ? { ...rest, id, owner, page: shortHash(pageUrl), named: jobMark(job) } : null,
+    );
     await messageOverlay(
       extensionApi,
       tabId,
@@ -372,6 +393,7 @@ export function createCapture(deps) {
   function handleTabRemoved(tabId) {
     dropVisit(tabId);
     void checked.set(tabId, null).catch(() => {});
+    void noticeMarks.set(tabId, null).catch(() => {});
     notices.delete(tabId);
   }
 
@@ -442,13 +464,12 @@ export function createCapture(deps) {
 
   /** A notice's button acts on the job the notice named; the pill's own, on the page. */
   async function handleOverlayAction(action, tabId, pageUrl, noticeId = '') {
-    const notice = notices.get(tabId);
-    const noticed = Boolean(noticeId) && notice?.id === noticeId;
+    const notice = await takeNotice(tabId, noticeId, pageUrl);
+    const noticed = Boolean(notice);
     const fromPill = !noticeId && (action === 'overlay:joinJob' || action === 'overlay:saveSeparate');
-    if (noticed) notices.delete(tabId);
     if (
       !fromPill &&
-      (!noticed || notice.connectionToken !== (await getSettings()).connectionToken)
+      (!noticed || notice.owner !== shortHash((await getSettings()).connectionToken))
     ) {
       throw new ExtensionStateError(STALE_NOTICE, 'stale_notice', 409);
     }

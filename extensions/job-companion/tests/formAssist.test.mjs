@@ -90,7 +90,7 @@ function harness({ success = false, docs = { 'doc-1': { frameId: 0, remaining: R
     extractFromTab: async () => ({}),
     probeApplicationFrames: async () => [0],
     fillFormFromVault: () => {},
-    undoLastAutofill: () => 0,
+    undoLastAutofill: () => ({ restored: 0, left: 0 }),
     downloadResumeFile: async (resumeId, format) => {
       calls.push({ download: resumeId, format });
       return { filename: 'Sam.pdf', mimeType: 'application/pdf', base64: 'JVBERg==' };

@@ -247,3 +247,31 @@ test('a date this browser has not sent yet is kept', async (t) => {
     ['app-1'],
   );
 });
+
+test('a reminder whose alarm was lost is shown once, and an old one is not shown again', async (t) => {
+  const shown = [];
+  const wake = async (reminders) => {
+    const started = await background(t, {}, reminders);
+    globalThis.chrome.notifications = { create: (name) => shown.push(name) };
+    started.alarms.clear();
+    globalThis.chrome.alarms.get = async (name) => started.alarms.get(name);
+    await started.listeners.startup();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return started;
+  };
+  const due = await wake(reminder({ ring: true }));
+  const name = 'linear-job-reminder-acme-1';
+  assert.ok(due.alarms.get(name).when > Date.now());
+  await due.listeners.alarm({ name });
+  await settle(() => shown.length > 0);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(shown, [name]);
+  assert.equal(due.alarms.has(name), false);
+  assert.equal('ring' in due.storage.linearJobReminders['acme-1'], false);
+
+  const old = await wake(reminder());
+  assert.equal(old.alarms.has(name), false);
+  const ahead = await wake(reminder({ targetDate: day(2) }));
+  assert.equal(ahead.storage.linearJobReminders['acme-1'].ring, true);
+  assert.ok(ahead.alarms.has(name));
+});

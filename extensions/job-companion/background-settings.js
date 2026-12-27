@@ -485,8 +485,10 @@ export function createSettingsManager(deps) {
         }
         for (const [key, reminder] of Object.entries(scoped.linearJobReminders || {})) {
           const when = Date.parse(reminder?.targetDate || '');
-          if (when > Date.now()) {
-            extensionApi.alarms?.create?.(`${REMINDER_ALARM_PREFIX}${key}`, { when });
+          if (when > Date.now() || reminder?.ring) {
+            extensionApi.alarms?.create?.(`${REMINDER_ALARM_PREFIX}${key}`, {
+              when: Math.max(when, Date.now() + 1000),
+            });
           }
         }
         // The other timers follow the account too: ringing once sets the next time.
