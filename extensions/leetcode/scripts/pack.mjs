@@ -55,9 +55,19 @@ try {
       marker,
       () => `const LEARN_ORIGIN = ${JSON.stringify(origin.origin)};`,
     ));
+    const popupPath = join(stage, 'popup.html');
+    const popup = readFileSync(popupPath, 'utf8');
+    const popupOrigin = 'https://linearbits.com/';
+    if (!popup.includes(popupOrigin)) throw new Error('Missing Learn origin in the popup.');
+    writeFileSync(popupPath, popup.replaceAll(popupOrigin, () => `${origin.origin}/`));
   }
   const stagedArchive = join(stage, 'extension.zip');
-  execFileSync('zip', ['-q', stagedArchive, ...files], { cwd: stage });
+  try {
+    execFileSync('zip', ['-q', stagedArchive, ...files], { cwd: stage });
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error('Packing needs the zip command. Install it and try again.');
+    throw error;
+  }
   mkdirSync(dirname(archive), { recursive: true });
   copyFileSync(stagedArchive, archive);
   console.log(archive);
