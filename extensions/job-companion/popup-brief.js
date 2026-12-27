@@ -199,6 +199,12 @@ globalThis.LinearJobPopupBrief = function createPopupBrief(api) {
             'Someone who could refer you',
             h('div', { class: 't-chips' }, people.map(linkChip)),
             h(
+              'div',
+              { class: 't-bar' },
+              button('Connection notes', { icon: 'link', onclick: () => openSheet('snippets', { view: 'connect' }) }),
+              button('Referral messages', { icon: 'mail', onclick: () => openSheet('snippets', { view: 'referral' }) }),
+            ),
+            h(
               'form',
               {
                 class: 't-bar',
@@ -276,6 +282,7 @@ globalThis.LinearJobPopupBrief = function createPopupBrief(api) {
             ),
           ),
         ),
+        h('div', { class: 't-bar' }, button('Change these steps', { icon: 'steps', onclick: () => openSheet('checklist') })),
       ),
       section(
         'Questions to expect',

@@ -20,7 +20,7 @@ const DEMOGRAPHIC = [
 ];
 const file = (key, label, role) => ({ key, label, kind: 'file', type: 'file', required: false, options: [], role });
 
-function harness({ success = false, docs = { 'doc-1': { frameId: 0, remaining: REMAINING } } } = {}) {
+function harness({ success = false, refuse = '', docs = { 'doc-1': { frameId: 0, remaining: REMAINING } } } = {}) {
   const calls = [];
   const broadcasts = [];
   const session = {};
@@ -102,6 +102,7 @@ function harness({ success = false, docs = { 'doc-1': { frameId: 0, remaining: R
         : { answer: `Answer to ${payload.question}`, source: 'ai' };
     },
     saveLibraryAnswer: async (payload) => {
+      if (refuse) throw Object.assign(new Error('Refused'), { code: refuse });
       saved.push(payload);
       return { item: payload };
     },
@@ -210,6 +211,19 @@ test('answers are saved to the library only after the page confirms the applicat
   assert.equal(result.saved, 1);
   assert.deepEqual(done.saved, [{ question: 'Why do you want to work here?', answer: 'Mission', category: 'screening' }]);
   assert.equal((await done.api.runFormAssist({ op: 'success' })).savable, 0);
+});
+
+test('answers the library refuses are counted by reason and stay on offer', async () => {
+  const done = harness({ success: true, refuse: 'answer_too_long' });
+  await done.api.previewAutofill();
+  await done.api.runFormAssist({
+    op: 'answer',
+    answers: [{ key: 'name:why', documentId: 'doc-1', pageUrl: TAB.url, answer: 'Mission', source: 'ai' }],
+  });
+  const result = await done.api.runFormAssist({ op: 'saveAnswers' });
+  assert.equal(result.saved, 0);
+  assert.deepEqual(result.refused, { tooLong: 1, unfinished: 0 });
+  assert.equal((await done.api.runFormAssist({ op: 'success' })).savable, 1);
 });
 
 test('demographic questions get no draft, are never filled and never saved (C11)', async () => {

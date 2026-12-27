@@ -2,7 +2,7 @@
 
 ## `activeTab`
 
-Reads the tab the user is actively viewing after they open the extension. It powers one-time job extraction, status display, Save, Mark applied, and Autofill without permanent access to every site. Choosing a snippet from the right-click menu types it into that text box on the same one-time basis.
+Reads the tab the user is actively viewing after they open the extension. It powers one-time job extraction, status display, Save, Mark applied, and Autofill without permanent access to every site. Choosing a template from the right-click menu, or **Insert** in the Templates tool, types it into that text box on the same one-time basis. The Templates tool also reads whether the text box in use has a character limit and how much of it is used, never the words in it.
 
 ## `scripting`
 
@@ -10,7 +10,7 @@ Injects the pure extraction/autofill functions after an explicit action, injects
 
 ## `storage`
 
-Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords and uploaded résumé bytes are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors. It also stores the Tools tab data described in the privacy policy (job postings opened, jobs kept for later, saved copies of postings, checklists, stories, snippets, a sprint timer and their settings), which never leaves the browser.
+Stores API/app settings, the bearer connection token (encrypted with AES-GCM via a non-extractable Web Crypto key in IndexedDB), the `linearJobSidePanelDefault` preference ("Always open in Side Panel"), the AI Apply on/off switch, a random runner ID, queue counts and a title/company/outcome summary of the current and last AI Apply run, cached URL status, up to five sanitized recent-job summaries, pending submit correlation, privacy-safe sync diagnostics, and the offline outbox. Recent summaries exclude descriptions, form values, applicant-vault data, and tokens. Portal passwords and uploaded résumé bytes are never written to storage. Pending correlations expire after 30 minutes, stale status-cache entries are pruned, and diagnostics expose counts and sync state but never the token, page URLs, or raw request errors. It also stores the Tools tab data described in the privacy policy (job postings opened, jobs kept for later, saved copies of postings, checklists, stories, the user's own templates, a sprint timer and their settings), which never leaves the browser.
 
 ## `alarms`
 
@@ -22,7 +22,7 @@ Allows the extension companion to dock into Chrome's native Side Panel so candid
 
 ## `contextMenus`
 
-Provides right-click shortcut options on job pages for instant saving, triggering autofill, or opening the job companion in the docked side panel. In a text box it also lists the user's own snippets under **Insert a snippet**.
+Provides right-click shortcut options on job pages for instant saving, triggering autofill, or opening the job companion in the docked side panel. In a text box it also lists the user's starred and own templates under **Insert a template**. On selected text, **Save Selection as a Template** keeps that text in the browser.
 
 ## `notifications`
 

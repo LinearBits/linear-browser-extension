@@ -72,6 +72,11 @@ SPEAK FROM POINTS, NOT A SCRIPT
 • Optional: points tick off as you say them (uses Chrome's speech recognition)
 • Switch to the word-for-word script at any time
 
+START FROM A TEMPLATE
+• 20 script structures: tutorial, product demo, problem walk-through, bug fix, release notes, interview, book summary, short clips and more
+• Fill in the topic, the audience and the opening line; see the script, the points and the speaking time as you type
+• Save your own script as a template, with fields for what changes
+
 TELEPROMPTER ON TOP, UNDER THE CAMERA
 • Floats above every app by default, from the first click, so it can sit right under your camera over the page and still never appear in a window capture
 • Paste or write your script right in the floating prompter; it stays in this Chrome profile
@@ -81,6 +86,7 @@ TELEPROMPTER ON TOP, UNDER THE CAMERA
 • Check microphone levels locally, mute the meter, or stop it to release the microphone
 
 ONE-CLICK RECORDING LAYOUT
+• Six ready setups for lessons, demos, talking heads and vertical clips; save your own under a name
 • Arrange puts the prompter under the camera, the page in the middle at an exact 16:9 size and the dock on the edge you chose, with no overlaps
 • Optionally moves the page into a window without tabs or an address bar, and tells you exactly how many pixels to crop in OBS
 
@@ -120,7 +126,7 @@ Replace any promo tile that still shows the old icon.
 
 | Permission | Justification |
 | --- | --- |
-| `storage` | Saves the creator's scripts, prompter bookmarks and retake notes, layout settings and finished recording sessions (chapters and the pages shown while the take clock ran) in this Chrome profile. Nothing is sent anywhere. |
+| `storage` | Saves the creator's scripts, script templates, named setups, prompter bookmarks and retake notes, layout settings and finished recording sessions (chapters and the pages shown while the take clock ran) in this Chrome profile. Nothing is sent anywhere. |
 | `scripting` | Injects the extension's page bridge into website tabs that were already open when the extension was installed or updated, its drawing layer on website pages that do not provide their own, and its camera, caption and card layer when the creator switches one on. On the selected HTTP or HTTPS page. |
 | `contextMenus` | Adds the "LinearBits Creators" right-click menu on website pages (Spotlight, Zoom, Frame, Blur or Hide this, Show the dock, Clear annotations, Clear everything). Available on HTTP and HTTPS pages. |
 | `system.display` | Reads the screen's work area so Arrange can place the dock, the teleprompter and the page window side by side without overlapping, and keep them on screen. |

@@ -9,6 +9,9 @@
   const MAX_COPY_TEXT = 12_000;
   const MAX_CHECKLISTS = 300;
   const MAX_STEPS = 12;
+  const MAX_STEP_LISTS = 12;
+  // One job is worked through with several lists: applying, the interview, the offer.
+  const MAX_DONE = 60;
   // Opening the same posting again within this time is the same visit.
   const SAME_VISIT_MS = 30 * 60_000;
   const REPOST_GAP_DAYS = 14;
@@ -508,6 +511,18 @@
     return steps.length ? steps : [...DEFAULT_STEPS];
   }
 
+  /** Lists of steps the person named and kept, to switch between. */
+  function normalizeStepLists(raw) {
+    const seen = new Set();
+    return (Array.isArray(raw) ? raw : [])
+      .filter(isRecord)
+      .map((list) => ({ id: clean(list.id, 60), title: clean(list.title, 60), steps: list.steps }))
+      .filter(({ id, title, steps }) => id && title && Array.isArray(steps) && steps.length)
+      .filter(({ id }) => !seen.has(id) && seen.add(id))
+      .slice(0, MAX_STEP_LISTS)
+      .map((list) => ({ ...list, steps: normalizeSteps(list.steps) }));
+  }
+
   function normalizeChecklists(raw) {
     const entries = Object.entries(isRecord(raw) ? raw : {})
       .filter(([url, entry]) => /^https?:\/\//i.test(url) && isRecord(entry))
@@ -516,7 +531,7 @@
         {
           done: [...new Set((Array.isArray(entry.done) ? entry.done : []).map((id) => clean(id, 60)))]
             .filter(Boolean)
-            .slice(0, MAX_STEPS),
+            .slice(-MAX_DONE),
           at: time(entry.at) || Date.now(),
         },
       ])
@@ -528,10 +543,10 @@
   /** The steps for one job, each with whether it is done. */
   function checklistFor(steps, checklists, job) {
     const done = new Set(checklists?.[jobUrl(job)]?.done || []);
-    const items = normalizeSteps(steps).map((label) => ({
-      id: stepId(label),
-      label,
-      done: done.has(stepId(label)),
+    const items = normalizeSteps(steps).map((step) => ({
+      id: stepId(step),
+      label: globalThis.__linearJobKitParts.stepText(step, job),
+      done: done.has(stepId(step)),
     }));
     const count = items.filter((item) => item.done).length;
     return { items, done: count, total: items.length, label: `${count} of ${items.length} done` };
@@ -569,6 +584,7 @@
     normalizeCopies,
     normalizeHistory,
     normalizeLater,
+    normalizeStepLists,
     normalizeSteps,
     postingRecord,
     putCopy,

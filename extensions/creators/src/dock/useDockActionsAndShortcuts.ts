@@ -23,6 +23,7 @@ import type { MicController } from './dockTrayTypes';
 import type { DockActionResult } from './useCaptureLink';
 import type { Desk } from './useDesk';
 import type { Rect } from './useDockWindow';
+import type { ArrangeAs } from './useSetups';
 
 interface UseDockActionsAndShortcutsArgs {
   menu: MenuId | null;
@@ -167,30 +168,34 @@ export function useDockActionsAndShortcuts({
     return () => chrome.runtime.onMessage.removeListener(onMessage);
   }, [pinned, setPinned, tell]);
 
-  const arrange = useCallback(async () => {
-    setArranging(true);
-    try {
-      const result = await action('arrange', {
-        size,
-        clean: cleanDefault,
-        dock: collapsedSize(),
-        position: dockEdge,
-      });
-      if (result.ok) {
-        placeAt(result.dock as Rect, result.workArea as Rect | undefined);
-        setLayoutInfo({
-          viewport: result.viewport as LayoutInfo['viewport'],
-          scale: Number(result.scale) || 1,
-          cropTop: Number(result.cropTop) || 0,
-          fitted: result.fitted !== false,
-          clean: result.clean === true,
-          reservedBelow: Number(result.reservedBelow) || 0,
-        });
+  const arrangeAs = useCallback(
+    async (as: ArrangeAs) => {
+      setArranging(true);
+      try {
+        const result = await action('arrange', { ...as, dock: collapsedSize() });
+        if (result.ok) {
+          placeAt(result.dock as Rect, result.workArea as Rect | undefined);
+          setLayoutInfo({
+            viewport: result.viewport as LayoutInfo['viewport'],
+            scale: Number(result.scale) || 1,
+            cropTop: Number(result.cropTop) || 0,
+            fitted: result.fitted !== false,
+            clean: result.clean === true,
+            reservedBelow: Number(result.reservedBelow) || 0,
+          });
+        }
+        return result.ok === true;
+      } finally {
+        setArranging(false);
       }
-    } finally {
-      setArranging(false);
-    }
-  }, [action, cleanDefault, collapsedSize, dockEdge, placeAt, setArranging, setLayoutInfo, size]);
+    },
+    [action, collapsedSize, placeAt, setArranging, setLayoutInfo],
+  );
+
+  const arrange = useCallback(
+    async () => void (await arrangeAs({ size, clean: cleanDefault, position: dockEdge })),
+    [arrangeAs, cleanDefault, dockEdge, size],
+  );
 
   const addRetake = useCallback(
     (type: 'retake' | 'good') => {
@@ -262,7 +267,7 @@ export function useDockActionsAndShortcuts({
     (edge: DockEdge) => {
       // The bar turns with its edge, so it is measured after it re-renders.
       flushSync(() => setDockEdge(edge));
-      void action('snap-edge', { position: edge, dock: collapsedSize() }).then((result) => {
+      return action('snap-edge', { position: edge, dock: collapsedSize() }).then((result) => {
         if (result.ok) placeAt(result.dock as Rect, result.workArea as Rect);
       });
     },
@@ -283,7 +288,7 @@ export function useDockActionsAndShortcuts({
     }
     const edge = DOCK_EDGES.find(([, , shortcut]) => shortcut === key)?.[0];
     if (edge) {
-      handleSnapEdge(edge);
+      void handleSnapEdge(edge);
       return true;
     }
     const mark = (type: 'retake' | 'good') => {
@@ -391,6 +396,7 @@ export function useDockActionsAndShortcuts({
     closePrompter,
     onPinFailed,
     arrange,
+    arrangeAs,
     addRetake,
     copyChapters,
     copyCsv,

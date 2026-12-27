@@ -5,6 +5,7 @@ import {
 } from './background-helpers.js';
 import { AI_APPLY_RUN_ID, aiApplyIsJobBoardUrl } from './ai-apply-helpers.js';
 import { messageOverlay } from './background-overlay-state.js';
+import { SAVE_TEMPLATE_MENU } from './background-templates.js';
 import { createBridgeHandler } from './background-bridge.js';
 import { plainError } from './background-auth.js';
 
@@ -193,6 +194,11 @@ export function createSurfaceHandlers(deps) {
           title: 'Open Linear Jobs Side Panel',
           contexts: ['action', 'page'],
         });
+        extensionApi.contextMenus.create({
+          id: SAVE_TEMPLATE_MENU,
+          title: 'Save Selection as a Template',
+          contexts: ['selection'],
+        });
         toolkit.setupMenus();
       });
     } catch {
@@ -229,9 +235,9 @@ export function createSurfaceHandlers(deps) {
             }
             return;
           }
-          const inserted = await toolkit.handleMenuClicked(info, tab);
-          if (inserted?.notice) await sendOverlayToast(tab.id, inserted.notice, { done: false });
-          if (inserted) return;
+          const handled = await toolkit.handleMenuClicked(info, tab);
+          if (typeof handled === 'string') await sendOverlayToast(tab.id, handled, { done: false });
+          if (handled) return;
           if (info.menuItemId === 'linear-job-save') {
             const job = await extractFromTab(tab.id, tab.url);
             if (job) {

@@ -986,6 +986,16 @@ ol.dock-note {
   min-width: 14px;
 }
 
+.is-setup svg {
+  flex: none;
+}
+
+.is-setup .dock-row-text i {
+  flex: 0 1 auto;
+  max-width: none;
+  font-size: 12px;
+}
+
 .dock-row-input {
   flex: 1;
   min-width: 0;

@@ -1,39 +1,16 @@
 // The Tools tab: numbers about the search, applications gone quiet, a timed
-// sprint, pay in other periods, text snippets, what to mark on job boards, and
+// sprint, pay in other periods, what to mark on job boards, and
 // one file that holds everything Companion keeps in this browser.
 // Merged into companion-kit.js; no DOM, no chrome.* calls, no module syntax.
 (() => {
   const DAY_MS = 86_400_000;
   const WEEKS_SHOWN = 8;
-  const MAX_SNIPPETS = 30;
   const MAX_BACKUP_BYTES = 4_000_000;
   const DAYS_PER_WEEK = 5;
   const PAY_UNITS = ['hour', 'day', 'week', 'month', 'year'];
   const BOARD_MODES = ['dim', 'hide'];
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const STAGE_ORDER = ['saved', 'applied', 'interviewing', 'offer'];
-  const DEFAULT_SNIPPETS = Object.freeze([
-    {
-      id: 'follow-up',
-      name: 'Follow up after applying',
-      text: 'Hi {recruiter},\n\nI applied for the {role} role at {company} and wanted to check where things stand. I am still very interested, and happy to send anything else you need.\n\nThank you,\n{name}',
-    },
-    {
-      id: 'thank-you',
-      name: 'Thank you after an interview',
-      text: 'Hi {recruiter},\n\nThank you for your time today. I enjoyed learning more about the {role} role and the team at {company}, and I am even more interested now.\n\nPlease let me know if I can add anything.\n\nBest,\n{name}',
-    },
-    {
-      id: 'referral',
-      name: 'Ask for a referral',
-      text: 'Hi {recruiter},\n\nI saw that {company} is hiring a {role}. My background is in {skills}, and it looks like a strong match. Would you be open to a short chat, or to referring me?\n\nThanks,\n{name}',
-    },
-    {
-      id: 'pay',
-      name: 'Asked about pay',
-      text: 'Thank you for asking. Before I give a number, could you share the range budgeted for the {role} role? I am sure we can find something that works for both of us.',
-    },
-  ]);
 
   const clean = (value, max = 200) =>
     String(value ?? '')
@@ -229,70 +206,6 @@
     };
   }
 
-  // ---------------------------------------------------------------- Snippets
-
-  /** Gives each item without an id one that no other item has; a repeated id keeps the first. */
-  function withIds(list, prefix) {
-    const taken = new Set(list.map((item) => item.id).filter(Boolean));
-    const seen = new Set();
-    return list.filter((item, index) => {
-      if (!item.id) {
-        let number = index + 1;
-        while (taken.has(`${prefix}-${number}`)) number += 1;
-        item.id = `${prefix}-${number}`;
-        taken.add(item.id);
-      }
-      return !seen.has(item.id) && seen.add(item.id);
-    });
-  }
-
-  function normalizeSnippets(raw) {
-    const snippets = (Array.isArray(raw) ? raw : []).filter(isRecord).map((snippet) => ({
-      id: clean(snippet.id, 40),
-      name: clean(snippet.name, 60),
-      text: String(snippet.text ?? '').slice(0, 2000).trim(),
-    }));
-    return withIds(snippets, 'snippet')
-      .filter((snippet) => snippet.name && snippet.text)
-      .slice(0, MAX_SNIPPETS);
-  }
-
-  /** The words a snippet can use, from the job on the page and the member's profile. */
-  function snippetValues(job, profile, now = new Date()) {
-    const name = clean(profile?.name || profile?.fullName, 80);
-    // "Hiring Team" stands in when a posting names no one.
-    const contact = clean(job?.contacts?.[0]?.name, 80);
-    const person = /\b(?:team|hiring|recruit\w*|talent|careers?|hr|human resources|department)\b/i.test(contact)
-      ? ''
-      : contact;
-    const skills = (Array.isArray(job?.insights?.skills) ? job.insights.skills : [])
-      .slice(0, 3)
-      .map((skill) => clean(skill, 40))
-      .filter(Boolean);
-    return {
-      company: clean(job?.company, 80),
-      role: clean(job?.title, 120),
-      recruiter: person.split(' ')[0] || '',
-      name,
-      firstName: name.split(' ')[0] || '',
-      skills: skills.join(', '),
-      site: clean(job?.source, 80),
-      today: now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }),
-    };
-  }
-
-  /** {company} and the like filled in. A word with no value stays, and is named. */
-  function fillSnippet(text, values) {
-    const missing = new Set();
-    const filled = String(text || '').replace(/\{([a-zA-Z]+)\}/g, (token, name) => {
-      if (!Object.hasOwn(values || {}, name)) return token;
-      if (values[name]) return values[name];
-      missing.add(name);
-      return token;
-    });
-    return { text: filled, missing: [...missing] };
-  }
-
   // --------------------------------------------------------------- Reminders
   const NUDGE_PRESETS = Object.freeze([
     { id: 'tonight', label: 'Tonight' },
@@ -383,6 +296,7 @@
       dayEnd: whole(value.dayEnd, 1, 24, 17),
       words: parts.normalizeWords ? parts.normalizeWords(value.words) : [],
       steps: parts.normalizeSteps ? parts.normalizeSteps(value.steps) : [],
+      checklists: parts.normalizeStepLists ? parts.normalizeStepLists(value.checklists) : [],
       school: clean(value.school, 80),
       quietDays: whole(value.quietDays, 7, 120, 21),
       hoursPerWeek: whole(Number(value.hoursPerWeek) * 2, 2, 160, 80) / 2,
@@ -465,7 +379,6 @@
 
   globalThis.__linearJobKitParts = {
     ...globalThis.__linearJobKitParts,
-    DEFAULT_SNIPPETS,
     NUDGE_PRESETS,
     nextNudgeAt,
     normalizeNudges,
@@ -475,10 +388,8 @@
     setNudge,
     PAY_UNITS,
     boardVerdict,
-    fillSnippet,
     makeBackup,
     money,
-    normalizeSnippets,
     normalizeSprint,
     normalizeToolPrefs,
     payFromJob,
@@ -486,7 +397,6 @@
     quietApplications,
     readBackup,
     searchStats,
-    snippetValues,
     sprintProgress,
     startSprint,
   };

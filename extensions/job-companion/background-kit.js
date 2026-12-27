@@ -13,6 +13,12 @@ import './companion-kit-people.js';
 import './companion-kit-prep.js';
 import './companion-kit-zones.js';
 import './companion-kit-tools.js';
+import './companion-kit-templates.js';
+import './companion-kit-template-values.js';
+import './companion-kit-template-messages.js';
+import './companion-kit-template-answers.js';
+import './companion-kit-template-replies.js';
+import './companion-kit-template-library.js';
 import './companion-kit.js';
 
 export const companionKit = globalThis.LinearJobKit;

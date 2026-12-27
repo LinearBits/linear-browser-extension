@@ -40,6 +40,15 @@ export async function runReliabilityQueueTests(harness) {
   const savedLongAnswer = await send({ action: 'saveAnswer', question: longQuestion, answer: 'My own project details.' });
   assert.equal(savedLongAnswer.ok, true);
   assert.equal(JSON.parse(requests.at(-1).options.body).question, longQuestion);
+  // What Linear Jobs would refuse is refused here, with the reason and before a request.
+  const before = requests.length;
+  const tooLong = await send({ action: 'saveAnswer', question: longQuestion, answer: 'é'.repeat(2013) });
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.error, 'Keep the answer under 2,000 characters (13 over).');
+  const unfinishedAnswer = await send({ action: 'saveAnswer', question: longQuestion, answer: 'I admire [Company Name].' });
+  assert.equal(unfinishedAnswer.ok, false);
+  assert.equal(unfinishedAnswer.error, 'Replace [Company Name] with your own words before saving.');
+  assert.equal(requests.length, before);
   await send({ action: 'suggestAnswer', question: longQuestion });
   assert.equal(JSON.parse(requests.at(-1).options.body).question, longQuestion);
   setBootstrapAnswers([{ question: longQuestion, answer: 'My own project details.' }]);

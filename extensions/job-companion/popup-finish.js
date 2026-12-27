@@ -416,10 +416,10 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         const res = await send('formAssist', { op: 'answer', answers });
         for (const item of answers) suggestions.delete(`${item.documentId}|${item.key}`);
         render(res.report);
-        return {
-          message: `Filled ${res.count || 0} of ${answers.length} answer${answers.length === 1 ? '' : 's'}.`,
-          kind: res.count === answers.length ? 'ok' : 'warn',
-        };
+        const filled = `Filled ${res.count || 0} of ${answers.length} answer${answers.length === 1 ? '' : 's'}.`;
+        const left = answers.map(({ answer }) => globalThis.LinearJobKit?.unfinishedField?.(answer)).find(Boolean);
+        if (left) return { message: `${filled} Replace ${clip(left, 60)} before you submit.`, kind: 'warn' };
+        return { message: filled, kind: res.count === answers.length ? 'ok' : 'warn' };
       }),
     );
     ui.save?.addEventListener('click', () =>
@@ -427,10 +427,13 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         const res = await send('formAssist', { op: 'saveAnswers' });
         savable = 0;
         render(res.report || report);
-        return {
-          message: `Saved ${res.saved || 0} answer${res.saved === 1 ? '' : 's'} to your library.`,
-          kind: 'ok',
-        };
+        const { tooLong = 0, unfinished = 0 } = res.refused || {};
+        const notes = [
+          `Saved ${res.saved || 0} answer${res.saved === 1 ? '' : 's'} to your library.`,
+          tooLong && `${tooLong} ${tooLong === 1 ? 'is' : 'are'} over 2,000 characters, so not saved.`,
+          unfinished && `${unfinished} still ${unfinished === 1 ? 'has' : 'have'} words to fill in, so not saved.`,
+        ].filter(Boolean);
+        return { message: notes.join(' '), kind: notes.length > 1 ? 'warn' : 'ok' };
       }),
     );
     // The list is drawn again after every fill and check: what the person typed

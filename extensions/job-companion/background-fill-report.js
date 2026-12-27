@@ -202,6 +202,7 @@ export function createFillReports(deps) {
       if (op === 'success') return { success, savable: savable(report).length };
       if (!success) throw new Error('Answers are saved once the page confirms your application.');
       let saved = 0;
+      const refused = { tooLong: 0, unfinished: 0 };
       for (const item of savable(report)) {
         try {
           await saveLibraryAnswer({
@@ -211,12 +212,14 @@ export function createFillReports(deps) {
           });
           item.saved = true;
           saved += 1;
-        } catch {
+        } catch (error) {
           // Left unsaved; the button offers it again.
+          if (error?.code === 'answer_too_long') refused.tooLong += 1;
+          if (error?.code === 'answer_unfinished') refused.unfinished += 1;
         }
       }
       await writeFillReport(report);
-      return { saved, report };
+      return { saved, refused, report };
     }
     if (!report || report.tabUrl !== tab.url) throw new Error(PAGE_CHANGED);
     if (op === 'suggest') return { suggestions: await suggestionsFor(report, message) };

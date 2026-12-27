@@ -38,6 +38,7 @@
       },
     ],
     snippets: null,
+    templates: { starred: ['follow-week', 'thanks-detail'], recent: ['referral-friend'] },
     sprint: null,
     copies: [],
     checklists: {},
@@ -67,6 +68,7 @@
           later: kit.normalizeLater(kept.later),
           stories: kit.normalizeStories(kept.stories),
           snippets: snippets(),
+          templates: kit.normalizeShelf(kept.templates),
           sprint: sprint(),
           week: kit.searchStats(activity).weeks.find((week) => week.current)?.count || 0,
           counts: { history: history.length, copies: kept.copies.length },
@@ -110,6 +112,11 @@
       case 'tools:saveSnippets':
         kept.snippets = kit.normalizeSnippets(message.snippets);
         return { ok: true, snippets: kept.snippets };
+      case 'tools:setShelf':
+        kept.templates = kit.changeShelf(kept.templates, message);
+        return { ok: true, templates: kept.templates };
+      case 'tools:readField':
+        return { ok: true, field: null };
       case 'tools:startSprint':
         kept.sprint = kit.startSprint(message);
         return { ok: true, sprint: sprint() };

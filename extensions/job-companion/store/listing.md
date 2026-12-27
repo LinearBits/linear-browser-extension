@@ -20,7 +20,8 @@ Job Companion brings your job capture, résumé switching, ATS fit scoring, port
 - See how long a posting has been open and whether it was posted before, keep a copy of its text, and see what changed.
 - Find someone who could refer you, research the company in one click, get likely interview questions, and add dates to your calendar.
 - Set reminders, keep a scratchpad, find shared working hours across time zones, and review job history insights. Discreet mode blurs job titles and employers.
-- Use the Tools tab: a searchable history of the jobs you opened, a later list, your numbers, quiet applications, a focus sprint, snippets with a right-click insert, a pay converter, interview stories, and backup. They stay in your browser.
+- Use the Tools tab: a searchable history of the jobs you opened, a later list, your numbers, quiet applications, a focus sprint, a pay converter, checklists, interview stories, and backup. They stay in your browser.
+- Write faster with 60 templates for recruiters, referrals, follow ups, thank yous, application answers, pay, and saying no. The company, role, and names come from the job page. Gaps are marked, limits are counted, and you can save any text as your own template. Your templates stay in your browser.
 - Dim or hide jobs you already dealt with on job boards.
 - See fit at a glance: a match ring, pay range, workplace type, seniority, and days left to apply, plus the next best action for the role.
 - Pair in 1 click from Linear Job on linearbits.com or connect with a revocable token, in both popup and Chrome Side Panel modes.

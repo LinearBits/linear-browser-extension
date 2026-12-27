@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { DOCK_EDGES, GROUPS, RECORDING_SIZES, type DockEdge, type MenuId } from './catalog';
 import { Cell, Kbd, Section, hasPageEffects, saveRetakes } from './dockPrimitives';
+import { DockSetups } from './DockSetups';
 import { DOCK_KEYS, KEY_HELP, MENU_KEYS, keyProps, keycap } from './shortcuts';
 import type { DockTrayProps } from './dockTrayTypes';
 
@@ -33,8 +34,9 @@ const EDGE_ICONS: Record<DockEdge, LucideIcon> = {
   right: PanelRight,
 };
 
-/** Dock edge, and the window arrangement for a recording. */
+/** Named setups, the dock edge, and the window arrangement for a recording. */
 export function DockLayoutTray({
+  setups,
   linked,
   cleanWindow,
   dockEdge,
@@ -50,6 +52,7 @@ export function DockLayoutTray({
   handleSnapEdge,
 }: Pick<
   DockTrayProps,
+  | 'setups'
   | 'linked'
   | 'cleanWindow'
   | 'dockEdge'
@@ -67,6 +70,7 @@ export function DockLayoutTray({
   const [obs, setObs] = useState(false);
   return (
     <>
+      <DockSetups setups={setups} linked={linked} />
       <Section title="Dock position" cols={4} narrow={2} wide>
         {DOCK_EDGES.map(([edge, label, key]) => (
           <Cell

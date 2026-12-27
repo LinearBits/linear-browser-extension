@@ -1,15 +1,16 @@
 // The Tools tab and the Role tab's own tools: visit history, jobs kept for
-// later, copies of postings, checklists, stories, snippets, the sprint timer,
-// search numbers, quiet applications, board marks and the backup file. All of
-// it lives in this browser; only quiet applications ask Linear Jobs anything.
+// later, copies of postings, checklists, stories, the sprint timer, search
+// numbers, quiet applications, board marks and the backup file. Templates are in
+// background-templates.js. All of it lives in this browser; only quiet
+// applications ask Linear Jobs anything.
 import { boundedText, isRecord, openTabAnywhere } from './background-helpers.js';
+import { createTemplates, TEMPLATES_KEY } from './background-templates.js';
 
 export const HISTORY_KEY = 'linearJobHistoryV1';
 export const LATER_KEY = 'linearJobLaterV1';
 export const COPIES_KEY = 'linearJobCopiesV1';
 export const CHECKLISTS_KEY = 'linearJobChecklistsV1';
 export const STORIES_KEY = 'linearJobStoriesV1';
-export const SNIPPETS_KEY = 'linearJobSnippetsV1';
 export const TOOL_PREFS_KEY = 'linearJobToolPrefsV1';
 export const SPRINT_KEY = 'linearJobSprintV1';
 export const NUDGES_KEY = 'linearJobNudgesV1';
@@ -17,7 +18,6 @@ export const SCRATCH_KEY = 'linearJobScratchV1';
 export const NUDGE_ALARM = 'linear-job-nudge';
 export const NUDGE_NOTICE = 'linear-job-nudge:';
 export const SPRINT_ALARM = 'linear-job-sprint';
-export const SNIPPET_MENU = 'linear-job-snippet';
 export const TOOLKIT_KEYS = [
   HISTORY_KEY,
   LATER_KEY,
@@ -28,48 +28,10 @@ export const TOOLKIT_KEYS = [
   SPRINT_KEY,
   SCRATCH_KEY,
   NUDGES_KEY,
+  TEMPLATES_KEY,
 ];
-const MAX_MENU_SNIPPETS = 12;
 const MAX_PARKED_AT_ONCE = 40;
 const MAX_QUIET_MARKED = 50;
-
-/** Puts text where the cursor is, in a way page frameworks notice. Runs in the page. */
-export function insertTextAtCursor(text) {
-  const active = (root) => {
-    let node = root.activeElement;
-    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
-    return node;
-  };
-  const field = active(document);
-  if (!field) return false;
-  if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
-    if (field.readOnly || field.disabled) return false;
-    const proto =
-      field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    const start = field.selectionStart ?? field.value.length;
-    const end = field.selectionEnd ?? start;
-    if (field.maxLength > 0) {
-      // As a paste does: only what still fits goes in.
-      text = text.slice(0, Math.max(0, field.maxLength - field.value.length + (end - start)));
-      if (!text) return 'full';
-    }
-    const next = field.value.slice(0, start) + text + field.value.slice(end);
-    Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, next);
-    try {
-      field.setSelectionRange(start + text.length, start + text.length);
-    } catch {
-      // Some input types have no selection.
-    }
-    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  }
-  if (field.isContentEditable) {
-    field.focus();
-    return document.execCommand('insertText', false, text);
-  }
-  return false;
-}
 
 export function createToolkit(deps) {
   const {
@@ -100,14 +62,11 @@ export function createToolkit(deps) {
     });
 
   const readPrefs = async () => kit.normalizeToolPrefs(await read(TOOL_PREFS_KEY));
-  const readSnippets = async () => {
-    const stored = await read(SNIPPETS_KEY);
-    return Array.isArray(stored) ? kit.normalizeSnippets(stored) : kit.normalizeSnippets(kit.DEFAULT_SNIPPETS);
-  };
+  const templates = createTemplates({ ...deps, read, change });
 
   /** Everything the popup shows at once, with what is known about the job on the page. */
   async function getState({ job, status, missing } = {}) {
-    const [prefs, history, later, copies, checklists, stories, snippets, sprint, activity, scratch, nudges] =
+    const [prefs, history, later, copies, checklists, stories, snippets, shelf, sprint, activity, scratch, nudges] =
       await Promise.all([
         readPrefs(),
         read(HISTORY_KEY),
@@ -115,7 +74,8 @@ export function createToolkit(deps) {
         read(COPIES_KEY),
         read(CHECKLISTS_KEY),
         read(STORIES_KEY),
-        readSnippets(),
+        templates.readSnippets(),
+        templates.readShelf(),
         read(SPRINT_KEY),
         read(activityKey),
         read(SCRATCH_KEY),
@@ -148,6 +108,7 @@ export function createToolkit(deps) {
       later: kit.normalizeLater(later),
       stories: kit.normalizeStories(stories),
       snippets,
+      templates: shelf,
       sprint: kit.sprintProgress(sprint, activity),
       week: kit.searchStats(activity).weeks.find((week) => week.current)?.count || 0,
       counts: { history: visits.length, copies: kept.length },
@@ -315,12 +276,6 @@ export function createToolkit(deps) {
     stories: await change(STORIES_KEY, () => kit.normalizeStories(stories)),
   });
 
-  async function saveSnippets({ snippets }) {
-    const next = await change(SNIPPETS_KEY, () => kit.normalizeSnippets(snippets));
-    setupMenus();
-    return { snippets: next };
-  }
-
   // ------------------------------------------------------------ Sprint
 
   async function startSprint({ minutes, target }) {
@@ -423,58 +378,6 @@ export function createToolkit(deps) {
     return verdicts;
   }
 
-  // ------------------------------------------------------------ Snippet menu
-
-  /** Right-click in any text box: one entry for each snippet. */
-  function setupMenus() {
-    const menus = extensionApi.contextMenus;
-    if (!menus?.create) return;
-    readSnippets()
-      .then((snippets) => {
-        const done = () => void extensionApi.runtime?.lastError;
-        menus.remove?.(SNIPPET_MENU, () => {
-          done();
-          if (!snippets.length) return;
-          menus.create({ id: SNIPPET_MENU, title: 'Insert a snippet', contexts: ['editable'] }, done);
-          for (const snippet of snippets.slice(0, MAX_MENU_SNIPPETS)) {
-            menus.create(
-              {
-                id: `${SNIPPET_MENU}:${snippet.id}`,
-                parentId: SNIPPET_MENU,
-                title: snippet.name,
-                contexts: ['editable'],
-              },
-              done,
-            );
-          }
-        });
-      })
-      .catch(() => {});
-  }
-
-  async function handleMenuClicked(info, tab) {
-    const id = String(info?.menuItemId || '');
-    if (!id.startsWith(`${SNIPPET_MENU}:`) || !tab?.id) return false;
-    const snippet = (await readSnippets()).find((item) => `${SNIPPET_MENU}:${item.id}` === id);
-    if (!snippet) return true;
-    const [job, bootstrap] = await Promise.all([
-      readPageJob(tab.id, tab.url).catch(() => null),
-      readBootstrapCache().catch(() => null),
-    ]);
-    const { text, missing } = kit.fillSnippet(snippet.text, kit.snippetValues(job, bootstrap?.profileSummary));
-    const [entry] = (await extensionApi.scripting.executeScript({
-      target: { tabId: tab.id, ...(Number.isInteger(info.frameId) ? { frameIds: [info.frameId] } : {}) },
-      func: insertTextAtCursor,
-      args: [text],
-    })) || [];
-    if (entry?.result === 'full') return { notice: 'That box is full, so the snippet was not added.' };
-    if (entry?.result === false)
-      return { notice: 'Click in the text box first, then choose the snippet again.' };
-    if (missing.length)
-      return { notice: `Inserted. Fill in ${missing.map((word) => `{${word}}`).join(', ')} yourself.` };
-    return true;
-  }
-
   // ------------------------------------------------------------ Backup
 
   const cleaners = {
@@ -485,7 +388,7 @@ export function createToolkit(deps) {
     [COPIES_KEY]: kit.normalizeCopies,
     [CHECKLISTS_KEY]: kit.normalizeChecklists,
     [STORIES_KEY]: kit.normalizeStories,
-    [SNIPPETS_KEY]: kit.normalizeSnippets,
+    ...templates.cleaners,
     [TOOL_PREFS_KEY]: kit.normalizeToolPrefs,
     ...backupCleaners,
   };
@@ -508,7 +411,7 @@ export function createToolkit(deps) {
     );
     if (!Object.keys(next).length) throw new Error('That backup has nothing Companion can restore.');
     await extensionApi.storage.local.set(next);
-    setupMenus();
+    templates.setupMenus();
     await scheduleNudges();
     await afterRestore().catch(() => {});
     return { parts: Object.keys(next).length, savedAt: backup.savedAt };
@@ -529,7 +432,6 @@ export function createToolkit(deps) {
     'tools:dropCopy': dropCopy,
     'tools:setStep': setStep,
     'tools:saveStories': saveStories,
-    'tools:saveSnippets': saveSnippets,
     'tools:startSprint': startSprint,
     'tools:stopSprint': stopSprint,
     'tools:getStats': getStats,
@@ -537,14 +439,15 @@ export function createToolkit(deps) {
     'tools:markQuiet': markQuiet,
     'tools:makeBackup': makeBackup,
     'tools:restoreBackup': restoreBackup,
+    ...templates.actions,
   };
 
   return {
     handle: async (message) => ({ ok: true, ...(await actions[message.action](message)) }),
     recordVisit,
     boardVerdicts,
-    setupMenus,
-    handleMenuClicked,
+    setupMenus: templates.setupMenus,
+    handleMenuClicked: templates.handleMenuClicked,
     finishSprint,
     ringNudges,
     openNudge,
