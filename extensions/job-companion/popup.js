@@ -95,7 +95,13 @@ function currentJobKey() {
 }
 
 async function send(action, payload = {}) {
-  const response = await extensionApi.runtime.sendMessage({ ...payload, action });
+  let response;
+  try {
+    response = await extensionApi.runtime.sendMessage({ ...payload, action });
+  } catch (error) {
+    if (!/context invalidated|receiving end|message port|message channel/i.test(error?.message || '')) throw error;
+    throw new Error('Job Companion did not answer. Close this panel and open it again.', { cause: error });
+  }
   if (!response?.ok) {
     const error = new Error(response?.error || 'The extension could not complete that action.');
     if (response?.code) error.code = response.code;

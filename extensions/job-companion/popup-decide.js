@@ -258,7 +258,11 @@ globalThis.LinearJobPopupDecide = function createPopupDecide(ctx) {
       },
     })
       .then(({ reminder }) => update({ reminder }))
-      .catch(fail);
+      .catch((error) => {
+        // Back to what is really set.
+        renderReminder();
+        fail(error);
+      });
   }
 
   function render() {

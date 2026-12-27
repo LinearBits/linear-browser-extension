@@ -112,9 +112,13 @@ test('failed updates list with delete, export, and a two-click clear', async () 
   await vm.runInContext('loadOutboxDetails()', context);
   const list = nodes.get('deadLettersList');
   assert.equal(nodes.get('deadLettersSummary').textContent, '(2)');
-  assert.match(list.children[0].children[0].textContent, /Platform Engineer · saved · Rejected by Linear Jobs/);
+  assert.match(list.children[0].children[0].textContent, /Platform Engineer · Saved · Rejected by Linear Jobs/);
   assert.match(list.children[1].children[0].textContent, /Data Engineer · notes · Gave up after a week offline/);
 
+  list.children[0].children[1].click();
+  await settle();
+  assert.equal(list.children[0].children[1].textContent, 'Confirm?');
+  assert.equal(sent.some((m) => m.action === 'deleteDeadLetter'), false);
   list.children[0].children[1].click();
   await settle();
   assert.deepEqual(sent.filter((m) => m.action === 'deleteDeadLetter').map((m) => m.id), ['one']);

@@ -153,7 +153,7 @@ globalThis.LinearJobPopupToolLists = function createPopupToolLists(api) {
       ),
     );
     draw();
-    body.append(toggle('Discreet mode', api.tools()?.prefs.discreet, (discreet) => setPrefs({ discreet }), 'Blur job titles and employers until you point at them.'));
+    body.append(toggle('Discreet mode', api.tools()?.prefs.discreet, async (discreet) => Boolean(await setPrefs({ discreet })), 'Blur job titles and employers until you point at them.'));
     ({ history: visits } = await send('tools:getHistory'));
     draw();
   }

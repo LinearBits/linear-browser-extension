@@ -207,9 +207,24 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   }
 
+  /** Changes the buttons that are there, so the keyboard keeps its place, also after a sheet closes. */
+  function redrawInPlace(box, nodes) {
+    if (box.children.length !== nodes.length) {
+      box.replaceChildren(...nodes);
+      return;
+    }
+    nodes.forEach((node, index) => {
+      const shown = box.children[index];
+      if (shown.outerHTML === node.outerHTML) return;
+      for (const { name, value } of [...node.attributes]) shown.setAttribute(name, value);
+      shown.replaceChildren(...node.childNodes);
+    });
+  }
+
   function renderTiles() {
-    $('toolGrid').replaceChildren(
-      ...TILES.map((tile) => {
+    redrawInPlace(
+      $('toolGrid'),
+      TILES.map((tile) => {
         const [lead, ...more] = String((tools && tile.stat?.(tools)) || '').split(' ');
         return h(
           'button',
@@ -247,8 +262,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
       [String(tools.counts.history), 'Opened', 'Jobs you opened', 'history'],
       [running ? clock() : '25m', 'Sprint', running ? 'Sprint time left' : 'Start a focus sprint', 'sprint', running],
     ];
-    box.replaceChildren(
-      ...tiles.map(([value, label, about, open, on]) =>
+    redrawInPlace(
+      box,
+      tiles.map(([value, label, about, open, on]) =>
         h(
           'button',
           {
@@ -284,7 +300,9 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
     for (const node of document.querySelectorAll('[data-clock]')) node.textContent = text;
     if (Date.now() >= (tools?.sprint?.endsAt || 0)) {
       clearInterval(ticking);
-      refresh().catch(() => {});
+      refresh()
+        .then(() => sheet?.id === 'sprint' && redraw())
+        .catch(() => {});
     }
   }
 
@@ -320,7 +338,10 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
       return;
     }
     jobKey = key;
-    refresh().catch(() => {});
+    refresh().catch(() => {
+      // Asked again the next time the popup draws this job.
+      if (jobKey === key) jobKey = '';
+    });
   }
 
   /** Up to two extra chips for Home: how long the posting has been open, and what to check. */
@@ -347,16 +368,24 @@ globalThis.LinearJobPopupTools = function createPopupTools(ctx) {
         kept
           ? send('tools:removeLater', { url })
           : send('tools:addLater', { items: [{ url, title: job.title, company: job.company }] }),
-      kept ? 'Removed from your later list.' : 'Kept for later.',
+      ({ dropped }) =>
+        kept
+          ? 'Removed from your later list.'
+          : dropped
+            ? 'Kept for later. Your list was full, so its oldest job was removed.'
+            : 'Kept for later.',
     );
     if (result?.later) api.patch({ later: result.later });
   }
 
   function redraw() {
     if (!sheet) return;
-    const body = $('toolSheetBody');
+    const { id, arg } = sheet;
+    // Its own page: a slow answer for one tool must not land in the next one.
+    const body = h('div', { class: 'sheet-page' });
+    $('toolSheetBody').replaceChildren(body);
     Promise.resolve()
-      .then(() => byId[sheet.id].draw(body, sheet.arg))
+      .then(() => byId[id].draw(body, arg))
       .catch((error) => {
         body.replaceChildren(ui.empty('x', 'This could not be opened', error?.message || String(error)));
       });

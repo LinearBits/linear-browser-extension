@@ -175,8 +175,9 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
     }
   }
 
+  /** False when Linear Jobs did not answer and the list shows this browser's follow-ups only. */
   async function renderToday(now = new Date()) {
-    if (!elements.todayCard) return;
+    if (!elements.todayCard) return true;
     const [storedActivity, reminders, followUpRes, counts] = await Promise.all([
       storageGet(ACTIVITY_KEY),
       readReminders(),
@@ -384,6 +385,7 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
       elements.trackTabBadge.title = `${due.length} follow-up${due.length === 1 ? '' : 's'} due`;
     }
     document?.dispatchEvent?.(new CustomEvent('companion:todayRendered'));
+    return !state.settings?.connected || Boolean(followUpRes);
   }
 
   // The service worker records the version an update came from (a fresh install
@@ -411,8 +413,12 @@ globalThis.LinearJobPopupTrackToday = function createPopupTrackToday(ctx) {
   function bindTodayEvents() {
     elements.refreshFollowUpsBtn?.addEventListener('click', () =>
       renderToday()
-        .then(() => setStatus('Follow-ups synced.', 'ok'))
-        .catch(() => {}),
+        .then((synced) =>
+          synced
+            ? setStatus('Follow-ups synced.', 'ok')
+            : setStatus('Linear Jobs did not answer. Showing the follow-ups kept in this browser.', 'warn'),
+        )
+        .catch((error) => setStatus(error?.message || 'Could not load your follow-ups.', 'err')),
     );
 
     elements.remind1d?.addEventListener('click', () => setReminder(1));

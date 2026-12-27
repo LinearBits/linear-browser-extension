@@ -104,6 +104,11 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     });
   }
 
+  const copy = (text, done) =>
+    writeClipboard(text)
+      .then(() => setStatus(done, 'ok'))
+      .catch((error) => setStatus(error?.message || 'Copy failed.', 'err'));
+
   async function loadInboxSummary() {
     if (!elements.inboxItemsList) return;
     const sequence = ++inboxLoadSequence;
@@ -156,11 +161,8 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           const copyBtn = document.createElement('button');
           copyBtn.type = 'button';
           copyBtn.className = 'btn btn-sm';
-          copyBtn.textContent = 'Copy OTP';
-          copyBtn.addEventListener('click', async () => {
-            await writeClipboard(item.code);
-            setStatus(`Copied verification code ${item.code}.`, 'ok');
-          });
+          copyBtn.textContent = 'Copy code';
+          copyBtn.addEventListener('click', () => copy(item.code, 'Verification code copied.'));
           actions.append(codeChip, copyBtn);
         }
         if (item.verificationLink && !unverifiedSender) {
@@ -303,10 +305,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     });
     elements.copyInboxAddressBtn?.addEventListener('click', async () => {
       const addr = elements.inboxAddressText?.textContent?.trim();
-      if (addr && addr.includes('@')) {
-        await writeClipboard(addr);
-        setStatus('Apply-Inbox address copied.', 'ok');
-      }
+      if (addr && addr.includes('@')) await copy(addr, 'Apply-Inbox address copied.');
     });
 
     elements.previewFillBtn?.addEventListener('click', () =>
@@ -383,7 +382,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           fields,
         });
         finish?.render(res.report);
-        const message = `Filled ${res.count || 0} selected fields.`;
+        const message = `Filled ${res.count || 0} selected field${res.count === 1 ? '' : 's'}.`;
         return res.skipped
           ? { message: `${message} Open a new preview for forms that changed.`, kind: 'warn' }
           : { message, kind: 'ok' };
@@ -404,14 +403,16 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     );
 
     elements.highlightJdBtn?.addEventListener('click', () =>
-      withBusy('Toggling in-page JD skill highlighter…', async () => {
+      withBusy('Looking for skills on the page…', async () => {
         if (state.job?.url) await requestOrigins([state.job.url]);
         const res = await send('toggleHighlightKeywords', { job: state.job });
         return {
           message: res.highlighted
-            ? `Highlighted ${res.count || 0} skill & policy terms on the page.`
-            : 'Cleared JD highlights.',
-          kind: 'ok',
+            ? `Highlighted ${res.count || 0} skill and policy term${res.count === 1 ? '' : 's'} on the page.`
+            : res.cleared
+              ? 'Highlights removed.'
+              : 'No skills to highlight on this page.',
+          kind: res.highlighted || res.cleared ? 'ok' : 'warn',
         };
       }),
     );

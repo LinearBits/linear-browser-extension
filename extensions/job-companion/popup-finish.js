@@ -98,7 +98,7 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     const answer = document.createElement('textarea');
     answer.rows = 2;
     answer.dataset.role = 'answer';
-    answer.value = suggestion.answer;
+    answer.value = suggestion.typed ?? suggestion.answer;
     answer.placeholder = 'No draft. Type an answer to fill it.';
     answer.setAttribute('aria-label', `Answer for ${title.textContent}`);
     const meta = document.createElement('div');
@@ -107,7 +107,7 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.dataset.role = 'use';
-    box.checked = Boolean(suggestion.answer);
+    box.checked = suggestion.use ?? Boolean(suggestion.answer);
     use.append(box, ' Fill this answer');
     meta.append(use);
     if (suggestion.answer) meta.append(pill(SOURCE_LABELS[suggestion.source] || suggestion.source || 'Draft'));
@@ -405,9 +405,22 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         const res = await send('formAssist', { op: 'saveAnswers' });
         savable = 0;
         render(res.report || report);
-        return { message: `Saved ${res.saved || 0} answers to your library.`, kind: 'ok' };
+        return {
+          message: `Saved ${res.saved || 0} answer${res.saved === 1 ? '' : 's'} to your library.`,
+          kind: 'ok',
+        };
       }),
     );
+    // The list is drawn again after every fill and check: what the person typed
+    // or unchecked has to come back with it.
+    ui.list?.addEventListener('input', (event) => {
+      const item = itemFor(event.target);
+      const draft = item ? suggestions.get(idOf(item)) : null;
+      if (!draft) return;
+      const { role } = event.target.dataset;
+      if (role === 'answer') draft.typed = event.target.value;
+      else if (role === 'use') draft.use = event.target.checked;
+    });
     ui.list?.addEventListener('click', (event) => {
       const button = event.target.closest?.('[data-action]');
       const item = button ? itemFor(button) : null;

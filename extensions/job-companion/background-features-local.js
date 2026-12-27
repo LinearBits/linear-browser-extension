@@ -347,7 +347,7 @@ export function createBackgroundLocalFeatures(deps) {
   const normDuplicateText = (s) =>
     String(s || '')
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim();
 
   /** One name holds the other as whole words: "Acme" and "Acme Inc", never "Uber" and "Tuber". */

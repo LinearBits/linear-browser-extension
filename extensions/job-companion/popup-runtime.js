@@ -73,7 +73,10 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
     toastActionHandler = null;
     toastActionCurrent = null;
     if (elements.toastAction) elements.toastAction.hidden = true;
-    if (run) Promise.resolve(run()).catch(() => {});
+    if (!run) return;
+    Promise.resolve()
+      .then(run)
+      .catch((error) => setStatus(error?.message || String(error), 'err'));
   });
 
   function captureConflictNote(result) {
@@ -292,7 +295,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
         return;
       }
       const previous = state.currentStatus;
-      withBusy(`Updating status to ${newStatus}…`, async () => {
+      withBusy(`Moving to ${statusLabel(newStatus, false)}…`, async () => {
         await requestOrigins([state.settings.apiBase]);
         const result = await send('setStatus', {
           job: state.job,

@@ -293,7 +293,10 @@ globalThis.LinearJobPopupApplyRunner = function createPopupApplyRunner(ctx) {
         }
         const res = await send('aiApply:runNow');
         renderAiApply(res);
-        setStatus('Triggered AI Apply runner tick.', 'ok');
+        setStatus(
+          res?.active ? 'AI Apply has started on the next queued job.' : 'AI Apply is checking for queued jobs.',
+          'ok',
+        );
       } catch (error) {
         setStatus(error?.message || String(error), 'err');
       } finally {

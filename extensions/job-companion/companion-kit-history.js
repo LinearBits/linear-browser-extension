@@ -35,8 +35,9 @@
     clean(value, max)
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
+      .normalize('NFC')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim();
 
   function jobUrl(job) {

@@ -1531,18 +1531,18 @@ test('inbox verification links open only over HTTPS and never for an unverified 
   await vm.runInContext('loadInboxSummary()', runtime.context);
   const rows = runtime.nodes.get('inboxItemsList').children;
   const actions = (row) => row.children[1].children.map((child) => child.textContent);
-  assert.deepEqual(actions(rows[0]), ['111111', 'Copy OTP', 'Verify']);
+  assert.deepEqual(actions(rows[0]), ['111111', 'Copy code', 'Verify']);
   assert.deepEqual(actions(rows[1]), []);
   assert.deepEqual(actions(rows[2]), [
     'Unverified sender — check before using',
     '222222',
-    'Copy OTP',
+    'Copy code',
   ]);
   // A missing verdict is not a verified sender: code only.
   assert.deepEqual(actions(rows[3]), [
     'Unverified sender — check before using',
     '333333',
-    'Copy OTP',
+    'Copy code',
   ]);
 });
 
