@@ -176,7 +176,7 @@ export const GRIDS = [
   ['thirds', 'Thirds', 'shift+2'],
   ['golden', 'Golden', 'shift+3'],
   ['square', 'Square', 'shift+4'],
-  ['center', 'Centre', 'shift+5'],
+  ['center', 'Center', 'shift+5'],
 ] as const;
 
 export const SAFE_FRAMES = [
