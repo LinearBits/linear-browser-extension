@@ -63,7 +63,24 @@ export function configuration(env = process.env, args = process.argv.slice(2)) {
   };
 }
 
-const LOCAL_IMPORT_RE = /(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?['"]\.\/([A-Za-z0-9._-]+\.js)['"]/g;
+const LOCAL_SPEC_RE =
+  /(?:^|[^\w$])(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+\.js)['"]|\bimport\s*\(\s*['"](\.[^'"]+\.js)['"]\s*\)/g;
+
+function normalizeRunnerRel(fromFile, spec) {
+  const fromDir = dirname(fromFile).replace(/\\/g, '/');
+  const joined = (fromDir === '.' ? spec : `${fromDir}/${spec}`).replace(/\\/g, '/');
+  const parts = [];
+  for (const part of joined.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts.length ? parts.join('/') : null;
+}
 
 async function collectRunnerFiles(sourceDir, entryFiles) {
   const queue = [...entryFiles];
@@ -71,9 +88,9 @@ async function collectRunnerFiles(sourceDir, entryFiles) {
   while (queue.length > 0) {
     const file = queue.shift();
     const content = await readFile(join(sourceDir, file), 'utf8');
-    for (const match of content.matchAll(LOCAL_IMPORT_RE)) {
-      const dep = match[1];
-      if (!seen.has(dep)) {
+    for (const match of content.matchAll(LOCAL_SPEC_RE)) {
+      const dep = normalizeRunnerRel(file, match[1] || match[2]);
+      if (dep && !seen.has(dep)) {
         seen.add(dep);
         queue.push(dep);
       }
@@ -126,7 +143,9 @@ export async function prepareExtension(directory, apiBase, env = process.env) {
     const source = resolveJobCompanionDir(env);
     const files = await collectRunnerFiles(source, ['ai-apply.js', 'ai-apply-page.js', 'fill.js']);
     for (const file of files) {
-      await copyFile(join(source, file), join(staging, file));
+      const dest = join(staging, file);
+      await mkdir(dirname(dest), { recursive: true, mode: 0o700 });
+      await copyFile(join(source, file), dest);
     }
     await copyFile(join(here, 'extension-worker.js'), join(staging, 'extension-worker.js'));
     await writeFile(join(staging, 'manifest.json'), JSON.stringify({

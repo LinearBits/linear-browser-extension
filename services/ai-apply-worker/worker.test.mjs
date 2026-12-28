@@ -1230,3 +1230,40 @@ test('egress proxy ends the response when the local API drops the connection hal
   assert.equal(outcome, 'cut');
   assert.equal(proxy.server.listenerCount('error') > 0, true);
 });
+
+test('prepareExtension stages re-exports, dynamic imports, and nested subdirectories while ignoring parent escapes', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-deps-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const source = join(dir, 'companion');
+  const subDir = join(source, 'sub');
+  await mkdir(subDir, { recursive: true });
+  await writeFile(
+    join(source, 'ai-apply.js'),
+    [
+      "export { helper } from './reexported.js';",
+      "export * from './star.js';",
+      "import './side-effect.js';",
+      "const lazy = () => import('./sub/nested.js');",
+      "import '../outside.js';",
+      'export { lazy };',
+    ].join('\n'),
+  );
+  await writeFile(join(source, 'ai-apply-page.js'), 'export {};\n');
+  await writeFile(join(source, 'fill.js'), 'export {};\n');
+  await writeFile(join(source, 'reexported.js'), 'export const helper = 1;\n');
+  await writeFile(join(source, 'star.js'), 'export const star = 2;\n');
+  await writeFile(join(source, 'side-effect.js'), 'void 0;\n');
+  await writeFile(join(subDir, 'nested.js'), "export { leaf } from './leaf.js';\n");
+  await writeFile(join(subDir, 'leaf.js'), 'export const leaf = 3;\n');
+  await writeFile(join(dir, 'outside.js'), 'export const nope = true;\n');
+
+  const stagingOut = join(dir, 'out-ext');
+  await prepareExtension(stagingOut, 'https://linearbits.com', {
+    LINEARBITS_JOB_COMPANION_DIR: source,
+  });
+  for (const rel of ['reexported.js', 'star.js', 'side-effect.js', 'sub/nested.js', 'sub/leaf.js']) {
+    const content = await readFile(join(stagingOut, rel), 'utf8');
+    assert.ok(content.length > 0, `expected ${rel} to be staged`);
+  }
+  await assert.rejects(() => readFile(join(stagingOut, 'outside.js'), 'utf8'));
+});

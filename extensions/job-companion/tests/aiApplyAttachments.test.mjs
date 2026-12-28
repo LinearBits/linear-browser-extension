@@ -159,3 +159,32 @@ test('F093 & F094: heartbeat returns immediately on stop/deadline, and postFinis
   assert.equal(retryDelivered, false);
   assert.equal(state.pendingFinish?.runId, 'run-1', 'retryable 503 retains pendingFinish');
 });
+
+test('transport surfaces RFC 7807 Problem detail and code on non-2xx responses', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    new Response(
+      JSON.stringify({
+        type: 'https://linearbits.com/problems/apply-rate-limit',
+        title: 'Too Many Requests',
+        status: 429,
+        detail: 'Daily application limit reached.',
+        code: 'daily_limit',
+        request_id: 'req-429',
+      }),
+      { status: 429, headers: { 'Content-Type': 'application/problem+json' } },
+    ),
+  );
+  const client = createAiApplyTransport({
+    timing: { requestTimeoutMs: 1000 },
+    getSettings: async () => ({ apiBase: 'https://jobs.test', connectionToken: 'fixture-token' }),
+  });
+  await assert.rejects(
+    client.request('/ai-apply/status'),
+    (error) => {
+      assert.equal(error.status, 429);
+      assert.equal(error.message, 'Daily application limit reached.');
+      assert.equal(error.code, 'daily_limit');
+      return true;
+    },
+  );
+});
