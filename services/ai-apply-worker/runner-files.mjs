@@ -193,9 +193,14 @@ export function extractLocalModuleSpecifiers(source) {
     if (tok.type !== 'ident' || isMemberAccess(i)) continue;
     if (tok.value !== 'import' && tok.value !== 'export') continue;
 
+    if (tok.value === 'import' && tokens[i + 1]?.type === 'punct' && tokens[i + 1].value === '.') {
+      continue;
+    }
     if (tok.value === 'import' && tokens[i + 1]?.type === 'punct' && tokens[i + 1].value === '(') {
-      if (isLocal(tokens[i + 2]) && tokens[i + 3]?.type === 'punct' && tokens[i + 3].value === ')') {
-        specs.push(tokens[i + 2].value);
+      const arg = tokens[i + 2];
+      const nextAfterArg = tokens[i + 3];
+      if (isLocal(arg) && nextAfterArg?.type === 'punct' && (nextAfterArg.value === ')' || nextAfterArg.value === ',')) {
+        specs.push(arg.value);
         i += 3;
       }
       continue;
@@ -247,7 +252,10 @@ function normalizeRunnerRel(fromFile, spec) {
 }
 
 export async function collectRunnerFiles(sourceDir, entryFiles) {
-  const queue = [...entryFiles];
+  const normalizedEntries = entryFiles
+    .map((entry) => normalizeRunnerRel('.', entry))
+    .filter(Boolean);
+  const queue = [...normalizedEntries];
   const seen = new Set(queue);
   while (queue.length > 0) {
     const file = queue.shift();

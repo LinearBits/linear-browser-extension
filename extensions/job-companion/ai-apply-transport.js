@@ -82,11 +82,13 @@ export function createAiApplyTransport({
   });
 
   async function failedResponse(response, data, settings) {
-    const rawError =
-      data?.detail ||
-      (typeof data?.error === 'string' ? data.error : data?.error?.message) ||
-      data?.message ||
-      data?.title;
+    const maskServer = response.status >= 500 && response.status !== 501 && response.status !== 503;
+    const rawError = maskServer
+      ? undefined
+      : data?.detail ||
+        (typeof data?.error === 'string' ? data.error : data?.error?.message) ||
+        data?.message ||
+        data?.title;
     const rawCode = data?.code || data?.error_code || data?.reason;
     const error = new AiApplyHttpError(
       aiApplyText(rawError, 200) ||
