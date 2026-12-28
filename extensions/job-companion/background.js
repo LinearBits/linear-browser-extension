@@ -151,20 +151,19 @@ async function apiRequestWithSettings(settings, path, options = {}) {
     }
   }
   if (!response.ok) {
-    const scopeDenied = response.status === 403 && body?.code === 'insufficient_scope';
+    const rawCode = typeof body?.code === 'string' ? body.code : typeof body?.reason === 'string' ? body.reason : '';
+    const scopeDenied = response.status === 403 && rawCode === 'insufficient_scope';
     const message =
-      body?.error ||
+      (typeof body?.detail === 'string' && body.detail) ||
+      (typeof body?.error === 'string' && body.error) ||
       body?.message ||
+      (typeof body?.title === 'string' && body.title) ||
       (scopeDenied
         ? 'This browser’s Linear Jobs connection is not allowed to do that. Re-pair from Linear Jobs.'
         : response.status === 401
           ? 'Connect the extension with a fresh token from Linear Jobs.'
           : `Linear Jobs API returned HTTP ${response.status}.`);
-    const code = scopeDenied
-      ? 'insufficient_scope'
-      : typeof body?.code === 'string'
-        ? boundedText(body.code, 40)
-        : '';
+    const code = scopeDenied ? 'insufficient_scope' : boundedText(rawCode, 40);
     if (response.status === 401 && settings.connectionToken) {
       await connectionLifecycle.noteAuthFailure(settings, code).catch(() => {});
     }

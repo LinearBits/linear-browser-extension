@@ -42,7 +42,7 @@ Longer work, such as managing the pipeline, contacts, interviews, cover letters 
 
 **From a release.** Download `linear-job-chrome-v<version>.zip` from the [latest release](https://github.com/LinearBits/linear-browser-extension/releases/latest) and extract it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
 
-**From source.** The source is version `0.11.0`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
+**From source.** The source is version `0.11.1`. Build it as described in [Local development](#local-development), then load `dist/chrome/` the same way.
 
 **Pair.** Saving, matching and autofill need a Linear Jobs account.
 

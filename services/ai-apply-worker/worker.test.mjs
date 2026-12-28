@@ -75,6 +75,40 @@ test('resolveJobCompanionDir honors explicit overrides and rejects missing direc
   );
 });
 
+test('prepareExtension collects side-effect and named imports without swallowing statements', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-imports-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const extDir = join(dir, 'ext');
+  const outDir = join(dir, 'out');
+  await mkdir(extDir, { recursive: true });
+  await writeFile(
+    join(extDir, 'ai-apply.js'),
+    "// import './fake-comment.js';\n/* export * from './fake-block.js'; */\nconst apiUrl = 'https://example.com'; import './after-url.js';\nconst urlRe = /https:\\/\\//; import './after-regex.js';\nconst slashRe = /\\/*/; import './after-slash-regex.js';\nconst code = \"import './fake-in-string.js';\";\nconst msg = `please import './fake-template.js'`;\nfoo.import('./fake-member.js');\nconst x = obj.export\n  from './fake-obj-export.js';\nimport './side-effect.js';\nimport'./nospace.js';\nimport{compact}from'./compact.js';\nexport{compact}from'./reexport.js';\nimport {\n  helper,\n} from'./named-dep.js';\nhelper();\n",
+  );
+  await writeFile(join(extDir, 'ai-apply-page.js'), 'export {};\n');
+  await writeFile(join(extDir, 'fill.js'), 'export {};\n');
+  await writeFile(join(extDir, 'after-url.js'), 'export const afterUrl = true;\n');
+  await writeFile(join(extDir, 'after-regex.js'), 'export const afterRegex = true;\n');
+  await writeFile(join(extDir, 'after-slash-regex.js'), 'export const afterSlashRegex = true;\n');
+  await writeFile(join(extDir, 'compact.js'), 'export const compact = true;\n');
+  await writeFile(join(extDir, 'reexport.js'), 'export const reexport = true;\n');
+  await writeFile(join(extDir, 'side-effect.js'), 'export const loaded = true;\n');
+  await writeFile(join(extDir, 'nospace.js'), 'export const ns = true;\n');
+  await writeFile(join(extDir, 'named-dep.js'), 'export function helper() {}\n');
+
+  await prepareExtension(outDir, 'https://linearbits.com', {
+    LINEARBITS_JOB_COMPANION_DIR: extDir,
+  });
+  assert.match(await readFile(join(outDir, 'after-url.js'), 'utf8'), /afterUrl/);
+  assert.match(await readFile(join(outDir, 'after-regex.js'), 'utf8'), /afterRegex/);
+  assert.match(await readFile(join(outDir, 'after-slash-regex.js'), 'utf8'), /afterSlashRegex/);
+  assert.match(await readFile(join(outDir, 'compact.js'), 'utf8'), /compact/);
+  assert.match(await readFile(join(outDir, 'reexport.js'), 'utf8'), /reexport/);
+  assert.match(await readFile(join(outDir, 'side-effect.js'), 'utf8'), /loaded/);
+  assert.match(await readFile(join(outDir, 'nospace.js'), 'utf8'), /ns/);
+  assert.match(await readFile(join(outDir, 'named-dep.js'), 'utf8'), /helper/);
+});
+
 test('waits for the runner service worker when other app workers are present', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'apply-worker-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -1229,4 +1263,41 @@ test('egress proxy ends the response when the local API drops the connection hal
   });
   assert.equal(outcome, 'cut');
   assert.equal(proxy.server.listenerCount('error') > 0, true);
+});
+
+test('prepareExtension stages re-exports, dynamic imports, and nested subdirectories while ignoring parent escapes', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-deps-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const source = join(dir, 'companion');
+  const subDir = join(source, 'sub');
+  await mkdir(subDir, { recursive: true });
+  await writeFile(
+    join(source, 'ai-apply.js'),
+    [
+      "export { helper } from './reexported.js';",
+      "export * from './star.js';",
+      "import './side-effect.js';",
+      "const lazy = () => import('./sub/nested.js');",
+      "import '../outside.js';",
+      'export { lazy };',
+    ].join('\n'),
+  );
+  await writeFile(join(source, 'ai-apply-page.js'), 'export {};\n');
+  await writeFile(join(source, 'fill.js'), 'export {};\n');
+  await writeFile(join(source, 'reexported.js'), 'export const helper = 1;\n');
+  await writeFile(join(source, 'star.js'), 'export const star = 2;\n');
+  await writeFile(join(source, 'side-effect.js'), 'void 0;\n');
+  await writeFile(join(subDir, 'nested.js'), "export { leaf } from './leaf.js';\n");
+  await writeFile(join(subDir, 'leaf.js'), 'export const leaf = 3;\n');
+  await writeFile(join(dir, 'outside.js'), 'export const nope = true;\n');
+
+  const stagingOut = join(dir, 'out-ext');
+  await prepareExtension(stagingOut, 'https://linearbits.com', {
+    LINEARBITS_JOB_COMPANION_DIR: source,
+  });
+  for (const rel of ['reexported.js', 'star.js', 'side-effect.js', 'sub/nested.js', 'sub/leaf.js']) {
+    const content = await readFile(join(stagingOut, rel), 'utf8');
+    assert.ok(content.length > 0, `expected ${rel} to be staged`);
+  }
+  await assert.rejects(() => readFile(join(stagingOut, 'outside.js'), 'utf8'));
 });

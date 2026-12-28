@@ -82,11 +82,19 @@ export function createAiApplyTransport({
   });
 
   async function failedResponse(response, data, settings) {
+    const maskServer = response.status >= 500 && response.status !== 501 && response.status !== 503;
+    const rawError = maskServer
+      ? undefined
+      : data?.detail ||
+        (typeof data?.error === 'string' ? data.error : data?.error?.message) ||
+        data?.message ||
+        data?.title;
+    const rawCode = data?.code || data?.error_code || data?.reason;
     const error = new AiApplyHttpError(
-      aiApplyText(data?.error || data?.message, 200) ||
+      aiApplyText(rawError, 200) ||
         `Linear Jobs API returned HTTP ${response.status}.`,
       response.status,
-      aiApplyText(data?.code, 40),
+      aiApplyText(rawCode, 40),
     );
     if (aiApplyIsScopeError(error)) {
       await pauseForScope();
