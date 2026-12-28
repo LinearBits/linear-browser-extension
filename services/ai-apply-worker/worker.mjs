@@ -10,6 +10,7 @@ import {
   isLoopbackApiBase,
   isPublicWorkerTarget,
 } from './egress-proxy.mjs';
+import { collectRunnerFiles } from './runner-files.mjs';
 
 export { createEgressProxy, isBlockedIpAddress, isLoopbackApiBase, isPublicWorkerTarget };
 
@@ -61,42 +62,6 @@ export function configuration(env = process.env, args = process.argv.slice(2)) {
     resume: args.includes('--resume'),
     once: args.includes('--once'),
   };
-}
-
-const LOCAL_SPEC_RE =
-  /(?:^|[^\w$])(?:import|export)\s+(?:[^'"`;]*?\s+from\s+)?['"](\.[^'"]+\.js)['"]|\bimport\s*\(\s*['"](\.[^'"]+\.js)['"]\s*\)/g;
-
-function normalizeRunnerRel(fromFile, spec) {
-  const fromDir = dirname(fromFile).replace(/\\/g, '/');
-  const joined = (fromDir === '.' ? spec : `${fromDir}/${spec}`).replace(/\\/g, '/');
-  const parts = [];
-  for (const part of joined.split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (!parts.length) return null;
-      parts.pop();
-    } else {
-      parts.push(part);
-    }
-  }
-  return parts.length ? parts.join('/') : null;
-}
-
-async function collectRunnerFiles(sourceDir, entryFiles) {
-  const queue = [...entryFiles];
-  const seen = new Set(queue);
-  while (queue.length > 0) {
-    const file = queue.shift();
-    const content = await readFile(join(sourceDir, file), 'utf8');
-    for (const match of content.matchAll(LOCAL_SPEC_RE)) {
-      const dep = normalizeRunnerRel(file, match[1] || match[2]);
-      if (dep && !seen.has(dep)) {
-        seen.add(dep);
-        queue.push(dep);
-      }
-    }
-  }
-  return [...seen];
 }
 
 export function resolveJobCompanionDir(env = process.env) {
