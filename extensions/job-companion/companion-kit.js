@@ -20,7 +20,7 @@
   const ACCENT_IDS = new Set(ACCENTS.map((accent) => accent.id));
 
   const WHATS_NEW = Object.freeze({
-    version: '0.11.0',
+    version: '0.11.1',
     items: Object.freeze([
       'See job changes and history insights, set reminders, compare time zones and write notes in the scratchpad',
       'New Tools tab: a history of the jobs you opened, a later list, your numbers, snippets and more',
