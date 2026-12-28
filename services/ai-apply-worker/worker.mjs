@@ -64,7 +64,7 @@ export function configuration(env = process.env, args = process.argv.slice(2)) {
 }
 
 const LOCAL_SPEC_RE =
-  /(?:^|[^\w$])(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+\.js)['"]|\bimport\s*\(\s*['"](\.[^'"]+\.js)['"]\s*\)/g;
+  /(?:^|[^\w$])(?:import|export)\s+(?:[^'"`;]*?\s+from\s+)?['"](\.[^'"]+\.js)['"]|\bimport\s*\(\s*['"](\.[^'"]+\.js)['"]\s*\)/g;
 
 function normalizeRunnerRel(fromFile, spec) {
   const fromDir = dirname(fromFile).replace(/\\/g, '/');

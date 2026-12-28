@@ -75,6 +75,28 @@ test('resolveJobCompanionDir honors explicit overrides and rejects missing direc
   );
 });
 
+test('prepareExtension collects side-effect and named imports without swallowing statements', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'apply-worker-imports-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const extDir = join(dir, 'ext');
+  const outDir = join(dir, 'out');
+  await mkdir(extDir, { recursive: true });
+  await writeFile(
+    join(extDir, 'ai-apply.js'),
+    "import './side-effect.js';\nimport {\n  helper,\n} from './named-dep.js';\nhelper();\n",
+  );
+  await writeFile(join(extDir, 'ai-apply-page.js'), 'export {};\n');
+  await writeFile(join(extDir, 'fill.js'), 'export {};\n');
+  await writeFile(join(extDir, 'side-effect.js'), 'export const loaded = true;\n');
+  await writeFile(join(extDir, 'named-dep.js'), 'export function helper() {}\n');
+
+  await prepareExtension(outDir, 'https://linearbits.com', {
+    LINEARBITS_JOB_COMPANION_DIR: extDir,
+  });
+  assert.match(await readFile(join(outDir, 'side-effect.js'), 'utf8'), /loaded/);
+  assert.match(await readFile(join(outDir, 'named-dep.js'), 'utf8'), /helper/);
+});
+
 test('waits for the runner service worker when other app workers are present', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'apply-worker-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

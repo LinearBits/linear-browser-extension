@@ -280,7 +280,7 @@ export function createAiApplyRecovery({
     });
     if (result.status === 204) return null;
     if (result.status === 402) {
-      const errMsg = String(result.data?.error || '');
+      const errMsg = String(result.data?.detail || result.data?.error || result.data?.title || '');
       const proRequired = /upgrade required|not included in your plan/i.test(errMsg);
       await writeState({
         pausedUntil: now() + timing.creditPauseMs,

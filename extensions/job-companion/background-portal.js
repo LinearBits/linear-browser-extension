@@ -283,8 +283,10 @@ export function createPortalController({
         await Promise.resolve(onAuthFailure(settings, code)).catch(() => {});
       }
       const err = new Error(
-        body?.error ||
+        body?.detail ||
+          body?.error ||
           body?.message ||
+          body?.title ||
           (response.status === 401
             ? 'Connect the extension with a fresh token from Linear Jobs.'
             : `Could not upload résumé (HTTP ${response.status}).`),
