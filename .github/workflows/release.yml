@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: LinearBits/linear-job
-          ref: bbc9c5991e1e0bcfeb02a13eef91f12f10ec190e
+          ref: a4c48155db06f9bd53cb14f817b4d735359907d5
           path: .sources/linear-job
           persist-credentials: false
       - name: Install Linear Job browser dependencies
