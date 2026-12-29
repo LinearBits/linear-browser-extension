@@ -239,6 +239,13 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
     elements.clearRecent.disabled = state.busy || state.recentJobs.length === 0;
     elements.tracking.disabled =
       stageLocked || (state.tracking && !state.canDisableTracking);
+    const trackingRow = document.getElementById('submitTrackingRow');
+    if (trackingRow) {
+      trackingRow.hidden = !connected || !hasJob || !canMarkApplied(state.currentStatus);
+      const enable = document.getElementById('enableSubmitTracking');
+      enable.disabled = stageLocked || state.tracking;
+      enable.textContent = state.tracking ? 'Submit detection on' : 'Enable submit detection';
+    }
     elements.tracking.textContent = state.tracking
       ? state.canDisableTracking
         ? 'Disable submit detection'

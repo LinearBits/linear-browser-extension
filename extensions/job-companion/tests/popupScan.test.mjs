@@ -80,6 +80,17 @@ async function mount(t, replies = {}) {
   return { $, handlers, sent, tabUpdated, count, context, settings, polls, changed: (...args) => changed(...args) };
 }
 
+test('a confirmed submission links to the tracker only in the panel that saw that tab', async (t) => {
+  const { $, tabUpdated } = await mount(t, { inspect: () => ({ job, tabId: 5, status: 'saved' }) });
+  await wait(20);
+  const message = { action: 'companion:submissionRecorded', applicationId: 'app-1' };
+  tabUpdated({ ...message, tabId: 6 });
+  assert.notEqual($('toastAction').textContent, 'Open application');
+  tabUpdated(message);
+  assert.equal($('toastAction').textContent, 'Open application');
+  assert.match($('status').textContent, /Application recorded in Linear Jobs/);
+});
+
 test('the job shows at once, and nothing can be saved until its real stage is known', async (t) => {
   const answer = Promise.withResolvers();
   const { $, handlers, count, context } = await mount(t, { inspect: () => answer.promise });

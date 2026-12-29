@@ -144,6 +144,7 @@ globalThis.LinearJobPopupRuntime = function createPopupRuntime(ctx) {
   }
 
   function render(result = {}) {
+    if (result.tabId) state.tabId = result.tabId;
     const c = getControllers();
     const previousKey = currentJobKey();
     state.scanError = result.scanError || '';

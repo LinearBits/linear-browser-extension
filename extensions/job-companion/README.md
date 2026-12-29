@@ -274,6 +274,12 @@ password field is visible. In that case it never fills a form it judged not to b
 or a search box. A Workday City field gets the vault's city, or the first part of a
 "City, Region, Country" location, and stays empty rather than receive the whole location.
 
+Enable submit detection for the current employer from **Apply** or **Settings → On-page helpers**.
+When Companion records a submission, the open panel links to its tracker entry. If the page
+changes before a manual log, open the application from the message and confirm the stage there.
+**Track → Recently viewed** hides closed, archived and inactive roles at their last inspection.
+Use **Show history** to see them again.
+
 Submit detection also covers a Submit click with no `<form>` inside a Workday step or LinkedIn's
 Easy Apply dialog, LinkedIn's "Application sent" confirmation, and a full-page redirect to a
 thank-you or confirmation page. A confirmation counts only while that tab has a submission

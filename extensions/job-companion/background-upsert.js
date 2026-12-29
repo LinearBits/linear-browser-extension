@@ -186,12 +186,19 @@ export function createUpsertAndSubmissionHandlers(deps) {
         Number(terminalOperation.terminalStatus || 0),
       );
     }
-    const applicationId =
-      !targetTabId && boundedText(cached.applicationId || cached.server?.id, 80);
+    const applicationId = boundedText(cached.applicationId || cached.server?.id, 80);
+    if (targetTabId && evidence === 'success-page-after-submit' && cached.status === 'applied') {
+      void Promise.resolve().then(() => extensionApi.runtime?.sendMessage?.({
+        action: 'companion:submissionRecorded',
+        tabId: targetTabId,
+        applicationId,
+        queued: operationQueued,
+      })).catch(() => {});
+    }
     if (!targetTabId) void refreshJobOverlay(sourceTabId);
     return {
       status: cached.status,
-      ...(applicationId ? { applicationId } : {}),
+      ...(!targetTabId && applicationId ? { applicationId } : {}),
       queued: operationQueued,
       outboxCount: outbox.length,
       ...(activityAt ? { activityAt } : {}),
@@ -271,11 +278,13 @@ export function createUpsertAndSubmissionHandlers(deps) {
 
   const IN_PROGRESS_ELIGIBLE = new Set(['', 'untracked', 'saved']);
 
-  async function markTabInProgressIfEligible(tabUrl, evidence, tabId = 0, frameId = 0, mayRecord = null) {
+  async function markTabInProgressIfEligible(tabUrl, evidence, tabId = 0, frameId = 0, mayRecord = null, rememberForm = null) {
     try {
       const targetTab = tabId ? { id: tabId } : await getActiveTab().catch(() => null);
       const job = targetTab?.id ? await extractFromTab(targetTab.id, tabUrl, frameId).catch(() => null) : null;
-      if (!job || (mayRecord && !(await mayRecord(job)))) return { detected: false };
+      if (!job) return { detected: false };
+      rememberForm?.(job);
+      if (mayRecord && !(await mayRecord(job))) return { detected: false };
       const existing = await cachedStatus(job).catch(() => null);
       const current = String(existing?.status || 'untracked');
       if (!IN_PROGRESS_ELIGIBLE.has(current)) return { detected: false, skipped: current };

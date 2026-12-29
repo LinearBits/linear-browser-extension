@@ -295,6 +295,7 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         : `Follow up on ${formatShort(nextFollowUpAt)}`;
       const notes = elements.candidateNotes?.value?.trim() || '';
       const chosen = chosenResume(state);
+      const applicationId = state.application?.id;
       const result = await send('markApplied', {
         job: state.job,
         verifyActiveTab: true,
@@ -302,6 +303,14 @@ globalThis.LinearJobPopupFinish = function createPopupFinish(ctx) {
         ...(notes ? { notes } : {}),
         nextFollowUpAt,
         nextAction,
+      }).catch((error) => {
+        if (error.code !== 'stale_job') throw error;
+        error.message = 'The page changed. Check your application in Linear Jobs to log the submission and follow-up.';
+        error.action = {
+          label: 'Open application',
+          run: () => ctx.openApp(applicationId ? `/pipeline?app=${encodeURIComponent(applicationId)}` : '/pipeline'),
+        };
+        throw error;
       });
       await send('setFollowUpReminder', {
         job: state.job,

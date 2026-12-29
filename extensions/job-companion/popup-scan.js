@@ -8,6 +8,7 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
     send,
     render,
     setStatus,
+    openApp,
     closeModal,
     recordRecentJob,
     applyPendingHandoff,
@@ -161,6 +162,15 @@ globalThis.LinearJobPopupScan = function createPopupScan(ctx) {
 
   extensionApi.runtime?.onMessage?.addListener?.((message) => {
     if (message?.action === 'companion:tabUpdated') onTabUpdated(message);
+    if (message?.action === 'companion:submissionRecorded' && state.tabId && message.tabId === state.tabId) {
+      const path = message.applicationId ? `/pipeline?app=${encodeURIComponent(message.applicationId)}` : '/pipeline';
+      setStatus(
+        message.queued ? 'Application saved locally · will sync.' : 'Application recorded in Linear Jobs.',
+        message.queued ? 'warn' : 'ok',
+        { action: { label: 'Open application', run: () => openApp(path) } },
+      );
+      renderToday().catch(() => {});
+    }
   });
 
   return {

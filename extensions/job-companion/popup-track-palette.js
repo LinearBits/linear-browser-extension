@@ -332,6 +332,7 @@ globalThis.LinearJobPopupTrackPalette = function createPopupTrackPalette(ctx) {
     );
     base.push(...(getControllers?.().homeCommands?.() || []));
     for (const r of state.recentJobs) {
+      if (!q && isHistoryJob(r)) continue;
       base.push({
         label: `Revisit: ${r.title} at ${r.company}`,
         kbd: statusLabel(r.status, false),

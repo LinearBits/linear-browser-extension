@@ -86,6 +86,40 @@ async function mount(t, replies = {}) {
   return { $, document, sent, opened, handlers };
 }
 
+test('Apply offers site-specific detection before submitting and a safe tracker link after navigation', async (t) => {
+  const { $, sent, opened } = await mount(t, {
+    inspect: () => ({ job, status: { status: 'saved', application: { id: 'app-1' } } }),
+    markApplied: () => ({ ok: false, code: 'stale_job', error: 'Page changed' }),
+  });
+  $('tab-apply').click();
+  await flush();
+  assert.equal($('submitTrackingRow').hidden, false);
+  $('enableSubmitTracking').click();
+  await flush();
+  assert.equal(sent.filter((m) => m.action === 'enableTracking').length, 1);
+  assert.equal($('enableSubmitTracking').disabled, true);
+  $('markAppliedFollow3dBtn').click();
+  await flush();
+  assert.equal(sent.find((m) => m.action === 'markApplied').verifyActiveTab, true);
+  assert.equal(sent.some((m) => m.action === 'setFollowUpReminder'), false);
+  assert.equal($('toastAction').textContent, 'Open application');
+  $('toastAction').click();
+  await flush();
+  assert.deepEqual(opened, ['https://linearbits.test/jobs/pipeline?app=app-1']);
+});
+
+test('recent views hide closed roles until the user reveals history', async (t) => {
+  const { $ } = await mount(t, {
+    inspect: () => ({ job, status: { status: 'rejected', application: { id: 'app-1' } } }),
+  });
+  assert.equal($('recentJobs').children.length, 0);
+  assert.equal($('recentHistory').textContent, 'Show history (1)');
+  $('recentHistory').click();
+  assert.match($('recentJobs').textContent, /Senior Databricks Engineer/);
+  $('recentHistory').click();
+  assert.equal($('recentJobs').children.length, 0);
+});
+
 test('Smart Fill & Attach runs fill, attach, and suggests answers in one click', async (t) => {
   const { $, sent } = await mount(t, {
     fill: () => ({ count: 6 }),
