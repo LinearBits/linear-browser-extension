@@ -12,7 +12,6 @@ coverage/
 !.env.example
 # Built archives are published as GitHub release assets, not committed.
 extensions/creators/release/
-extensions/job-companion/artifacts/
 extensions/leetcode/extension-leetcode.zip
 
 # Local agent skills

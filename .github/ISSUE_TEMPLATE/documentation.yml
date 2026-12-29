@@ -9,7 +9,7 @@ body:
     id: detail-1
     attributes:
       label: "Page or task"
-      description: "Which extension or worker, version and browser are you using? Include the link or file name if it exists."
+      description: "Which extension, version and browser are you using? Include the link or file name if it exists."
     validations:
       required: true
   - type: textarea

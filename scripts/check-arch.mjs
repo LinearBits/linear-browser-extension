@@ -2,7 +2,7 @@
 /**
  * Architecture and hygiene gate for linear-browser-extension:
  *  1. Workspace isolation: extensions/* packages never import across sibling
- *     extensions; services/ai-apply-worker only reaches extensions/job-companion/.
+ *     extensions.
  *  2. Zero circular static ES imports inside extensions/*, services/, and scripts/.
  *  3. Zero broken local Markdown links in README.md, AGENTS.md, CONTRIBUTING.md, docs/.
  *  4. Shrink-only production file-size ratchet (MAX_PRODUCTION_FILE_LINES = 600).
@@ -99,7 +99,6 @@ for (const { abs, rel } of files) {
 
   const deps = [];
   const extMatch = rel.match(/^extensions\/([^/]+)\//);
-  const inWorker = rel.startsWith('services/ai-apply-worker/');
 
   for (const spec of extractImports(src)) {
     const resolved = resolveImport(abs, spec);
@@ -115,13 +114,6 @@ for (const { abs, rel } of files) {
       }
       if (targetRel.startsWith('services/')) {
         violations.push(`boundary: ${rel} imports service file (${targetRel})`);
-      }
-    } else if (inWorker) {
-      const targetExt = targetRel.match(/^extensions\/([^/]+)\//);
-      if (targetExt && targetExt[1] !== 'job-companion') {
-        violations.push(
-          `boundary: ${rel} imports disallowed extension "${targetExt[1]}" (${targetRel})`,
-        );
       }
     }
   }
