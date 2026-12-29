@@ -7,6 +7,50 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
   const today = globalThis.LinearJobPopupTrackToday(ctx);
   const palette = globalThis.LinearJobPopupTrackPalette(ctx);
 
+  let stagesPending = false;
+  async function syncRecentStages() {
+    if (stagesPending || state.busy || state.queued || state.checkingStatus || !state.settings?.connected) return;
+    if (!state.application?.id && !state.recentJobs.length) return;
+    const currentId = state.application?.id;
+    const currentStatus = state.currentStatus;
+    const recent = state.recentJobs;
+    stagesPending = true;
+    try {
+      const { items } = await send('getRecentStages');
+      if (!Array.isArray(items) || state.busy || state.queued || state.checkingStatus ||
+          state.application?.id !== currentId || state.currentStatus !== currentStatus ||
+          state.recentJobs !== recent || !state.settings?.connected) return;
+      const current = currentId && items.find((item) => item.id === currentId);
+      if (current && (current.status !== currentStatus || current.historyReason !== state.application.historyReason)) {
+        const controllers = ctx.getControllers();
+        const application = { ...state.application, status: current.status, historyReason: current.historyReason };
+        controllers.renderStage({ status: current.status, application });
+        controllers.syncControls();
+        controllers.renderPostStrip(state.job);
+      }
+      const byUrl = new Map();
+      for (const item of items) {
+        for (const url of [item.sourceUrl, item.applyUrl]) {
+          const key = sanitizeJobUrl(url);
+          if (key) byUrl.set(key, item);
+        }
+      }
+      let changed = false;
+      const next = recent.map((job) => {
+        const match = byUrl.get(job.url);
+        if (!match || (job.status === match.status && job.historyReason === match.historyReason)) return job;
+        changed = true;
+        return { ...job, status: match.status, historyReason: match.historyReason };
+      });
+      if (!changed) return;
+      state.recentJobs = next;
+      notes.renderRecentJobs();
+      await ctx.storageSet({ [ctx.RECENT_JOBS_KEY]: next });
+    } finally {
+      stagesPending = false;
+    }
+  }
+
   function bindTrackEvents() {
     palette.bindAppearanceAndPaletteEvents();
     notes.bindNotesAndOutboxEvents();
@@ -72,6 +116,7 @@ globalThis.LinearJobPopupTrack = function createPopupTrack(ctx) {
     ...notes,
     ...today,
     ...palette,
+    syncRecentStages,
     bindTrackEvents,
   };
 };

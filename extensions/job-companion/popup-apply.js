@@ -206,9 +206,12 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     }
   }
 
-  function pollInbox() {
-    if (inboxPending || !state.settings?.connected || document.visibilityState === 'hidden') return;
-    void loadInboxSummary();
+  function pollLiveUpdates() {
+    if (!state.settings?.connected || document.visibilityState === 'hidden') return;
+    if (!inboxPending && (state.activeTab === 'apply' || state.activeTab === 'track')) {
+      void loadInboxSummary();
+    }
+    ctx.getControllers?.().syncRecentStages?.().catch(() => {});
   }
 
   function setInboxPolling(enabled) {
@@ -216,14 +219,14 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       clearInterval(inboxTimer);
       inboxTimer = undefined;
     } else if (enabled && inboxTimer === undefined && typeof setInterval === 'function') {
-      inboxTimer = setInterval(pollInbox, 2000);
+      inboxTimer = setInterval(pollLiveUpdates, 2000);
     }
   }
 
   function syncInboxPolling() {
     setInboxPolling(
       state.settings?.connected && document.visibilityState !== 'hidden' &&
-        (state.activeTab === 'track' || state.activeTab === 'apply'),
+        (state.activeTab === 'track' || state.activeTab === 'apply' || state.activeTab === 'job'),
     );
   }
 
@@ -232,7 +235,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     runner.bindRunnerEvents();
     document.addEventListener?.('visibilitychange', () => {
       syncInboxPolling();
-      if (inboxTimer !== undefined) pollInbox();
+      if (inboxTimer !== undefined) pollLiveUpdates();
     });
     if (typeof window !== 'undefined') {
       window.addEventListener?.('pagehide', () => setInboxPolling(false));

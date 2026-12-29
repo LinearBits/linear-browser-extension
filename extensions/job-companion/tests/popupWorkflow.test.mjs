@@ -194,6 +194,39 @@ test('a visible inbox follows unread changes without replacing an unchanged code
   assert.equal(actions.filter((action) => action === 'getInboxSummary').length, count);
 });
 
+test('a tracked role changes stage and moves into history without reopening the posting', async (t) => {
+  let poll;
+  const item = { id: 'job-1', sourceUrl: job.canonicalUrl, status: 'applied' };
+  const { $, actions } = await mount(t, {
+    inspect: () => ({ job, status: { status: item.status, application: { id: item.id } } }),
+    getRecentStages: () => ({ items: [item] }),
+  }, '', {
+    setInterval(fn, delay) {
+      if (delay === 2000) poll = fn;
+      return 1;
+    },
+    clearInterval() {},
+  });
+  $('tab-job').click();
+  await tick();
+  const scans = actions.filter((action) => action === 'inspect').length;
+  item.status = 'interviewing';
+  poll();
+  await tick();
+  assert.equal($('statusSelect').value, 'interviewing');
+  $('tab-track').click();
+  item.status = 'rejected';
+  item.historyReason = 'closed';
+  poll();
+  await tick();
+  assert.equal($('jobStatus').textContent, 'Rejected');
+  assert.equal($('recentHistory').textContent, 'Show history (1)');
+  assert.equal($('recentCount').textContent, '0');
+  $('recentHistory').click();
+  assert.match($('recentJobs').textContent, /Rejected/);
+  assert.equal(actions.filter((action) => action === 'inspect').length, scans);
+});
+
 test('an unavailable inbox clears old codes and supports retry without losing pairing', async (t) => {
   const inbox = { address: 'qa@example.test', unreadCount: 1, items: [{ code: '123456' }] };
   const { $, handlers } = await mount(t, { getInboxSummary: () => inbox });
