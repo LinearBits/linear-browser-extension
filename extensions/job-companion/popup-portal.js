@@ -114,10 +114,10 @@ globalThis.LinearJobPopupPortal = function createPopupPortal(ctx) {
           ? identity.sharedPasswordWeak
             ? 'Weak password'
             : 'Shared login'
-          : 'Email ready';
+          : loginEmail ? 'Email ready' : 'Email unavailable';
       statusBadge.className = `pill ${account || (identity.hasCustomPassword && !identity.sharedPasswordWeak) ? 'saved' : ''}`;
     }
-    if (emailEl) emailEl.textContent = loginEmail || 'Setting up…';
+    if (emailEl) emailEl.textContent = loginEmail || 'No apply address yet';
     if (userEl) userEl.textContent = loginUser || '—';
     if (copyEmailBtn) copyEmailBtn.disabled = !loginEmail;
     if (copyUserBtn) copyUserBtn.disabled = !loginUser;

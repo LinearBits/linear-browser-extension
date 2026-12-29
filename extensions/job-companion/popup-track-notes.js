@@ -250,14 +250,21 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       company: cleanText(job?.company, 160) || 'Unknown company',
       location: cleanText(job?.location, 120),
       status: job?.status || state.currentStatus || 'untracked',
+      ...(state.application?.historyReason ? { historyReason: state.application.historyReason } : {}),
       url,
       visitedAt: Date.now(),
     };
   }
 
+  let showHistory = false;
+  const historyButton = document.getElementById('recentHistory');
   function filterRecentJobs() {
-    return state.recentJobs;
+    return showHistory ? state.recentJobs : state.recentJobs.filter((job) => !isHistoryJob(job));
   }
+  historyButton?.addEventListener('click', () => {
+    showHistory = !showHistory;
+    renderRecentJobs();
+  });
 
   function renderRecentJobs() {
     elements.recentJobs.replaceChildren();
@@ -285,7 +292,8 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
       if (job.status && job.status !== 'untracked') {
         const statusPill = document.createElement('span');
         statusPill.className = `pill ${job.status}`;
-        statusPill.textContent = statusLabel(job.status, false);
+        statusPill.textContent = job.historyReason === 'archived' ? 'Archived' :
+          job.historyReason === 'old' ? 'Inactive' : statusLabel(job.status, false);
         metaCol.append(statusPill);
       }
       const time = document.createElement('span');
@@ -298,6 +306,13 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
     });
     elements.recentCount.textContent = String(visible.length);
     elements.recentEmpty.hidden = visible.length > 0;
+    const hidden = state.recentJobs.filter(isHistoryJob).length;
+    if (historyButton) {
+      historyButton.hidden = !hidden;
+      historyButton.setAttribute('aria-pressed', String(showHistory));
+      historyButton.textContent = `${showHistory ? 'Hide' : 'Show'} history (${hidden})`;
+      elements.recentEmpty.textContent = hidden ? 'No active roles in recent views.' : 'Roles you open appear here.';
+    }
     elements.clearRecent.disabled = state.recentJobs.length === 0;
   }
 
@@ -311,6 +326,7 @@ globalThis.LinearJobPopupTrackNotes = function createPopupTrackNotes(ctx) {
         company: cleanText(job.company, 160) || 'Unknown company',
         location: cleanText(job.location, 120),
         status: cleanText(job.status, 40) || 'untracked',
+        ...(job.historyReason === 'archived' || job.historyReason === 'old' ? { historyReason: job.historyReason } : {}),
         url: sanitizeJobUrl(job.url),
         visitedAt: safeNumber(job.visitedAt) || Date.now(),
       }))

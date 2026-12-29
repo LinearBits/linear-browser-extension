@@ -34,6 +34,8 @@ const canMarkApplied = (status) =>
   !Object.hasOwn(POPUP_STATUS_LABELS, status) || ['saved', 'in_progress'].includes(status);
 /** Already sent and still open, so its follow-up date can change without touching the stage. */
 const canSetFollowUp = (status) => ['applied', 'interviewing', 'offer'].includes(status);
+const isHistoryJob = (job) => Boolean(job.historyReason) ||
+  ['rejected', 'withdrawn', 'no_response'].includes(job.status);
 
 const POPUP_TAB_KEYS = ['home', 'job', 'apply', 'track', 'tools', 'settings'];
 // Keys 1 to 5; Home has H.

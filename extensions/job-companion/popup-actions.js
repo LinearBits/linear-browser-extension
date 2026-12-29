@@ -144,6 +144,9 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
       }),
     );
 
+    document.getElementById('enableSubmitTracking')?.addEventListener('click', () => {
+      if (!state.tracking) elements.tracking.click();
+    });
     elements.tracking.addEventListener('click', () =>
       withBusy(
         state.tracking
@@ -155,8 +158,9 @@ globalThis.LinearJobPopupActions = function createPopupActions(ctx) {
             state.tracking = false;
             return { message: 'Submit detection disabled for this site.', kind: 'ok' };
           }
+          const job = state.job;
           await ensureTracking();
-          state.tracking = true;
+          if (state.job === job) state.tracking = true;
           return {
             message: 'Detection enabled for this site. The extension never submits forms.',
             kind: 'ok',

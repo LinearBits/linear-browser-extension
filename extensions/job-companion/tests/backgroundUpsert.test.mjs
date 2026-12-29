@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createUpsertAndSubmissionHandlers } from '../background-upsert.js';
+import { createTabAndWatcherHandlers } from '../background-tabs.js';
 
 const PENDING_KEY = 'pending';
 const JOB = {
@@ -54,6 +55,41 @@ function harness(overrides = {}) {
   });
   return { ...handlers, store, read, enqueued };
 }
+
+test('a fast confirmation can use the validated posting from the same form document', async () => {
+  let reading = true;
+  const extractFromTab = async () => {
+    if (!reading) throw new Error('The form document navigated away.');
+    return JOB;
+  };
+  const api = harness({ extractFromTab });
+  const { handleWatcher } = createTabAndWatcherHandlers({
+    ...api,
+    extractFromTab,
+    aiApplyRunner: { isRunnerTab: () => false },
+    capture: { mayTrack: () => true, mayRecordApplied: () => true },
+    setBadge: async () => {},
+  });
+  const sender = { tab: { id: 5 }, frameId: 0, documentId: 'form' };
+  const signal = { likelyApplication: true, url: JOB.url };
+  await handleWatcher({ ...signal, action: 'watcher:inProgress' }, sender);
+  reading = false;
+  const submit = handleWatcher({ ...signal, action: 'watcher:submission' }, sender);
+  const confirmation = handleWatcher({
+    action: 'watcher:ready',
+    successCandidate: true,
+    url: JOB.url + '/thanks',
+  }, { ...sender, documentId: 'confirmation' });
+  assert.equal((await submit).detected, true);
+  assert.equal((await confirmation).applied, true);
+  assert.deepEqual(api.enqueued, [[JOB.url, 'in_progress'], [JOB.url, 'applied']]);
+
+  reading = true;
+  await handleWatcher({ ...signal, action: 'watcher:inProgress' }, sender);
+  reading = false;
+  const other = await handleWatcher({ ...signal, action: 'watcher:submission' }, { ...sender, documentId: 'other' });
+  assert.equal(other.detected, false);
+});
 
 test('a submission that could not be saved is kept for the next success signal', async () => {
   let broken = true;

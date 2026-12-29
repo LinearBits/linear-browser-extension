@@ -715,10 +715,14 @@
               <button id="undoFillBtn" type="button" class="icon-btn" title="Undo last autofill" aria-label="Undo autofill"><svg class="i"><use href="#i-undo"/></svg></button>
             </div>
             <p id="smartFillResumeHint" class="apply-resume-hint">Pair with Linear Jobs to autofill your profile and attach your résumé.</p>
+            <div id="submitTrackingRow" class="btn-row" hidden>
+              <span class="muted">After you submit, track the confirmation on this site.</span>
+              <button id="enableSubmitTracking" type="button" class="btn btn-xs">Enable submit detection</button>
+            </div>
             <div id="quickApplyFollowUpBar" class="followup-bar" hidden>
               <div id="quickAppliedCard" class="applied-card" hidden>
                 <strong id="quickAppliedSummary">Applied</strong>
-                <button id="quickOpenLinearJobBtn" type="button" class="btn btn-xs">Open in LinearJob</button>
+                <button id="quickOpenLinearJobBtn" type="button" class="btn btn-xs">Open in Linear Jobs</button>
               </div>
               <div id="quickApplyLogRow" class="followup-rows">
                 <div class="btn-row">
@@ -979,6 +983,7 @@
               <p id="recentEmpty" class="note">Roles you open appear here.</p>
               <ul id="recentJobs" class="rows"></ul>
               <div class="btn-row">
+                <button id="recentHistory" type="button" class="btn btn-xs" aria-pressed="false" hidden>Show history</button>
                 <button id="clearRecent" type="button" class="btn btn-xs btn-ghost">Clear recent</button>
               </div>
             </div>

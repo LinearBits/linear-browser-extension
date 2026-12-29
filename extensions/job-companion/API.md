@@ -175,6 +175,10 @@ The extension loads `notes` and `tags` into the Notes panel (unless this browser
 
 `status` is one of `tentative`, `saved`, `in_progress`, `applied`, `interviewing`, `offer`, `accepted`, `rejected`, `withdrawn`, or `no_response` for tracked jobs, or `untracked` when no application matches.
 
+The application can also carry `historyReason` (`closed`, `archived`, or `old`). This controls
+visibility in Recently viewed. A job in history still matches the original application.
+The application list includes per-stage history totals in `counts.history`.
+
 `matchedBy` is `canonicalUrl`, `externalJobId`, `applyUrl`, `seenOn` (this page was already linked to the application) or `sameJob` (same employer, title and place, saved from another website). `application.sourceUrl` is the first website and `application.seenOn` lists the others as `{ "url", "site", "firstSeenAt" }`. A LinkedIn or Indeed ad opened beside search results is matched and saved under the ad's own link.
 
 An untracked job may carry `possibleDuplicate`: `{ "applicationId", "status", "title", "company", "location", "sourceUrl", "site", "appliedAt", "savedAt", "reason" }` with `reason` `another_posting`, `unclear_place` or `older`. The extension shows it and lets the person decide; automatic mode does not save such a job.

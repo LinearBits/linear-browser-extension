@@ -158,7 +158,7 @@ async function withBusy(message, task) {
     setStatus(result?.message || 'Done.', result?.kind || 'ok', { action: result?.action || null });
     return result;
   } catch (error) {
-    setStatus(error?.message || String(error), 'err');
+    setStatus(error?.message || String(error), 'err', { action: error?.action });
     return null;
   } finally {
     state.busy = false;
@@ -526,7 +526,7 @@ bindPrimaryActions();
 const tabScan = globalThis.LinearJobPopupScan({
   extensionApi, elements, state,
   send: (...args) => send(...args),
-  render, setStatus, closeModal, recordRecentJob, applyPendingHandoff,
+  render, setStatus, openApp, closeModal, recordRecentJob, applyPendingHandoff,
   showInspectionFailure, loadResumes, renderToday,
   getControllers: () => controllers,
 });

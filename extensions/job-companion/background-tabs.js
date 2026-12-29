@@ -101,12 +101,22 @@ export function createTabAndWatcherHandlers(deps) {
     };
   }
 
+  // A native form can unload before Chrome finishes reading its posting.
+  // Keep the last validated form read only for that document and frame.
+  const formJobs = new Map();
+  const submissions = new Map();
   async function handleWatcher(message, sender) {
     const tabId = sender.tab?.id;
     if (!tabId) return { ok: false };
     if (aiApplyRunner.isRunnerTab(tabId)) return { ok: true, detected: false, aiApply: true };
     const frameId = Number.isInteger(sender.frameId) ? sender.frameId : 0;
+    const frameKey = `${tabId}:${frameId}`;
     if (message.action === 'watcher:inProgress') {
+      const rememberForm = (job) => {
+        if (!sender.documentId || !message.url) return;
+        if (formJobs.size >= 32) formJobs.delete(formJobs.keys().next().value);
+        formJobs.set(frameKey, { job, documentId: sender.documentId, url: message.url, at: Date.now() });
+      };
       return message.likelyApplication
         ? {
             ok: true,
@@ -116,22 +126,38 @@ export function createTabAndWatcherHandlers(deps) {
               tabId,
               frameId,
               (job) => capture.mayTrack(job, sender.tab),
+              rememberForm,
             )),
           }
         : { ok: true, detected: false };
     }
     if (message.action === 'watcher:submission') {
       if (!message.likelyApplication) return { ok: true, detected: false };
-      const job = await extractFromTab(tabId, message.url, frameId).catch(() => null);
-      if (!job) return { ok: true, detected: false };
-      const sanitizedJob = { ...job, url: canonicalizeJobUrl(job.canonicalUrl || job.url) };
-      await storePendingSubmission(tabId, frameId, sanitizedJob, {
-        ...message,
-        url: sanitizedJob.url,
-      });
-      await setBadge(tabId, 'pending');
-      return { ok: true, detected: true };
+      const form = formJobs.get(frameKey);
+      formJobs.delete(frameKey);
+      const submission = (async () => {
+        let job = await extractFromTab(tabId, message.url, frameId).catch(() => null);
+        if (!job && form && form.documentId === sender.documentId && form.url === message.url &&
+            Date.now() - form.at < 30 * 60_000) {
+          job = form.job;
+        }
+        if (!job) return { ok: true, detected: false };
+        const sanitizedJob = { ...job, url: canonicalizeJobUrl(job.canonicalUrl || job.url) };
+        await storePendingSubmission(tabId, frameId, sanitizedJob, {
+          ...message,
+          url: sanitizedJob.url,
+        });
+        await setBadge(tabId, 'pending');
+        return { ok: true, detected: true };
+      })();
+      submissions.set(tabId, submission);
+      try {
+        return await submission;
+      } finally {
+        if (submissions.get(tabId) === submission) submissions.delete(tabId);
+      }
     }
+    if (message.successCandidate) await submissions.get(tabId);
     const pageUrl = message.url || sender.tab?.url || '';
     const result = await resolveSubmission(
       tabId,
