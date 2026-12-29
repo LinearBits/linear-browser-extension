@@ -396,6 +396,7 @@ globalThis.LinearJobPopupChrome = function createPopupChrome(ctx) {
       }
     }
     const c = getControllers();
+    c.syncInboxPolling?.();
     if (next !== 'apply') c.clearPortalSecret?.();
     if (next === 'home') {
       c.loadHome?.().catch(() => {});

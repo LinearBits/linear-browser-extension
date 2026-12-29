@@ -107,6 +107,7 @@ export const PRIVILEGED_ACTIONS = new Set([
   'jobFit',
   'toggleHighlightKeywords',
   'getInboxSummary',
+  'getRecentStages',
   'getPortalCredentials',
   'revealPortalPassword',
   'savePortalAccount',

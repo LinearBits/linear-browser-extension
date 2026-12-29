@@ -15,7 +15,7 @@ const job = {
   insights: { skills: ['React', 'Rust'], policySignals: { sponsorship: 'no' } },
 };
 
-async function mount(t, replies = {}, path = '') {
+async function mount(t, replies = {}, path = '', timers = {}) {
   const url = 'chrome-extension://job-companion/popup.html' + path;
   const window = new Window({ url });
   t.after(() => window.happyDOM.close());
@@ -33,6 +33,7 @@ async function mount(t, replies = {}, path = '') {
     ...replies,
   };
   const context = vm.createContext({
+    ...timers,
     document, location: { href: url }, navigator: {}, URL, console,
     chrome: {
       tabs: { create: async ({ url }) => opened.push(url) },
@@ -169,16 +170,77 @@ test('the panel follows only this job’s queue and stage and preserves unsaved 
   assert.equal(actions.filter((action) => action === 'inspect').length, 1);
 });
 
+test('a visible inbox follows unread changes without replacing an unchanged code button', async (t) => {
+  const inbox = { address: 'qa@example.test', unreadCount: 0, items: [{ code: '123456' }] };
+  let poll;
+  const { $, document, actions } = await mount(t, { getInboxSummary: () => inbox }, '', {
+    setInterval(fn, delay) {
+      if (delay === 2000) poll = fn;
+      return 1;
+    },
+    clearInterval() {},
+  });
+  $('tab-track').click();
+  await tick();
+  const code = $('inboxItemsList').querySelector('button');
+  inbox.unreadCount = 1;
+  poll();
+  await tick();
+  assert.equal($('trackInboxUnreadBadge').textContent, '1');
+  assert.equal($('inboxItemsList').querySelector('button'), code);
+  const count = actions.filter((action) => action === 'getInboxSummary').length;
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+  poll();
+  assert.equal(actions.filter((action) => action === 'getInboxSummary').length, count);
+});
+
+test('a tracked role changes stage and moves into history without reopening the posting', async (t) => {
+  let poll;
+  const item = { id: 'job-1', sourceUrl: job.canonicalUrl, status: 'applied' };
+  const { $, actions } = await mount(t, {
+    inspect: () => ({ job, status: { status: item.status, application: { id: item.id } } }),
+    getRecentStages: () => ({ items: [item] }),
+  }, '', {
+    setInterval(fn, delay) {
+      if (delay === 2000) poll = fn;
+      return 1;
+    },
+    clearInterval() {},
+  });
+  $('tab-job').click();
+  await tick();
+  const scans = actions.filter((action) => action === 'inspect').length;
+  item.status = 'interviewing';
+  poll();
+  await tick();
+  assert.equal($('statusSelect').value, 'interviewing');
+  $('tab-track').click();
+  item.status = 'rejected';
+  item.historyReason = 'closed';
+  poll();
+  await tick();
+  assert.equal($('jobStatus').textContent, 'Rejected');
+  assert.equal($('recentHistory').textContent, 'Show history (1)');
+  assert.equal($('recentCount').textContent, '0');
+  $('recentHistory').click();
+  assert.match($('recentJobs').textContent, /Rejected/);
+  assert.equal(actions.filter((action) => action === 'inspect').length, scans);
+});
+
 test('an unavailable inbox clears old codes and supports retry without losing pairing', async (t) => {
   const inbox = { address: 'qa@example.test', unreadCount: 1, items: [{ code: '123456' }] };
   const { $, handlers } = await mount(t, { getInboxSummary: () => inbox });
   $('tab-apply').click();
   await tick();
   assert.match($('inboxItemsList').textContent, /123456/);
+  assert.equal($('trackInboxStrip').hidden, false);
+  assert.equal($('trackInboxUnreadBadge').textContent, '1');
   handlers.getInboxSummary = () => ({ ok: false, error: 'career inbox provisioning is unavailable' });
   $('refreshInboxBtn').click();
   await tick();
   assert.equal($('inboxUnreadBadge').textContent, 'Unavailable');
+  assert.equal($('trackInboxStrip').hidden, true);
+  assert.equal($('trackInboxUnreadBadge').hidden, true);
   assert.equal($('inboxItemsList').textContent, '');
   assert.equal($('copyInboxAddressBtn').disabled, true);
   handlers.getInboxSummary = () => inbox;
@@ -186,6 +248,12 @@ test('an unavailable inbox clears old codes and supports retry without losing pa
   await tick();
   assert.equal($('inboxUnreadBadge').textContent, '1 unread');
   assert.equal($('copyInboxAddressBtn').disabled, false);
+  assert.equal($('trackInboxStrip').hidden, false);
+  inbox.unreadCount = 0;
+  $('tab-track').click();
+  await tick();
+  assert.equal($('trackInboxStrip').hidden, true);
+  assert.equal($('inboxUnreadBadge').textContent, '0 unread');
 });
 
 test('Jobs résumé handoff survives a slow list and subsequent tab visits', async (t) => {

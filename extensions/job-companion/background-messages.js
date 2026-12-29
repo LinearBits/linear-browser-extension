@@ -293,6 +293,14 @@ export function createMessageRouter(deps) {
         return { ok: true, ...(await features.consumePendingHandoff(message.windowId)) };
       case 'getInboxSummary':
         return { ok: true, ...(await features.getInboxSummary()) };
+      case 'getRecentStages': {
+        const result = await features.listPipelineItems({ limit: 50 });
+        if (!result.connected || result.offline) return { ok: true, items: [] };
+        const items = result.items.map(({ id, sourceUrl, applyUrl, status, historyReason }) => ({
+          id, sourceUrl, applyUrl, status, historyReason,
+        }));
+        return { ok: true, items };
+      }
       case 'getPortalCredentials':
         return { ok: true, ...(await portal.getPortalCredentials(message)) };
       case 'revealPortalPassword':
