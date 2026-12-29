@@ -185,6 +185,13 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         elements.inboxUnreadBadge.textContent = 'Unavailable';
         elements.inboxUnreadBadge.className = 'pill';
       }
+      if (badgeSeq === state.inboxBadgeSeq) {
+        if (elements.trackInboxStrip) elements.trackInboxStrip.hidden = true;
+        if (elements.trackInboxUnreadBadge) {
+          elements.trackInboxUnreadBadge.hidden = true;
+          elements.trackInboxUnreadBadge.textContent = '0';
+        }
+      }
       elements.inboxAddressText.textContent = 'Couldn’t load your inbox. Refresh to try again.';
     }
   }

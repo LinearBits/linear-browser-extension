@@ -175,10 +175,14 @@ test('an unavailable inbox clears old codes and supports retry without losing pa
   $('tab-apply').click();
   await tick();
   assert.match($('inboxItemsList').textContent, /123456/);
+  assert.equal($('trackInboxStrip').hidden, false);
+  assert.equal($('trackInboxUnreadBadge').textContent, '1');
   handlers.getInboxSummary = () => ({ ok: false, error: 'career inbox provisioning is unavailable' });
   $('refreshInboxBtn').click();
   await tick();
   assert.equal($('inboxUnreadBadge').textContent, 'Unavailable');
+  assert.equal($('trackInboxStrip').hidden, true);
+  assert.equal($('trackInboxUnreadBadge').hidden, true);
   assert.equal($('inboxItemsList').textContent, '');
   assert.equal($('copyInboxAddressBtn').disabled, true);
   handlers.getInboxSummary = () => inbox;
@@ -186,6 +190,12 @@ test('an unavailable inbox clears old codes and supports retry without losing pa
   await tick();
   assert.equal($('inboxUnreadBadge').textContent, '1 unread');
   assert.equal($('copyInboxAddressBtn').disabled, false);
+  assert.equal($('trackInboxStrip').hidden, false);
+  inbox.unreadCount = 0;
+  $('tab-track').click();
+  await tick();
+  assert.equal($('trackInboxStrip').hidden, true);
+  assert.equal($('inboxUnreadBadge').textContent, '0 unread');
 });
 
 test('Jobs résumé handoff survives a slow list and subsequent tab visits', async (t) => {

@@ -128,6 +128,8 @@ const POPUP_ELEMENT_IDS = [
   'atsMissingList',
   'atsSuggestionsList',
   'inboxUnreadBadge',
+  'trackInboxStrip',
+  'trackInboxUnreadBadge',
   'refreshInboxBtn',
   'inboxAddressText',
   'copyInboxAddressBtn',
