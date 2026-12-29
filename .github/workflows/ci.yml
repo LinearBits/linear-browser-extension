@@ -32,13 +32,6 @@ jobs:
         run: npm run arch
       - name: Run repository script tests
         run: npm run test:scripts
-      - name: Check and test Job Companion
-        run: |
-          npm run check:job-companion
-          npm run test:job-companion
-          npm run build:job-companion
-      - name: Test the AI Apply worker
-        run: npm run test:worker
       - name: Typecheck, test, and pack LeetCode extension
         run: |
           npm run typecheck:leetcode
@@ -53,51 +46,3 @@ jobs:
           npm run typecheck:creators
           npm run build:creators
           npm run test:creators
-
-  chrome-e2e:
-    name: Job Companion in real Chrome
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
-      - name: Let Chrome create its sandbox
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Run the real-Chrome end-to-end test
-        env:
-          CHROME_BIN: /usr/bin/google-chrome
-        run: npm run test:chrome -w @linearbits/extension-job-companion
-
-  worker-browser:
-    name: AI Apply worker in real Chromium
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: services/ai-apply-worker/package-lock.json
-      - name: Install the worker and Playwright Chromium
-        working-directory: services/ai-apply-worker
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
-      - name: Let Chromium create its sandbox
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Run the worker browser test
-        env:
-          # The Makefile switches Node through nvm when it finds one; setup-node already did.
-          NVM_DIR: ${{ runner.temp }}/no-nvm
-        run: xvfb-run --auto-servernum make test-worker-browser

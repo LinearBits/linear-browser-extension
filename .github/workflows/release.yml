@@ -31,13 +31,24 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Check out Linear Job for the Job Companion release
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: LinearBits/linear-job
+          ref: a4c48155db06f9bd53cb14f817b4d735359907d5
+          path: .sources/linear-job
+          persist-credentials: false
+      - name: Install Linear Job browser dependencies
+        working-directory: .sources/linear-job/browser
+        run: npm ci --no-audit --no-fund
       - name: Test and package Job Companion
+        working-directory: .sources/linear-job/browser
         env:
           JOB_COMPANION_PACKAGE_DIR: ${{ runner.temp }}/release
         run: |
           npm run check:job-companion
           npm run test:job-companion
-          npm run package -w @linearbits/extension-job-companion
+          npm run package
       - name: Test and pack the LeetCode extension
         env:
           LEETCODE_PACKAGE_OUT: ${{ runner.temp }}/release/extension-leetcode.zip

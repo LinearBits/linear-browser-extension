@@ -1,6 +1,8 @@
 # Contributing to LinearBits Browser Extensions
 
-A wrong LeetCode room, an unclear message or a job site that reads badly is a good first contribution. Open an issue before a large change so we can agree on the approach.
+A wrong LeetCode room, or an unclear message is a good first contribution. Open an issue before a large change so we can agree on the approach.
+
+For Job Companion or the AI Apply worker, contribute to [Linear Job](https://github.com/LinearBits/linear-job).
 
 ## Prerequisites
 
@@ -24,16 +26,13 @@ While you work, run only the package you changed:
 | Package | Command | Guide |
 | --- | --- | --- |
 | Creators | `npm run typecheck:creators && npm run test:creators` | [Creators](extensions/creators/README.md) |
-| Job Companion | `npm run check:job-companion && npm run test:job-companion` | [Job Companion](extensions/job-companion/README.md) |
 | LeetCode | `npm run typecheck:leetcode && npm run test:leetcode` | [LeetCode](extensions/leetcode/README.md) |
-| AI Apply worker | `npm run test:worker` | [Worker](services/ai-apply-worker/README.md) |
 
 ## Before you open a pull request
 
 - Add or update a test for changed behavior.
 - Update the guide when you change a command, permission, stored value, environment variable or supported site.
 - Explain any new permission. Update the package's permission table and its store submission notes too.
-- Keep [API.md](extensions/job-companion/API.md) and [BRIDGE.md](extensions/job-companion/BRIDGE.md) in step with changes to the Jobs contract.
 - Use invented names, companies and accounts in tests, issues and screenshots.
 - Leave out `.env` files, secrets and built `dist/` folders.
 

@@ -5,8 +5,8 @@ import { extensionNotices } from './extension-notices.mjs';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('each extension and the standalone worker carry the same AGPL text and attribution', async () => {
-  const folders = ['extensions/creators', 'extensions/job-companion', 'extensions/leetcode', 'services/ai-apply-worker'];
+test('each extension carries the same AGPL text and attribution', async () => {
+  const folders = ['extensions/creators', 'extensions/leetcode'];
   const license = await read('LICENSE');
   const notice = await read('NOTICE');
   assert.match(notice, /Based on Linear Jobs by LinearBits/);

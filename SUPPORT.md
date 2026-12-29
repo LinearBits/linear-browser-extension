@@ -1,6 +1,6 @@
 # Getting help with LinearBits Browser Extensions
 
-Which extension or worker, version and browser are you using? Ask in [Discussions](https://github.com/LinearBits/linear-browser-extension/discussions) for setup help, usage questions and early ideas.
+For Job Companion or the AI Apply worker, use [Linear Job](https://github.com/LinearBits/linear-job). For Creators and Spatial Memory Rooms, include the extension name, version and browser. Ask in [Discussions](https://github.com/LinearBits/linear-browser-extension/discussions) for setup help, usage questions and early ideas.
 
 ## Report a problem
 

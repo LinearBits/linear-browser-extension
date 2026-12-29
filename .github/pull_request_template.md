@@ -4,7 +4,7 @@
 
 ## How to verify
 
-<!-- Run the focused extension or worker tests, then `npm run check`, `npm run build` and `npm test` for code changes. For documentation, check the rendered page and links. -->
+<!-- Run the focused extension tests, then `npm run check`, `npm run build` and `npm test` for code changes. For documentation, check the rendered page and links. -->
 
 - Steps or commands run
 - Results, screenshots or a small example
