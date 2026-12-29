@@ -20,3 +20,11 @@ Linear Job owns Job Companion and the self-hosted AI Apply worker under `linear-
 - `make arch` (`npm run arch`) checks extension isolation, zero circular imports, doc links, and the shrink-only file-size ratchet (`scripts/check-arch.mjs`).
 - Before handoff, run `npm run check && npm run build && npm test` (or `make check`). See [`docs/README.md`](docs/README.md) for the full documentation map.
 - Preserve unrelated work and never commit `.env*` files, secrets, or built `dist/` folders.
+
+## Cross-repo engineering standards
+
+Follow the canonical [LinearBits cross-repo standards](https://github.com/LinearBits/.github/blob/main/standards/INDEX.md) (local sibling path: `../.github/standards/INDEX.md`).
+
+- Before any non-trivial change or refactor (>1 file, core/shared code, public contract, DB schema, or dependency), read `LLM-PLAYBOOK.md` and write the pre-refactor Change Contract.
+- Follow the matching `languages/*.md` guide, `ARCHITECTURE-AND-EXTENSIBILITY.md`, `LOGGING-ERRORS-AND-OBSERVABILITY.md`, and `CANONICAL-LIBRARIES.md`.
+- Repo-specific rules in this file narrow or override org defaults only where explicitly stated. Never add unapproved libraries, bypass extension points, or drive-by rewrite unrelated files.
