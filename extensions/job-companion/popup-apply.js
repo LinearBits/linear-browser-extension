@@ -10,6 +10,9 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   const runner = globalThis.LinearJobPopupApplyRunner(ctx);
   let resumeLoadSequence = 0;
   let inboxLoadSequence = 0;
+  let inboxPending = false;
+  let renderedInboxItems = null;
+  let inboxTimer;
 
   function populateFallbackResumeSelect(items, activeVariantId) {
     const select = elements.applyResumeSelect;
@@ -102,6 +105,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
   async function loadInboxSummary() {
     if (!elements.inboxItemsList) return;
     const sequence = ++inboxLoadSequence;
+    inboxPending = true;
     const badgeSeq = (state.inboxBadgeSeq = (state.inboxBadgeSeq || 0) + 1);
     try {
       const res = await send('getInboxSummary');
@@ -126,8 +130,11 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
           elements.trackInboxUnreadBadge.textContent = String(unreadCount);
         }
       }
-      elements.inboxItemsList.replaceChildren();
       const items = Array.isArray(res.items) ? res.items : [];
+      const nextItems = JSON.stringify(items.slice(0, 5));
+      if (renderedInboxItems === nextItems) return;
+      renderedInboxItems = nextItems;
+      elements.inboxItemsList.replaceChildren();
       for (const item of items.slice(0, 5)) {
         const li = document.createElement('li');
         li.className = 'list-row';
@@ -179,6 +186,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
       }
     } catch {
       if (sequence !== inboxLoadSequence) return;
+      renderedInboxItems = null;
       elements.inboxItemsList.replaceChildren();
       elements.copyInboxAddressBtn.disabled = true;
       if (elements.inboxUnreadBadge && badgeSeq === state.inboxBadgeSeq) {
@@ -193,12 +201,43 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
         }
       }
       elements.inboxAddressText.textContent = 'Couldn’t load your inbox. Refresh to try again.';
+    } finally {
+      if (sequence === inboxLoadSequence) inboxPending = false;
     }
+  }
+
+  function pollInbox() {
+    if (inboxPending || !state.settings?.connected || document.visibilityState === 'hidden') return;
+    void loadInboxSummary();
+  }
+
+  function setInboxPolling(enabled) {
+    if (!enabled && inboxTimer !== undefined) {
+      clearInterval(inboxTimer);
+      inboxTimer = undefined;
+    } else if (enabled && inboxTimer === undefined && typeof setInterval === 'function') {
+      inboxTimer = setInterval(pollInbox, 2000);
+    }
+  }
+
+  function syncInboxPolling() {
+    setInboxPolling(
+      state.settings?.connected && document.visibilityState !== 'hidden' &&
+        (state.activeTab === 'track' || state.activeTab === 'apply'),
+    );
   }
 
   function bindApplyEvents() {
     finish?.bind();
     runner.bindRunnerEvents();
+    document.addEventListener?.('visibilitychange', () => {
+      syncInboxPolling();
+      if (inboxTimer !== undefined) pollInbox();
+    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener?.('pagehide', () => setInboxPolling(false));
+      window.addEventListener?.('pageshow', syncInboxPolling);
+    }
     elements.setActiveResumeBtn?.addEventListener('click', () =>
       withBusy('Switching active résumé…', async () => {
         const resumeId = resumeInUse(state);
@@ -427,6 +466,7 @@ globalThis.LinearJobPopupApply = function createPopupApply(ctx) {
     loadResumes,
     triggerResumeDownload,
     loadInboxSummary,
+    syncInboxPolling,
     renderAiApply: runner.renderAiApply,
     refreshAiApply: runner.refreshAiApply,
     stopAiApplyPoll: runner.stopAiApplyPoll,

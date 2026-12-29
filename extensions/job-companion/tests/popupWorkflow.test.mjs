@@ -15,7 +15,7 @@ const job = {
   insights: { skills: ['React', 'Rust'], policySignals: { sponsorship: 'no' } },
 };
 
-async function mount(t, replies = {}, path = '') {
+async function mount(t, replies = {}, path = '', timers = {}) {
   const url = 'chrome-extension://job-companion/popup.html' + path;
   const window = new Window({ url });
   t.after(() => window.happyDOM.close());
@@ -33,6 +33,7 @@ async function mount(t, replies = {}, path = '') {
     ...replies,
   };
   const context = vm.createContext({
+    ...timers,
     document, location: { href: url }, navigator: {}, URL, console,
     chrome: {
       tabs: { create: async ({ url }) => opened.push(url) },
@@ -167,6 +168,30 @@ test('the panel follows only this job’s queue and stage and preserves unsaved 
   $('nextAction').click();
   assert.deepEqual(opened, ['https://custom.test/jobs/pipeline?app=live']);
   assert.equal(actions.filter((action) => action === 'inspect').length, 1);
+});
+
+test('a visible inbox follows unread changes without replacing an unchanged code button', async (t) => {
+  const inbox = { address: 'qa@example.test', unreadCount: 0, items: [{ code: '123456' }] };
+  let poll;
+  const { $, document, actions } = await mount(t, { getInboxSummary: () => inbox }, '', {
+    setInterval(fn, delay) {
+      if (delay === 2000) poll = fn;
+      return 1;
+    },
+    clearInterval() {},
+  });
+  $('tab-track').click();
+  await tick();
+  const code = $('inboxItemsList').querySelector('button');
+  inbox.unreadCount = 1;
+  poll();
+  await tick();
+  assert.equal($('trackInboxUnreadBadge').textContent, '1');
+  assert.equal($('inboxItemsList').querySelector('button'), code);
+  const count = actions.filter((action) => action === 'getInboxSummary').length;
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+  poll();
+  assert.equal(actions.filter((action) => action === 'getInboxSummary').length, count);
 });
 
 test('an unavailable inbox clears old codes and supports retry without losing pairing', async (t) => {

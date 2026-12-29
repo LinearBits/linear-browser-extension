@@ -304,6 +304,7 @@ const {
 const {
   loadResumes,
   loadInboxSummary,
+  syncInboxPolling,
   renderAiApply,
   refreshAiApply,
   stopAiApplyPoll,
@@ -478,7 +479,7 @@ Object.assign(controllers, {
     activateTab, requestOrigins, openModal, closeModal, writeClipboard, serviceBase, fitScore,
     statusLabel, isTrackedStatus,
   }) || {}),
-  updateNextAction, loadResumes, loadInboxSummary,
+  updateNextAction, loadResumes, loadInboxSummary, syncInboxPolling,
   renderToday, loadOverlayPrefs,
   loadCustomRules, loadOutboxDetails, refreshProfile, setEditorOpen,
   showJobTools, renderStage, updateQueue, renderInsights, syncControls, renderPostStrip,
