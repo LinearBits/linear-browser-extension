@@ -34,54 +34,51 @@ export function registerAiApplyPageDetect() {
       SUCCESS_REGIONS,
     } = engine;
 
+    // Multilingual consent/privacy/legal guards across EN, ES, FR, DE, PT, IT, NL.
+    // Input `signature` is NFKD-folded lowercase ASCII from `norm()`.
     const CONSENT_RE =
-      /\bagree|consent|\bcertify|acknowledg|attest|authori[sz]e (the|you|linear|us|company)|understand|terms|privacy|policy|confirm|accept|declar|gdpr|data protection|personal (data|information)|i hereby|signature|truthful|accurate and complete/;
+      /\bagree|consent|\bcertify|acknowledg|attest|authori[sz]e (the|you|linear|us|company)|understand|terms|privacy|policy|confirm|accept|declar|gdpr|rgpd|dsgvo|lgpd|\bavg\b|ccpa|cpra|data protection|personal (data|information)|i hereby|signature|truthful|accurate and complete|privacidad|confidentialite|datenschutz|privacidade|riservatezza|privacyverklaring|gegevensbescherming|acept[oa]|accepter|zustimmen|einverstanden|einwillig|aceito|concordo|accetto|akkoord|toestemm|datos personales|donnees personnelles|personenbezogene daten|dados pessoais|dati personali|persoonsgegevens|politica de privacidad|politique de confidentialite|datenschutzerklarung|politica de privacidade|informativa sulla privacy|politique de protection/;
     const NOT_CONSENT =
-      /legally authori|authori[sz]ed to work|work authori|eligible to work|right to work|sponsor|visa|relocat|salary|years of/;
+      /legally authori|authori[sz]ed to work|work authori|eligible to work|right to work|sponsor|visa|relocat|salary|years of|autorizad[oa] para trabajar|autorise a travailler|arbeitserlaubnis|werkvergunning/;
     const LEGAL_ATTEST_RE =
-      /certif|attest|affirm|declar|truthful|accurate|information.{0,35}\btrue\b|criminal|convict|felony|background check|drug (test|screen)|non.?compete|citizen|export control|security clearance|18 years|age of 18|over 18|arbitration|waiver|release of claims|non.?disclosure|confidentiality/;
+      /certif|attest|affirm|declar|truthful|accurate|information.{0,35}\btrue\b|criminal|convict|felony|background check|drug (test|screen)|non.?compete|citizen|export control|security clearance|18 years|age of 18|over 18|arbitration|waiver|release of claims|non.?disclosure|confidentiality|antecedentes|casier judiciaire|vorstrafen|fuhrungszeugnis|strafblad|\bvog\b|precedenti penali|delito|condena|condamnation|straftat|no competencia|non concurrence|wettbewerbsverbot|nao concorrencia|non concorrenza|concurrentiebeding|arbitraje|arbitrage|schiedsgericht|arbitragem|arbitrato|(?:acuerdo|clausula) de confidencialidad|(?:accord|clause|engagement) de confidentialite|vertraulichkeits|(?:acordo|clausula) de confidencialidade|geheimhoudingsverklaring|ciudadania|citoyennete|staatsangehorigkeit|staatsburgerschap|cidadania|cittadinanza|verdadera|veridique|wahrheitsgemass|verdadeir|veritier|waarheidsgetrouw|exencion|renonciation|verzicht|renuncia|rinuncia|afstand van|dichiaro|j atteste|je certifie|ich versichere/;
     // Of those, the ones a person signs. The rest ask for facts, which a saved answer may give.
     const DECLARATION_RE =
-      /\bcertify|applicant s? ?certification|\battest|\baffirm\b|\bdeclar(?:e|ation)|truthful|(?:true|complete|correct) and accurate|accurate and (?:true|truthful|complete|correct)|information.{0,50}\b(?:true|accurate|correct)\b|(?:answers|statements|responses) (?:above|below|provided|given|made|contained|in|on|i) .{0,50}\b(?:true|accurate)\b|arbitration|waiver|release of claims|non.?disclosure|confidentiality agreement/;
+      /\bcertify|applicant s? ?certification|\battest|\baffirm\b|\bdeclar(?:e|ation)|truthful|(?:true|complete|correct) and accurate|accurate and (?:true|truthful|complete|correct)|information.{0,50}\b(?:true|accurate|correct)\b|(?:answers|statements|responses) (?:above|below|provided|given|made|contained|in|on|i) .{0,50}\b(?:true|accurate)\b|arbitration|waiver|release of claims|non.?disclosure|confidentiality agreement|arbitraje|arbitrage|schiedsgericht|arbitragem|arbitrato|no competencia|non concurrence|wettbewerbsverbot|concurrentiebeding|declaro|certifico|dichiaro|verklaar|ich versichere|ich bestatige|j atteste|je certifie/;
     const PRIVACY_CONSENT_RE =
-      /privacy|data protection|personal (data|information)|gdpr|consent to (the )?(processing|use)/;
+      /privacy|data protection|personal (data|information)|gdpr|rgpd|dsgvo|lgpd|\bavg\b|ccpa|cpra|consent to (the )?(processing|use)|privacidad|datos personales|proteccion de datos|politique de confidentialite|protection des donnees|donnees personnelles|datenschutz|personenbezogene daten|privacidade|protecao de dados|dados pessoais|informativa sulla privacy|riservatezza|protezione dei dati|dati personali|privacyverklaring|gegevensbescherming|persoonsgegevens/;
     // Consents that mention privacy but ask for something else.
     const OTHER_ACT_RE =
-      /\bcredit\b|consumer report|investigat|\breferences?\b|contact.{0,40}(employer|supervisor|manager)|\bsms\b|\btexts\b|\btext messag|whatsapp|phone calls?|marketing|newsletter|promotion|receiv(e|ing).{0,40}(e ?mails?|communications?|updates|offers|alerts)|\brecording|be(ing)? recorded|record (the|my|your|this)|automated|artificial intelligence|\bai\b|biometric|facial|fingerprint|medical|\bhealth\b|genetic|photograph|likeness|assessment/;
+      /\bcredit\b|consumer report|investigat|\breferences?\b|contact.{0,40}(employer|supervisor|manager)|\bsms\b|\btexts\b|\btext messag|whatsapp|phone calls?|marketing|newsletter|promotion|receiv(e|ing).{0,40}(e ?mails?|communications?|updates|offers|alerts)|\brecording|be(ing)? recorded|record (the|my|your|this)|automated|artificial intelligence|\b(?:using|by|via|with|for) ai\b|\bai (?:review|screen|tool|system|model|scoring|interview|assessment|processing|decision)|biometric|facial|fingerprint|medical|\bhealth\b|genetic|photograph|likeness|assessment|credito|crediticio|boletin|llamadas|grabacion|inteligencia artificial|biometr|medico|salud|sante|enregistrement|intelligence artificielle|biometriq|werbung|anrufe|aufzeichnung|kunstliche intelligenz|gesundheit|marketingzwecke|publicidade|ligacoes|gravacao|inteligencia artificial|saude|pubblicita|telefonate|registrazione|intelligenza artificiale|salute|nieuwsbrief|telefoongesprek|opname|kunstmatige intelligentie|gezondheid|krediet/;
     const CITES_PRIVACY_RE =
-      /\b(as (described|set out|outlined|stated|explained|detailed|specified|provided)|in accordance|in line|according|consistent|subject|pursuant|under|per)\b.{0,60}(privacy|data protection|gdpr)/;
+      /\b(as (described|set out|outlined|stated|explained|detailed|specified|provided)|in accordance|in line|according|consistent|subject|pursuant|under|per|segun|de acuerdo con|conforme|conformement|selon|gemass|laut|entsprechend|de acordo|segundo|ai sensi|secondo|conform|overeenkomstig|volgens)\b.{0,70}(privacy|data protection|gdpr|rgpd|dsgvo|lgpd|\bavg\b|ccpa|cpra|privacidad|confidentialite|datenschutz|privacidade|riservatezza|privacyverklaring|gegevensbescherming)/;
     const DATA_USE_RE =
-      /(process|collect|\bus(e|ing)\b|stor(e|ing|age)|retain|retention|handl|transfer|shar(e|ing)).{0,60}(data|information|details|application|resume|\bcv\b)/;
+      /(process|collect|\bus(e|ing)\b|stor(e|ing|age)|retain|retention|handl|transfer|shar(e|ing)|proces|recopil|tratam|almacen|conserv|trait|collect|conserv|verarbeit|speicher|nutz|ubertrag|tratament|armazen|recolh|trattament|raccolt|conservaz|verwerk|opsla|bewar|gebruik|del(e|en)).{0,70}(data|information|details|application|resume|\bcv\b|datos|informacion|candidatura|donnees|candidature|daten|bewerbung|lebenslauf|dados|informacoes|dati|informazioni|gegevens|sollicitatie)/;
     const privacyOnly = (signature) =>
       PRIVACY_CONSENT_RE.test(signature) &&
       !LEGAL_ATTEST_RE.test(signature) &&
       !OTHER_ACT_RE.test(signature) &&
       (!CITES_PRIVACY_RE.test(signature) || DATA_USE_RE.test(signature));
-    const CONTRACT_TERMS_RE = /\bterms\b|\bconditions\b|\bagreement\b|\bcontract\b/;
+    const CONTRACT_TERMS_RE =
+      /\bterms\b|\bconditions\b|\bagreement\b|\bcontract\b|\bterminos\b|\bcondiciones\b|\bacuerdo\b|\bcontrato\b|\bconditions generales\b|\bcontrat\b|\bagb\b|\bnutzungsbedingungen\b|\bvertrag\b|\btermos\b|\bcondicoes\b|\btermini\b|\bcondizioni\b|\bcontratto\b|\bvoorwaarden\b|\bovereenkomst\b/;
     const SIGNATURE_RE =
-      /signature|sign your (full )?name|type your (full |legal )?name|i hereby|i certify|i attest|i acknowledge|digital sign|e sign/;
+      /signature|sign your (full )?name|type your (full |legal )?name|i hereby|i certify|i attest|i acknowledge|digital sign|e sign|firma|firmar|assinatura|assinar|unterschrift|unterschreiben|handtekening|ondertekenen/;
     // A native "I am human" control is a CAPTCHA too: report it, never answer it.
     const CAPTCHA_FIELD =
       /captcha|not a robot|i am human|i m human|are you (a )?human|human verification|bot check|completed by a person|completing this application myself/;
     const AGREE_OPTION =
-      /^(yes|i agree|agree|i accept|accept|i consent|consent|i acknowledge|acknowledge|i understand|understood|i confirm|confirm)\b/;
+      /^(yes|i agree|agree|i accept|accept|i consent|consent|i acknowledge|acknowledge|i understand|understood|i confirm|confirm|si|acepto|aceptar|de acuerdo|oui|j accepte|accepter|d accord|j ai compris|ja|ich stimme zu|einverstanden|akzeptieren|sim|aceito|concordo|accetto|ho capito|akkoord|ik ga akkoord|ik begrijp)\b/;
     const DECLINES =
       /decline|prefer not|do ?n ?t wish|not to (say|answer|identify|disclose)|choose not|no response/;
 
     const eeoKind = (signature) => {
-      if (/transgender/.test(signature)) return 'transgender';
-      if (/gender|\bsex\b/.test(signature)) return 'gender';
-      if (/veteran|military|armed forces|protected veteran/.test(signature)) return 'veteranStatus';
-      if (/disabilit|\bdisabled\b/.test(signature)) return 'disabilityStatus';
-      if (/sexual orientation/.test(signature)) return 'sexualOrientation';
-      if (/\brace\b|ethnic|hispanic|\blatin[oax]?\b/.test(signature)) return 'raceEthnicity';
-      if (
-        /\beeo\b|equal employment|self identif|demographic|pronoun|sexual orientation|transgender|lgbt|\brace\b|ethnic|hispanic|\blatin[oax]?\b/.test(
-          signature,
-        )
-      ) {
-        return 'eeo';
-      }
+      if (/transgender|transgenre|transgenero/.test(signature)) return 'transgender';
+      if (/gender|\bsex\b|\bgenero\b|\bgenre\b|\bgeschlecht\b|\bgenere\b|\bgeslacht\b|\bsexo\b|\bsexe\b|\bsesso\b/.test(signature)) return 'gender';
+      if (/veteran|military|armed forces|protected veteran|veterano|ancien combattant|veteraan/.test(signature)) return 'veteranStatus';
+      if (/disabilit|\bdisabled\b|discapacidad|handicap|behinderung|schwerbehindert|deficiencia|disabilita|beperking/.test(signature)) return 'disabilityStatus';
+      if (/sexual orientation|orientacion sexual|orientation sexuelle|sexuelle orientierung|orientacao sexual|orientamento sessuale|seksuele geaardheid/.test(signature)) return 'sexualOrientation';
+      if (/\brace\b|ethnic|hispanic|\blatin[oax]?\b|\braza\b|\betnia\b|ethnique|ethnisch|\brasse\b|\braca\b|\brazza\b|\bras\b|etniciteit/.test(signature)) return 'raceEthnicity';
+      if (/\beeo\b|equal employment|self identif|demographic|pronoun|sexual orientation|transgender|lgbt|\brace\b|ethnic|hispanic|\blatin[oax]?\b|religion|religiao|religione|religie|pregnancy|embaraz|grossesse|schwanger|gravidez|gravidanza|zwanger|syndicat|sindicat|gewerkschaft|vakbond|sindacato/.test(signature)) return 'eeo';
       return '';
     };
 
