@@ -1,6 +1,8 @@
 node_modules/
 extensions/*/node_modules/
 extensions/*/dist/
+extensions/*/.wxt/
+.wxt/
 .sources/
 .local/
 .tmp/

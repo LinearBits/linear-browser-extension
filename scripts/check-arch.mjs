@@ -21,6 +21,7 @@ const PRINT_RATCHET = process.argv.includes('--print-ratchet');
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
+  '.wxt',
   'build',
   'artifacts',
   '.git',
