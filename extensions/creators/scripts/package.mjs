@@ -85,6 +85,7 @@ for (const absolute of await filesUnder(dist)) {
   // extension-creators.css / creators.css / web.css is a side effect of bundling the engine; tools.js inlines its own CSS.
   if (
     name.startsWith('notices/') ||
+    name.startsWith('wxt/') ||
     name.startsWith('.') ||
     name.endsWith('.map') ||
     name.endsWith('.zip') ||
