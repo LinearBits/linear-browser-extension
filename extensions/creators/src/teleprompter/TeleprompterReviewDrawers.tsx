@@ -189,6 +189,18 @@ export function TeleprompterReviewDrawers({
               Bookmark line
             </button>
           </div>
+          <div className="yt-tp-drawer-row" aria-label="Quick bookmark notes">
+            {(['Pause here', 'Slow down', 'Retake', 'Energy up'] as const).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`yt-tp-chip ${bookmarkNoteInput === preset ? 'is-active' : ''}`}
+                onClick={() => onChangeBookmarkNoteInput(preset)}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
           <div className="yt-tp-bm-list">
             {bookmarks.length === 0 ? (
               <span className="yt-tp-bm-empty">
@@ -369,7 +381,10 @@ export function TeleprompterReviewDrawers({
               value={speculateCommentInput}
               onChange={(e) => onChangeSpeculateCommentInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') onSaveDrawerSpeculation();
+                if (e.key === 'Enter' || ((e.metaKey || e.ctrlKey) && e.key === 'Enter')) {
+                  e.preventDefault();
+                  onSaveDrawerSpeculation();
+                }
               }}
               placeholder="Audit note / why speculate?..."
               aria-label="Speculation or audit comment"

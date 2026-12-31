@@ -185,18 +185,20 @@ export function TemplateForm({
       <form ref={form} className="tpl-fields" onSubmit={(event) => event.preventDefault()}>
         {template ? (
           <div className="tpl-length">
-            <label htmlFor="tpl-length">Length</label>
-            <select
-              id="tpl-length"
-              value={seconds}
-              onChange={(event) => answer(LENGTH, event.target.value)}
-            >
+            <span id="tpl-length-label">Length</span>
+            <div className="tpl-picks" role="radiogroup" aria-labelledby="tpl-length-label">
               {lengthsFor(template).map((option) => (
-                <option key={option} value={option}>
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={seconds === option}
+                  onClick={() => answer(LENGTH, String(option))}
+                >
                   {lengthLabel(option)}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
             <label className="tpl-check">
               <input
                 type="checkbox"

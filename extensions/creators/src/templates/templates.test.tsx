@@ -124,7 +124,7 @@ test('a gap in the preview goes to its field, and a length changes the parts', a
   expect(document.activeElement).toBe(screen.getByLabelText('First step'));
   const preview = () => screen.getByRole('group', { name: 'How it reads' }).textContent;
   expect(preview()).toContain('If it does not work');
-  type('Length', '90');
+  fireEvent.click(screen.getByRole('radio', { name: '90 seconds' }));
   expect(preview()).not.toContain('If it does not work');
   fireEvent.click(screen.getByLabelText('Show the time for each part'));
   expect(preview()).not.toContain('[TIME:');
