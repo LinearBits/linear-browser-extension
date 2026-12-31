@@ -277,7 +277,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 }
 
 .yt-tp-bar-group.is-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .yt-tp-overflow-actions {
@@ -507,7 +507,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   display: inline-flex;
   align-items: center;
   height: 28px;
-  margin-right: 2px;
+  margin-inline-end: 2px;
   border: 1px solid var(--tp-line);
   border-radius: 7px;
 }
