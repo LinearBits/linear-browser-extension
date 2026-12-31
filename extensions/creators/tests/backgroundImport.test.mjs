@@ -1380,3 +1380,102 @@ test('F078: concurrent Studio transcript import and prompter bookmark save prese
   assert.equal(local[key].bookmarks[0].id, 'bm-1');
   assert.equal(local[key].points, '- Say this');
 });
+
+test('notifyStudioNotes queries portless match patterns for local Video Studio origins', async () => {
+  const prevStudio = local.studioUrl;
+  const origQuery = chrome.tabs.query;
+  const queriedPatterns = [];
+  const localStudio = 'http://localhost:4410/creatives';
+  const studioTab = addTab({ url: localStudio, windowId: 1 });
+  local.studioUrl = localStudio;
+  chrome.tabs.query = async ({ url }) => {
+    queriedPatterns.push(url);
+    assert.doesNotMatch(url, /:\d+\//, 'Chrome match patterns must omit port numbers');
+    return [studioTab];
+  };
+  try {
+    const before = sentToTabs.length;
+    const source = { ...payload.source, origin: 'http://localhost:4410' };
+    assert.deepEqual(await message({ type: 'studio-notes-updated', source }, PROMPTER), {
+      ok: true,
+    });
+    assert.deepEqual(queriedPatterns, ['http://localhost/*']);
+    assert.ok(
+      sentToTabs
+        .slice(before)
+        .some(({ tabId, message: m }) => tabId === studioTab.id && m.type === 'capture-notes-updated'),
+    );
+  } finally {
+    chrome.tabs.query = origQuery;
+    tabs.delete(studioTab.id);
+    if (prevStudio === undefined) delete local.studioUrl;
+    else local.studioUrl = prevStudio;
+  }
+});
+
+test('context menu clear/reset reports delivery failures and survives disconnected dock ports', async () => {
+  const page = tabs.get(session.captureTargetTabId);
+  const deadPort = {
+    name: 'capture-dock',
+    sender: DOCK,
+    postMessage() {
+      throw new Error('Port disconnected');
+    },
+    disconnect() {},
+    onMessage: { addListener() {} },
+    onDisconnect: { addListener() {} },
+  };
+  listeners.connect(deadPort);
+  const liveDock = connectDock();
+  await flush();
+  const realSend = chrome.tabs.sendMessage;
+  const realExec = chrome.scripting.executeScript;
+  chrome.tabs.sendMessage = async (tabId, value) => {
+    if (value.type === 'capture-command') throw new Error('Receiving end does not exist');
+    return realSend(tabId, value);
+  };
+  chrome.scripting.executeScript = async () => {
+    throw new Error('Cannot access contents');
+  };
+  try {
+    listeners.contextClicked({ menuItemId: 'capture-clear' }, page);
+    await flush();
+    const errors = liveDock.received.filter((item) => item.type === 'error');
+    assert.ok(errors.some((item) => /Reload the web page/.test(item.error)));
+  } finally {
+    chrome.tabs.sendMessage = realSend;
+    chrome.scripting.executeScript = realExec;
+    liveDock.disconnect();
+  }
+});
+
+test('arrange broadcasts cleanWindow when a later layout step fails after popping the tab out', async () => {
+  const dock = connectDock();
+  await flush();
+  const normalWin = addWindow({ type: 'normal', left: 0, top: 38, width: 1200, height: 800 });
+  const page = addTab({ url: 'https://linearbits.com/learn/clean-fail', windowId: normalWin.id });
+  listeners.tabActivated({ tabId: page.id });
+  await flush();
+  const realSend = chrome.tabs.sendMessage;
+  chrome.tabs.sendMessage = async (tabId, value) => {
+    if (value.type === 'capture-metrics') throw new Error('Tab reloaded');
+    return realSend(tabId, value);
+  };
+  try {
+    const result = await dockAction('arrange', {
+      size: 'fit',
+      clean: true,
+      dock: { width: 900, height: 92 },
+    });
+    await flush();
+    assert.equal(result.ok, false);
+    assert.equal(session.captureCleanWindow?.tabId, page.id);
+    assert.equal(dock.last().cleanWindow, true);
+  } finally {
+    chrome.tabs.sendMessage = realSend;
+    await dockAction('restore-window');
+    tabs.delete(page.id);
+    windows.delete(normalWin.id);
+    dock.disconnect();
+  }
+});

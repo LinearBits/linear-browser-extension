@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { Search, X } from 'lucide-react';
 import type {
   RecordingToolsCommand,
@@ -147,10 +147,15 @@ export function TeleprompterSearchBar({
   onJumpTo,
   onClose,
 }: TeleprompterSearchBarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
   return (
     <div className="yt-tp-search-bar" data-testid="tp-search-bar">
       <Search size={13} />
       <input
+        ref={inputRef}
         type="search"
         value={searchQuery}
         onChange={(e) => onChangeSearchQuery(e.target.value)}

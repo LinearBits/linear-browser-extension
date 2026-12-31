@@ -202,7 +202,7 @@ export function PointsPrompter({
   const closeTop = () => {
     if (panel) setPanel(null);
     else if (bare) setBare(false);
-    else if (editing && groups.length) closeEditor();
+    else if (editing && (groups.length || points.hasSaved())) closeEditor();
     else requestClose();
   };
   const copy = () =>
@@ -299,6 +299,8 @@ export function PointsPrompter({
         : 'These points already follow the script',
       run: () => {
         setPanel(null);
+        setEditing(null);
+        points.discardPending();
         onRebuild?.();
         flash('Points made again from the script');
       },

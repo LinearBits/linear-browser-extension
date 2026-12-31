@@ -275,19 +275,17 @@ function ScriptPrompter({
             : () => session.updateSelected({ points: '' }, script.id)
         }
         onTake={(kind, seconds, text) =>
-          session.updateSelected({
-            retakes: [
-              ...script.retakes,
-              {
-                id: `${script.id}:${kind}:${Date.now().toString(36)}`,
-                time: formatSecondsToTimestamp(seconds),
-                lineIndex: lineOfPoint(transcript, text),
-                text: `${kind === 'golden' ? '★ GOLDEN ' : ''}${text.slice(0, 64)}`,
-                versionId: studio.version.id,
-                kind,
-              },
-            ],
-          })
+          session.addRetake(
+            {
+              id: `${script.id}:${kind}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`,
+              time: formatSecondsToTimestamp(seconds),
+              lineIndex: lineOfPoint(transcript, text),
+              text: `${kind === 'golden' ? '★ GOLDEN ' : ''}${text.slice(0, 64)}`,
+              versionId: studio.version.id,
+              kind,
+            },
+            script.id,
+          )
         }
         onSwitchView={() => onView('script')}
         onCaptureSourceReady={session.prepareCapture}

@@ -320,3 +320,37 @@ test('a field called constructor opens and fills in like any other', async () =>
   await click('Read every word');
   expect(saves.at(-1)!.script['transcript']).toBe('First comes the setup method.');
 });
+
+test('double-clicking Save template while saving creates only one template', async () => {
+  let releaseSet!: () => void;
+  const origSet = chrome.storage.local.set;
+  chrome.storage.local.set = vi.fn(
+    (values: Record<string, unknown>) =>
+      new Promise<void>((resolve) => {
+        releaseSet = () => {
+          Object.assign(stored, values);
+          resolve();
+        };
+      }),
+  );
+  try {
+    await mount();
+    fireEvent.change(draft(), { target: { value: 'Heaps keep the smallest value first.' } });
+    await click('Save this as a template');
+    type('Name', 'Unique template');
+    const saveBtn = button('Save template');
+    fireEvent.click(saveBtn);
+    fireEvent.click(saveBtn);
+    expect(saveBtn.hasAttribute('disabled')).toBe(true);
+    expect(saveBtn.textContent).toBe('Saving…');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      releaseSet();
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(shelf().own).toHaveLength(1);
+  } finally {
+    chrome.storage.local.set = origSet;
+  }
+});

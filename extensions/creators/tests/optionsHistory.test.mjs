@@ -52,3 +52,22 @@ test('a failed delete says so', async (t) => {
   removeFails = false;
   assert.match(nodes['history-summary'].textContent, /Could not delete/);
 });
+
+test('re-arming Delete all sessions cancels the earlier disarm timer', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  removed.length = 0;
+  // Arm at t=0 (schedules old timer for t=5000), confirm delete at t=1000, re-arm at t=4000.
+  await press(1);
+  t.mock.timers.tick(1000);
+  await press(1);
+  t.mock.timers.tick(3000);
+  await press(1);
+  assert.equal(nodes['history-clear'].textContent, 'Delete them for good?');
+  // When t=5000 passes, the old timer must NOT reset the newly armed button label.
+  t.mock.timers.tick(1500);
+  assert.equal(nodes['history-clear'].textContent, 'Delete them for good?');
+  assert.equal(removed.length, 1);
+  // Only after the new 5s window expires does it disarm cleanly.
+  t.mock.timers.tick(4000);
+  assert.equal(nodes['history-clear'].textContent, 'Delete all sessions');
+});

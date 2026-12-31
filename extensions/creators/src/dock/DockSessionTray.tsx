@@ -220,7 +220,7 @@ function ChapterRow({
   onRename: (label: string) => void;
   onRemove: () => void;
 }) {
-  const [value, setValue] = useDraft(label, onRename, 600);
+  const [value, setValue, revert] = useDraft(label, onRename, 600, { requireNonEmpty: true });
   return (
     <div className="dock-row">
       <span className="dock-row-time">{clockLabel(at)}</span>
@@ -231,6 +231,9 @@ function ChapterRow({
         value={value}
         maxLength={120}
         onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          if (!value.trim()) revert();
+        }}
         {...(latest ? keyProps('e') : {})}
       />
       <button

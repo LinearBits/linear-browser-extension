@@ -14,6 +14,7 @@ async function show(note = '') {
   const sessions = await read();
   const total = sessions.reduce((sum, item) => sum + summarize(item, Date.now()).duration, 0);
   exportButton.disabled = clearButton.disabled = sessions.length === 0;
+  if (sessions.length === 0) disarm();
   summary.textContent =
     note ||
     (sessions.length
@@ -40,19 +41,24 @@ exportButton?.addEventListener('click', async () => {
 });
 
 let armed = 0;
+let disarmTimer;
+const disarm = () => {
+  clearTimeout(disarmTimer);
+  disarmTimer = undefined;
+  armed = 0;
+  if (clearButton) clearButton.textContent = 'Delete all sessions';
+};
 clearButton?.addEventListener('click', async (event) => {
   // Deleting cannot be undone, so the button asks once more, and a double-click only asks.
   if (event.detail > 1) return;
   if (Date.now() - armed > 5000) {
+    clearTimeout(disarmTimer);
     armed = Date.now();
     clearButton.textContent = 'Delete them for good?';
-    setTimeout(() => {
-      clearButton.textContent = 'Delete all sessions';
-    }, 5000);
+    disarmTimer = setTimeout(disarm, 5000);
     return;
   }
-  armed = 0;
-  clearButton.textContent = 'Delete all sessions';
+  disarm();
   try {
     await chrome.storage.local.remove(HISTORY_KEY);
     await show('All saved sessions were deleted.');

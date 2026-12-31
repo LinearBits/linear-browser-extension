@@ -187,7 +187,10 @@ export function createStudioHandlers({ showPrompter, lastNormalWindowId }) {
       ![source.accountId, source.scriptId, source.versionId].every(validId)
     )
       return { ok: false };
-    const tabs = await chrome.tabs.query({ url: `${source.origin}/*` });
+    const sourceUrl = new URL(source.origin);
+    // Chrome match patterns forbid explicit ports and bracketed IPv6 literals.
+    const hostPattern = sourceUrl.hostname.includes(':') ? '*' : sourceUrl.hostname;
+    const tabs = await chrome.tabs.query({ url: `${sourceUrl.protocol}//${hostPattern}/*` });
     await Promise.all(
       tabs
         .filter((tab) => {

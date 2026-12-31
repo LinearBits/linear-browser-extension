@@ -451,8 +451,12 @@ export function createKitHandlers({
         const at = message.at;
         if (!kit.camera.on || tab?.id !== tabId || unit(at?.x) === null || unit(at?.y) === null)
           return { ok: false };
-        await serial(async () => write({ ...(await read()), camera: { ...kit.camera, at } }));
-        return { ok: true };
+        const updated = await serial(async () => {
+          const current = await read();
+          if (!current.camera.on) return null;
+          return write({ ...current, camera: { ...current.camera, at } });
+        });
+        return { ok: Boolean(updated) };
       }
       case 'step':
         if (

@@ -8,11 +8,13 @@
     function setOpen(open, restoreFocus = false) {
       isDrawerOpen = open;
       const trigger = shadowRoot.getElementById('lb-open-btn');
+      const dockBtn = shadowRoot.getElementById('lb-dock-btn');
       const close = shadowRoot.getElementById('lb-close-btn');
       const drawer = shadowRoot.getElementById('lb-drawer');
       const backdrop = shadowRoot.getElementById('lb-backdrop');
       trigger.setAttribute('aria-expanded', String(open));
       trigger.toggleAttribute('inert', open);
+      dockBtn?.toggleAttribute('inert', open);
       drawer.classList.toggle('is-open', open);
       backdrop.classList.toggle('is-open', open);
       drawer.toggleAttribute('inert', !open);

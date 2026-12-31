@@ -470,6 +470,12 @@ export function usePrompterScripts() {
     });
   };
 
+  const addRetake = (retake: YouTubeScriptRetake, id?: string) => {
+    const current = id ? scriptsRef.current.find((script) => script.id === id) : latestSelected();
+    if (!current) return;
+    updateSelected({ retakes: [...current.retakes, retake] }, current.id);
+  };
+
   const removeBookmark = (bookmarkId: string) => {
     const current = latestSelected();
     if (!current) return;
@@ -497,6 +503,7 @@ export function usePrompterScripts() {
     selectScript,
     updateSelected,
     addBookmark,
+    addRetake,
     removeBookmark,
     prepareCapture,
   };

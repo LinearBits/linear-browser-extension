@@ -126,6 +126,15 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
     return saved.length > 0;
   }, []);
 
+  const hasSaved = useCallback(() => readPoints(synced.current).length > 0, []);
+
+  /** Cancels a queued debounced edit before replacing points with a rebuilt source. */
+  const discardPending = useCallback(() => {
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    setNodes(readPoints(synced.current));
+  }, []);
+
   const latest = useRef({ index, said, nodes, elapsed });
   latest.current = { index, said, nodes, elapsed };
   useEffect(
@@ -202,6 +211,8 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
     change,
     flush,
     revert,
+    hasSaved,
+    discardPending,
     sections,
     groups,
     index,
