@@ -103,4 +103,13 @@ describe('teleprompter', () => {
     expect(await screen.findByText('Copied clean spoken script')).toBeTruthy();
     expect(copy).toHaveBeenCalledWith(expect.stringContaining('The replacement opening.'));
   });
+
+  it('focuses the quick search input when opened with / so typing does not fire shortcuts', () => {
+    render(<TeleprompterModal script={script} activeVersion={first} {...callbacks} />);
+    fireEvent.keyDown(window, { key: '/' });
+    const searchInput = screen.getByRole('searchbox', { name: 'Search teleprompter lines' });
+    expect(document.activeElement).toBe(searchInput);
+    fireEvent.keyDown(searchInput, { key: 'r' });
+    expect(screen.queryByTestId('tp-retake-drawer')).toBeNull();
+  });
 });

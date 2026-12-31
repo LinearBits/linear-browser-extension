@@ -743,3 +743,46 @@ test('a camera fault is told apart: in use, unplugged, blocked', async () => {
     assert.match(notices.at(-1).error, words);
   }
 });
+
+test('a queued camera-moved event keeps concurrent camera updates and never turns a stopped camera back on', async () => {
+  const { kit } = setup();
+  await kit.kitAction({ action: 'kit:set', part: 'camera', value: { on: true, shape: 'circle' } });
+
+  const origSet = chrome.storage.session.set;
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  try {
+    // Queue a shape change and camera-moved concurrently.
+    const moved = kit.onEvent({ event: 'camera-moved', at: { x: 0.4, y: 0.6 } }, fromPage(1));
+    await kit.kitAction({ action: 'kit:set', part: 'camera', value: { shape: 'tall' } });
+    await moved;
+    let current = await kit.view();
+    assert.equal(current.camera.shape, 'tall');
+    assert.deepEqual(current.camera.at, { x: 0.4, y: 0.6 });
+
+    // Even if camera-moved starts while camera.on is true and camera turns off before its write,
+    // it must not resurrect camera.on.
+    let paused = false;
+    chrome.storage.session.set = async (next) => {
+      if (!paused && next.creatorsKit?.camera?.shape === 'rounded') {
+        paused = true;
+        await origSet(next);
+        await gate;
+        return;
+      }
+      return origSet(next);
+    };
+    // Queue a shape change while camera.on is true and let camera-moved capture the old cached state.
+    const shapeUpdate = kit.kitAction({ action: 'kit:set', part: 'camera', value: { shape: 'rounded' } });
+    const offUpdate = kit.kitAction({ action: 'kit:set', part: 'camera', value: { on: false } });
+    const staleMove = kit.onEvent({ event: 'camera-moved', at: { x: 0.1, y: 0.2 } }, fromPage(1));
+    release();
+    const [, , moveResult] = await Promise.all([shapeUpdate, offUpdate, staleMove]);
+    current = await kit.view();
+    assert.deepEqual(moveResult, { ok: false });
+    assert.equal(current.camera.on, false);
+    assert.equal(current.camera.shape, 'rounded');
+  } finally {
+    chrome.storage.session.set = origSet;
+  }
+});

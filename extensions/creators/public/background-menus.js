@@ -174,7 +174,13 @@ export function registerContextAndInstallListeners({
   async function tellDock(error) {
     for (let tries = 0; !docks.size && tries < 30; tries += 1)
       await new Promise((resolve) => setTimeout(resolve, 100));
-    for (const port of docks) port.postMessage({ type: 'error', error });
+    for (const port of docks) {
+      try {
+        port.postMessage({ type: 'error', error });
+      } catch {
+        docks.delete(port);
+      }
+    }
   }
 
   async function contextAction(menuItemId, tab, frameId = 0) {
@@ -187,7 +193,8 @@ export function registerContextAndInstallListeners({
     // Any page action needs the dock, the place to adjust or undo it.
     if (!(await liveWindow('captureDockWindowId'))) await openDock(tab);
     if (menuItemId === 'capture-clear' || menuItemId === 'capture-reset') {
-      await deliver({ type: menuItemId === 'capture-clear' ? 'clear' : 'reset-all' });
+      const result = await deliver({ type: menuItemId === 'capture-clear' ? 'clear' : 'reset-all' });
+      if (!result.ok && result.error) await tellDock(result.error);
       return;
     }
     const action = CONTEXT_ACTIONS[menuItemId];

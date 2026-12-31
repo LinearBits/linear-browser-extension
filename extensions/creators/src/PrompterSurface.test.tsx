@@ -252,3 +252,51 @@ test('a save that fails is shown in the prompter itself, pinned or not', async (
   await settle();
   expect(screen.getByRole('alert').textContent).toMatch(/could not save/);
 });
+
+test('rapid retake and golden marks in Points view keep both markers', async () => {
+  await open(OUTLINE, /Speak from points/);
+  await act(async () => {
+    fireEvent.keyDown(window, { key: 'r' });
+    fireEvent.keyDown(window, { key: 'g' });
+  });
+  await settle();
+  const saved = saves.at(-1)?.patch?.['retakes'] as Array<{ kind?: string }>;
+  expect(saved.map((item) => item.kind)).toEqual(['retake', 'golden']);
+});
+
+test('Escape after clearing an existing outline restores the last saved points instead of closing', async () => {
+  const onClose = vi.fn();
+  function ClosableHarness() {
+    return <PrompterSurface session={usePrompterScripts()} onClose={onClose} />;
+  }
+  render(<ClosableHarness />);
+  await settle();
+  fireEvent.change(field(), { target: { value: '- Only point\n- Other' } });
+  fireEvent.click(screen.getByRole('button', { name: /Speak from points/ }));
+  await settle();
+  await press('e');
+  for (const text of ['Only point', 'Other'])
+    fireEvent.change(screen.getByDisplayValue(text), { target: { value: '' } });
+  await press('Escape');
+  await settle();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(lead()).toBe('Only point');
+});
+
+test('Remake from script within 400ms of an edit discards the pending edit', async () => {
+  const transcript = 'Chapter 1: Trick\nSolve Two Sum in one pass.';
+  await open(transcript, /Turn into points/);
+  await press('e');
+  const row = screen.getByDisplayValue('Solve Two Sum in one pass');
+  fireEvent.change(row, { target: { value: 'Saved edit' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await settle();
+  // Queue another edit and immediately remake before the 400ms save timer fires.
+  await press('e');
+  fireEvent.change(screen.getByDisplayValue('Saved edit'), { target: { value: 'Pending edit' } });
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remake from script' }));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
+  expect(lead()).toBe('Solve Two Sum in one pass');
+  expect(saves.at(-1)?.patch).toEqual({ points: '' });
+});

@@ -215,7 +215,16 @@ export function createLayoutAndPrompterHandlers({
     if (!validRect({ left: 0, top: 0, ...dock })) return { ok: false, error: 'Dock size missing.' };
     let tab = await targetTab();
     if (!tab) return { ok: false, error: 'Open a web page first.' };
-    if (clean) tab = await cleanWindowFor(tab);
+    let movedToClean = false;
+    if (clean) {
+      const beforeWindowId = tab.windowId;
+      tab = await cleanWindowFor(tab);
+      movedToClean = tab.windowId !== beforeWindowId;
+    }
+    const fail = (error) => {
+      if (movedToClean) broadcast();
+      return { ok: false, error };
+    };
     let win = await chrome.windows.get(tab.windowId);
     if (win.state !== 'normal') {
       await chrome.windows.update(win.id, { state: 'normal' });
@@ -224,13 +233,13 @@ export function createLayoutAndPrompterHandlers({
     }
     const display = await displayFor(win);
     const area = display?.workArea;
-    if (!area) return { ok: false, error: 'Chrome could not read this screen.' };
+    if (!area) return fail('Chrome could not read this screen.');
     // Space the OS keeps below the work area (a visible macOS Dock), for a hint in the dock.
     const reservedBelow = display.bounds
       ? display.bounds.top + display.bounds.height - (area.top + area.height)
       : 0;
     const before = await measure(tab.id);
-    if (!before) return { ok: false, error: 'Reload the web page, then try again.' };
+    if (!before) return fail('Reload the web page, then try again.');
     const frame = {
       x: Math.max(0, win.width - before.width),
       y: Math.max(0, win.height - before.height),
@@ -248,7 +257,7 @@ export function createLayoutAndPrompterHandlers({
       if (prompter && plan.prompter) await chrome.windows.update(prompter.id, plan.prompter);
       await chrome.windows.update(win.id, plan.target);
     } catch {
-      return { ok: false, error: 'This screen is too small for that layout. Try Fit screen.' };
+      return fail('This screen is too small for that layout. Try Fit screen.');
     }
     await settle();
     // Chrome can round the window frame; one corrective pass lands the exact viewport.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { makeField, putWordsBack, wordsIn } from './build';
 import { fieldKey, fieldsIn } from './fill';
@@ -38,6 +38,15 @@ export function TemplateEditor({
   const [words, setWords] = useState(offered);
   const [field, setField] = useState(offered && !isField('topic') ? 'Topic' : '');
   const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const found = wordsIn(`${script}\n${points}`, words).length;
 
@@ -92,6 +101,7 @@ export function TemplateEditor({
     });
 
   const save = () => {
+    if (savingRef.current) return;
     if (!name.trim() || !script.trim()) {
       setProblem(name.trim() ? 'The template needs some text.' : 'Give the template a name.');
       return;
@@ -111,13 +121,20 @@ export function TemplateEditor({
       }).filter(([key]) => used.has(key)),
     );
     const { points: _points, examples: _examples, ...rest } = own;
-    void onSave({
-      ...rest,
-      name: name.trim(),
-      script: script.trim(),
-      ...(points.trim() ? { points } : {}),
-      ...(Object.keys(examples).length ? { examples } : {}),
-      updatedAt: new Date().toISOString(),
+    savingRef.current = true;
+    setSaving(true);
+    void Promise.resolve(
+      onSave({
+        ...rest,
+        name: name.trim(),
+        script: script.trim(),
+        ...(points.trim() ? { points } : {}),
+        ...(Object.keys(examples).length ? { examples } : {}),
+        updatedAt: new Date().toISOString(),
+      }),
+    ).finally(() => {
+      savingRef.current = false;
+      if (mountedRef.current) setSaving(false);
     });
   };
 
@@ -244,8 +261,8 @@ export function TemplateEditor({
         </p>
       ) : null}
       <div className="capture-paste-actions tpl-actions">
-        <button type="submit" className="capture-primary">
-          Save template
+        <button type="submit" className="capture-primary" disabled={saving}>
+          {saving ? 'Saving…' : 'Save template'}
         </button>
         <button type="button" className="capture-secondary" onClick={onCancel}>
           Cancel

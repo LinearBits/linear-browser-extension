@@ -41,13 +41,22 @@ const spaced = (text: string) => text.replace(/\s+/g, ' ').trim();
  * the cursor: only a value that really differs is taken. Text still waiting when the field goes
  * away is saved then.
  */
-export function useDraft(stored: string, save: (value: string) => void, delay = 400) {
+export function useDraft(
+  stored: string,
+  save: (value: string) => void,
+  delay = 400,
+  { requireNonEmpty = false }: { requireNonEmpty?: boolean } = {},
+) {
   const [value, setValue] = useState(stored);
   const dirty = useRef(false);
   const latest = useRef(stored);
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
   const timer = useRef(0);
   const saveRef = useRef(save);
   saveRef.current = save;
+  const requireNonEmptyRef = useRef(requireNonEmpty);
+  requireNonEmptyRef.current = requireNonEmpty;
   useEffect(() => {
     if (dirty.current || spaced(latest.current) === spaced(stored)) return;
     latest.current = stored;
@@ -58,6 +67,7 @@ export function useDraft(stored: string, save: (value: string) => void, delay = 
       window.clearTimeout(timer.current);
       if (!dirty.current) return;
       dirty.current = false;
+      if (requireNonEmptyRef.current && !latest.current.trim()) return;
       saveRef.current(latest.current);
     };
     // Closing the window never unmounts, so the last words typed are saved from here.
@@ -73,11 +83,18 @@ export function useDraft(stored: string, save: (value: string) => void, delay = 
     setValue(next);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
+      if (requireNonEmptyRef.current && !latest.current.trim()) return;
       dirty.current = false;
       saveRef.current(next);
     }, delay);
   };
-  return [value, change] as const;
+  const revert = () => {
+    window.clearTimeout(timer.current);
+    dirty.current = false;
+    latest.current = storedRef.current;
+    setValue(storedRef.current);
+  };
+  return [value, change, revert] as const;
 }
 
 /** A multi-line field in a menu. Its shortcut focuses it; Esc leaves it. */

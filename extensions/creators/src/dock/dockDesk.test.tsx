@@ -508,3 +508,20 @@ test('one saved session asks before it is deleted, and counts read as words', as
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /for good/ })));
   expect(sentActions('history:remove')).toHaveLength(1);
 });
+
+test('clearing a chapter name does not send an empty rename and restores it on blur', async () => {
+  vi.useFakeTimers();
+  try {
+    await openDock();
+    await press('E', { shiftKey: true });
+    await settle();
+    const input = screen.getByLabelText<HTMLInputElement>('Chapter at 0:30');
+    fireEvent.change(input, { target: { value: '   ' } });
+    await act(async () => void vi.advanceTimersByTime(700));
+    expect(sentActions('session:edit-mark')).toHaveLength(0);
+    fireEvent.blur(input);
+    expect(input.value).toBe('The hash map');
+  } finally {
+    vi.useRealTimers();
+  }
+});
