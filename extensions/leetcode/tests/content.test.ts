@@ -176,6 +176,27 @@ it('replaces a stale pre-existing host after extension reload and skips Mutation
   );
 });
 
+it('leaves one live overlay after reinjection and SPA navigation', () => {
+  const doc = window.document.implementation.createHTMLDocument();
+  const navigation = new EventTarget();
+  const page = Object.assign(new EventTarget(), {
+    location: new URL('https://leetcode.com/problems/two-sum/'),
+    navigation,
+  });
+  const realm = { document: doc, window: page, URLSearchParams };
+  for (const script of ['roomCatalog.js', 'roomOverlay.js', 'content.js', 'content.js']) {
+    runInNewContext(readScript(script), realm);
+    doc.dispatchEvent(new Event('DOMContentLoaded'));
+  }
+  const current = doc.getElementById('linearbits-extension-host');
+  expect(current).toBeTruthy();
+  page.location = new URL('https://leetcode.com/problems/daily-temperatures/');
+  navigation.dispatchEvent(new Event('currententrychange'));
+  expect([...doc.querySelectorAll('#linearbits-extension-host')]).toEqual([current]);
+  expect(current?.shadowRoot?.querySelector('#lb-room-title')?.textContent)
+    .toBe('The Foundry of Ordered Staves');
+});
+
 it('observes <title> instead of the entire document when window.navigation is unavailable', () => {
   const doc = window.document.implementation.createHTMLDocument();
   const titleEl = doc.createElement('title');
