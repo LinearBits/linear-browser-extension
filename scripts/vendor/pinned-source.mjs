@@ -26,6 +26,20 @@ export function gitEnv(environment = process.env) {
   return env;
 }
 
+export function useSiblingWorktree(directory, source, environment, checkHostCheckout) {
+  try {
+    checkHostCheckout(directory, source, environment);
+    return true;
+  } catch (mismatch) {
+    const options = { cwd: directory, env: gitEnv(environment), encoding: 'utf8' };
+    const edits = spawnSync('git', ['status', '--porcelain', '--', ...source.sparse], options);
+    if (edits.status !== 0 || edits.stdout.trim()) throw mismatch;
+    const pin = spawnSync('git', ['cat-file', '-e', source.revision + '^{commit}'], options);
+    if (pin.status !== 0) throw mismatch;
+    return false;
+  }
+}
+
 export function installBundle(source, stage, git, environment) {
   const { url, sha256, commit } = source.bundle;
   const local = environment.LINEARBITS_SOURCE_BUNDLE;
