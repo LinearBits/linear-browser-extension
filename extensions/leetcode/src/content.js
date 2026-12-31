@@ -14,13 +14,15 @@
   let overlay = null;
 
   let keydownBound = false;
+  let observer = null;
+  let disposed = false;
 
   function onDrawerKeydown(event) {
     if (hostEl?.isConnected) overlay?.handleKeydown(event);
   }
 
   function initOverlay() {
-    if (!document.body) return;
+    if (disposed || !document.body) return;
     const existing = document.getElementById('linearbits-extension-host');
     if (existing) {
       if (existing === hostEl && shadowRoot) return;
@@ -67,6 +69,7 @@
   }
 
   function syncOverlayUrl() {
+    if (disposed) return;
     cancelScheduledSync();
     if (!shadowRoot) {
       initOverlay();
@@ -76,6 +79,11 @@
       }
       return;
     } else if (hostEl && !hostEl.isConnected && document.body) {
+      const current = document.getElementById(hostEl.id);
+      if (current && current !== hostEl) {
+        dispose();
+        return;
+      }
       document.body.appendChild(hostEl);
     } else if (window.location.href === lastHref) {
       return;
@@ -90,7 +98,7 @@
   }
 
   function scheduleSyncOverlay() {
-    if (syncTimer !== null || !hasPendingOverlayWork()) return;
+    if (disposed || syncTimer !== null || !hasPendingOverlayWork()) return;
     if (typeof requestAnimationFrame === 'function') {
       syncTimerIsRaf = true;
       syncTimer = requestAnimationFrame(syncOverlayUrl);
@@ -100,12 +108,29 @@
     }
   }
 
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    cancelScheduledSync();
+    observer?.disconnect?.();
+    document.removeEventListener('keydown', onDrawerKeydown, true);
+    document.removeEventListener('DOMContentLoaded', initOverlay);
+    window.navigation?.removeEventListener?.('currententrychange', syncOverlayUrl);
+    window.removeEventListener?.('popstate', syncOverlayUrl);
+    window.removeEventListener?.('hashchange', syncOverlayUrl);
+    hostEl?.remove();
+  }
+
+  globalThis.LinearBitsRoomContent?.dispose();
+  globalThis.LinearBitsRoomContent = { dispose };
+
   if (window.navigation && typeof window.navigation.addEventListener === 'function') {
     window.navigation.addEventListener('currententrychange', syncOverlayUrl);
   } else if (typeof MutationObserver === 'function') {
     const titleEl = typeof document.querySelector === 'function' ? document.querySelector('title') : null;
     const observeTarget = titleEl || document.head || document;
-    new MutationObserver(scheduleSyncOverlay).observe(observeTarget, {
+    observer = new MutationObserver(scheduleSyncOverlay);
+    observer.observe(observeTarget, {
       subtree: observeTarget !== titleEl,
       childList: true,
       characterData: Boolean(titleEl),
