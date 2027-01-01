@@ -54,15 +54,21 @@
             --lb-radius-card: 8px;
             --lb-radius-control: 6px;
             --lb-close-size: 32px;
-            --lb-paper: light-dark(#fcfcfc, #171717);
-            --lb-surface: light-dark(#fff, #1f1f1f);
-            --lb-hover: light-dark(#f3f3f3, #262626);
+            /* Mirrors packages/design/src/components/tokens.css (isolated Shadow DOM script). */
+            --lb-bg: light-dark(#fcfcfc, #171717);
+            --lb-surface: light-dark(#ffffff, #1f1f1f);
+            --lb-surface-2: light-dark(#f3f3f3, #262626);
             --lb-text: light-dark(#171717, #f2f2f2);
-            --lb-muted: light-dark(#525252, #b4b4b4);
+            --lb-text-2: light-dark(#525252, #b4b4b4);
             --lb-accent: light-dark(#06734d, #3ecf8e);
+            --lb-accent-contrast: light-dark(#ffffff, #09271a);
+            --lb-border-token: light-dark(#e6e6e6, #2e2e2e);
+            --lb-paper: var(--lb-bg);
+            --lb-hover: var(--lb-surface-2);
+            --lb-muted: var(--lb-text-2);
             --lb-accent-hover: color-mix(in srgb, var(--lb-accent) 88%, var(--lb-text));
-            --lb-accent-ink: light-dark(#ffffff, #09271a);
-            --lb-line: light-dark(#e6e6e6, #2e2e2e);
+            --lb-accent-ink: var(--lb-accent-contrast);
+            --lb-line: var(--lb-border-token);
             font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color-scheme: light dark;
           }

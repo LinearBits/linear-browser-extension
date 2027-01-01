@@ -12,9 +12,9 @@
   --yt-bg: var(--lb-bg);
   --yt-surface-1: var(--lb-surface);
   --yt-surface-2: var(--lb-surface-2);
-  --yt-surface-3: light-dark(#eaeaea, #303030);
+  --yt-surface-3: var(--surface-3);
   --yt-border: var(--lb-border);
-  --yt-border-strong: light-dark(#898989, #777777);
+  --yt-border-strong: var(--control-border);
   --yt-text: var(--lb-text);
   --yt-text-2: var(--lb-text-2);
   --yt-text-3: var(--lb-text-3);
@@ -304,9 +304,8 @@ textarea:focus-visible {
 .capture-error.is-floating {
   position: fixed;
   z-index: calc(var(--z-recording, 10000) + 2);
-  right: 12px;
+  inset-inline: 12px;
   bottom: 12px;
-  left: 12px;
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--yt-rose);

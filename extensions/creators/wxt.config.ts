@@ -73,7 +73,7 @@ export default defineConfig({
     options_page: 'options.html',
     web_accessible_resources: [
       {
-        resources: ['camera.html', 'camera.js'],
+        resources: ['camera.html', 'camera.js', 'tokens.css'],
         matches: ['https://*/*', 'http://*/*'],
       },
     ],

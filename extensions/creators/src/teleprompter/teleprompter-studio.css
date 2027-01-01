@@ -18,16 +18,17 @@
 }
 
 .yt-tp-camera-bullseye.pos-top-center {
-  left: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  width: fit-content;
+  margin-inline: auto;
 }
 
 .yt-tp-camera-bullseye.pos-top-left {
-  left: 14px;
+  inset-inline-start: 14px;
 }
 
 .yt-tp-camera-bullseye.pos-top-right {
-  right: 14px;
+  inset-inline-end: 14px;
 }
 
 .yt-tp-camera-ring {
@@ -435,7 +436,7 @@
   background: transparent;
   color: var(--tp-text);
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 

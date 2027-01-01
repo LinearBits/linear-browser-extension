@@ -5,18 +5,19 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LinearBits Creators — Settings</title>
+    <link rel="stylesheet" href="tokens.css" />
     <style>
       :root {
         color-scheme: light dark;
-        --bg: light-dark(#fcfcfc, #171717);
-        --card: light-dark(#ffffff, #1f1f1f);
-        --line: light-dark(#e6e6e6, #2e2e2e);
-        --control-border: light-dark(#898989, #777777);
-        --text: light-dark(#171717, #f2f2f2);
-        --muted: light-dark(#525252, #b4b4b4);
-        --accent-ink: light-dark(#ffffff, #09271a);
-        --accent: light-dark(#06734d, #3ecf8e);
-        --warn: light-dark(#875d00, #fec84b);
+        --bg: var(--lb-bg);
+        --card: var(--lb-surface);
+        --line: var(--lb-border);
+        --control-border: color-mix(in srgb, var(--lb-text-3) 72%, var(--lb-border));
+        --text: var(--lb-text);
+        --muted: var(--lb-text-2);
+        --accent-ink: var(--lb-accent-contrast);
+        --accent: var(--lb-accent);
+        --warn: var(--lb-warn);
       }
       * {
         box-sizing: border-box;

@@ -10,8 +10,7 @@
 .yt-tp-drawer {
   position: absolute;
   top: 0;
-  right: 0;
-  left: 0;
+  inset-inline: 0;
   z-index: 9;
   display: flex;
   flex-direction: column;
@@ -279,8 +278,7 @@
 
 .yt-tp-eyeline-band {
   position: absolute;
-  right: 0;
-  left: 0;
+  inset-inline: 0;
   z-index: 5;
   height: 54px;
   transform: translateY(-50%);
@@ -292,7 +290,7 @@
 .yt-tp-eyeline-marker {
   position: absolute;
   top: 4px;
-  right: 8px;
+  inset-inline-end: 8px;
   color: var(--tp-active);
   font-size: 12px;
   font-weight: 750;
@@ -315,7 +313,8 @@
 .yt-tp-line {
   position: relative;
   margin-bottom: 2px;
-  padding: 3px 10px 3px 52px;
+  padding-block: 3px;
+  padding-inline: 52px 10px;
   border-radius: 8px;
   cursor: pointer;
   transition:
@@ -336,10 +335,14 @@
   box-shadow: inset 3px 0 0 var(--tp-active);
 }
 
+.yt-tp-line.is-active:dir(rtl) {
+  box-shadow: inset -3px 0 0 var(--tp-active);
+}
+
 .yt-tp-line-gutter {
   position: absolute;
   top: 8px;
-  left: 8px;
+  inset-inline-start: 8px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -463,12 +466,13 @@
 .yt-tp-notice {
   position: absolute;
   bottom: 12px;
-  left: 50%;
+  inset-inline: 0;
   z-index: 14;
+  width: fit-content;
   max-width: 90%;
+  margin-inline: auto;
   overflow: hidden;
   padding: 5px 12px;
-  transform: translateX(-50%);
   border: 1px solid var(--tp-line);
   border-radius: 999px;
   background: var(--tp-raised);

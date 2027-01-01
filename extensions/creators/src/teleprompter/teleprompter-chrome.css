@@ -293,7 +293,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 .yt-teleprompter-backdrop.compact-controls .yt-tp-overflow-actions {
   position: absolute;
   top: calc(100% + 7px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
@@ -416,15 +416,15 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   position: absolute;
   top: 0;
   inset-inline-end: 0;
-  min-width: 16px;
-  height: 16px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--tp-active);
   color: var(--tp-active-ink);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 16px;
+  line-height: 18px;
   text-align: center;
 }
 
@@ -548,7 +548,8 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 
 .yt-tp-rail-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   background: var(--tp-active);
   transition: width 0.3s linear;
 }
@@ -569,7 +570,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   content: '';
   position: absolute;
   top: 4px;
-  left: 5px;
+  inset-inline-start: 5px;
   width: 2px;
   height: 5px;
   border-radius: 1px;

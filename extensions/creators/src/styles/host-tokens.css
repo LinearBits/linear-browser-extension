@@ -10,10 +10,12 @@
   --bg: var(--lb-bg);
   --surface: var(--lb-surface);
   --surface-2: var(--lb-surface-2);
+  --surface-3: color-mix(in srgb, var(--lb-text) 5%, var(--lb-surface-2));
   --panel: var(--lb-surface);
   --panel-2: var(--lb-surface-2);
   --border: var(--lb-border);
   --border-strong: var(--lb-border-strong);
+  --control-border: color-mix(in srgb, var(--lb-text-3) 72%, var(--lb-border));
   --edge: var(--lb-border);
   --text: var(--lb-text);
   --text-2: var(--lb-text-2);

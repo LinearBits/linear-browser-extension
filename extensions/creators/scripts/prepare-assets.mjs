@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
@@ -6,6 +6,10 @@ const extensionRoot = fileURLToPath(new URL('../', import.meta.url));
 const source = await readFile(new URL('../icon.svg', import.meta.url), 'utf8');
 const icons = new URL('../public/icons/', import.meta.url);
 await mkdir(icons, { recursive: true });
+await copyFile(
+  new URL('../src/styles/tokens.css', import.meta.url),
+  new URL('../public/tokens.css', import.meta.url),
+);
 
 // icon.svg draws a 96px tile inside the 16px transparent margin the Web Store
 // wants at 128px. The 16px and 32px toolbar icons drop that margin so the
