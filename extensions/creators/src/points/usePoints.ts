@@ -78,20 +78,24 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
 
   /* ---------- Saving ---------- */
   const synced = useRef(source);
-  const pending = useRef<PointNode[] | null>(null);
+  const pending = useRef<{ scriptId: string; nodes: PointNode[]; onSave: (text: string) => void } | null>(null);
   const timer = useRef(0);
+  const scriptIdRef = useRef(scriptId);
+  scriptIdRef.current = scriptId;
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
 
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
-    if (!pending.current) return;
-    const text = serializePoints(pending.current);
+    const queued = pending.current;
+    if (!queued) return;
+    const text = serializePoints(queued.nodes);
     pending.current = null;
     // An outline emptied to start again is not finished, and an empty one is never stored.
     if (!text || text === synced.current) return;
     synced.current = text;
-    onSaveRef.current(text);
+    const targetSave = queued.scriptId === scriptIdRef.current ? onSaveRef.current : queued.onSave;
+    targetSave(text);
   }, []);
 
   // Closing the window never unmounts, so an edit made just before it is saved from here.
@@ -103,11 +107,11 @@ export function usePoints(scriptId: string, source: string, onSave: (text: strin
   const change = useCallback(
     (next: PointNode[]) => {
       setNodes(next);
-      pending.current = next;
+      pending.current = { scriptId, nodes: next, onSave: onSaveRef.current };
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, SAVE_DELAY_MS);
     },
-    [flush],
+    [flush, scriptId],
   );
 
   useEffect(() => {

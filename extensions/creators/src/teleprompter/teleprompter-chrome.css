@@ -28,18 +28,18 @@
 }
 
 .yt-teleprompter-window {
-  --tp-bg: var(--yt-bg, #171717);
-  --tp-bar: var(--yt-surface-1, #1f1f1f);
-  --tp-raised: var(--yt-surface-2, #252525);
-  --tp-text: var(--yt-text, #f2f2f2);
-  --tp-muted: var(--yt-text-3, #b4b4b4);
-  --tp-dim: #949494;
-  --tp-line: var(--yt-border, #2e2e2e);
-  --tp-control: rgba(255, 255, 255, 0.08);
-  --tp-control-border: #737373;
-  --tp-active: var(--yt-accent-bright, #3ecf8e);
+  --tp-bg: var(--yt-bg, #131413);
+  --tp-bar: var(--yt-surface-1, #181a19);
+  --tp-raised: var(--yt-surface-2, #1e201f);
+  --tp-text: var(--yt-text, #edefee);
+  --tp-muted: var(--yt-text-3, #bcbdbc);
+  --tp-dim: #929292;
+  --tp-line: var(--yt-border, oklch(0.95 0.0015 157.5 / 7.5%));
+  --tp-control: rgba(255, 255, 255, 0.06);
+  --tp-control-border: oklch(0.95 0.0015 157.5 / 13.5%);
+  --tp-active: var(--yt-accent-bright, #4acd8b);
   --tp-active-soft: color-mix(in srgb, var(--tp-active) 12%, transparent);
-  --tp-active-ink: var(--yt-accent-ink, #171717);
+  --tp-active-ink: var(--yt-accent-ink, #0a2417);
   --tp-cue: var(--yt-amber, #f59e0b);
   --tp-cue-soft: var(--yt-amber-soft, rgba(245, 158, 11, 0.15));
   --tp-cue-ink: #1f1300;
