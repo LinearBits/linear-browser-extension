@@ -9,7 +9,6 @@
   align-items: center;
   justify-content: center;
   background: rgba(3, 5, 9, 0.86);
-  backdrop-filter: blur(8px);
 }
 
 .yt-teleprompter-backdrop.mode-floating,
@@ -240,8 +239,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   min-height: 44px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--tp-line);
-  background: color-mix(in srgb, var(--tp-bar) 90%, transparent);
-  backdrop-filter: blur(16px);
+  background: var(--tp-bar);
 }
 
 .yt-tp-bar[hidden],
@@ -270,7 +268,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   overflow: hidden;
   padding: 0 4px;
   color: var(--tp-active);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -295,7 +293,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 .yt-teleprompter-backdrop.compact-controls .yt-tp-overflow-actions {
   position: absolute;
   top: calc(100% + 7px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
@@ -416,17 +414,17 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 
 .yt-tp-badge {
   position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border-radius: 7px;
+  top: 0;
+  inset-inline-end: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
   background: var(--tp-active);
   color: var(--tp-active-ink);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 13px;
+  line-height: 18px;
   text-align: center;
 }
 
@@ -453,7 +451,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   border-radius: 6px;
   background: var(--tp-active-soft);
   color: var(--tp-active);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -475,14 +473,14 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 
 .yt-tp-clock small {
   color: var(--tp-dim);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 .yt-tp-pace {
   padding: 2px 6px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -534,9 +532,9 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 }
 
 .yt-tp-stepper small {
-  margin-left: 2px;
+  margin-inline-start: 2px;
   color: var(--tp-dim);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -550,7 +548,8 @@ body.yt-tp-pip-body:has(.theme-transparent) {
 
 .yt-tp-rail-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   background: var(--tp-active);
   transition: width 0.3s linear;
 }
@@ -560,7 +559,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   top: -5px;
   width: 12px;
   height: 13px;
-  margin-left: -6px;
+  margin-inline-start: -6px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -571,7 +570,7 @@ body.yt-tp-pip-body:has(.theme-transparent) {
   content: '';
   position: absolute;
   top: 4px;
-  left: 5px;
+  inset-inline-start: 5px;
   width: 2px;
   height: 5px;
   border-radius: 1px;

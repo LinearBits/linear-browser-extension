@@ -64,7 +64,8 @@
     {
       "resources": [
         "camera.html",
-        "camera.js"
+        "camera.js",
+        "tokens.css"
       ],
       "matches": [
         "https://*/*",

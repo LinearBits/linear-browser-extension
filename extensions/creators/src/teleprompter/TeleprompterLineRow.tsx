@@ -1,4 +1,4 @@
-import { type MutableRefObject } from 'react';
+import { memo, useMemo, type MutableRefObject } from 'react';
 import { Bookmark, Check, Repeat } from 'lucide-react';
 import {
   acceptRedlineInTranscript,
@@ -41,7 +41,7 @@ export interface TeleprompterLineRowProps {
   onApplyTranscriptMutation: (nextTranscript: string, noticeMsg: string) => void;
 }
 
-export function TeleprompterLineRow({
+export const TeleprompterLineRow = memo(function TeleprompterLineRow({
   line,
   lineRefs,
   settings,
@@ -69,7 +69,11 @@ export function TeleprompterLineRow({
   onInsertInlineRedline,
   onApplyTranscriptMutation,
 }: TeleprompterLineRowProps) {
-  const lineSpans = parseLineRedlineSpans(line.text);
+  const lineSpans = useMemo(() => parseLineRedlineSpans(line.text), [line.text]);
+  const cueSpans = useMemo(
+    () => (line.cueBody && line.cueBody !== line.cueTag ? parseLineRedlineSpans(line.cueBody) : null),
+    [line.cueBody, line.cueTag],
+  );
   let lineWordCursor = 0;
 
   const renderSpokenWord = (word: string, keyPrefix: string) => {
@@ -320,12 +324,10 @@ export function TeleprompterLineRow({
       ) : line.kind.startsWith('cue-') ? (
         <div className="yt-tp-cue-pill">
           <strong>[{line.cueTag ?? 'CUE'}]</strong>
-          {line.cueBody && line.cueBody !== line.cueTag ? (
+          {cueSpans ? (
             <>
               {' '}
-              {parseLineRedlineSpans(line.cueBody).some((s) => s.kind !== 'text')
-                ? renderLineSpans(parseLineRedlineSpans(line.cueBody))
-                : line.cueBody}
+              {cueSpans.some((s) => s.kind !== 'text') ? renderLineSpans(cueSpans) : line.cueBody}
             </>
           ) : null}
         </div>
@@ -334,4 +336,4 @@ export function TeleprompterLineRow({
       )}
     </div>
   );
-}
+});

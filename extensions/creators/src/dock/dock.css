@@ -2,15 +2,16 @@
    on the recorded page. The window is the dock's frame, so nothing here draws a second one. */
 
 @import '../styles/tokens.css';
+@import '../styles/host-tokens.css';
 
 :root {
   color-scheme: light dark;
   --dock-bg: var(--lb-bg);
   --dock-surface: var(--lb-surface);
   --dock-raised: var(--lb-surface-2);
-  --dock-hover: light-dark(#eaeaea, #303030);
+  --dock-hover: var(--surface-3);
   --dock-line: var(--lb-border);
-  --dock-line-strong: light-dark(#d4d4d4, #444444);
+  --dock-line-strong: color-mix(in srgb, var(--lb-text-3) 20%, var(--lb-border));
   --dock-text: var(--lb-text);
   --dock-muted: var(--lb-text-2);
   --dock-accent: var(--lb-accent);
@@ -18,8 +19,10 @@
   --dock-accent-ink: var(--lb-accent-contrast);
   --dock-warn: var(--lb-warn);
   --dock-danger: var(--lb-bad);
-  --dock-rec: light-dark(#d92d20, #f97066);
+  --dock-rec: var(--lb-bad);
   --dock-warn-soft: color-mix(in srgb, var(--dock-warn) 14%, transparent);
+  /* Always dark ink for legibility over bright annotation swatches in both themes. */
+  --dock-swatch-ink: #171717;
   --dock-radius: 6px;
   --dock-control-size: 26px;
   --dock-cell-height: 26px;
@@ -36,7 +39,7 @@ body {
   overflow: hidden;
   background: var(--dock-surface);
   color: var(--dock-text);
-  font: 500 11.5px/1.3 var(--dock-font);
+  font: 500 12px/1.3 var(--dock-font);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -134,11 +137,11 @@ textarea:focus-visible,
 }
 
 .opens-left .dock-panel {
-  padding-right: 4px;
+  padding-inline-end: 4px;
 }
 
 .opens-right .dock-panel {
-  padding-left: 4px;
+  padding-inline-start: 4px;
 }
 
 /* Bar: pods of related controls, each two lanes deep, so a flat dock is as short as Chrome
@@ -191,7 +194,7 @@ textarea:focus-visible,
   border-radius: 7px;
   background: var(--dock-surface);
   box-shadow: inset 0 0 0 1px var(--dock-line);
-  text-align: left;
+  text-align: start;
   transition: background-color 120ms ease;
 }
 
@@ -237,7 +240,7 @@ textarea:focus-visible,
 
 .dock-clock-sub {
   color: var(--dock-muted);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -284,7 +287,7 @@ textarea:focus-visible,
 
 .dock-btn svg {
   flex-shrink: 0;
-  color: light-dark(#404040, #d4d4d4);
+  color: color-mix(in srgb, var(--dock-text) 45%, var(--dock-muted));
 }
 
 .dock-btn:hover:not(:disabled),
@@ -310,13 +313,13 @@ button.dock-target:hover {
 }
 
 .dock-btn[aria-pressed='true']:not(.dock-mic):hover:not(:disabled) {
-  background: light-dark(#066746, #6ee7b7);
+  background: color-mix(in srgb, var(--dock-accent) 88%, var(--dock-text));
 }
 
 .dock-live {
   position: absolute;
   top: 3px;
-  right: 3px;
+  inset-inline-end: 3px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -378,7 +381,7 @@ button.dock-target:hover {
 
 .dock-badge {
   color: var(--dock-accent);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -432,8 +435,8 @@ button.dock-target:hover {
   gap: 8px;
   padding: 3px 4px 3px 8px;
   border-radius: var(--dock-radius);
-  background: light-dark(#fef2f2, rgba(127, 29, 29, 0.32));
-  color: light-dark(#b91c1c, #fecdd3);
+  background: color-mix(in srgb, var(--dock-danger) 12%, var(--dock-surface));
+  color: var(--dock-danger);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -505,7 +508,7 @@ button.dock-target:hover {
 .dock-section h3 {
   margin: 0 0 3px;
   color: var(--dock-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
 }
@@ -559,7 +562,7 @@ button.dock-target:hover {
   border: 1px solid var(--dock-line);
   border-radius: 5px;
   background: var(--dock-raised);
-  text-align: left;
+  text-align: start;
 }
 
 .dock-cell svg {
@@ -577,7 +580,7 @@ button.dock-target:hover {
 .dock-cell::after {
   content: attr(data-keycap) / '';
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--dock-muted);
   font:
     600 9.5px/1 ui-monospace,
@@ -605,7 +608,7 @@ button.dock-target:hover {
 }
 
 .dock-cell.is-primary:hover:not(:disabled) {
-  background: light-dark(#066746, #6ee7b7);
+  background: color-mix(in srgb, var(--dock-accent) 88%, var(--dock-text));
 }
 
 .dock-cell.is-primary::after {
@@ -632,9 +635,9 @@ button.dock-target:hover {
 
 .dock-swatch::after {
   content: attr(data-keycap) / '';
-  color: #171717;
+  color: var(--dock-swatch-ink);
   font:
-    650 9.5px/1 ui-monospace,
+    650 10px/1 ui-monospace,
     'SF Mono',
     Menlo,
     monospace;
@@ -686,15 +689,16 @@ button.dock-target:hover {
 
 .dock-field::after {
   position: absolute;
-  right: 6px;
+  inset-inline-end: 6px;
   pointer-events: none;
 }
 
 .dock-field input {
   width: 100%;
   height: 100%;
-  padding: 0 16px 0 6px;
-  border: 1px solid light-dark(#898989, #777777);
+  padding-block: 0;
+  padding-inline: 6px 16px;
+  border: 1px solid var(--control-border);
   border-radius: 5px;
   background: var(--dock-bg);
   caret-color: var(--dock-accent);
@@ -734,14 +738,14 @@ button.dock-target:hover {
 .dock-readout {
   margin: 0;
   color: var(--dock-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
 ol.dock-note {
-  padding-left: 16px;
+  padding-inline-start: 16px;
 }
 
 .dock-note b {
@@ -774,7 +778,7 @@ ol.dock-note {
   align-items: center;
   gap: 6px;
   padding: 1px 3px 1px 6px;
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -864,7 +868,7 @@ ol.dock-note {
 }
 
 .is-vertical .dock-tabs .dock-cell::after {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 .dock-tabs .dock-cell {
@@ -963,7 +967,7 @@ ol.dock-note {
   max-width: 55%;
   overflow: hidden;
   color: var(--dock-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -979,7 +983,7 @@ ol.dock-note {
   padding: 0;
   border: 0;
   background: none;
-  text-align: left;
+  text-align: start;
 }
 
 .dock-row-go .dock-row-time {
@@ -1034,7 +1038,7 @@ ol.dock-note {
   content: attr(data-keycap) / '';
   position: absolute;
   top: 6px;
-  right: 7px;
+  inset-inline-end: 7px;
   color: var(--dock-muted);
   font:
     600 9.5px/1 ui-monospace,
@@ -1047,8 +1051,9 @@ ol.dock-note {
 .dock-area textarea {
   display: block;
   width: 100%;
-  padding: 5px 20px 5px 7px;
-  border: 1px solid light-dark(#898989, #777777);
+  padding-block: 5px;
+  padding-inline: 7px 20px;
+  border: 1px solid var(--control-border);
   border-radius: 5px;
   background: var(--dock-bg);
   caret-color: var(--dock-accent);
@@ -1134,7 +1139,7 @@ ol.dock-note {
 
 .dock-link[data-keycap]::after {
   content: attr(data-keycap) / '';
-  margin-left: 6px;
+  margin-inline-start: 6px;
   color: var(--dock-muted);
   font:
     600 9.5px/1 ui-monospace,
@@ -1273,7 +1278,7 @@ ol.dock-note {
 .dock-palette-list li > i {
   flex: none;
   color: var(--dock-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-style: normal;
 }
 
@@ -1293,11 +1298,11 @@ ol.dock-note {
 
 @media (pointer: coarse) {
   :root {
-    --dock-control-size: 40px;
-    --dock-cell-height: 40px;
+    --dock-control-size: 44px;
+    --dock-cell-height: 44px;
   }
 
   .dock-caret {
-    width: 28px;
+    width: 36px;
   }
 }

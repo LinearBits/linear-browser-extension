@@ -1,4 +1,4 @@
-import { type CSSProperties, type MutableRefObject, type RefObject } from 'react';
+import { useMemo, type CSSProperties, type MutableRefObject, type RefObject } from 'react';
 import { AlignCenter, History, Keyboard, Wand2, X } from 'lucide-react';
 import type {
   ParsedTranscriptLine,
@@ -115,6 +115,16 @@ export function TeleprompterViewport({
   onStopRecording,
   onUpdateSetting,
 }: TeleprompterStageAndFooterProps) {
+  const bookmarksByLine = useMemo(() => {
+    const map = new Map<number, NonNullable<YouTubeScriptItem['bookmarks']>[number]>();
+    for (const b of script.bookmarks ?? []) {
+      if (!b.versionId || b.versionId === activeVersion.id) {
+        if (!map.has(b.lineIndex)) map.set(b.lineIndex, b);
+      }
+    }
+    return map;
+  }, [script.bookmarks, activeVersion.id]);
+
   return (
     <>
       <div className="yt-tp-stage-wrapper">
@@ -177,24 +187,22 @@ export function TeleprompterViewport({
             style={{ maxWidth: COLUMN_WIDTH[settings.columnWidth] }}
           >
             {visibleLines.map((line, position) => {
-              const lineBookmark = (script.bookmarks ?? []).find(
-                (b) =>
-                  b.lineIndex === line.index && (!b.versionId || b.versionId === activeVersion.id),
-              );
+              const isActive = line.index === activeLineIdx;
+              const lineBookmark = bookmarksByLine.get(line.index);
               return (
                 <TeleprompterLineRow
                   key={line.index}
                   line={line}
                   lineRefs={lineRefs}
                   settings={settings}
-                  isActive={line.index === activeLineIdx}
+                  isActive={isActive}
                   isPast={line.index < activeLineIdx}
                   isFar={activePosition >= 0 && Math.abs(position - activePosition) > focusRadius}
                   isLoopBound={
                     line.index === settings.loopStartLine || line.index === settings.loopEndLine
                   }
                   lineBookmark={lineBookmark}
-                  activeWordIdx={activeWordIdx}
+                  activeWordIdx={isActive ? activeWordIdx : -1}
                   redlineMode={redlineMode}
                   effectiveTranscript={effectiveTranscript}
                   isEditing={editingLineIdx === line.index}

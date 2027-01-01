@@ -253,12 +253,14 @@ it('keeps manual pattern picker visible across selections, resets stale picker v
   const picker = shadow.querySelector<HTMLSelectElement>('#lb-room-picker')!;
   const styleText = shadow.querySelector('style')?.textContent || '';
 
-  // 1. Defined CSS tokens + focus-visible ring for <select>
-  const inlineStyle = picker.getAttribute('style') || '';
-  expect(inlineStyle).toContain('var(--lb-line)');
-  expect(inlineStyle).toContain('var(--lb-text)');
-  expect(inlineStyle).not.toContain('var(--lb-border)');
-  expect(inlineStyle).not.toContain('var(--lb-fg)');
+  // 1. Defined CSS tokens + focus-visible ring for <select> (styles live in shadow <style>, not inline)
+  const pickerRule = styleText.match(/#lb-room-picker\s*\{[^}]*\}/)?.[0] || '';
+  expect(picker.getAttribute('style')).toBeNull();
+  expect(pickerRule).toContain('var(--lb-line)');
+  expect(pickerRule).toContain('var(--lb-text)');
+  expect(pickerRule).toContain('var(--lb-radius-control)');
+  expect(pickerRule).not.toContain('var(--lb-border)');
+  expect(pickerRule).not.toContain('var(--lb-fg)');
   expect(styleText).toMatch(/:is\([^)]*\bselect\b[^)]*\):focus-visible/);
 
   // 2. Unmatched problem shows picker and keeps it visible across multiple manual pattern selections
