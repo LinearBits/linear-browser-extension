@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useRef, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import {
   Bookmark,
   BookmarkPlus,
@@ -48,41 +48,87 @@ export function TeleprompterDrawerTabs({
   retakesCount: number;
   onToggleDrawer: (drawer: 'settings' | 'bookmarks' | 'retakes' | 'audit') => void;
 }) {
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const tabs: Array<{
+    id: 'settings' | 'audit' | 'bookmarks' | 'retakes';
+    active: boolean;
+    label: string;
+    icon: typeof Sliders;
+  }> = [
+    { id: 'settings', active: showSettingsDrawer, label: 'Studio Deck', icon: Sliders },
+    { id: 'audit', active: showAuditDrawer, label: `Redlines (${redlineCount})`, icon: Sparkles },
+    {
+      id: 'bookmarks',
+      active: showBookmarksDrawer,
+      label: `Bookmarks (${bookmarksCount})`,
+      icon: Bookmark,
+    },
+    {
+      id: 'retakes',
+      active: showRetakesDrawer,
+      label: `Retakes (${retakesCount})`,
+      icon: ListTree,
+    },
+  ];
+  const activeIndex = tabs.findIndex((t) => t.active);
+  const tabIndexFor = (index: number) =>
+    activeIndex === -1 ? (index === 0 ? 0 : -1) : index === activeIndex ? 0 : -1;
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const list = tablistRef.current;
+    if (!list) return;
+    const isRtl =
+      typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function' &&
+      window.getComputedStyle(list).direction === 'rtl';
+    let targetIndex = -1;
+    const current = Math.max(0, activeIndex);
+    if (event.key === 'ArrowRight') {
+      targetIndex = (current + (isRtl ? -1 : 1) + tabs.length) % tabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      targetIndex = (current + (isRtl ? 1 : -1) + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+      targetIndex = 0;
+    } else if (event.key === 'End') {
+      targetIndex = tabs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const targetTab = tabs[targetIndex];
+    if (!targetTab) return;
+    if (!targetTab.active) onToggleDrawer(targetTab.id);
+    const buttons = list.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    buttons[targetIndex]?.focus();
+  };
+
   return (
     <div
+      ref={tablistRef}
       className="yt-tp-unified-drawer-tabs"
-      role="navigation"
+      role="tablist"
       aria-label="Teleprompter studio drawer sections"
       data-testid="tp-unified-drawer-tabs"
+      onKeyDown={handleKeyDown}
     >
-      <button
-        type="button"
-        className={`yt-tp-unified-tab ${showSettingsDrawer ? 'is-active' : ''}`}
-        onClick={() => onToggleDrawer('settings')}
-      >
-        <Sliders size={12} /> Studio Deck
-      </button>
-      <button
-        type="button"
-        className={`yt-tp-unified-tab ${showAuditDrawer ? 'is-active' : ''}`}
-        onClick={() => onToggleDrawer('audit')}
-      >
-        <Sparkles size={12} /> Redlines ({redlineCount})
-      </button>
-      <button
-        type="button"
-        className={`yt-tp-unified-tab ${showBookmarksDrawer ? 'is-active' : ''}`}
-        onClick={() => onToggleDrawer('bookmarks')}
-      >
-        <Bookmark size={12} /> Bookmarks ({bookmarksCount})
-      </button>
-      <button
-        type="button"
-        className={`yt-tp-unified-tab ${showRetakesDrawer ? 'is-active' : ''}`}
-        onClick={() => onToggleDrawer('retakes')}
-      >
-        <ListTree size={12} /> Retakes ({retakesCount})
-      </button>
+      {tabs.map((tab, index) => {
+        const Icon = tab.icon;
+        return (
+          <button
+            key={tab.id}
+            id={`tp-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab.active}
+            aria-controls={`tp-panel-${tab.id}`}
+            tabIndex={tabIndexFor(index)}
+            className={`yt-tp-unified-tab ${tab.active ? 'is-active' : ''}`}
+            onClick={() => onToggleDrawer(tab.id)}
+          >
+            <Icon size={12} aria-hidden="true" /> {tab.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -154,7 +200,13 @@ export function TeleprompterReviewDrawers({
   return (
     <>
       {showBookmarksDrawer ? (
-        <div className="yt-tp-drawer" data-testid="tp-bookmarks-drawer">
+        <div
+          id="tp-panel-bookmarks"
+          role="tabpanel"
+          aria-labelledby="tp-tab-bookmarks"
+          className="yt-tp-drawer"
+          data-testid="tp-bookmarks-drawer"
+        >
           <div className="yt-tp-drawer-row yt-tp-bm-add-row">
             <button
               type="button"
@@ -236,7 +288,13 @@ export function TeleprompterReviewDrawers({
       ) : null}
 
       {showRetakesDrawer ? (
-        <div className="yt-tp-drawer" data-testid="tp-retake-drawer">
+        <div
+          id="tp-panel-retakes"
+          role="tabpanel"
+          aria-labelledby="tp-tab-retakes"
+          className="yt-tp-drawer"
+          data-testid="tp-retake-drawer"
+        >
           <div className="yt-tp-retake-heading">
             <strong>Retakes this session ({retakes.length})</strong>
             <button
@@ -271,7 +329,13 @@ export function TeleprompterReviewDrawers({
       ) : null}
 
       {showAuditDrawer ? (
-        <div className="yt-tp-drawer yt-tp-audit-drawer" data-testid="tp-audit-drawer">
+        <div
+          id="tp-panel-audit"
+          role="tabpanel"
+          aria-labelledby="tp-tab-audit"
+          className="yt-tp-drawer yt-tp-audit-drawer"
+          data-testid="tp-audit-drawer"
+        >
           <div className="yt-tp-drawer-row yt-tp-audit-head-row">
             <div className="yt-tp-seg" role="group" aria-label="Teleprompter redline display mode">
               <span>Redline View (S)</span>

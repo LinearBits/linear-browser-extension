@@ -71,7 +71,7 @@
   align-items: center;
   gap: 5px;
   height: 26px;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 0 7px;
   border: 0;
   border-radius: 7px;
@@ -99,7 +99,7 @@
 .pt-clock small,
 .pt-count small {
   color: var(--tp-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -314,7 +314,7 @@
 }
 
 .pt-tick {
-  margin-right: 7px;
+  margin-inline-end: 7px;
   color: var(--tp-active);
   vertical-align: -0.1em;
 }
@@ -546,7 +546,7 @@
 .pt-menu kbd {
   color: var(--tp-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .pt-menu > .pt-tiny-only {
@@ -555,11 +555,11 @@
 
 .pt-stepper {
   gap: 0;
-  padding-right: 3px;
+  padding-inline-end: 3px;
 }
 
 .pt-stepper span {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .pt-stepper output {
@@ -698,7 +698,7 @@
 }
 
 .pt-row.is-point {
-  margin-left: 16px;
+  margin-inline-start: 16px;
 }
 
 .pt-row.is-point svg {
@@ -709,7 +709,7 @@
 }
 
 .pt-row:is(.is-sub, .is-fact, .is-own, .is-cue) {
-  margin-left: 36px;
+  margin-inline-start: 36px;
 }
 
 .pt-row:is(.is-fact, .is-cue) svg {
@@ -739,7 +739,7 @@
   }
 
   .pt-bar:has(.yt-tp-capture-timer, .yt-tp-capture-state) .pt-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 }
 
@@ -819,7 +819,7 @@
 
 @media (pointer: coarse) {
   .pt-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .pt-bar {

@@ -1,4 +1,6 @@
 /* Unlayered like the host app's sheets. */
+@import './styles/tokens.css';
+@import './styles/host-tokens.css';
 @import 'tailwindcss/theme.css' theme(inline reference);
 @import './styles/tailwind-theme.css';
 @import 'tailwindcss/preflight.css';

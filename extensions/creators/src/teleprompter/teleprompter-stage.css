@@ -22,8 +22,7 @@
   border-bottom: 1px solid var(--tp-line);
   background: var(--tp-raised);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(10px);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .yt-tp-drawer-row {
@@ -43,7 +42,7 @@
   border-radius: 6px;
   background: var(--tp-control);
   color: var(--tp-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -61,7 +60,7 @@
   border-radius: 6px;
   background: var(--tp-bg);
   color: var(--tp-text);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .yt-tp-slider-group {
@@ -104,8 +103,8 @@
 }
 
 .yt-tp-seg > span {
-  margin-right: 2px;
-  font-size: 10px;
+  margin-inline-end: 2px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -118,7 +117,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--tp-muted);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -182,7 +181,7 @@
 .yt-tp-drawer p {
   margin: 0;
   color: var(--tp-dim);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .yt-tp-bm-chip,
@@ -198,7 +197,7 @@
   border-radius: 999px;
   background: var(--tp-control);
   color: var(--tp-muted);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -232,7 +231,7 @@
   padding: 6px 12px;
   background: linear-gradient(90deg, #b91c1c, #a64a06);
   color: var(--tp-banner-ink);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-align: center;
@@ -295,7 +294,7 @@
   top: 4px;
   right: 8px;
   color: var(--tp-active);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.1em;
   opacity: 0.8;
@@ -372,7 +371,7 @@
   gap: 6px;
   max-width: 100%;
   padding: 4px 9px;
-  border-left: 3px solid var(--tp-cue);
+  border-inline-start: 3px solid var(--tp-cue);
   border-radius: 6px;
   background: var(--tp-cue-soft);
   color: var(--tp-cue);
@@ -410,7 +409,7 @@
   border-radius: 10px;
   background: var(--tp-bar);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .yt-tp-shortcuts-head {
@@ -457,7 +456,7 @@
 .yt-tp-shortcuts p {
   margin: 0;
   color: var(--tp-dim);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -474,7 +473,7 @@
   border-radius: 999px;
   background: var(--tp-raised);
   color: var(--tp-text);
-  font-size: 11.5px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
@@ -492,7 +491,7 @@
   border-top: 1px solid var(--tp-line);
   background: var(--tp-bar);
   color: var(--tp-dim);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -514,7 +513,7 @@
 
 .yt-tp-footer-label {
   color: var(--tp-cue);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -536,8 +535,8 @@
   align-items: center;
   gap: 4px;
   padding: 0 7px;
-  border-left: 1px solid var(--tp-line);
-  border-right: 1px solid var(--tp-line);
+  border-inline-start: 1px solid var(--tp-line);
+  border-inline-end: 1px solid var(--tp-line);
 }
 
 .yt-tp-capture-record,
@@ -589,7 +588,7 @@
 
 .yt-tp-capture-warning {
   color: var(--tp-cue);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .yt-tp-resume,
@@ -603,7 +602,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--tp-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -679,7 +678,7 @@
 
 @container tp (max-width: 520px) {
   .yt-tp-line {
-    padding-left: 10px;
+    padding-inline-start: 10px;
   }
 
   .yt-tp-line-gutter,
@@ -689,7 +688,7 @@
   }
 
   .yt-tp-bar-group.is-actions {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   .yt-tp-footer-label,
@@ -700,7 +699,7 @@
 
   .yt-tp-footer {
     gap: 4px;
-    padding-left: 5px;
+    padding-inline-start: 5px;
   }
 }
 

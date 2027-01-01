@@ -60,6 +60,7 @@
             --lb-text: light-dark(#171717, #f2f2f2);
             --lb-muted: light-dark(#525252, #b4b4b4);
             --lb-accent: light-dark(#06734d, #3ecf8e);
+            --lb-accent-hover: color-mix(in srgb, var(--lb-accent) 88%, var(--lb-text));
             --lb-accent-ink: light-dark(#ffffff, #09271a);
             --lb-line: light-dark(#e6e6e6, #2e2e2e);
             font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -68,15 +69,15 @@
           .lb-trigger-wrap {
             position: fixed;
             bottom: 24px;
-            right: 24px;
+            inset-inline-end: 24px;
             z-index: 2147483645;
             display: flex;
             align-items: center;
             gap: 4px;
           }
           .lb-trigger-wrap[data-dock="left"] {
-            right: auto;
-            left: 24px;
+            inset-inline-end: auto;
+            inset-inline-start: 24px;
           }
           .lb-trigger {
             display: flex;
@@ -94,7 +95,9 @@
             box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
           }
           .lb-dock-btn {
-            min-width: 32px;
+            display: inline-grid;
+            place-items: center;
+            min-width: 36px;
             min-height: 44px;
             padding: 0 8px;
             border-radius: var(--lb-radius-control);
@@ -118,7 +121,6 @@
             position: fixed;
             inset: 0;
             background: rgba(0, 0, 0, 0.65);
-            backdrop-filter: blur(4px);
             z-index: 2147483646;
             opacity: 0;
             pointer-events: none;
@@ -131,11 +133,11 @@
           .lb-drawer {
             position: fixed;
             top: 0;
-            right: 0;
+            inset-inline-end: 0;
             bottom: 0;
             width: min(400px, 100vw);
             background: var(--lb-paper);
-            border-left: 1px solid var(--lb-line);
+            border-inline-start: 1px solid var(--lb-line);
             border-start-start-radius: var(--lb-radius-panel);
             border-end-start-radius: var(--lb-radius-panel);
             box-shadow: -5px 0 25px rgba(0, 0, 0, 0.16);
@@ -149,6 +151,9 @@
             flex-direction: column;
             box-sizing: border-box;
             color: var(--lb-text);
+          }
+          .lb-drawer:dir(rtl) {
+            transform: translateX(-100%);
           }
           .lb-drawer.is-open {
             transform: translateX(0);
@@ -179,7 +184,7 @@
           .lb-brand-badge {
             background: color-mix(in srgb, var(--lb-accent) 9%, var(--lb-paper));
             color: var(--lb-accent);
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 700;
             padding: 2px 6px;
             border-radius: 4px;
@@ -197,7 +202,7 @@
             color: var(--lb-muted);
             font-size: 16px;
             cursor: pointer;
-            padding: 4px 8px;
+            padding: 0;
             border-radius: var(--lb-radius-control);
             line-height: 1;
           }
@@ -205,8 +210,27 @@
             color: var(--lb-text);
             background: var(--lb-hover);
           }
+          .lb-picker-wrap {
+            margin-top: 10px;
+          }
+          .lb-picker-label {
+            display: block;
+            margin-bottom: 4px;
+          }
+          #lb-room-picker {
+            width: 100%;
+            min-height: 36px;
+            padding: 7px 10px;
+            border-radius: var(--lb-radius-control);
+            border: 1px solid var(--lb-line);
+            background: var(--lb-surface);
+            color: var(--lb-text);
+            font: inherit;
+            font-size: 13px;
+          }
           @media (max-width: 600px), (pointer: coarse) {
             :host { --lb-close-size: 44px; }
+            #lb-room-picker { min-height: 44px; }
           }
           .lb-drawer-body {
             padding: 18px;
@@ -329,7 +353,7 @@
             box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
           }
           .lb-cta-btn:hover {
-            background: light-dark(#075e3b, #61dca5);
+            background: var(--lb-accent-hover);
           }
           :is(.lb-trigger, .lb-dock-btn, .lb-close, .lb-cta-btn, summary, select):focus-visible {
             outline: 2px solid var(--lb-accent);
@@ -361,7 +385,7 @@
             }
           }
           .lb-guarantee {
-            font-size: 11px;
+            font-size: 12px;
             color: var(--lb-muted);
             text-align: center;
             line-height: 1.4;
@@ -375,7 +399,11 @@
             </svg>
             <span>LinearBits Room</span>
           </button>
-          <button type="button" class="lb-dock-btn" id="lb-dock-btn" title="Move trigger left/right" aria-label="Move LinearBits trigger to opposite corner">⇄</button>
+          <button type="button" class="lb-dock-btn" id="lb-dock-btn" title="Move trigger left/right" aria-label="Move LinearBits trigger to opposite corner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m7 16-4-4 4-4M3 12h18M17 8l4 4-4 4"/>
+            </svg>
+          </button>
         </div>
 
         <div class="lb-drawer-backdrop" id="lb-backdrop" aria-hidden="true"></div>
@@ -395,9 +423,9 @@
             <div>
               <div class="lb-section-title" id="lb-room-pattern"></div>
               <h2 class="lb-room-title" id="lb-room-title" aria-live="polite"></h2>
-              <div id="lb-picker-wrap" hidden style="margin-top: 10px;">
-                <label for="lb-room-picker" id="lb-picker-label" class="lb-section-title" style="display:block;margin-bottom:4px;"></label>
-                <select id="lb-room-picker" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--lb-line);background:var(--lb-surface);color:var(--lb-text);font:inherit;font-size:13px;"></select>
+              <div id="lb-picker-wrap" class="lb-picker-wrap" hidden>
+                <label for="lb-room-picker" id="lb-picker-label" class="lb-section-title lb-picker-label"></label>
+                <select id="lb-room-picker"></select>
               </div>
               <dl class="lb-meta">
                 <div><dt>Guide</dt><dd id="lb-room-guide"></dd></div>
@@ -421,7 +449,7 @@
             </a>
 
             <div class="lb-guarantee">
-              🛡️ <strong>Interview Day Screen Guarantee</strong>: Zero blanking under real screen share pressure with spaced spatial loci.
+              <span aria-hidden="true">🛡️</span> <strong>Interview Day Screen Guarantee</strong>: Zero blanking under real screen share pressure with spaced spatial loci.
             </div>
           </div>
         </div>
@@ -432,10 +460,24 @@
       shadowRoot.getElementById('lb-backdrop').onclick = () => setOpen(false, true);
       const triggerWrap = shadowRoot.getElementById('lb-trigger-wrap');
       const dockBtn = shadowRoot.getElementById('lb-dock-btn');
+      const DOCK_KEY = 'linearbits-room-dock';
+      if (triggerWrap) {
+        try {
+          const saved = globalThis.localStorage?.getItem(DOCK_KEY);
+          if (saved === 'left' || saved === 'right') triggerWrap.setAttribute('data-dock', saved);
+        } catch {
+          // Storage may be unavailable in restricted contexts.
+        }
+      }
       if (triggerWrap && dockBtn) {
         dockBtn.onclick = () => {
           const next = triggerWrap.getAttribute('data-dock') === 'left' ? 'right' : 'left';
           triggerWrap.setAttribute('data-dock', next);
+          try {
+            globalThis.localStorage?.setItem(DOCK_KEY, next);
+          } catch {
+            // Storage may be unavailable in restricted contexts.
+          }
         };
       }
       const picker = shadowRoot.getElementById('lb-room-picker');

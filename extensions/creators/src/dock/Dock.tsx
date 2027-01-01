@@ -453,7 +453,13 @@ export function Dock({ initialEdge = DEFAULT_DOCK_EDGE }: { initialEdge?: DockEd
         </div>
       ) : null}
       {pinned ? (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div className="dock-sr" role="status" aria-live="polite">
+              Loading teleprompter…
+            </div>
+          }
+        >
           <PinnedPrompter onClosed={() => setPinned(false)} onFailed={actions.onPinFailed} />
         </Suspense>
       ) : null}

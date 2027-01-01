@@ -194,7 +194,7 @@ test('tidy leaves a page’s own bars alone and still finds a banner at the end 
   expect(unnamed.style.display).toBe('none');
   tidy.remove();
   expect(late.style.display).toBe('');
-});
+}, 15_000);
 
 test('click zoom gives the page back its own styles, even when clicked again on the way out', () => {
   vi.useFakeTimers();

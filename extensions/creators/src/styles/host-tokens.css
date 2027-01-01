@@ -1,0 +1,60 @@
+/*
+ * Extension host-token aliases and defaults expected by tailwind-theme.css.
+ * Kept separate from the generated tokens.css so design-tokens.test.mjs stays exact.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Core surface, border, ink, and semantic aliases */
+  --bg: var(--lb-bg);
+  --surface: var(--lb-surface);
+  --surface-2: var(--lb-surface-2);
+  --panel: var(--lb-surface);
+  --panel-2: var(--lb-surface-2);
+  --border: var(--lb-border);
+  --border-strong: var(--lb-border-strong);
+  --edge: var(--lb-border);
+  --text: var(--lb-text);
+  --text-2: var(--lb-text-2);
+  --text-3: var(--lb-text-3);
+  --ink: var(--lb-text);
+  --ink2: var(--lb-text-2);
+  --ink3: var(--lb-text-3);
+  --secondary: var(--lb-text-2);
+  --secondary-foreground: var(--lb-text);
+  --muted: var(--lb-text-3);
+  --muted-foreground: var(--lb-text-2);
+  --input: light-dark(#d4d4d4, #404040);
+  --ring: var(--lb-focus);
+  --accent: var(--lb-accent);
+  --accent-bg: color-mix(in srgb, var(--lb-accent) 14%, transparent);
+  --accent-contrast: var(--lb-accent-contrast);
+  --focus: var(--lb-focus);
+  --good: var(--lb-good);
+  --good-bg: color-mix(in srgb, var(--lb-good) 14%, transparent);
+  --good-contrast: var(--lb-good-contrast);
+  --warn: var(--lb-warn);
+  --warn-bg: color-mix(in srgb, var(--lb-warn) 14%, transparent);
+  --warn-contrast: var(--lb-warn-contrast);
+  --bad: var(--lb-bad);
+  --bad-bg: color-mix(in srgb, var(--lb-bad) 14%, transparent);
+  --bad-contrast: var(--lb-bad-contrast);
+
+  /* Sidebar semantic aliases */
+  --sidebar: var(--lb-surface);
+  --sidebar-foreground: var(--lb-text);
+  --sidebar-primary: var(--lb-accent);
+  --sidebar-primary-foreground: var(--lb-accent-contrast);
+  --sidebar-border: var(--lb-border);
+
+  /* Typography, radius, shadows, and easing */
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius: 0.5rem;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --viz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}

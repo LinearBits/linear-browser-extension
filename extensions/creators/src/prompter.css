@@ -1,4 +1,5 @@
 @import './styles/tokens.css';
+@import './styles/host-tokens.css';
 
 :root {
   color-scheme: light dark;
@@ -17,11 +18,11 @@
   --yt-text: var(--lb-text);
   --yt-text-2: var(--lb-text-2);
   --yt-text-3: var(--lb-text-3);
-  --yt-accent: #10b981;
+  --yt-accent: var(--lb-accent);
   --yt-accent-bright: var(--lb-accent);
   --yt-accent-ink: var(--lb-accent-contrast);
   --yt-amber: var(--lb-warn);
-  --yt-amber-soft: rgba(245, 158, 11, 0.16);
+  --yt-amber-soft: color-mix(in srgb, var(--lb-warn) 16%, transparent);
   --yt-rose: var(--lb-bad);
   background: var(--yt-bg);
   color: var(--yt-text);
@@ -160,7 +161,7 @@ textarea:focus-visible {
 .prompter-lead::after {
   content: '';
   position: absolute;
-  right: 9px;
+  inset-inline-end: 9px;
   width: 5px;
   height: 5px;
   margin-top: -3px;
@@ -216,27 +217,20 @@ textarea:focus-visible {
 }
 
 @container tp (max-width: 520px) {
-  /* Only the arrow is left of the script picker. */
+  /* Keep a compact, readable script picker instead of collapsing text to transparent. */
   .prompter-lead select {
-    flex: 0 0 22px;
-    padding: 0;
-    color: transparent;
-  }
-
-  .prompter-lead select:hover {
-    color: transparent;
-  }
-
-  .prompter-lead option {
-    color: var(--tp-text);
+    flex: 0 1 92px;
+    min-width: 44px;
+    max-width: 92px;
+    padding-inline: 6px 20px;
   }
 
   .prompter-lead::after {
-    right: 8px;
+    inset-inline-end: 8px;
   }
 
   .prompter-lead {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     gap: 2px;
   }
 

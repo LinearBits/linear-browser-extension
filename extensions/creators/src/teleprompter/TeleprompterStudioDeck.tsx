@@ -74,7 +74,13 @@ export function TeleprompterStudioDeck({
   onOpenShortcuts,
 }: TeleprompterStudioDeckProps) {
   return (
-    <div className="yt-tp-drawer" aria-label="Teleprompter visual settings">
+    <div
+      id="tp-panel-settings"
+      role="tabpanel"
+      aria-labelledby="tp-tab-settings"
+      className="yt-tp-drawer"
+      aria-label="Teleprompter visual settings"
+    >
       <div className="yt-tp-drawer-row">
         {versions.length > 1 && (
           <select

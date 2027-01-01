@@ -429,6 +429,9 @@ export function TeleprompterHeaderBar({
               onClick={() => onToggleDrawer('audit')}
               title="Audit & Speculations (strike words, replace, add comments) · S cycles view mode"
               aria-label="Toggle Audit & Speculations Drawer"
+              aria-pressed={showAuditDrawer}
+              aria-expanded={showAuditDrawer}
+              aria-controls={showAuditDrawer ? 'tp-panel-audit' : undefined}
               data-testid="tp-audit-drawer-btn"
             >
               <Sparkles size={13} />
@@ -444,6 +447,9 @@ export function TeleprompterHeaderBar({
               onClick={() => onToggleDrawer('bookmarks')}
               title="Line bookmarks · B bookmarks the current line"
               aria-label="Toggle Bookmarks Drawer"
+              aria-pressed={showBookmarksDrawer}
+              aria-expanded={showBookmarksDrawer}
+              aria-controls={showBookmarksDrawer ? 'tp-panel-bookmarks' : undefined}
             >
               <Bookmark size={13} />
               {bookmarksCount ? <span className="yt-tp-badge">{bookmarksCount}</span> : null}
@@ -474,6 +480,9 @@ export function TeleprompterHeaderBar({
                 onClick={() => onToggleDrawer('retakes')}
                 title="Retake log"
                 aria-label="Toggle retake log"
+                aria-pressed={showRetakesDrawer}
+                aria-expanded={showRetakesDrawer}
+                aria-controls={showRetakesDrawer ? 'tp-panel-retakes' : undefined}
               >
                 <ListTree size={13} />
               </button>
@@ -494,6 +503,9 @@ export function TeleprompterHeaderBar({
               onClick={() => onToggleDrawer('settings')}
               title="Display & studio settings (50+ features)"
               aria-label="Teleprompter settings"
+              aria-pressed={showSettingsDrawer}
+              aria-expanded={showSettingsDrawer}
+              aria-controls={showSettingsDrawer ? 'tp-panel-settings' : undefined}
             >
               <Sliders size={13} />
             </button>

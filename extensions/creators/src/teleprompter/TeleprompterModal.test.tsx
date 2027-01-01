@@ -112,4 +112,38 @@ describe('teleprompter', () => {
     fireEvent.keyDown(searchInput, { key: 'r' });
     expect(screen.queryByTestId('tp-retake-drawer')).toBeNull();
   });
+
+  it('wires drawer toggle buttons and drawer tabs with ARIA tablist semantics and arrow navigation', () => {
+    render(<TeleprompterModal script={script} activeVersion={first} {...callbacks} />);
+    const settingsBtn = screen.getByRole('button', { name: 'Teleprompter settings' });
+    expect(settingsBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(settingsBtn.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(settingsBtn);
+    expect(settingsBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(settingsBtn.getAttribute('aria-expanded')).toBe('true');
+
+    const tablist = screen.getByRole('tablist', { name: 'Teleprompter studio drawer sections' });
+    const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs).toHaveLength(4);
+    const [settingsTab, auditTab, , retakesTab] = tabs;
+    expect(settingsTab!.getAttribute('aria-selected')).toBe('true');
+    expect(settingsTab!.tabIndex).toBe(0);
+    expect(auditTab!.getAttribute('aria-selected')).toBe('false');
+    expect(auditTab!.tabIndex).toBe(-1);
+
+    settingsTab!.focus();
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(auditTab);
+    expect(auditTab!.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel')).toBe(screen.getByTestId('tp-audit-drawer'));
+
+    fireEvent.keyDown(tablist, { key: 'End' });
+    expect(document.activeElement).toBe(retakesTab);
+    expect(screen.getByRole('tabpanel')).toBe(screen.getByTestId('tp-retake-drawer'));
+
+    fireEvent.keyDown(tablist, { key: 'Home' });
+    expect(document.activeElement).toBe(settingsTab);
+    expect(settingsTab!.getAttribute('aria-selected')).toBe('true');
+  });
 });
