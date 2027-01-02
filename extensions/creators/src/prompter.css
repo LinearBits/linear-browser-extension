@@ -276,10 +276,14 @@ textarea:focus-visible {
 }
 
 .capture-primary {
-  border: 1px solid var(--yt-accent-bright);
-  background: var(--yt-accent-bright);
-  color: var(--yt-accent-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border: 0;
+  background: var(--primary-solid);
+  color: var(--primary-solid-foreground);
+  box-shadow: var(--button-shadow-raised);
+}
+
+.capture-primary:hover:enabled {
+  background: var(--primary-solid-hover);
 }
 
 .capture-primary:disabled {
@@ -289,9 +293,14 @@ textarea:focus-visible {
 }
 
 .capture-secondary {
-  border: 1px solid var(--yt-border-strong);
-  background: var(--yt-surface-2);
+  border: 0;
+  background: light-dark(var(--yt-surface-1), var(--yt-surface-2));
+  box-shadow: var(--button-shadow-default);
   color: var(--yt-text);
+}
+
+.capture-secondary:hover:enabled {
+  background: light-dark(var(--yt-surface-2), var(--surface-300));
 }
 
 .capture-error {

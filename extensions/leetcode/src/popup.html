@@ -22,8 +22,9 @@
         --text: var(--lb-text);
         --muted: var(--lb-text-2);
         --accent: var(--lb-accent);
-        --accent-hover: color-mix(in srgb, var(--lb-accent) 88%, var(--lb-text));
-        --accent-ink: var(--lb-accent-contrast);
+        --primary: light-dark(var(--lb-accent), #006338);
+        --primary-hover: light-dark(#0a6a41, #076e43);
+        --primary-ink: light-dark(#ffffff, #edefee);
         --line: var(--lb-border);
       }
       body {
@@ -53,7 +54,9 @@
         border-radius: 6px;
         text-decoration: none;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 500;
+        box-shadow: 0 1px 3px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 20%)),
+          inset 0 1px rgb(255 255 255 / 8%);
         margin-bottom: 8px;
       }
       a:focus-visible {
@@ -61,19 +64,19 @@
         outline-offset: 2px;
       }
       .primary {
-        background: var(--accent);
-        color: var(--accent-ink);
+        background: var(--primary);
+        color: var(--primary-ink);
       }
       .primary:hover {
-        background: var(--accent-hover);
+        background: var(--primary-hover);
       }
       .secondary {
-        background: var(--surface);
+        background: light-dark(var(--surface), var(--hover));
         color: var(--text);
         border-color: var(--line);
       }
       .secondary:hover {
-        background: var(--hover);
+        background: color-mix(in oklab, var(--text) 5%, var(--hover));
       }
     </style>
   </head>

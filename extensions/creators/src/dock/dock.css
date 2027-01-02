@@ -602,13 +602,14 @@ button.dock-target:hover {
 
 .dock-cell.is-primary {
   border-color: transparent;
-  background: var(--dock-accent);
-  color: var(--dock-accent-ink);
-  font-weight: 650;
+  background: var(--primary-solid);
+  box-shadow: var(--button-shadow-raised);
+  color: var(--primary-solid-foreground);
+  font-weight: 500;
 }
 
 .dock-cell.is-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dock-accent) 88%, var(--dock-text));
+  background: var(--primary-solid-hover);
 }
 
 .dock-cell.is-primary::after {
