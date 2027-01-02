@@ -369,8 +369,13 @@
     if (isTextField(target)) {
       // execCommand keeps the page's own undo history and input handlers in step.
       if (document.execCommand('insertText', false, char)) return;
-      const start = target.selectionStart ?? target.value.length;
-      target.setRangeText(char, start, target.selectionEnd ?? start, 'end');
+      try {
+        const start = target.selectionStart ?? target.value.length;
+        target.setRangeText(char, start, target.selectionEnd ?? start, 'end');
+      } catch {
+        // Inputs like type="email" or type="number" throw InvalidStateError on selectionStart/setRangeText.
+        target.value = `${target.value}${char}`;
+      }
       target.dispatchEvent(
         new InputEvent('input', { bubbles: true, inputType: 'insertText', data: char }),
       );
@@ -413,7 +418,14 @@
         }
         const char = chars[index++];
         // A single-line field has no line breaks to give.
-        if (!(char === '\n' && target instanceof HTMLInputElement)) insert(target, char);
+        if (!(char === '\n' && target instanceof HTMLInputElement)) {
+          try {
+            insert(target, char);
+          } catch {
+            stop();
+            return;
+          }
+        }
         if (index >= chars.length) {
           stop(true);
           return;

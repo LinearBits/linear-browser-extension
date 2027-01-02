@@ -509,16 +509,19 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.url || change.status === 'loading') snapshots.delete(tabId);
   if (change.status === 'loading') desk.onLoading(tabId);
   if (!change.url && !change.title && change.status !== 'complete') return;
-  void chrome.storage.session.get('captureTargetTabId').then(async ({ captureTargetTabId }) => {
-    if (captureTargetTabId === tabId) {
-      broadcast();
-      if (recordingUrl(tab.url)) desk.onTarget(tab);
-      return;
-    }
-    if (!tab.active || !recordingUrl(tab.url)) return;
-    const win = await chrome.windows.get(tab.windowId).catch(() => null);
-    if (win?.focused) await setTarget(tab);
-  });
+  void chrome.storage.session
+    .get('captureTargetTabId')
+    .then(async ({ captureTargetTabId }) => {
+      if (captureTargetTabId === tabId) {
+        broadcast();
+        if (recordingUrl(tab.url)) desk.onTarget(tab);
+        return;
+      }
+      if (!tab.active || !recordingUrl(tab.url)) return;
+      const win = await chrome.windows.get(tab.windowId).catch(() => null);
+      if (win?.focused) await setTarget(tab);
+    })
+    .catch(() => {});
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -550,7 +553,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
           await chrome.storage.session.set({ captureBridgeHolds: next });
         });
     })
-    .then(broadcast);
+    .then(broadcast)
+    .catch(() => {});
 });
 
 chrome.windows.onRemoved.addListener((windowId) => {
@@ -574,7 +578,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
     // Closing the dock hands the page back: marks clear and the site panel returns.
     if (dockClosed) await desk.onDockClosed().then(detachAll, detachAll);
     if (prompterClosed) broadcast();
-  });
+  }).catch(() => {});
 });
 
 chrome.windows.onBoundsChanged?.addListener((win) => {
@@ -582,12 +586,15 @@ chrome.windows.onBoundsChanged?.addListener((win) => {
     if (cachedPrompterWindowId === win.id) layoutHandlers.schedulePrompterBounds(win);
     return;
   }
-  void chrome.storage.session.get('capturePrompterWindowId').then(({ capturePrompterWindowId }) => {
-    cachedPrompterWindowId = Number.isInteger(capturePrompterWindowId)
-      ? capturePrompterWindowId
-      : null;
-    if (cachedPrompterWindowId === win.id) layoutHandlers.schedulePrompterBounds(win);
-  });
+  void chrome.storage.session
+    .get('capturePrompterWindowId')
+    .then(({ capturePrompterWindowId }) => {
+      cachedPrompterWindowId = Number.isInteger(capturePrompterWindowId)
+        ? capturePrompterWindowId
+        : null;
+      if (cachedPrompterWindowId === win.id) layoutHandlers.schedulePrompterBounds(win);
+    })
+    .catch(() => {});
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {

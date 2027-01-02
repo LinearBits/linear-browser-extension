@@ -89,6 +89,9 @@ chrome.storage.local
     for (const [id, key, fallback] of toggles) {
       document.getElementById(id).checked = typeof saved[key] === 'boolean' ? saved[key] : fallback;
     }
+  })
+  .catch(() => {
+    layoutStatus.textContent = 'Could not load saved settings.';
   });
 
 const save = async (values, message) => {
@@ -129,4 +132,4 @@ chrome.commands.getAll().then((commands) => {
     row.append(key, text);
     shortcuts.append(row);
   }
-});
+}).catch(() => {});

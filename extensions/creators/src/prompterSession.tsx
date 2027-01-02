@@ -172,7 +172,9 @@ export function quickScript(text: string, points?: string): CaptureScript {
 }
 
 export const openStudio = () =>
-  void chrome.runtime.sendMessage({ type: 'capture-menu-action', action: 'open-editor' });
+  void chrome.runtime
+    .sendMessage({ type: 'capture-menu-action', action: 'open-editor' })
+    .catch(() => {});
 
 /** Keys the dock forwards (play, speed, lines, notes) land on whichever window hosts the prompter. */
 export function useRemoteKeys(enabled = true) {
@@ -422,7 +424,7 @@ export function usePrompterScripts() {
   const selectScript = (id: string) => {
     selectedIdRef.current = id;
     setSelectedId(id);
-    void chrome.storage.local.set({ [SELECTED_KEY]: id });
+    void chrome.storage.local.set({ [SELECTED_KEY]: id }).catch(() => {});
   };
 
   const latestSelected = () =>
