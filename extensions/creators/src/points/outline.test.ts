@@ -21,6 +21,16 @@ const OUTLINE = [
 
 const shape = (source: string) => parsePoints(source).map((node) => `${node.kind}: ${node.text}`);
 
+test('consecutive screen cues stay with the next point and trailing cues stay with the last', () => {
+  const cues = Array.from({ length: 1000 }, (_, i) => ({ id: String(i), text: 'pan', kind: 'cue' as const }));
+  const idea = { id: 'idea', kind: 'idea' as const, text: 'Search' };
+  const point = { id: 'point', kind: 'point' as const, text: 'Check the map' };
+  const end = { id: 'end', kind: 'cue' as const, text: 'hold' };
+  expect(sectionPoints([idea, ...cues, point, end])).toEqual([
+    { idea, groups: [{ lead: point, detail: [...cues, end] }] },
+  ]);
+});
+
 test('an outline reads into ideas, points and detail, and writes back unchanged', () => {
   expect(shape(OUTLINE)).toEqual([
     'idea: Why hash maps win',

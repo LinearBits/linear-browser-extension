@@ -217,8 +217,11 @@ export function sectionPoints(source: readonly PointNode[]): PointSection[] {
   const sections: PointSection[] = [];
   let group: PointGroup | null = null;
   let held: PointNode[] = [];
+  let next = 0;
   nodes.forEach((node, index) => {
-    const upNext = nodes.slice(index + 1).find((item) => item.kind !== 'cue');
+    next = Math.max(next, index + 1);
+    while (nodes[next]?.kind === 'cue') next++;
+    const upNext = nodes[next];
     if (node.kind === 'idea') {
       group = isStep(upNext) ? null : { lead: node, detail: [] };
       sections.push({ idea: node, groups: group ? [group] : [] });

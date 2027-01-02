@@ -31,12 +31,10 @@ const snapshots = new Map();
 // A double click must not open two docks or two prompters: concurrent opens share one promise.
 const opening = new Map();
 function once(key, task) {
-  if (!opening.has(key))
-    opening.set(
-      key,
-      task().finally(() => opening.delete(key)),
-    );
-  return opening.get(key);
+  if (opening.has(key)) return opening.get(key);
+  const pending = task().finally(() => opening.delete(key));
+  opening.set(key, pending);
+  return pending;
 }
 
 // Read-modify-write session updates share one queue so concurrent events never drop ids.
@@ -90,12 +88,13 @@ async function readSnapshot(tabId) {
 }
 
 async function dockState() {
-  const [tab, prompter, { captureCleanWindow: clean }, { studioUrl: savedStudio }] =
+  const [tab, prompter, { captureCleanWindow: clean }, { studioUrl: savedStudio }, deskState] =
     await Promise.all([
       targetTab(),
       liveWindow('capturePrompterWindowId'),
       chrome.storage.session.get('captureCleanWindow'),
       chrome.storage.local.get('studioUrl'),
+      desk.state(),
     ]);
   return {
     type: 'state',
@@ -104,7 +103,7 @@ async function dockState() {
     prompterOpen: Boolean(prompter),
     cleanWindow: Boolean(tab && clean?.tabId === tab.id),
     studio: Boolean(studioUrl(savedStudio)),
-    ...(await desk.state()),
+    ...deskState,
   };
 }
 
@@ -156,8 +155,7 @@ async function held(tabId) {
     await chrome.storage.session.get(['captureAttachedTabs', 'captureBridgeHolds']);
   const holds = rawHolds && typeof rawHolds === 'object' ? rawHolds : {};
   if (Object.values(holds).includes(tabId)) return true;
-  const list = Array.isArray(rawList) ? rawList.filter(Number.isInteger) : [];
-  if (!list.includes(tabId)) return false;
+  if (!Number.isInteger(tabId) || !Array.isArray(rawList) || !rawList.includes(tabId)) return false;
   return Boolean(await liveWindow('captureDockWindowId'));
 }
 
@@ -529,30 +527,26 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   tabQueues.delete(tabId);
   desk.onRemoved(tabId);
   void serial(async () => {
-    const [{ captureTargetTabId, captureCleanWindow }, list] = await Promise.all([
-      chrome.storage.session.get(['captureTargetTabId', 'captureCleanWindow']),
-      attachedTabs(),
+    const state = await chrome.storage.session.get([
+      'captureTargetTabId', 'captureCleanWindow', 'captureAttachedTabs', 'captureBridgeHolds',
     ]);
-    if (captureTargetTabId === tabId) await chrome.storage.session.remove('captureTargetTabId');
-    if (captureCleanWindow?.tabId === tabId)
-      await chrome.storage.session.remove('captureCleanWindow');
-    if (list.includes(tabId))
-      await chrome.storage.session.set({ captureAttachedTabs: list.filter((id) => id !== tabId) });
+    const removed = [];
+    if (state.captureTargetTabId === tabId) removed.push('captureTargetTabId');
+    if (state.captureCleanWindow?.tabId === tabId) removed.push('captureCleanWindow');
+    if (removed.length) await chrome.storage.session.remove(removed);
+    const updates = {};
+    const list = state.captureAttachedTabs;
+    if (Array.isArray(list) && list.includes(tabId))
+      updates.captureAttachedTabs = list.filter((id) => Number.isInteger(id) && id !== tabId);
+    const holds = state.captureBridgeHolds;
+    if (holds && typeof holds === 'object') {
+      const kept = Object.entries(holds).filter(([owner, page]) => owner !== String(tabId) && page !== tabId);
+      if (kept.length !== Object.keys(holds).length) updates.captureBridgeHolds = Object.fromEntries(kept);
+    }
+    if (Object.keys(updates).length) await chrome.storage.session.set(updates);
+    return holds?.[tabId];
   })
-    .then(async () => {
-      // A closed site-prompter tab gives back the page it held; a closed page drops its holds.
-      const holds = await bridgeHolds();
-      if (tabId in holds) await bridgeHold(tabId, null);
-      const stale = Object.entries(holds).filter(([, held]) => held === tabId);
-      if (stale.length)
-        await serial(async () => {
-          const next = { ...(await bridgeHolds()) };
-          for (const [prompterTab] of stale) {
-            if (next[prompterTab] === tabId) delete next[prompterTab];
-          }
-          await chrome.storage.session.set({ captureBridgeHolds: next });
-        });
-    })
+    .then((page) => Number.isInteger(page) && releaseIfFree(page))
     .then(broadcast)
     .catch(() => {});
 });
