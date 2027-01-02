@@ -55,14 +55,14 @@
             --lb-radius-control: 6px;
             --lb-close-size: 32px;
             /* Mirrors packages/design/src/components/tokens.css (isolated Shadow DOM script). */
-            --lb-bg: light-dark(#fcfcfc, #171717);
-            --lb-surface: light-dark(#ffffff, #1f1f1f);
-            --lb-surface-2: light-dark(#f3f3f3, #262626);
-            --lb-text: light-dark(#171717, #f2f2f2);
-            --lb-text-2: light-dark(#525252, #b4b4b4);
-            --lb-accent: light-dark(#06734d, #3ecf8e);
-            --lb-accent-contrast: light-dark(#ffffff, #09271a);
-            --lb-border-token: light-dark(#e6e6e6, #2e2e2e);
+            --lb-bg: light-dark(#fdfdfd, #131413);
+            --lb-surface: light-dark(#ffffff, #181a19);
+            --lb-surface-2: light-dark(#f3f3f3, #1e201f);
+            --lb-text: light-dark(#030303, #edefee);
+            --lb-text-2: light-dark(#4b4b4b, #bcbdbc);
+            --lb-accent: light-dark(#0e7e4e, #4acd8b);
+            --lb-accent-contrast: light-dark(#ffffff, #0a2417);
+            --lb-border-token: light-dark(oklch(0.1 0 0 / 8.1%), oklch(0.95 0.0015 157.5 / 7.5%));
             --lb-paper: var(--lb-bg);
             --lb-hover: var(--lb-surface-2);
             --lb-muted: var(--lb-text-2);

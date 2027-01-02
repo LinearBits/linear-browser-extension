@@ -4,20 +4,18 @@
  * entries that include preflight (src/index.css and the Chrome extension).
  */
 
-/* v4 borders default to `currentcolor`; v3 drew a `border` without a colour class in gray-200. */
+/* Unqualified borders and placeholders follow the active palette. */
 *,
 ::after,
 ::before,
 ::backdrop,
 ::file-selector-button {
-  border-color: #e5e7eb;
+  border-color: var(--border-default, var(--border));
 }
 
-/* v4 placeholders are half the text colour; v3 used gray-400. */
-input::placeholder,
-textarea::placeholder {
+:where(input, textarea)::placeholder {
   opacity: 1;
-  color: #9ca3af;
+  color: var(--text-3);
 }
 
 /* v4 leaves buttons on the default cursor. Same selectors as v3, so a cursor-*

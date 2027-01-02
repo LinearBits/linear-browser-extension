@@ -262,6 +262,7 @@ function ScriptPrompter({
     };
     return (
       <PointsPrompter
+        key={script.id}
         scriptId={script.id}
         source={source}
         edited={Boolean(points)}

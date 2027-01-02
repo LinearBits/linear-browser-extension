@@ -8,22 +8,23 @@
       :root {
         /* Mirrors packages/design/src/components/tokens.css (isolated extension package). */
         color-scheme: light dark;
-        --lb-bg: light-dark(#fcfcfc, #171717);
-        --lb-surface: light-dark(#ffffff, #1f1f1f);
-        --lb-surface-2: light-dark(#f3f3f3, #262626);
-        --lb-text: light-dark(#171717, #f2f2f2);
-        --lb-text-2: light-dark(#525252, #b4b4b4);
-        --lb-accent: light-dark(#06734d, #3ecf8e);
-        --lb-accent-contrast: light-dark(#ffffff, #09271a);
-        --lb-border: light-dark(#e6e6e6, #2e2e2e);
+        --lb-bg: light-dark(#fdfdfd, #131413);
+        --lb-surface: light-dark(#ffffff, #181a19);
+        --lb-surface-2: light-dark(#f3f3f3, #1e201f);
+        --lb-text: light-dark(#030303, #edefee);
+        --lb-text-2: light-dark(#4b4b4b, #bcbdbc);
+        --lb-accent: light-dark(#0e7e4e, #4acd8b);
+        --lb-accent-contrast: light-dark(#ffffff, #0a2417);
+        --lb-border: light-dark(oklch(0.1 0 0 / 8.1%), oklch(0.95 0.0015 157.5 / 7.5%));
         --paper: var(--lb-bg);
         --surface: var(--lb-surface);
         --hover: var(--lb-surface-2);
         --text: var(--lb-text);
         --muted: var(--lb-text-2);
         --accent: var(--lb-accent);
-        --accent-hover: color-mix(in srgb, var(--lb-accent) 88%, var(--lb-text));
-        --accent-ink: var(--lb-accent-contrast);
+        --primary: light-dark(var(--lb-accent), #006338);
+        --primary-hover: light-dark(#0a6a41, #076e43);
+        --primary-ink: light-dark(#ffffff, #edefee);
         --line: var(--lb-border);
       }
       body {
@@ -53,7 +54,9 @@
         border-radius: 6px;
         text-decoration: none;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 500;
+        box-shadow: 0 1px 3px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 20%)),
+          inset 0 1px rgb(255 255 255 / 8%);
         margin-bottom: 8px;
       }
       a:focus-visible {
@@ -61,19 +64,19 @@
         outline-offset: 2px;
       }
       .primary {
-        background: var(--accent);
-        color: var(--accent-ink);
+        background: var(--primary);
+        color: var(--primary-ink);
       }
       .primary:hover {
-        background: var(--accent-hover);
+        background: var(--primary-hover);
       }
       .secondary {
-        background: var(--surface);
+        background: light-dark(var(--surface), var(--hover));
         color: var(--text);
         border-color: var(--line);
       }
       .secondary:hover {
-        background: var(--hover);
+        background: color-mix(in oklab, var(--text) 5%, var(--hover));
       }
     </style>
   </head>

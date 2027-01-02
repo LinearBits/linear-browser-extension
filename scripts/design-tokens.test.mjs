@@ -13,3 +13,15 @@ const source = [resolve(root, '../linear-bits'), join(root, '.sources/linear-bit
 test('the color tokens match the design package', { skip: !source && 'no linear-bits source' }, () => {
   assert.equal(readFileSync(join(root, creators), 'utf8'), readFileSync(source, 'utf8'));
 });
+
+test('every theme utility has a local color role in the Creators extension', () => {
+  const read = (name) => readFileSync(join(root, 'extensions/creators/src/styles', name), 'utf8');
+  const definitions = read('host-tokens.css') + read('tokens.css');
+  const declarations = read('tailwind-theme.css').match(/--(?:text-)?color-[\w-]+:[^;]+;/g);
+  assert.ok(declarations?.length > 30);
+  for (const declaration of declarations) {
+    for (const [, token] of declaration.matchAll(/var\((--[\w-]+)\)/g)) {
+      assert.ok(definitions.includes(token + ':'), declaration);
+    }
+  }
+});
